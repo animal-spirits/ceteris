@@ -5455,6 +5455,7 @@ rows = "0913"
 topic = "[A country of 1 January 2000 that WPP splits (PARTS) is held to ADR 0898's criterion against its parts combined as the builder combines them: tables weighted by each part's WPP 2000 persons of that sex, CDR as the parts' deaths over their 1 July persons (#1695)](../rfcs/0554-mortality-wpp-measure.md)"
 sections = "6.2"
 status = "accepted"
+status_by = "RFC 0564 D1, D3"
 
 [[entry]]
 rows = "0914"
@@ -5501,6 +5502,7 @@ rows = "0920"
 topic = "[A country that WPP splits (PARTS) takes its parts' infant rows combined as country_tables combines the tables (ADR 0913), weighted by each part's WPP 2000 persons of that sex, births summed (#1695)](../rfcs/0556-pop-life-table-flows.md)"
 sections = "6.2"
 status = "accepted"
+status_by = "RFC 0564 D2"
 
 [[entry]]
 rows = "0921"
@@ -5622,5 +5624,29 @@ status = "accepted"
 [[entry]]
 rows = "0940"
 topic = "[Where a country's ADR 0898 CDR band holds no integer count of the year's deaths, the integer nearest the band passes, Antonio's decision (2026-12-23, \"Nearest whole number\"): with W WPP's CDR and P the year's mean persons as ADR 0912 measures them, the band is lo = (W - 0.5) P / 1000 to hi = (W + 0.5) P / 1000 deaths; if no integer lies in [lo, hi], floor(lo) passes when lo - floor(lo) < ceil(hi) - hi, ceil(hi) when greater, both on an exact tie; the Holy See (lo 8.16, hi 8.86 at about 696 persons) passes at 9 and its 10 deaths of #1708's run still fail; every other limit unchanged (#1734)](../rfcs/0563-carried-totals-one-level-up.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0941"
+topic = "[A country that WPP splits (PARTS) takes the life table of its parts' pooled rates in bands 5-9 to 100 and over: with P_k part k's WPP 2000 persons of the sex in the band (of the sex where no part has any there), m = sum P_k m_k / sum P_k and the exit rate x = sum P_k x_k / sum P_k, x_k = l_k,b+1 m_k / (l_k,b - l_k,b+1) (1 / 5 where m_k is zero, an error where m_k is positive and l_k does not fall), l_b+1 = l_b x / (m + x), L_b = l_b / (m + x), the open band L = l / m and e_100 = 1 / m (an error where m is zero), e_x = T_x / l_x; Preston et al.'s q with the deaths-weighted a, as WPP builds its aggregates; replaces ADR 0913's averaging of l and e by persons, its CDR comparator kept (#1735)](../rfcs/0564-combined-life-table-of-a-split-country.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0942"
+topic = "[A PARTS country's rows of ages 0 and 1 and its band 0-4 are one life table with its bands above: each part's band 0-4 persons of the sex split into exposures at ages 0 and 1-4 in the ratio of its L_0 to L_1-4, m_0 and m_1-4 and the exits l_1 / L_0 and l_5 / L_1-4 pooled over them as ADR 0941 pools a band, L_0 = 1 / (m_0 + x_0), l_1 = x_0 L_0, L_1-4 = l_1 / (m_1-4 + x_1), l_5 = x_1 L_1-4, the table's band-0 rate (1 - l_5) / (L_0 + L_1-4) as ADR 0897's; births summed; replaces ADR 0920's averaging by persons (#1735)](../rfcs/0564-combined-life-table-of-a-split-country.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0943"
+topic = "[A pack country with one source economy that has a WPP 2000 table, rows of ages 0 and 1 and persons keeps that part's l, e and rows bit for bit and its m through ADR 0941's expression, as built before RFC 0564 (#1735)](../rfcs/0564-combined-life-table-of-a-split-country.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "0944"
+topic = "[ADRs 0941 to 0943 are held to, fixed before the code: on a synthetic two-part country the combined e0 equals the e0 implied by its own l and m and the stationary e0 of its life flows (ADR 0923) within 1e-9 years, failing under ADR 0913's averaging; its band m above 0-4 unchanged bit for bit, each band's q Preston et al.'s with the deaths-weighted a within 1e-12, its band 0-4 deaths kept within 1e-12; a one-part country bit for bit; the builder refuses a split country off the e0 identity by more than 1e-9 years; ADR 0898's limits unchanged, the full pack rebuilt and measured owner-side with YUG, SDN and ANT reported; no golden move, the committed CI pack having no split country (#1735)](../rfcs/0564-combined-life-table-of-a-split-country.md)"
 sections = "6.2"
 status = "accepted"

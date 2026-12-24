@@ -225,47 +225,6 @@ pub fn life(national: &[Table; 2], infant: &[Infant; 2], births: f64) -> Result<
     Ok(out)
 }
 
-/// The rows of ages 0 and 1 of a pack country's source economies `parts` (ADR 0920), by sex
-/// over the parts with rows and a population: each value weighted by the part's WPP 2000
-/// persons of that sex, as [`country_tables`] weights l and e.
-pub fn country_infant(
-    parts: &[String],
-    rows: &InfantRows,
-    population: &BTreeMap<String, BySexBand>,
-) -> Result<[Infant; 2], String> {
-    let found: Vec<(&[Infant; 2], &BySexBand)> = parts
-        .iter()
-        .filter_map(|p| Some((rows.countries.get(p)?, population.get(p)?)))
-        .collect();
-    if found.is_empty() {
-        return Err(format!(
-            "no WPP 2000 rows of ages 0 and 1 and population for {parts:?}"
-        ));
-    }
-    let mut out = [Infant {
-        m0: 0.0,
-        l1: 0.0,
-        big_l0: 0.0,
-        m1: 0.0,
-        big_l1: 0.0,
-    }; 2];
-    for (s, o) in out.iter_mut().enumerate() {
-        let total: f64 = found.iter().map(|(_, p)| p[s].iter().sum::<f64>()).sum();
-        if total <= 0.0 {
-            return Err(format!("{parts:?}: no population of sex {s}"));
-        }
-        for (r, p) in &found {
-            let w = p[s].iter().sum::<f64>() / total;
-            o.m0 += w * r[s].m0;
-            o.l1 += w * r[s].l1;
-            o.big_l0 += w * r[s].big_l0;
-            o.m1 += w * r[s].m1;
-            o.big_l1 += w * r[s].big_l1;
-        }
-    }
-    Ok(out)
-}
-
 /// ADR 0919's births of a pack country: `births`, those of the WPP rows its cohorts use (summed
 /// over a `PARTS` country's parts, ADR 0920), times the country's persons aged 0 to 4,
 /// `persons_0`, over those rows' persons aged 0 to 4, `rows_0`: a country with the rows to
@@ -714,21 +673,78 @@ pub fn world_row(world: &[Table; 2], infant: &[Infant; 2]) -> Result<CountryMort
     })
 }
 
-/// The life tables of a pack country's source economies `parts`, by sex over the parts with a
-/// table: l and e averaged by each part's WPP 2000 population of that sex (l_0 kept at 1), m
-/// by its population of that sex and band.
+/// ADR 0944: the builder refuses a split country whose e0 is off the e0 its own l and m
+/// imply by more than this many years.
+pub const E0_IDENTITY_TOLERANCE: f64 = 1e-9;
+
+/// The e0 that the life table `t` implies from its own l and m, `sum_b (l_b - l_{b+1}) / m_b +
+/// l_100 e_100`, a band without deaths living `5 l_b`: the stationary e0 of its death rates and
+/// of the exits `l_{b+1} m_b / (l_b - l_{b+1})` (ADRs 0918, 0923, 0944).
+pub fn implied_e0(t: &Table) -> f64 {
+    let mut e = 0.0;
+    for b in 0..EDGES - 1 {
+        e += if t.m[b] > 0.0 {
+            (t.l[b] - t.l[b + 1]) / t.m[b]
+        } else {
+            5.0 * t.l[b]
+        };
+    }
+    e + t.l[EDGES - 1] * t.e[EDGES - 1]
+}
+
+/// The rates of one band pooled over a split country's parts (ADR 0941): `sum_k w_k r_k / sum_k
+/// w_k` of each part's `(death rate, exit rate)`.
+fn pooled(parts: &[(f64, f64, f64)]) -> (f64, f64) {
+    let w: f64 = parts.iter().map(|p| p.0).sum();
+    let m = parts.iter().map(|p| p.0 * p.1).sum::<f64>() / w;
+    let x = parts.iter().map(|p| p.0 * p.2).sum::<f64>() / w;
+    (m, x)
+}
+
+/// A part's exit rate from band `b` of its table `t` (ADRs 0918, 0941): `l_{b+1} m_b / (l_b -
+/// l_{b+1})`, `1 / 5` where `m_b` is zero, an error where `m_b` is positive and l does not fall.
+fn band_exit(t: &Table, b: usize) -> Result<f64, String> {
+    let d = t.l[b] - t.l[b + 1];
+    match (t.m[b] > 0.0, d > 0.0) {
+        (false, _) => Ok(0.2),
+        (true, true) => Ok(t.l[b + 1] * t.m[b] / d),
+        (true, false) => Err(format!(
+            "band {b}: death rate {} where survivorship does not fall",
+            t.m[b]
+        )),
+    }
+}
+
+/// The life tables and rows of ages 0 and 1 of a pack country's source economies `parts`, by
+/// sex over the parts with a table, rows and persons (RFC 0564). One part keeps its l, e and
+/// rows, and its m through the expression below, bit for bit (ADR 0943). Two or more take the
+/// life table of their pooled rates (ADRs 0941, 0942): each band's death rate and exit rate to
+/// the next band averaged over the parts by their WPP 2000 persons of the sex in the band (of
+/// the sex where no part has any there), ages 0 and 1 to 4 over band 0-4's persons split in the
+/// ratio of each part's `L_0` to `L_{1-4}`; then `l_{b+1} = l_b x / (m + x)`, `L_b = l_b / (m +
+/// x)`, the open band `L = l / m`, `e_100 = 1 / m`, `e_x = T_x / l_x`, band 0-4's rate `(1 -
+/// l_5) / (L_0 + L_{1-4})` (ADR 0897). An error where a part's table or rows are not a life
+/// table's, or the result misses the e0 identity by more than [`E0_IDENTITY_TOLERANCE`] (ADR
+/// 0944).
 pub fn country_tables(
     parts: &[String],
     tables: &LifeTables,
+    rows: &InfantRows,
     population: &BTreeMap<String, BySexBand>,
-) -> Result<[Table; 2], String> {
-    let found: Vec<(&[Table; 2], &BySexBand)> = parts
+) -> Result<([Table; 2], [Infant; 2]), String> {
+    let found: Vec<(&[Table; 2], &[Infant; 2], &BySexBand)> = parts
         .iter()
-        .filter_map(|p| Some((tables.countries.get(p)?, population.get(p)?)))
+        .filter_map(|p| {
+            Some((
+                tables.countries.get(p)?,
+                rows.countries.get(p)?,
+                population.get(p)?,
+            ))
+        })
         .collect();
     if found.is_empty() {
         return Err(format!(
-            "no WPP 2000 life table and population for {parts:?}"
+            "no WPP 2000 life table, rows of ages 0 and 1 and population for {parts:?}"
         ));
     }
     let mut out = [0, 1].map(|_| Table {
@@ -736,32 +752,112 @@ pub fn country_tables(
         e: [0.0; EDGES],
         m: [0.0; EDGES],
     });
+    let mut infant = *found[0].1;
     for (s, o) in out.iter_mut().enumerate() {
-        let total: f64 = found.iter().map(|(_, p)| p[s].iter().sum::<f64>()).sum();
+        let total: f64 = found.iter().map(|(_, _, p)| p[s].iter().sum::<f64>()).sum();
         if total <= 0.0 {
             return Err(format!("{parts:?}: no population of sex {s}"));
         }
-        for (t, p) in &found {
-            let w = p[s].iter().sum::<f64>() / total;
-            for i in 0..EDGES {
-                o.l[i] += w * t[s].l[i];
-                o.e[i] += w * t[s].e[i];
-            }
-        }
-        o.l[0] = 1.0;
+        // each part's weight in band i: its persons there, else its persons of the sex
+        let weights = |i: usize| -> Vec<f64> {
+            let band: f64 = found.iter().map(|(_, _, p)| p[s][i]).sum();
+            found
+                .iter()
+                .map(|(_, _, p)| {
+                    if band > 0.0 {
+                        p[s][i]
+                    } else {
+                        p[s].iter().sum::<f64>()
+                    }
+                })
+                .collect()
+        };
+        // ADR 0941's m, which is the expression of ADR 0913 kept bit for bit (ADR 0943)
         for i in 0..EDGES {
-            let band: f64 = found.iter().map(|(_, p)| p[s][i]).sum();
+            let band: f64 = found.iter().map(|(_, _, p)| p[s][i]).sum();
             o.m[i] = if band > 0.0 {
-                found.iter().map(|(t, p)| p[s][i] * t[s].m[i]).sum::<f64>() / band
+                found
+                    .iter()
+                    .map(|(t, _, p)| p[s][i] * t[s].m[i])
+                    .sum::<f64>()
+                    / band
             } else {
                 found
                     .iter()
-                    .map(|(t, p)| p[s].iter().sum::<f64>() / total * t[s].m[i])
+                    .map(|(t, _, p)| p[s].iter().sum::<f64>() / total * t[s].m[i])
                     .sum()
             };
         }
+        if let [(t, r, _)] = found[..] {
+            o.l = t[s].l;
+            o.e = t[s].e;
+            infant[s] = r[s];
+            continue;
+        }
+        let name = |e: String| format!("{parts:?} sex {s}: {e}");
+        // ADR 0942: ages 0 and 1 to 4 over band 0-4's persons split by each part's L_0 : L_1-4
+        let w0 = weights(0);
+        let mut age0 = Vec::with_capacity(found.len());
+        let mut age1 = Vec::with_capacity(found.len());
+        for ((t, r, _), &w) in found.iter().zip(&w0) {
+            let r = r[s];
+            let young = r.big_l0 + r.big_l1;
+            if !(r.big_l0 > 0.0 && r.big_l1 > 0.0 && young.is_finite() && r.l1 > 0.0) {
+                return Err(name(format!("rows of ages 0 and 1 {r:?}")));
+            }
+            age0.push((w * r.big_l0 / young, r.m0, r.l1 / r.big_l0));
+            age1.push((w * r.big_l1 / young, r.m1, t[s].l[1] / r.big_l1));
+        }
+        let (m0, x0) = pooled(&age0);
+        let big_l0 = 1.0 / (m0 + x0);
+        let l1 = x0 * big_l0;
+        let (m1, x1) = pooled(&age1);
+        let big_l1 = l1 / (m1 + x1);
+        let l5 = x1 * big_l1;
+        infant[s] = Infant {
+            m0,
+            l1,
+            big_l0,
+            m1,
+            big_l1,
+        };
+        let mut big_l = [0.0; EDGES];
+        o.l[0] = 1.0;
+        o.l[1] = l5;
+        big_l[0] = big_l0 + big_l1;
+        o.m[0] = (1.0 - l5) / big_l[0];
+        // ADR 0941: bands 5-9 to 95-99, then the open band
+        for (b, lived) in big_l.iter_mut().enumerate().take(EDGES - 1).skip(1) {
+            let w = weights(b);
+            let mut band = Vec::with_capacity(found.len());
+            for ((t, _, _), &w) in found.iter().zip(&w) {
+                band.push((w, t[s].m[b], band_exit(&t[s], b).map_err(name)?));
+            }
+            let x = pooled(&band).1;
+            let out_rate = o.m[b] + x;
+            o.l[b + 1] = o.l[b] * x / out_rate;
+            *lived = o.l[b] / out_rate;
+        }
+        let open = o.m[EDGES - 1];
+        if open.is_nan() || open <= 0.0 {
+            return Err(name(format!("open band death rate {open}")));
+        }
+        big_l[EDGES - 1] = o.l[EDGES - 1] / open;
+        let mut lived = 0.0;
+        for i in (0..EDGES).rev() {
+            lived += big_l[i];
+            o.e[i] = lived / o.l[i];
+        }
+        o.e[EDGES - 1] = 1.0 / open;
+        let gap = o.e[0] - implied_e0(o);
+        if gap.is_nan() || gap.abs() > E0_IDENTITY_TOLERANCE {
+            return Err(name(format!(
+                "e0 {} is {gap} years off the e0 of its own l and m",
+                o.e[0]
+            )));
+        }
     }
-    Ok(out)
+    Ok((out, infant))
 }
 
 /// One row per country of `codes` (ADRs 0734, 0735, 0742): its own, else that of the country
