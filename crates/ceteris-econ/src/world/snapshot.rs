@@ -526,6 +526,9 @@ impl Encode for EconWorld {
         if let Some(f) = &self.firms {
             f.encode(e);
         }
+        if self.markets.markdowns {
+            e.u32(MARKDOWNS_TAG);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {
@@ -546,6 +549,8 @@ impl Encode for EconWorld {
 
 /// Tag of the household-weights section a snapshot carries after a demand-shift edit (ADR 0422).
 pub(super) const DEMAND_TAG: u32 = 0x3A6E_6F06;
+/// Marks a world whose sellers mark down excess stock (RFC 0592).
+pub(super) const MARKDOWNS_TAG: u32 = 0x3A6E_6F0C;
 
 pub(super) fn expect_len(what: &str, got: usize, want: usize) -> Result<(), DecodeError> {
     if got == want {

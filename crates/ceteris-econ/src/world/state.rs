@@ -25,6 +25,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || consumption_next(d)
         || banks_next(d)
         || firms_next(d)
+        || markdowns_next(d)
         || demand_next(d)
         || crate::money_scale::pending_next(d)
         || crate::events::next(d)
@@ -36,6 +37,10 @@ fn consumption_next(d: &Decoder) -> bool {
 
 fn firms_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::entry_exit::SNAPSHOT_TAG as usize)
+}
+
+fn markdowns_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(MARKDOWNS_TAG as usize)
 }
 
 fn banks_next(d: &Decoder) -> bool {
@@ -554,6 +559,10 @@ impl State for EconWorld {
         } else {
             None
         };
+        if markdowns_next(d) {
+            d.u32()?;
+            markets.markdowns = true;
+        }
         let within = if demand_next(d) {
             d.u32()?;
             let within = (0..self.inputs.n_countries())

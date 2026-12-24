@@ -751,6 +751,38 @@ fn entry_exit_switches_on() {
     assert_ne!(markets_after(on), markets_after(off));
 }
 
+/// Markdowns (RFC 0592) need no pack table. Doubled border costs leave exporters with stock they cannot
+/// sell, and marking it down lowers prices and keeps households out of debt.
+#[test]
+fn markdowns_switch_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let codes = benchmark::codes(&pack).unwrap();
+    let shocks = shock::parse("border 2\n", &codes, benchmark::n_goods(&pack).unwrap()).unwrap();
+    let off = benchmark::world(&pack, &shocks, None).unwrap();
+    let mut on = off.clone();
+    apply_edit(&mut on, &switch("section.markdowns")).unwrap();
+    let after = |w: EconWorld| {
+        let mut sim = Sim::new(w, schedule(), SEED);
+        for _ in 0..60 {
+            sim.step().expect("invariants hold");
+        }
+        let w = sim.world();
+        let owed: i64 = (w.layout().accounts.pop.iter())
+            .map(|&a| (-w.ledger.money(a)).max(0))
+            .sum();
+        (w.world_price_index(), owed)
+    };
+    let (off, on) = (after(off), after(on));
+    eprintln!(
+        "price index {} and {}, household debt {} and {}",
+        off.0, on.0, off.1, on.1
+    );
+    assert!(on.0 < off.0, "{off:?} {on:?}");
+    assert!(on.1 < off.1 / 2, "{off:?} {on:?}");
+}
+
 /// The energy wedges (system 233) from `econ_energy_wedges` (RFC 0582), with the fiscal system. The
 /// CI pack has no table yet (#949), so without one the switch is refused by name and the run starts
 /// from a made-up one: fuel taxes of 1.5% of GDP, but in the first country 5%, more than all its

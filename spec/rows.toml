@@ -6145,3 +6145,15 @@ rows = "1029"
 topic = "[Banks' premium for the capital they lack is paid by their borrowers and enters the credit spread of ADR 0231's cost of capital as the mean over a country's banks, so the 7.4 order rule cuts investment (#575)](../rfcs/0591-bank-capital-and-the-loan-rate.md)"
 sections = "7.4, 9.11"
 status = "accepted"
+
+[[entry]]
+rows = "1030"
+topic = "[Sellers with too much stock cut its price by up to P223, 2.75% a month, below expected inflation until it clears, whatever the flow of excess demand (Kim 2021); behind `section.markdowns` (#985)](../rfcs/0592-markdowns-on-excess-stock.md)"
+sections = "8.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1031"
+topic = "[Markdowns start above P224, twice the target stock, and are whole at four times it, outside every US stock-to-sales ratio since 1992, so ordinary months do not change (#985)](../rfcs/0592-markdowns-on-excess-stock.md)"
+sections = "8.2, 17.1"
+status = "accepted"
