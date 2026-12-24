@@ -240,10 +240,12 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "population" => {
             if on && w.pop.is_none() {
-                w.pop = Some(population(w.inputs()).ok_or_else(|| EditError::NoTable {
+                let pop = population(w.inputs()).ok_or_else(|| EditError::NoTable {
                     target: target.to_string(),
                     table: "econ_cohorts".into(),
-                })?);
+                })?;
+                w.people.follow(&pop.1);
+                w.pop = Some(pop);
             }
             Ok(())
         }
@@ -705,7 +707,16 @@ mod tests {
                 let at = lay.pigl_at(inp, &w.params, i, &price);
                 let money = lay.spend_in_full(inp, k, c, true);
                 assert!(money > c, "{k}: no investment share kept");
-                lay.pop_demand_at(inp, k, &at, &price, money, true, &mut out);
+                lay.pop_demand_at(
+                    inp,
+                    k,
+                    &at,
+                    &price,
+                    money,
+                    true,
+                    inp.pops.population[k],
+                    &mut out,
+                );
                 let spent: f64 = out.iter().zip(&price).map(|(q, p)| q * p).sum();
                 assert!((spent - c).abs() <= 1e-9 * c, "{k}: spent {spent}");
             }

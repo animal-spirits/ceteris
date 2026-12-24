@@ -59,6 +59,8 @@ no coupling here.
 | 19 | edit → finance (currencies, 230) | common stress | a `currency_union.*` edit rewrites currencies, bank regimes and neutral-rate filters | `EconWorld::enter_union` | `section.currencies` (and monetary) | `union_entry_passes_the_regime_to_the_heir` (world.rs) |
 | 20 | finance (230, 232, expected inflation) → economy (234) | domino | the quarter's mean policy rate, the corporate tax rate and expected inflation set the user cost of capital; with profit and capital they set each pipeline's order | `systems::investment_observation`, `investment_rule::OrderRule::step` | `section.investment_rule` (needs `section.capital`; rates with `section.monetary`, tax with `with_fiscal`) | `policy_rate_rise_lowers_orders` (investment_rule.rs, unit); `investment_rule_switches_on_over_capital_and_resumes_mid_quarter` (sections.rs) |
 | 21 | finance (232) → economy | domino | public capital over its reference path multiplies A (ADR 0977) | `systems::drift` (E0) | `with_fiscal`, `section.fiscal`; moves with a `spending.<country>.5` edit | `infrastructure_raises_output_along_the_stock` (world/tests/rfc0577.rs) |
+| 22 | demography (220, 227) → economy | feedback, with 14 and 23 | the cohorts, as each pop's labour force and heads (ADRs 1004, 1005) | `People::read` (E0), then `labour`, `demand`, `distribute`, `systems::fiscal` | `section.population` | `the_workforce_follows_the_cohorts`, `more_people_make_more_at_a_lower_wage` (world.rs) |
+| 23 | economy → demography (223) | feedback, with 22 | income (E4) and education spending (232) per head set the progression response (#1647) | `pop::Drivers::measure` | `section.population`, spending with `section.fiscal` | `education_drivers_take_the_first_year_as_reference_and_spending_needs_fiscal` (world.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by
@@ -81,6 +83,4 @@ The module SPECs name these couplings; no system implements them yet.
 | finance (230) → economy | policy rates feed credit and demand (9.9; #543) | rates reach the economy only through the investment order (row 20); credit and demand do not read them |
 | finance (232) → health | budget sets coverage (`specs/pop/SPEC.md`) | coverage is fixed at construction |
 | health → economy | disease lowers labour (`Disease::labour_factor`) | not called |
-| demography → economy | the population is E1's labour supply (`specs/pop/SPEC.md`) | E1 reads the pack's labour force |
-| economy → demography (220) | income and education spending update progression ratios (#1293) | not updated from E4 |
 | economy → finance | firm entry, exit and zombies from bank capital (D2) | `entry_exit.rs` not in the tick |

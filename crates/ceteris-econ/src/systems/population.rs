@@ -41,7 +41,7 @@ fn education_income(w: &mut EconWorld) {
         let paid: Vec<f64> = pops.iter().map(|&k| w.income[k as usize]).collect();
         let heads: Vec<f64> = pops
             .iter()
-            .map(|&k| inp.pops.population[k as usize])
+            .map(|&k| w.people.population[k as usize])
             .collect();
         income[c] = fixed_sum(&paid) / level[c];
         persons[c] = fixed_sum(&heads);

@@ -166,8 +166,10 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                 let k = k as usize;
                 if flow == DIVIDEND && !inp.pops.dividend.is_empty() {
                     inp.pops.dividend[k]
-                } else {
+                } else if flow == DIVIDEND {
                     inp.pops.population[k]
+                } else {
+                    w.people.population[k]
                 }
             });
             let total = w.ledger.money_wide(payer);

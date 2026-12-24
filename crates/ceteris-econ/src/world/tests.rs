@@ -548,13 +548,86 @@ fn population_off_adds_nothing_to_the_snapshot() {
     let off = world();
     let on = population_sim();
     assert!(canonical(0, on.world()).len() > canonical(0, &off).len());
-    // the economy's own columns are untouched by the extra system
+}
+
+/// The workforce follows the cohorts (RFC 0583, #1293): the first month has the pack's people, bit
+/// for bit, and later ones the pack's participation on the persons then of working age, which
+/// moves the economy. The numbers survive a snapshot.
+#[test]
+fn the_workforce_follows_the_cohorts() {
     let mut a = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
-    a.run_until(6).unwrap_or_else(|v| panic!("{v}"));
     let mut b = population_sim();
-    b.run_until(6).unwrap_or_else(|v| panic!("{v}"));
-    assert_eq!(a.world().wage, b.world().wage);
+    let workers = |s: &Sim<EconWorld>, i: usize| {
+        let (_, cohorts) = s.world().pop.as_ref().unwrap();
+        cohorts.in_bands(i, crate::pop::WORKING_BANDS) as f64
+    };
+    let start: Vec<f64> = (0..world().inputs().n_provinces())
+        .map(|i| workers(&b, i))
+        .collect();
+    a.run_until(1).unwrap_or_else(|v| panic!("{v}"));
+    b.run_until(1).unwrap_or_else(|v| panic!("{v}"));
+    assert_eq!(a.world().people.labour_force, b.world().people.labour_force);
     assert_eq!(a.world().income, b.world().income);
+    b.run_until(30).unwrap_or_else(|v| panic!("{v}"));
+    let before: Vec<f64> = (0..start.len()).map(|i| workers(&b, i)).collect();
+    a.run_until(31).unwrap_or_else(|v| panic!("{v}"));
+    b.run_until(31).unwrap_or_else(|v| panic!("{v}"));
+    let w = b.world();
+    for i in 0..start.len() {
+        let lf = |p: &crate::people::People| p.labour_force[w.layout.pops(i)].iter().sum::<f64>();
+        let ratio = lf(&w.people) / lf(&a.world().people);
+        // the toy's levels do not change alike, so the ratio is near the persons', not at it
+        assert!(
+            (ratio / (before[i] / start[i]) - 1.0).abs() < 0.05,
+            "province {i}: labour force x{ratio}, persons x{}",
+            before[i] / start[i]
+        );
+        assert!(ratio != 1.0);
+    }
+    assert_ne!(a.world().wage, w.wage);
+    let (_, back) = round_trip(w);
+    assert_eq!(back.people, w.people);
+}
+
+/// A tenth more people in one country, at the same money: more work is done there, more is made,
+/// and the wage is lower than without them.
+#[test]
+fn more_people_make_more_at_a_lower_wage() {
+    let run = |more: bool| {
+        let w = world();
+        let (_, c) = crate::pop::toy(w.inputs().n_provinces(), w.inputs().n_countries());
+        let mut w = w.with_population(crate::pop::Demography::default(), c);
+        if more {
+            let own: Vec<bool> = (0..w.inputs.n_provinces())
+                .map(|i| w.inputs.country_of(i) == 0)
+                .collect();
+            let (_, c) = w.pop.as_mut().unwrap();
+            let n = c.counts().iter().enumerate().map(|(j, &n)| {
+                let grown = own[j / crate::pop::CELLS];
+                if grown { n + n / 10 } else { n }
+            });
+            let n = n.collect();
+            c.replace_counts(n);
+        }
+        let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+        sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world();
+        let (output, potential) = crate::systems::output_and_potential(w);
+        let own = (0..w.inputs.n_provinces()).filter(|&i| w.inputs.country_of(i) == 0);
+        let (mut bill, mut work) = (0.0, 0.0);
+        for i in own {
+            let l = w.employment[w.layout.enterprises(i)].iter().sum::<f64>();
+            bill += w.wage[i] * l;
+            work += l;
+        }
+        [output[0], work, bill / work, potential[0]]
+    };
+    let (few, many) = (run(false), run(true));
+    let change = [0, 1, 2, 3].map(|k| 100.0 * (many[k] / few[k] - 1.0));
+    eprintln!("output, work, wage and potential with a tenth more people: {change:?}%");
+    assert!(change[0] > 0.0 && change[1] > change[0] && change[2] < 0.0);
+    // what a tenth more labour can make: more than now, and less than a tenth
+    assert!(change[3] > change[0] && change[3] < 10.0);
 }
 
 #[test]
@@ -565,6 +638,7 @@ fn population_state_round_trips() {
     let (bytes, back) = round_trip(w);
     assert_eq!(canonical(12, &back), bytes);
     assert_eq!(back.pop, w.pop);
+    assert_eq!(back.people, w.people);
 }
 
 fn disease_sim(incidence: f64) -> Sim<EconWorld> {
@@ -2036,7 +2110,16 @@ fn capital_orders_take_over_the_pops_investment_spending() {
         spent[c] += lay.pigl[c].inv.iter().sum::<f64>() * money;
         let saved = lay.pigl[c].inv.iter().sum::<f64>();
         for (firms_invest, kept) in [(false, 0.0), (true, saved)] {
-            lay.pop_demand_at(inp, k, &at, price, money, firms_invest, &mut x);
+            lay.pop_demand_at(
+                inp,
+                k,
+                &at,
+                price,
+                money,
+                firms_invest,
+                inp.pops.population[k],
+                &mut x,
+            );
             let total: f64 = (0..ng).map(|g| x[g] * price[g]).sum();
             let want = money * (1.0 - kept);
             assert!(

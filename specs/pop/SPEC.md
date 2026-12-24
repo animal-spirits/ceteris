@@ -63,8 +63,19 @@ fixture carries the same tables. A missing column in a source fails the build.
 | `econ_progression.arrow` | country, sex, start band 2..6 | rho into education 1, 2, 3 (ADR 0720, the record) and rate into 1, 2, 3: start band 2 the fitted entry split `r_k` (ADR 0731), bands 3..6 the fitted yearly rates `m_{b,k}` (ADR 0730); clamped ratios and rates counted in the build log |
 | `econ_headship.arrow` | country, band 0..20, sex | `h` (households per person, in [0, 1], zero in bands 0 to 2), `year` of the census (0 on a fallback row), Boolean `fallback` (the rates are a group's, not the country's own); a country split from both-sex rows or scaled from all-ages households has its own `year` and `fallback` false; the build log counts the records (those scaled from all-ages households among them, which count toward the data test's floor of 50), the fallback levels, the clamped bands, the unusable records and the records with groups that leave out sizes (ADR 0775), and names the split and scaled countries with their group's level (RFC 0497, ADRs 0767, 0771, 0772) |
 
-Derived, not stored: working-age population, labour force (age-band participation), households,
-effective labour supply per province and skill (feeds econ's L^s).
+Derived, not stored: working-age population and households.
+
+**Labour force and heads (RFC 0583, `people.rs`).** Every month opens by reading the econ pops, one per
+province and level (below secondary with none, secondary, tertiary), off the cohorts. A pop's labour force is
+the pack's times its persons aged 15 to 64 now over those at the switch, so its participation rate holds
+(ADR 1004). Its heads are the pack's times its adults (15 and over) now over then, and a province's pops are
+then scaled so that all its heads move with its persons, children included (ADR 1005). Where the start had
+nobody at a level, those who come join at the province's heads and labour force per person. A pop never
+falls below one person, or its start where that is less (marked shortcut: an emptied province keeps a
+token of labour, so that its market clears). `L^s_i = sum_k e_k LF_k` follows. Labour (E1), the pops' demand per person
+(E3), transfers, the rebate and one-off payments by head (E4, 232) read them; shares in profits stay the owners' of 2000,
+and potential output is at the natural-rate employment of the labour supply of the month (ADR 1006). They are
+state, in the snapshot after the population section.
 
 **Run switch (RFC 0373, ADRs 0417, 0418; #729).** The tick-0 module-switch edit
 `section.population` builds the section from these tables (`ceteris_econ_io::population`); a
@@ -83,8 +94,8 @@ fertility at its country's `econ_fertility` TFR and mu by education, with tempo 
 `mu_rate` zero (P165 is not built); progression at its country's `econ_progression` rates and
 entry split, with P164's elasticities at zero, the register's prior (the fitted rates at
 f = 1), until Branch A calibrates the response (marked shortcut, #209). alpha holds its 2000
-level, as nothing yet ties it to income or health spending (#1293). Nothing reads households
-yet, and E1 reads labour supply from the pack inputs (#1293).
+level, as nothing yet ties it to income or health spending (#1783). Nothing reads households
+yet.
 
 **Bounds (ADR 0236).** With 4,594 provinces: 4,594 x 22 x 2 x 4 = 808,544 cells (ADR 0919), 6.5 MB as `u64`
 (three per-cell scratch arrays for flows double it). The size is constant to 2150: cells are
@@ -367,9 +378,8 @@ capacity (P163). Lives in `ceteris-econ`, not here; listed for the test plan.
 
 System IDs 220 to 229 are reserved for population (econ holds 201 to 210). Five are built (ADRs
 0666, 0791); 221, 222, 224, 226 and 228 stay reserved. They run after E4 (income is known) and
-before monetary policy, FX, fiscal and investment (230 to 234), so the next tick's E1 can see the
-population they leave (ADR 0665); as built E1 still reads labour supply from the pack inputs
-(#1293). System 223 is annual in month 0 (`Cadence::Annual { month: 0 }`, the ageing tick
+before monetary policy, FX, fiscal and investment (230 to 234), so the next tick's E1 sees the
+population they leave (ADR 0665; Labour force and heads, above). System 223 is annual in month 0 (`Cadence::Annual { month: 0 }`, the ageing tick
 `tick % 12 == 0`) and runs first; the others are monthly. Schedule order is the order of the
 table, not ID order.
 

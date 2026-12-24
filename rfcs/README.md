@@ -563,6 +563,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0580 | [Switching migration on](0580-switching-migration-on.md) | accepted | ADRs 0989 to 0993 |
 | 0581 | [Switching settlement on](0581-switching-settlement-on.md) | accepted | ADRs 0994 to 0998 |
 | 0582 | [Switching fuel taxes on](0582-switching-fuel-taxes-on.md) | accepted | ADRs 0999 to 1003 |
+| 0583 | [The workforce follows the cohorts](0583-workforce-from-the-cohorts.md) | accepted | ADR 1004, ADR 1005, ADR 1006 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |

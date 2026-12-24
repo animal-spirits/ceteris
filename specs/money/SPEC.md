@@ -143,7 +143,8 @@ row per covered economy and a source per value, the United States' for every oth
 as filtered at Y-1 Q3 with z0 = r*0 - c g0 and the predicted covariance `F P F' + Q` (ADRs 0878,
 0900), and HLW's COVID terms off (ADR 0879). `y_t` is the log of
 the area's real value added over its potential, value added at every enterprise's
-natural-rate employment L0 under the tick's productivity and capital (`A VA0`), and the base of
+natural-rate employment L0 under the tick's productivity and capital (`A VA0`), L0 moving with the
+province's labour supply where population is on (ADR 1006), and the base of
 HLW's output is real value added at the first step (ADR 0686). Each bank's 2000 values
 come from the pack table `econ_monetary`, one row per currency (ADR 0682): its regime and anchor
 derived from wb-gem's 1998 and 1999 official rates by Shambaugh's (2004) 2% band against a larger

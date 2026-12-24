@@ -70,8 +70,8 @@ month 0 (223, right before demography, ADR 0791); every other econ system is mon
 16. Accounting assertions; metrics; snapshot if t mod 12 = 0.
 
 Demography and migration follow the payouts and precede finance (ADR 0665), so the next tick's
-labour market can see the population they leave. As built it does not yet: E1 reads its labour
-supply from the pack inputs, not the cohorts (#1293).
+labour market sees the population they leave: with population on, each month opens by reading every
+pop's heads and labour force off the cohorts (ADRs 1004, 1005).
 
 ### 4.5 Determinism
 

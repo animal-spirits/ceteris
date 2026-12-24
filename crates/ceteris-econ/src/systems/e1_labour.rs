@@ -219,6 +219,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     } else {
         Vec::new()
     };
+    let people = &w.people;
     let (demand, stock, trade) = (&w.markets.demand, &w.markets.inventory, &w.trade);
     let nt = inp.goods.traded;
     let results: Vec<PerProvince<T>> = (0..inp.n_provinces())
@@ -226,7 +227,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .map(|i| {
             let c = inp.country_of(i);
             let u_star = inp.countries.u_star[c];
-            let supply = lay.labour_supply[i];
+            let supply = people.supply[i];
             let c = |x: f64| T::cst(x);
             let row = i * ng..(i + 1) * ng;
             let p = &price[row.clone()];
@@ -530,9 +531,9 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         w.wage[i] = w1;
         w.wage_clip_ticks[i] += u32::from(clipped);
         w.employment[lay.enterprises(i)].copy_from_slice(&l);
-        let employed = T::fixed_sum(&l) / T::cst(lay.labour_supply[i]);
+        let employed = T::fixed_sum(&l) / T::cst(w.people.supply[i]);
         for k in lay.pops(i) {
-            w.employed[k] = T::cst(inp.pops.labour_force[k]) * employed;
+            w.employed[k] = T::cst(w.people.labour_force[k]) * employed;
         }
     }
 }

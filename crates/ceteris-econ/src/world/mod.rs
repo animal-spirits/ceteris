@@ -36,6 +36,7 @@ use crate::flows::FlowWindow;
 use crate::inputs::{EconInputs, MarketElasticity, network_digest};
 use crate::migration::Migration;
 use crate::params::{EconParams, Pigl, Technology, Transfers};
+use crate::people::People;
 use crate::pop::{Cohorts, Demography};
 use crate::settlement::Settlement;
 use crate::wagegrid::WageGrid;
@@ -294,6 +295,9 @@ pub struct EconWorld<T: Real = f64> {
     /// Population on the monthly clock (P4, system 220): the mechanisms and the cohort cells.
     /// `None` is the status quo; the snapshot then has no population section.
     pub pop: Option<(Demography, Cohorts)>,
+    /// Heads and labour force of each pop: the pack's, or with `pop` those the cohorts held when
+    /// the tick opened (RFC 0583). In the snapshot after the population section.
+    pub people: People,
     /// Internal migration and admissions (P4 D1/D2, system 227); needs `pop`. `None` is off and
     /// adds nothing to the snapshot.
     pub migration: Option<Migration>,

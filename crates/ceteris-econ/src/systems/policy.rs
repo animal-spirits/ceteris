@@ -34,18 +34,26 @@ fn price_levels_by(w: &EconWorld, group: &[u32]) -> Vec<f64> {
 
 /// Each country's real value added at this tick's employment and its potential, value added
 /// at every enterprise's natural-rate employment L0 (ADR 0686), both under this tick's
-/// productivity and capital. At L = L0 the production function gives A VA0 exactly.
+/// productivity and capital. At L = L0 the production function gives A VA0 exactly. With
+/// population on, L0 moves with the province's labour supply (ADR 1006).
 pub fn output_and_potential(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
     let inp = &*w.inputs;
     let nc = inp.n_countries();
     let r = rho(w.seeds.param::<f64>("econ.sigma_fl", w.params.sigma_fl));
     let (mut output, mut potential) = (vec![0.0; nc], vec![0.0; nc]);
     for (e, &l) in w.employment.iter().enumerate() {
-        let c = inp.country_of(inp.enterprises.province[e] as usize);
+        let i = inp.enterprises.province[e] as usize;
+        let c = inp.country_of(i);
         let (a, l0) = tech(inp, &w.scratch.drift, &w.scratch.cap, e);
         let va0 = inp.enterprises.va0[e];
-        output[c] += value_added(a, va0, l0, inp.ent_s_l(e), r, l);
-        potential[c] += a * va0;
+        let at = |l: f64| value_added(a, va0, l0, inp.ent_s_l(e), r, l);
+        output[c] += at(l);
+        let (now, base) = (w.people.supply[i], w.layout.labour_supply[i]);
+        potential[c] += if now == base {
+            a * va0
+        } else {
+            at(l0 * (now / base))
+        };
     }
     (output, potential)
 }
@@ -214,7 +222,7 @@ pub fn fiscal(w: &mut EconWorld) {
                 pay(&mut w.ledger, TAX, acc.pop[k as usize], gov, part);
             }
         }
-        let population = pops.iter().map(|&k| inp.pops.population[k as usize]);
+        let population = pops.iter().map(|&k| w.people.population[k as usize]);
         let wealth = pops.iter().map(|&k| {
             let k = k as usize;
             if inp.pops.dividend.is_empty() {
@@ -249,7 +257,7 @@ pub(super) fn pay_one_offs<T: Real>(w: &mut EconWorld<T>) -> Option<Vec<i64>> {
     let (mut got, mut parts) = (vec![0; inp.n_pops()], Vec::new());
     for (c, pops) in lay.country_pops.iter().enumerate() {
         let total = std::mem::take(&mut g.one_off[c]);
-        let population = pops.iter().map(|&k| inp.pops.population[k as usize]);
+        let population = pops.iter().map(|&k| w.people.population[k as usize]);
         split(total, population, &mut parts);
         for (&k, &part) in pops.iter().zip(&parts) {
             pay(
