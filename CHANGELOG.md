@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: scenarios can change fuel taxes (RFC 0586, #1781)
+
+- With `section.energy_policy` on, `energy_tax.<country>.1` sets a country's tax on refined fuels as a share of their price in 2000, or multiplies the tax in force. Below 0 it is a subsidy. `.0` is crude oil and gas, `.2` electricity.
+- Buyers answer the price with tax, and the government keeps the receipts. No golden moves.
+
 ### Changed: with population on, money grows with the workforce (RFC 0585, #211)
 
 - Each country's money grows every month with what its workforce adds to output. On fixed money a growing population meant years of falling prices, with people buying up to 2% less than they made.

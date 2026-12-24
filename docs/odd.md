@@ -148,7 +148,7 @@ gives provinces, transport, population, enterprises with their input coefficient
 and wedges, and fiscal and monetary starting values. The economy then starts at its calibrated
 steady state when the pack carries one for this build (`drop_stale_calibration` drops a stale
 one), so a run with no edits stays near the data in its first months. Money is issued once by the
-mint at load. Differences between runs from the same pack come only from edits, the seed and
+mint at load; with population on, each country's then grows with the output its workforce adds (ADR 1011). Differences between runs from the same pack come only from edits, the seed and
 ensemble kicks.
 
 ## 6. Input data

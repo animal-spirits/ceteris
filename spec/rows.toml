@@ -6043,3 +6043,9 @@ rows = "1012"
 topic = "[The moving reference is the static equilibrium of the run's own labour force and heads at each month: no trend columns, no deflated pipelines and no exact test of a common trend, and trade shares compared in points (amends ADRs 0243 and 0421) (#211)](../rfcs/0585-money-that-grows-with-the-workforce.md)"
 sections = "8.6, 15.3"
 status = "accepted"
+
+[[entry]]
+rows = "1013"
+topic = "[The Policy edit energy_tax.<country>.<energy good> sets the tax on a unit bought as a share of the good's base cost in the country, below 0 a subsidy above -1, or multiplies the one in force, standing until set again (#1781)](../rfcs/0586-fuel-tax-edit.md)"
+sections = "9.6, 14.2"
+status = "accepted"

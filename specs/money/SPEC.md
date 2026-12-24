@@ -218,7 +218,10 @@ taxes refused by `with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the
 at each instrument's reference rate, the rate the run started with (ADR 0972). The Policy edits
 `tax_rate.<country>.<instrument>`, `spending.<country>.<category>` and `transfer.<country>` set a
 rate, a share and a transfer of `round_half_even(v x population x MINOR_PER_UNIT)` minor units a
-month, paid with the spending by population, each standing until set again (ADRs 0971, 0973). No ceiling
+month, paid with the spending by population, each standing until set again (ADRs 0971, 0973). With the energy
+policy on, `energy_tax.<country>.<energy good>` (0 crude oil and gas, 1 refined fuels, 2 electricity) sets the wedge to
+the value times the good's base cost in the country, the mean of its provinces' base prices by base income, or
+multiplies the wedge in force (ADR 1013). No ceiling
 on the overdraft before system 237 (ADR 0872). Public capital (ADRs 0977 to 0979): `A = A_cal
 k^P173`, `k` the stock over the path it would have had at the run's opening infrastructure share, from 1 by
 `k' = k + (P217 / 12)(x - k)` each month, `x` the share (category 5) over that share. The stock's 2000 level and a
