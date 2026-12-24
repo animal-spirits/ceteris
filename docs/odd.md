@@ -90,7 +90,7 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
 12. `wage_grid` (225): province wages split over sectors and skills, and sector switching.
 13. `migration` (227): internal migration and capped international admissions.
 14. `settlement` (229): settlement-class counts follow the cohort totals per province.
-15. `monetary` (230): each country's policy rate from its price level and employment, with
+15. `monetary` (230): each central bank's policy rate from its currency area's price level and output gap, with
     hazard-driven regime switches.
 16. `fx` (231): the exchange-rate rule of the external-balance closure (ADR 0228).
 17. `fiscal` (232): taxes on wage income, payroll and spending, government spending, transfers
