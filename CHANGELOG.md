@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: investment follows output within a year (RFC 0598, ADR 1044, #1188)
+
+- With `section.investment_rule` on, companies took over nine years to see half of a change in their country's output, because the rule borrowed the speed of inflation expectations. They now take in 60% of each quarter's news, the weight measured on professional forecasts. Off by default; no golden moves.
+
 ### Added: companies borrow for their investment (RFC 0597, #575)
 
 - With `section.capital` and `section.banks` on, a company's loans follow the value of its buildings and machines. Households' deposits pay for them.

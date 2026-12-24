@@ -435,13 +435,12 @@ impl EconWorld {
     }
 
     /// Switches the 7.4 order rule on over capital switched on (RFC 0477): the orders now are
-    /// its references O0, at each class's depreciation and the expectation gain P45.
+    /// its references O0, at each class's depreciation.
     pub fn open_investment_rule(&mut self) {
         let inp = &*self.inputs;
         let country = (0..inp.n_enterprises())
             .map(|e| inp.country_of(inp.enterprises.province[e] as usize) as u32)
             .collect();
-        let gain = self.trade.expectation_gain;
         let c = self.capital.as_mut().expect("capital on");
         let delta: Vec<f64> = c.pipelines[..c.classes].iter().map(|p| p.delta()).collect();
         c.rule = Some(crate::investment_rule::OrderRule::new(
@@ -449,7 +448,6 @@ impl EconWorld {
             country,
             inp.n_countries(),
             &delta,
-            gain,
         ));
     }
 
