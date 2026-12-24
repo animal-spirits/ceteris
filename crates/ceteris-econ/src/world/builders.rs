@@ -2,6 +2,19 @@
 
 use super::*;
 
+impl<T: Real> EconWorld<T> {
+    /// The pay of enterprise `e` at the current wages.
+    pub fn wage_bill(&self, e: usize) -> f64 {
+        let wage = self.wage[self.inputs.enterprises.province[e] as usize].value();
+        match &self.segments {
+            None => wage * self.employment[e].value(),
+            Some(s) => (0..s.n_skills())
+                .map(|k| s.pay(&self.inputs, e, k, wage))
+                .sum(),
+        }
+    }
+}
+
 impl EconWorld {
     /// Builds the kernel, opens the accounts and seeds the initial state: the calibrated
     /// steady state of `EconInputs::steady` (ADR 0089, [`EconWorld::start_steady`]) when the
@@ -238,17 +251,6 @@ impl EconWorld {
         assert_eq!(settlement.income.len(), self.inputs.n_countries());
         self.settlement = Some(settlement);
         self
-    }
-
-    /// The pay of enterprise `e` at the current wages.
-    pub fn wage_bill(&self, e: usize) -> f64 {
-        let wage = self.wage[self.inputs.enterprises.province[e] as usize];
-        match &self.segments {
-            None => wage * self.employment[e],
-            Some(s) => (0..s.n_skills())
-                .map(|k| s.pay(&self.inputs, e, k, wage))
-                .sum(),
-        }
     }
 
     /// Labour supply of province `i` in the units of `employment`.

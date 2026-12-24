@@ -42,19 +42,9 @@ P3's constraints carry over (determinism at 1, 3 and all threads with `fixed_sum
 
 ## Branch F: `p4/moving-reference` (ADR 0243, #211)
 
-### Task F1: Trend inputs and the moving GE reference
-
-**Interfaces:** per-country monthly trends (n_i from ILOSTAT labour-force growth 1995-2005, g_i = 0 until P8, pi*_i = 0 until P5a) in the pack; `ceteris-reference` solves the frictionless equilibrium along the trend path.
-
-- [ ] Failing tests: `zero_trends_equal_the_steady_state_calibration` (every golden holds); `common_trend_moves_no_detrended_quantity` (120 ticks, 1e-9 on the fixture); `country_trends_stay_within_one_percent_of_the_moving_reference` (to year 25 where the uniqueness condition of ADR 0022 holds). Implement, commit.
-
-### Task F2: Stage 5 state and the wage rule
-
-- [ ] Pipelines and stocks carry each country's trend; the wage step becomes pi^e + g_i. Failing test: `trend_wage_rule_holds_wages_on_trend`. Commit.
-
-### Task F3: Full-width money (ADR 0106, #211)
-
-- [ ] Retrofit the ledger to full-width accounts where the trend path overflows i64; failing test `ledger_overflow_is_an_error_not_a_wrap` first. Commit.
+- [x] **F1, F2** (RFC 0585; `ceteris-cli/tests/moving_reference.rs`) The reference takes the run's own labour force and heads of each month, and each country's money grows with the output its workforce adds. No trend columns and no change to the calibration. Tests: `growing_countries_stay_within_one_percent_of_the_moving_reference`; `no_burn_in_against_the_moving_reference`.
+- [ ] The wage step's trend productivity `g_i` (ADR 0421) comes with P8 (#220).
+- [ ] **F3** (ADR 0106, #1787) Full-width accounts for pops and enterprises; it moves every golden once.
 
 ## Branch A: `p4/demography` (ADR 0032, #209)
 

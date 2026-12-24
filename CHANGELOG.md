@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed: with population on, money grows with the workforce (RFC 0585, #211)
+
+- Each country's money grows every month with what its workforce adds to output. On fixed money a growing population meant years of falling prices, with people buying up to 2% less than they made.
+- Over 25 years of births and ageing on the test world, wages and prices stay within 1% of the textbook equilibrium of the population at each date.
+- Runs without population do not change.
+
 ### Added: `section.skills` and `section.sector_switching` split the labour market (RFC 0584, #733)
 
 - `run --switch sector_switching`: each sector of a province has its own wage. Workers move to better paid sectors slowly, 22% of a sector in a year, so an import or demand shock costs its workers wages first and jobs there later.

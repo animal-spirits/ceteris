@@ -76,7 +76,8 @@ nobody at a level, those who come join at the province's heads and labour force 
 falls below one person, or its start where that is less (marked shortcut: an emptied province keeps a
 token of labour, so that its market clears). `L^s_i = sum_k e_k LF_k` follows. Labour (E1), the pops' demand per person
 (E3), transfers, the rebate and one-off payments by head (E4, 232) read them; shares in profits stay the owners' of 2000,
-and potential output is at the natural-rate employment of the labour supply of the month (ADR 1006). They are
+and potential output is at the natural-rate employment of the labour supply of the month (ADR 1006). Each
+country's money grows with the output its workforce adds (ADR 1011, econ SPEC, Moving reference). They are
 state, in the snapshot after the population section.
 
 **Run switch (RFC 0373, ADRs 0417, 0418; #729).** The tick-0 module-switch edit
