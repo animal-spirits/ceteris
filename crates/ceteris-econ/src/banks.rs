@@ -7,7 +7,7 @@
 //! empty when the books open. The steps are in [`crate::systems`], inside E4.
 //!
 //! Later slices of F1: the monthly fixed-point loop, the contagion channels, deposit insurance and
-//! the safety net, and lending that tightens as capital runs short.
+//! the safety net.
 
 use ceteris_core::ledger::AccountId;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
@@ -25,6 +25,11 @@ pub const MINIMUM: f64 = 0.08;
 /// Yearly share of the gap to its target capital that a bank closes: the middle of the 28% to 41%
 /// that Berger, DeYoung, Flannery, Lee and Oztekin (2008) estimate for US bank holding companies.
 pub const ADJUSTMENT: f64 = 0.345;
+
+/// P222, what a bank adds to its loan rate per unit its capital ratio is short of its target: 16.1 basis points a
+/// percentage point, the median of the models of the Macroeconomic Assessment Group (2010, Table 1, 32
+/// quarters).
+pub const PREMIUM: f64 = 0.161;
 
 /// One archetype of a country at the start of 2000: a row of `econ_banks`. Rates are annual.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -83,6 +88,8 @@ pub struct Book {
     /// `z_b` of the last month (ADR 0368): of the loans that insolvent enterprises cannot repay, the
     /// share each bank rolled over because writing it off would have taken it below [`MINIMUM`].
     pub zombie: [f64; N_ARCHETYPE],
+    /// What each adds to its loan rate next month for the capital it lacks (RFC 0591).
+    pub premium: [f64; N_ARCHETYPE],
     /// The policy rate of the book's first month, which `terms` go with.
     pub base_rate: Option<f64>,
 }
@@ -101,6 +108,7 @@ impl Book {
             deposits: std::array::from_fn(|a| loans[a] - equity[a]),
             equity,
             zombie: [0.0; N_ARCHETYPE],
+            premium: [0.0; N_ARCHETYPE],
             base_rate: None,
         }
     }
@@ -119,12 +127,31 @@ impl Book {
             .floor() as i128
     }
 
+    /// What archetype `a` adds to its loan rate for the capital it lacks, `lent` its overdrafts.
+    pub fn shortfall_premium(&self, a: usize, lent: i128) -> f64 {
+        let assets = (self.loans[a] + lent) as f64;
+        if assets > 0.0 {
+            PREMIUM * (self.terms[a].capital - self.equity[a] as f64 / assets).max(0.0)
+        } else {
+            0.0
+        }
+    }
+
     /// The country's `z_b`: its archetypes' by share of its loans.
     pub fn zombie_share(&self) -> f64 {
         self.terms
             .iter()
             .zip(&self.zombie)
             .map(|(t, z)| t.share * z)
+            .sum()
+    }
+
+    /// The premium on the country's loans: its archetypes' by share.
+    pub fn loan_premium(&self) -> f64 {
+        self.terms
+            .iter()
+            .zip(&self.premium)
+            .map(|(t, p)| t.share * p)
             .sum()
     }
 
@@ -212,8 +239,8 @@ impl Banks {
                     e.i128(v);
                 }
             }
-            for &z in &b.zombie {
-                e.f64(z);
+            for &x in b.zombie.iter().chain(&b.premium) {
+                e.f64(x);
             }
             e.u32(u32::from(b.base_rate.is_some()));
             if let Some(r) = b.base_rate {
@@ -258,9 +285,9 @@ impl Banks {
             for v in amounts.iter_mut().flatten() {
                 *v = d.i128()?;
             }
-            let mut zombie = [0.0; N_ARCHETYPE];
-            for z in &mut zombie {
-                *z = d.f64()?;
+            let (mut zombie, mut premium) = ([0.0; N_ARCHETYPE], [0.0; N_ARCHETYPE]);
+            for x in zombie.iter_mut().chain(&mut premium) {
+                *x = d.f64()?;
             }
             let base_rate = if flag(d)? { Some(d.f64()?) } else { None };
             let [loans, deposits, equity] = amounts;
@@ -270,6 +297,7 @@ impl Banks {
                 deposits,
                 equity,
                 zombie,
+                premium,
                 base_rate,
             }));
         }

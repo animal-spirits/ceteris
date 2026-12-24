@@ -352,7 +352,7 @@ pub fn investment_order(w: &mut EconWorld) {
 /// What the 7.4 order rule reads at system 234 (RFC 0477): each enterprise's profit in
 /// numeraire, each pipeline's cost of a unit of capital at its province's buyer prices through
 /// its mix (goods without a finite price left out), each country's real value added
-/// ([`output_and_potential`]), its cost of capital at its policy rate and corporate tax rate
+/// ([`output_and_potential`]), its cost of capital at its policy rate, corporate tax rate and banks' premium
 /// ([`crate::investment_rule::cost_of_capital`]; 0 for a system that is off).
 pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
     let inp = &*w.inputs;
@@ -378,7 +378,9 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
             let tau = w.fiscal.as_ref().map_or(0.0, |g| {
                 g.fiscal[k].instruments[crate::fiscal::CORPORATE].rate
             });
-            crate::investment_rule::cost_of_capital(i, tau)
+            let book = w.banks.as_ref().and_then(|b| b.books[k].as_ref());
+            let premium = book.map_or(0.0, |b| b.loan_premium());
+            crate::investment_rule::cost_of_capital(i, tau, premium)
         })
         .collect();
     crate::investment_rule::Observation {

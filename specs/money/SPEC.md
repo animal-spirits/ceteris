@@ -330,15 +330,16 @@ system: the update stays where ADR 0019 put it. Built with P5a after the freeze 
 and a book per archetype a: term loans `L_a`, deposits `T_a`, equity `E_a`, with `account = sum_a (E_a + T_a - L_a)` exact. An overdraft `O` is
 an enterprise's negative balance; archetypes share a country's loans, overdrafts and bad debt in fixed proportions. In E4, for a month:
 
-1. Before payouts, enterprise e pays `(L_e + min(O_e, cap_e)) sum_a share_a max(l_a + i - i_0, 0) / 12`, `i - i_0` the policy rate's change since the book's first month
+1. Before payouts, enterprise e pays `(L_e + min(O_e, cap_e)) sum_a share_a max(l_a + q_a + i - i_0, 0) / 12`, `q_a` last month's premium, `i - i_0` the policy rate's change since the book's first month
    (0 with monetary policy off), `cap_e` its loss cap (P148).
 2. After payouts, bad debt is `X = sum_e max(O_e - cap_e, 0)`. Each bank sets aside its outlay, `T_a max(f_a + i - i_0, 0) / 12 + (L_a + O_a) k_a / 12`, writes off
    `R_a = min(X_a, (E_a - m W_a) / (1 - m))` with `W_a = L_a + O_a`, and `z_a = 1 - R_a / X_a` (0 without bad debt).
 3. Its dividend leaves `E_a + g (c_a W_a - E_a)` of its opening capital, `g = 1 - (1 - P218)^(1/12)`, `c_a` its 2000 ratio, and never less than `m W_a`.
-4. Dividends join the profit pool before corporate tax, outlays after it. ADR 0112's write-off against pops stays for countries without a book.
+4. What a bank then lacks sets `q_a = P222 max(c_a - E_a / W_a, 0)` (ADR 1028). `sum_a share_a q_a` is added to P212's credit spread in the cost of capital (ADR 1029).
+5. Dividends join the profit pool before corporate tax, outlays after it. ADR 0112's write-off against pops stays for countries without a book.
 
 A scale of money, a union entry and a redenomination restate the book with the ledger, the rounding on the largest archetype. Tests: `world/tests/rfc0589.rs`,
-`banks_switch_on`.
+`world/tests/rfc0591.rs`, `banks_switch_on`.
 
 **Contagion (9.11, not built).** Up to five archetypes per state with risk-weighted capital,
 leverage and liquidity ratios; lending tightens as buffers shrink and eligibility terms push
@@ -483,7 +484,7 @@ none changes after seeing results without an RFC (development laws).
 | P03a, P03b, P177, P178 | kappa_r, kappa2, kappa_m, kappa_b (ADRs 0090, 0338) | 0.25 traded and 0.05 local (trade SPEC), set in region, 0.2, 0.3 (derived) | free, calibrated |
 | P171, P172 | Housing supply elasticity map; investor purchase share | ADR 0040 | data, free |
 | P173, P174, P217 | Public capital elasticity 0.106; efficiency, constant; yearly speed 0.07 | ADRs 0042, 0977 to 0979 | literature, data, literature |
-| P218 | Yearly share of the gap to its capital target a bank closes | 0.345 (ADR 1022) | literature |
+| P218, P222 | Yearly share of the gap to its capital target a bank closes; loan premium per unit of the gap | 0.345 (ADR 1022); 0.161 (ADR 1028) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
 | P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |
 | P175, P176 | Restructuring options and CAC holdout reduction; reputation period | ADR 0043 | free, calibrated |
