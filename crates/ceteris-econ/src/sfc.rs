@@ -14,7 +14,7 @@ use ceteris_core::ledger::{AccountId, Flow, Ledger};
 use crate::world::{
     DEPOSIT, DIVIDEND, EXPORT_TAX, EconWorld, FINAL_DEMAND, FOREIGN_DIVIDEND, GOV_INTEREST,
     GOV_TRANSFER, INTEREST as LOAN_INTEREST, LOAN, MINT, MONEY_SCALE, ONE_OFF, PURCHASE, REBATE,
-    RESERVES, SALE, TARIFF, TAX, TRADE, TRANSFER, WAGE, WRITE_OFF,
+    RESCUE, RESERVES, SALE, TARIFF, TAX, TRADE, TRANSFER, WAGE, WRITE_OFF,
 };
 
 /// Households, enterprises, banks, government, central bank, rest of world.
@@ -157,7 +157,7 @@ pub fn row(flow: Flow) -> Option<usize> {
         DIVIDEND | FOREIGN_DIVIDEND => DIVIDENDS,
         REBATE | TRANSFER | GOV_TRANSFER | ONE_OFF => TRANSFERS,
         GOV_INTEREST | LOAN_INTEREST => INTEREST,
-        WRITE_OFF => CAPITAL_TRANSFERS,
+        WRITE_OFF | RESCUE => CAPITAL_TRANSFERS,
         MINT | RESERVES | MONEY_SCALE | LOAN | DEPOSIT => return None,
         _ => panic!("flow {} has no row of the transactions-flow matrix", flow.0),
     })
@@ -631,8 +631,8 @@ mod tests {
 
     #[test]
     fn every_flow_the_ledger_posts_has_a_row() {
-        for f in 1..=20u16 {
-            let exchange = Flow(f) == MINT || Flow(f) == RESERVES || Flow(f) == MONEY_SCALE;
+        for f in 1..=23u16 {
+            let exchange = [MINT, RESERVES, MONEY_SCALE, LOAN, DEPOSIT].contains(&Flow(f));
             assert_eq!(row(Flow(f)).is_none(), exchange, "flow {f}");
         }
         assert_eq!(row(EXPORT_TAX), Some(TAXES));
@@ -640,9 +640,9 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "flow 23 has no row")]
+    #[should_panic(expected = "flow 24 has no row")]
     fn an_unknown_flow_is_refused() {
-        row(Flow(23));
+        row(Flow(24));
     }
 
     #[test]

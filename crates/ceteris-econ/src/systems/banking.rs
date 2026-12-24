@@ -2,8 +2,8 @@
 //! and dividends once their overdrafts are known. Lending for investment is part of system 234 (RFC 0597).
 
 use super::*;
-use crate::banks::{ADJUSTMENT, DEBT_ADJUSTMENT, N_ARCHETYPE};
-use crate::world::{DEPOSIT, INTEREST, LOAN};
+use crate::banks::{ADJUSTMENT, Book, DEBT_ADJUSTMENT, N_ARCHETYPE, RESCUE_MONTHS};
+use crate::world::{DEPOSIT, INTEREST, LOAN, RESCUE};
 
 /// What one country's banks earned and pay out this tick, by archetype.
 #[derive(Clone, Copy, Debug, Default)]
@@ -85,7 +85,8 @@ fn to_payment(x: i128) -> i64 {
 /// ([`Month::outlay`], paid once the profit pool has paid its tax). It writes off the overdrafts beyond their
 /// owners' limited liability, `Layout::ent_loss_cap`, as far as its capital stays at the minimum, and rolls the rest over
 /// (ADR 0368). It pays the pool what leaves its capital [`ADJUSTMENT`] a year closer to its target, and
-/// nothing below the minimum. What it still lacks sets next month's premium on its loans (RFC 0591).
+/// nothing below the minimum. With the fiscal system on, a bank that has rolled loans over for [`RESCUE_MONTHS`] gets from its
+/// government the capital to write them all off (RFC 0599). What it still lacks sets next month's premium on its loans (RFC 0591).
 pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) {
     let Some(banks) = &mut w.banks else { return };
     let (inp, lay) = (&*w.inputs, &*w.layout);
@@ -103,6 +104,7 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
         }
     }
     let gain = 1.0 - libm::pow(1.0 - ADJUSTMENT, 1.0 / 12.0);
+    let rescues = |c: usize| w.fiscal.is_some() && !lay.country_pops[c].is_empty();
     let mut parts = Vec::new();
     for (c, book) in banks.books.iter_mut().enumerate() {
         let Some(book) = book else { continue };
@@ -113,7 +115,7 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
         let lent: [i128; N_ARCHETYPE] = std::array::from_fn(|a| i128::from(parts[a]));
         let bad: i128 = holders[c].iter().map(|&(_, x)| i128::from(x)).sum();
         split(bad, shares.into_iter(), &mut parts);
-        let (mut written_off, mut dividend) = (0i128, 0i128);
+        let (mut written_off, mut dividend, mut rescued) = (0i128, 0i128, 0i128);
         for a in 0..N_ARCHETYPE {
             let t = book.terms[a];
             let mut assets = book.loans[a] + lent[a];
@@ -122,12 +124,19 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
             months[c].outlay += outlay;
             let mut capital = book.equity[a] - outlay;
             let bad = i128::from(parts[a]);
-            let loss = bad.min(book.room(capital, assets));
+            let mut loss = bad.min(book.room(capital, assets));
+            if loss < bad && book.rolling[a] >= RESCUE_MONTHS && rescues(c) {
+                let added = Book::rescue(capital, assets, bad);
+                capital += added;
+                rescued += added;
+                loss = bad;
+            }
             book.zombie[a] = if bad > 0 {
                 1.0 - loss as f64 / bad as f64
             } else {
                 0.0
             };
+            book.rolling[a] = if loss < bad { book.rolling[a] + 1 } else { 0 };
             (capital, assets) = (capital - loss, assets - loss);
             written_off += loss;
             let opening = months[c].opening[a];
@@ -139,6 +148,8 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
             book.premium[a] = book.shortfall_premium(a, lent[a] - loss);
         }
         let account = banks.account[c];
+        let gov = lay.accounts.government[c];
+        pay(&mut w.ledger, RESCUE, gov, account, to_payment(rescued));
         let weights: Vec<i64> = holders[c].iter().map(|&(_, x)| x).collect();
         largest_remainder(written_off, &weights, &mut parts);
         for (&(ent, _), &part) in holders[c].iter().zip(&parts) {

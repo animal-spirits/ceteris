@@ -137,6 +137,8 @@ pub const LOAN: Flow = Flow(21);
 /// What a pop deposits with its country's banks to fund their term loans, or gets back (RFC 0597): an exchange of money
 /// for a claim.
 pub const DEPOSIT: Flow = Flow(22);
+/// The capital a government gives a bank to write off its bad loans (RFC 0599), a capital transfer as in SNA 2008.
+pub const RESCUE: Flow = Flow(23);
 
 /// A numeraire amount as ledger minor units, rounded half to even. A non-finite amount or one
 /// beyond `i64` halts the tick ([`overflow`], ADR 0214).

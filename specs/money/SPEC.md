@@ -328,14 +328,15 @@ ensemble sampled quarterly; the model's pooled coefficient must lie in the surve
 coefficient's 90% interval (Newey-West, four lags). Report-only until P9 (RFC 0314 D3). No new
 system: the update stays where ADR 0019 put it. Built with P5a after the freeze (#629).
 
-**Banks (9.11; ADRs 1019 to 1023, 1028, 1029, 1040 to 1043; `banks.rs`, `systems/banking.rs`).** `section.banks` opens one ledger account per country, empty,
+**Banks (9.11; ADRs 1019 to 1023, 1028, 1029, 1040 to 1043, 1045, 1046; `banks.rs`, `systems/banking.rs`).** `section.banks` opens one ledger account per country, empty,
 and a book per archetype a: term loans `L_a`, deposits `T_a`, equity `E_a`, with `account = sum_a (E_a + T_a - L_a)` exact. An overdraft `O` is
 an enterprise's negative balance; archetypes share a country's loans, overdrafts and bad debt in fixed proportions. In E4, for a month:
 
 1. Before payouts, enterprise e pays `(L_e + min(O_e, cap_e)) sum_a share_a max(l_a + q_a + i - i_0, 0) / 12`, `q_a` last month's premium, `i - i_0` the policy rate's change since the book's first month
    (0 with monetary policy off), `cap_e` its loss cap (P148).
 2. After payouts, bad debt is `X = sum_e max(O_e - cap_e, 0)`. Each bank sets aside its outlay, `T_a max(f_a + i - i_0, 0) / 12 + (L_a + O_a) k_a / 12`, writes off
-   `R_a = min(X_a, (E_a - m W_a) / (1 - m))` with `W_a = L_a + O_a`, and `z_a = 1 - R_a / X_a` (0 without bad debt).
+   `R_a = min(X_a, (E_a - m W_a) / (1 - m))` with `W_a = L_a + O_a`, and `z_a = 1 - R_a / X_a` (0 without bad debt). Where that leaves bad debt and `z_a` was above 0 in each of the P227 months before, the government account pays the bank
+   `m W_a + (1 - m) X_a - E_a` first, flow RESCUE, a capital transfer, and `R_a = X_a` (ADRs 1045, 1046; only with the fiscal system on).
 3. Its dividend leaves `E_a + g (c_a W_a - E_a)` of its opening capital, `g = 1 - (1 - P218)^(1/12)`, `c_a` its 2000 ratio, and never less than `m W_a`.
 4. What a bank then lacks sets `q_a = P222 max(c_a - E_a / W_a, 0)` (ADR 1028). `sum_a share_a q_a` is added to P212's credit spread in the cost of capital (ADR 1029).
 5. Dividends join the profit pool before corporate tax, outlays after it. ADR 0112's write-off against pops stays for countries without a book.
@@ -346,7 +347,7 @@ an enterprise's negative balance; archetypes share a country's loans, overdrafts
    quarter's work is taken off the next orders (ADR 1043).
 
 A scale of money, a union entry and a redenomination restate the book with the ledger, the rounding on the largest archetype. Tests: `world/tests/rfc0589.rs`,
-`world/tests/rfc0591.rs`, `world/tests/rfc0597.rs`, `banks_switch_on`.
+`world/tests/rfc0591.rs`, `world/tests/rfc0597.rs`, `world/tests/rfc0599.rs`, `banks_switch_on`.
 
 **Contagion (9.11, not built).** Up to five archetypes per state with risk-weighted capital,
 leverage and liquidity ratios; lending tightens as buffers shrink and eligibility terms push

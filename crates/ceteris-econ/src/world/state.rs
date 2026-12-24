@@ -854,7 +854,7 @@ impl EconWorld {
     /// or taxes, transfers or interest in the journal other than the budgets of system 232 and
     /// the wedges of system 233.
     fn budget_violation(&self) -> Option<String> {
-        const FISCAL: [Flow; 8] = [
+        const FISCAL: [Flow; 9] = [
             TAX,
             GOV_TRANSFER,
             GOV_INTEREST,
@@ -863,6 +863,7 @@ impl EconWorld {
             FINAL_DEMAND,
             DIVIDEND,
             MINT,
+            RESCUE,
         ];
         let accounts = &self.layout.accounts.government;
         let mut country = vec![usize::MAX; self.ledger.n_accounts()];

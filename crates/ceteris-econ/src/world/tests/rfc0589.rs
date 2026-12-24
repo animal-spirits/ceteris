@@ -49,7 +49,7 @@ fn off(start: CountryBanks) -> EconWorld {
     )
 }
 
-fn on(start: CountryBanks) -> EconWorld {
+pub(crate) fn on(start: CountryBanks) -> EconWorld {
     let mut w = off(start);
     switch(&mut w, "section.banks", 1.0).unwrap();
     w
@@ -61,12 +61,12 @@ fn run(w: EconWorld, ticks: u32) -> EconWorld {
     s.world().clone()
 }
 
-fn book(w: &EconWorld, c: usize) -> &crate::banks::Book {
+pub(crate) fn book(w: &EconWorld, c: usize) -> &crate::banks::Book {
     w.banks.as_ref().unwrap().books[c].as_ref().unwrap()
 }
 
 /// Moves `caps` times its loss cap from country `c`'s first enterprise to its first pop.
-fn lose(w: &mut EconWorld, c: usize, caps: i64) -> i64 {
+pub(crate) fn lose(w: &mut EconWorld, c: usize, caps: i64) -> i64 {
     let inp = Arc::clone(&w.inputs);
     let e = (0..inp.n_enterprises())
         .find(|&e| inp.country_of(inp.enterprises.province[e] as usize) == c)
@@ -78,7 +78,7 @@ fn lose(w: &mut EconWorld, c: usize, caps: i64) -> i64 {
     amount
 }
 
-fn paid(w: &EconWorld, flow: Flow, from: AccountId) -> i128 {
+pub(crate) fn paid(w: &EconWorld, flow: Flow, from: AccountId) -> i128 {
     let journal = w.ledger.journal();
     let mine = journal.iter().filter(|x| x.flow == flow && x.from == from);
     mine.map(|x| i128::from(x.amount)).sum()
