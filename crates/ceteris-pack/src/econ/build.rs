@@ -17,7 +17,7 @@ use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
     cohorts, currencies, drift, factors, fertility, fiscal, foreign, goods, headship, icio,
-    monetary, mortality, people, price_level, progression, shocks, tariffs, transfers,
+    migrants, monetary, mortality, people, price_level, progression, shocks, tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -58,10 +58,18 @@ pub const TABLES: [&str; 18] = [
     monetary::TABLE,
 ];
 
-/// Whether the econ build writes `table`: [`TABLES`], and the public finances where their
-/// sources are cached (ADR 0983).
+/// The tables written after [`TABLES`] where their sources are cached (ADRs 0983 and 0988): the
+/// public finances, all or none, and the migrants.
+pub const OPTIONAL: [&str; 4] = [
+    fiscal::TABLES[0],
+    fiscal::TABLES[1],
+    fiscal::TABLES[2],
+    migrants::TABLE,
+];
+
+/// Whether the econ build writes `table`: [`TABLES`] and [`OPTIONAL`].
 pub fn is_table(table: &str) -> bool {
-    TABLES.contains(&table) || fiscal::TABLES.contains(&table)
+    TABLES.contains(&table) || OPTIONAL.contains(&table)
 }
 /// The WorldPop 1 km population raster of `year`.
 pub fn worldpop(year: i64) -> String {
@@ -788,6 +796,12 @@ pub fn build_at(
             fiscal::rows(&inputs, &places, year)
         })
         .transpose()?;
+    let moves = cache
+        .only_for(&[migrants::TABLE], || {
+            migrants::load(cache, &m49_to_iso, year)
+        })?
+        .map(|inputs| migrants::rows(&inputs, &countries, &iso, &obs, &persons))
+        .transpose()?;
     let mut tables = vec![
         write(out, goods_t, goods_columns(weight, &classes))?,
         write(out, countries_t, countries_columns)?,
@@ -837,6 +851,9 @@ pub fn build_at(
             tables.push(write(out, name, columns)?);
         }
     }
+    if let Some((rows, _)) = &moves {
+        tables.push(write(out, migrants::TABLE, migrants::columns(rows))?);
+    }
     let lineage = tables
         .iter()
         .map(|(t, _)| {
@@ -872,6 +889,7 @@ pub fn build_at(
         .into_iter()
         .chain(foreign.map(|f| foreign::report(&f, &codes)))
         .chain(finances.map(|(_, report)| report))
+        .chain(moves.map(|(_, report)| report))
         .collect(),
     })
 }

@@ -13,6 +13,7 @@ pub mod gem;
 pub mod geojson;
 pub mod hlw;
 pub mod icio;
+pub mod migrants;
 pub mod natural_earth;
 pub mod people;
 pub mod sdmx;

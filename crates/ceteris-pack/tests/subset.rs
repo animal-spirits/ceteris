@@ -1455,3 +1455,41 @@ fn rest_of_world_finances_weigh_each_rate_by_what_it_prices() {
         (0.01 * 30.0 + 0.005 * 10.0) / 40.0,
     );
 }
+
+/// Migrants (ADR 0988): persons add up over the rest of world's members, and those between two
+/// members are not abroad.
+#[test]
+fn rest_of_world_migrants_leave_out_moves_between_its_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in");
+    std::fs::create_dir_all(&input).unwrap();
+    pack(&input);
+    let text = include_str!("../config/subset_ci.toml");
+    let from = text.find("[rules.econ_migrants]").unwrap();
+    let to = text.find("[rules.econ_io]").unwrap();
+    let config = Config::parse(&format!("{CONFIG}{}", &text[from..to])).unwrap();
+    // A to B, A to C, A to D, C to B, C to D, D to B
+    put(
+        &input,
+        "econ_migrants.arrow",
+        vec![
+            ("origin", u(&[0, 0, 0, 2, 2, 3])),
+            ("destination", u(&[1, 2, 3, 1, 3, 1])),
+            ("stock", f(&[1.0, 2.0, 4.0, 8.0, 16.0, 32.0])),
+            ("flow", f(&[0.1, 0.2, 0.4, 0.8, 1.6, 3.2])),
+            (
+                "flow_imputed",
+                flags(&[false, false, true, false, false, false]),
+            ),
+        ],
+    );
+    let out = dir.path().join("out");
+    subset(&input, &config, &out).unwrap();
+    let m = read(&out.join("econ_migrants.arrow")).unwrap();
+    assert_eq!(
+        (col_u(&m, "origin"), col_u(&m, "destination")),
+        (vec![0, 0, 2], vec![1, 2, 1])
+    );
+    assert_eq!(col_f(&m, "stock"), [1.0, 6.0, 40.0]);
+    assert_eq!(col_f(&m, "flow"), [0.1, 0.2 + 0.4, 0.8 + 3.2]);
+}

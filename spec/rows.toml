@@ -5881,3 +5881,21 @@ rows = "0985"
 topic = "[Gross interest is general government's own COFOG 01.7 before WDI's, and a donor's royalty ratio is to value added of oil, gas and refined fuels and of coal and other mining, the goods that pay royalties (amends ADRs 0886 and 0889) (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
 sections = "9.6"
 status = "accepted"
+
+[[entry]]
+rows = "0986"
+topic = "[A country's yearly admissions come from Abel and Cohen's bilateral flow estimates (pseudo-Bayesian closed demographic accounting, CC BY 4.0), a five-year period's movers over five, not from differences of the UN's migrant stocks, which are net and can be negative (amends ADR 0109) (#1778)](../rfcs/0579-migrants-table.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0987"
+topic = "[The migrant stock is that of the last fifth year up to the origin and the flow that of the five years before it, 1995 to 2000 for 2000, never the years after the origin (amends ADR 0109) (#1778)](../rfcs/0579-migrants-table.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0988"
+topic = "[One table, econ_migrants, holds stock and yearly flow by origin and destination; Q_d is a destination's sum, pairs inside one pack country or inside the CI subset's rest of world are dropped, and a destination without estimates admits at its donor's rate per resident, flagged; written only where both files are cached (#1778)](../rfcs/0579-migrants-table.md)"
+sections = "6.5, 16"
+status = "accepted"

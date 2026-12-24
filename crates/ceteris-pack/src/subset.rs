@@ -652,12 +652,12 @@ pub struct Report {
 
 /// Every table a pack may hold: a required one missing from it is the reader's error.
 fn table_names() -> impl Iterator<Item = &'static str> {
-    crate::table::pack_tables().chain(crate::econ::fiscal::TABLES)
+    crate::table::pack_tables().chain(crate::econ::build::OPTIONAL)
 }
 
 /// The tables of `pack`: every required one, and the optional ones it has.
 fn tables_of(pack: &Path) -> impl Iterator<Item = &'static str> {
-    let has: Vec<_> = crate::econ::fiscal::TABLES
+    let has: Vec<_> = crate::econ::build::OPTIONAL
         .into_iter()
         .filter(|n| pack.join(n).exists())
         .collect();
@@ -1130,6 +1130,14 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
         if pack.join(name).exists() {
             tables.push((name, agg(name, &t(name)?, &["country"])?));
         }
+    }
+    // migrants, those from one member of the rest of world to another no longer abroad (ADR 0988)
+    let name = crate::econ::migrants::TABLE;
+    if pack.join(name).exists() {
+        let x = agg(name, &t(name)?, &["origin", "destination"])?;
+        let ends = x.u32s("origin")?.iter().zip(x.u32s("destination")?);
+        let abroad: Vec<bool> = ends.map(|(o, d)| o != d).collect();
+        tables.push((name, x.keep(&abroad)));
     }
 
     let subset_currencies = currencies(&t(crate::econ::currencies::TABLE)?, config, &new_codes)?;

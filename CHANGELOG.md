@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: `pack build` writes the migrants table (RFC 0579, #1778)
+
+- `econ_migrants`: for each pair of countries, how many people of one live in the other at the origin and how many move each year in the five years before it. A country's yearly admissions are the sum of its rows.
+- Written when the UN's migrant stock workbook and Abel and Cohen's flow file are in the cache (`scripts/fetch_table_sources.py`). Nothing reads it until `section.migration` (#730). No golden moves.
+
 ### Added: `pack build` writes the 2000 fiscal tables (RFC 0578, #1776)
 
 - `econ_revenue`, `econ_fiscal` and `econ_spending`: each country's taxes by instrument, debt, balance, interest rate and spending by category over GDP, with a flag on every value that is not its own. They are written when the OECD, Eurostat, World Bank and military spending files are in the cache; `scripts/fetch_table_sources.py` downloads and pins them.

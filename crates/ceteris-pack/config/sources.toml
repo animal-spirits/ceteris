@@ -1936,6 +1936,7 @@ policy = "bundle"
 reason = "CC BY 3.0 IGO stated in the workbook copyright sheet"
 checked = 2026-10-23
 confidence = "high"
+notes = "The bilateral workbook's mid-year stocks are read for diaspora shares (econ_migrants, ADR 0987). Migrants of unknown origin ('Others') are left out."
 
 [[source]]
 id = "abel-cohen"
@@ -1953,7 +1954,7 @@ policy = "bundle"
 reason = "CC BY 4.0"
 checked = 2026-10-23
 confidence = "high"
-notes = "Versions are re-based silently on new UN inputs: pin the version DOI."
+notes = "Versions are re-based silently on new UN inputs: pin the version DOI. The pack reads da_pb_closed, 1995 to 2000 for the 2000 origin (econ_migrants, ADRs 0986 and 0987), from the file on the 2020 stocks and 2022 population prospects."
 
 [[source]]
 id = "wic-reconstruction"

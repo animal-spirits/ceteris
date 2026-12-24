@@ -100,6 +100,14 @@ year = "first"
 cofog = "any"
 spending_imputed = "any"
 
+# Migrants by country pair (ADR 0988): persons, summed.
+[rules.econ_migrants]
+origin = "key"
+destination = "key"
+stock = "sum"
+flow = "sum"
+flow_imputed = "any"
+
 [rules.econ_io]
 country = "key"
 input = "key"

@@ -15,6 +15,7 @@ pub mod goods;
 pub mod headship;
 pub mod icio;
 pub mod leave_out;
+pub mod migrants;
 pub mod monetary;
 pub mod mortality;
 pub mod people;

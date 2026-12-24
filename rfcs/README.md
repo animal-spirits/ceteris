@@ -559,6 +559,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0576 | [Switching the fiscal system on from its tables](0576-section-fiscal.md) | accepted | ADRs 0974, 0975, 0976 |
 | 0577 | [Public capital](0577-public-capital.md) | accepted | ADRs 0977, 0978, 0979 |
 | 0578 | [Building the 2000 fiscal tables](0578-building-the-fiscal-tables.md) | accepted | ADRs 0980 to 0985 |
+| 0579 | [The migrants table](0579-migrants-table.md) | accepted | ADRs 0986, 0987, 0988 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |

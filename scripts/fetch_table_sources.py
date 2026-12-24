@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Downloads the sources of the fiscal tables (RFCs 0545 and 0578) into data/cache and prints their
-fetch.toml entries, pins included, for review.
+"""Downloads the sources of the fiscal tables (RFCs 0545 and 0578) and of the migrants table (RFC
+0579) into data/cache and prints their fetch.toml entries, pins included, for review.
 
 Usage: python3 scripts/fetch_table_sources.py [--out DIR]
 
@@ -110,6 +110,15 @@ def urls() -> dict[str, tuple[str, str]]:
         "gmsd",
         "https://ourworldindata.org/grapher/military-spending-as-a-share-of-gdp-gmsd.csv"
         "?v=1&csvType=full&useColumnShortNames=false",
+    )
+    out["undesa_pd_2024_ims_stock_by_sex_destination_and_origin.xlsx"] = (
+        "un-ims",
+        "https://www.un.org/development/desa/pd/sites/www.un.org.development.desa.pd/files/"
+        "undesa_pd_2024_ims_stock_by_sex_destination_and_origin.xlsx",
+    )
+    out["abel_cohen_bilat_mig.csv"] = (
+        "abel-cohen",
+        "https://figshare.com/ndownloader/files/38016762",
     )
     for i in INDICATORS:
         out[f"wdi_{i}.zip"] = ("wdi", f"{WDI}/{i}?downloadformat=csv")
