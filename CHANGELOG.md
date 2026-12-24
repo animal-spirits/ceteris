@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: governments rescue banks that cannot write off their bad loans (RFC 0599, #575)
+
+- With `section.banks` and `section.fiscal` on, a bank that has kept bad loans alive for twelve months gets the capital to write them off from its government, whose debt rises by it. Before, it could do so for ever.
+- Off by default; no golden moves.
+
 ### Changed: investment follows output within a year (RFC 0598, ADR 1044, #1188)
 
 - With `section.investment_rule` on, companies took over nine years to see half of a change in their country's output, because the rule borrowed the speed of inflation expectations. They now take in 60% of each quarter's news, the weight measured on professional forecasts. Off by default; no golden moves.

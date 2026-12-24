@@ -6219,3 +6219,15 @@ rows = "1044"
 topic = "[The investment rule expects output and returns at P226 = 0.6 a quarter, the weight on new information in 13 variables of the US Survey of Professional Forecasters (Coibion and Gorodnichenko 2010), in place of the inflation gain P45 (amends ADR 0692) (#1188)](../rfcs/0598-output-expectation-gain.md)"
 sections = "7.4, 17"
 status = "accepted"
+
+[[entry]]
+rows = "1045"
+topic = "[A bank that has rolled bad loans over for P227 = 12 months in a row, the median wait for public recapitalization in the crises before 2007 (Laeven and Valencia 2010), gets the least capital that lets it write them all off and stay at the Basel minimum (#575)](../rfcs/0599-bank-rescues.md)"
+sections = "9.11, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1046"
+topic = "[The country's government pays a bank's rescue from its account as a capital transfer, takes no share for it, and carries it as debt; without section.fiscal nobody pays and banks go on rolling loans over (#575)](../rfcs/0599-bank-rescues.md)"
+sections = "9.6, 9.11"
+status = "accepted"

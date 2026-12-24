@@ -7,14 +7,14 @@
 //! empty when the books open. The steps are in [`crate::systems`], inside E4.
 //!
 //! Later slices of F1: the monthly fixed-point loop, the contagion channels, deposit insurance and
-//! the safety net.
+//! the rest of the safety net.
 
 use ceteris_core::ledger::AccountId;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-/// Opens the banks section of a snapshot, which follows the consumption one. RFC 0597 gave it a new tag, so earlier
+/// Opens the banks section of a snapshot, which follows the consumption one. RFC 0599 gave it a new tag, so earlier
 /// ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F1A;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F1B;
 
 /// Global systemic, domestic universal, regional savings and cooperative, state-owned, nonbank
 /// lenders (DESIGN 9.11, ADR 0367).
@@ -35,6 +35,10 @@ pub const PREMIUM: f64 = 0.161;
 /// P225, the yearly share of the gap to its target debt that an enterprise closes: about 25% (Lemmon, Roberts
 /// and Zender 2008), inside the 7% to 34% of Fama and French (2002) and Flannery and Rangan (2006).
 pub const DEBT_ADJUSTMENT: f64 = 0.25;
+
+/// P227, the months in a row a bank rolls bad loans over before its government makes up the capital to write them off:
+/// the median of the banking crises before 2007 (Laeven and Valencia 2010).
+pub const RESCUE_MONTHS: u32 = 12;
 
 /// One archetype of a country at the start of 2000: a row of `econ_banks`. Rates are annual.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -93,6 +97,8 @@ pub struct Book {
     /// `z_b` of the last month (ADR 0368): of the loans that insolvent enterprises cannot repay, the
     /// share each bank rolled over because writing it off would have taken it below [`MINIMUM`].
     pub zombie: [f64; N_ARCHETYPE],
+    /// The months in a row that each has rolled loans over, up to the last one (RFC 0599).
+    pub rolling: [u32; N_ARCHETYPE],
     /// What each adds to its loan rate next month for the capital it lacks (RFC 0591).
     pub premium: [f64; N_ARCHETYPE],
     /// The policy rate of the book's first month, which `terms` go with.
@@ -113,6 +119,7 @@ impl Book {
             deposits: std::array::from_fn(|a| loans[a] - equity[a]),
             equity,
             zombie: [0.0; N_ARCHETYPE],
+            rolling: [0; N_ARCHETYPE],
             premium: [0.0; N_ARCHETYPE],
             base_rate: None,
         }
@@ -165,6 +172,13 @@ impl Book {
         ((capital as f64 - MINIMUM * assets as f64) / (1.0 - MINIMUM))
             .max(0.0)
             .floor() as i128
+    }
+
+    /// The capital that a bank with capital `capital` and risk-weighted assets `assets` needs from outside to write
+    /// off `bad` and stay at the minimum, 0 where it has it.
+    pub fn rescue(capital: i128, assets: i128, bad: i128) -> i128 {
+        let needed = MINIMUM * assets as f64 + (1.0 - MINIMUM) * bad as f64;
+        (needed.ceil() as i128 + 1 - capital).max(0)
     }
 
     /// What archetype `a` adds to its loan rate for the capital it lacks, `lent` its overdrafts.
@@ -289,6 +303,9 @@ impl Banks {
             for &x in b.zombie.iter().chain(&b.premium) {
                 e.f64(x);
             }
+            for &x in &b.rolling {
+                e.u32(x);
+            }
             e.u32(u32::from(b.base_rate.is_some()));
             if let Some(r) = b.base_rate {
                 e.f64(r);
@@ -342,6 +359,10 @@ impl Banks {
             for x in zombie.iter_mut().chain(&mut premium) {
                 *x = d.f64()?;
             }
+            let mut rolling = [0; N_ARCHETYPE];
+            for x in &mut rolling {
+                *x = d.u32()?;
+            }
             let base_rate = if flag(d)? { Some(d.f64()?) } else { None };
             let [loans, deposits, equity] = amounts;
             books.push(Some(Book {
@@ -350,6 +371,7 @@ impl Banks {
                 deposits,
                 equity,
                 zombie,
+                rolling,
                 premium,
                 base_rate,
             }));
