@@ -493,23 +493,26 @@ fn set_export_tax(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditErr
     Ok(())
 }
 
+/// `v` as an ad valorem rate of the wedge tables, which hold `f32`: finite and above -1, before
+/// and after narrowing, so that the price factor `1 + v` stays positive.
+fn ad_valorem(v: f64) -> Option<f32> {
+    let rate = v as f32;
+    (v.is_finite() && v > -1.0 && rate.is_finite() && rate > -1.0).then_some(rate)
+}
+
 /// Refused before anything changes: a country or group out of range, an exporter that is its
-/// own importer (no crossing carries it), and a value not finite or at most -1, in `f64` or as
-/// the table's `f32`.
+/// own importer (no crossing carries it), and a value that is no rate ([`ad_valorem`]).
 fn set_export_tax_in(wedges: &mut Wedges, target: &str, v: f64) -> Result<(), EditError> {
     let [exporter, importer, group] = indices::<3>(target, "export_tax")?;
     let n = wedges.n_countries();
     if exporter >= n || importer >= n || group >= 2 || exporter == importer {
         return Err(EditError::OutOfRange(target.to_string()));
     }
-    let narrow = v as f32;
-    if !(v.is_finite() && v > -1.0 && narrow.is_finite() && narrow > -1.0) {
-        return Err(EditError::OutOfRange(target.to_string()));
-    }
+    let rate = ad_valorem(v).ok_or_else(|| EditError::OutOfRange(target.to_string()))?;
     if wedges.export_tax.is_empty() {
         wedges.export_tax = vec![0.0; wedges.tariff.len()];
     }
-    wedges.export_tax[(importer * n + exporter) * 2 + group] = narrow;
+    wedges.export_tax[(importer * n + exporter) * 2 + group] = rate;
     Ok(())
 }
 
@@ -617,31 +620,37 @@ fn set_ntb(w: &mut EconWorld, target: &str, op: EditOp, v: f64) -> Result<(), Ed
     Ok(())
 }
 
+/// Refused before anything changes: a country or group out of range, and a factor below 1 or
+/// beyond the table's `f32`.
 fn set_ntb_in(wedges: &mut Wedges, target: &str, op: EditOp, v: f64) -> Result<(), EditError> {
     let idx = indices::<3>(target, "ntb")?;
     let n = wedges.n_countries();
     if idx[0] >= n || idx[1] >= n || idx[2] >= 2 {
         return Err(EditError::OutOfRange(target.to_string()));
     }
+    let slot = (idx[0] * n + idx[1]) * 2 + idx[2];
+    let old = wedges.ntb.get(slot).map_or(1.0, |&f| f64::from(f));
+    let new = combine(op, old, v);
+    if !(new >= 1.0 && (new as f32).is_finite()) {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
     if wedges.ntb.is_empty() {
         wedges.ntb = vec![1.0; wedges.tariff.len()];
     }
-    let slot = &mut wedges.ntb[(idx[0] * n + idx[1]) * 2 + idx[2]];
-    let new = combine(op, f64::from(*slot), v);
-    if !(new.is_finite() && new >= 1.0) {
-        return Err(EditError::OutOfRange(target.to_string()));
-    }
-    *slot = new as f32;
+    wedges.ntb[slot] = new as f32;
     Ok(())
 }
 
+/// Refused before anything changes: a country or group out of range, and a value that is no rate
+/// ([`ad_valorem`]).
 fn set_tariff_in(wedges: &mut Wedges, target: &str, v: f64) -> Result<(), EditError> {
     let idx = indices::<3>(target, "tariff")?;
     let n = wedges.n_countries();
     if idx[0] >= n || idx[1] >= n || idx[2] >= 2 {
         return Err(EditError::OutOfRange(target.to_string()));
     }
-    wedges.tariff[(idx[0] * n + idx[1]) * 2 + idx[2]] = v as f32;
+    let rate = ad_valorem(v).ok_or_else(|| EditError::OutOfRange(target.to_string()))?;
+    wedges.tariff[(idx[0] * n + idx[1]) * 2 + idx[2]] = rate;
     Ok(())
 }
 
