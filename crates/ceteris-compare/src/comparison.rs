@@ -15,7 +15,7 @@ use ceteris_reference::model::{self, Model};
 use ceteris_reference::path;
 use ceteris_reference::solve::{Equilibrium, TOL};
 use ceteris_run::effects::Interval;
-use ceteris_trade::{Kernel, TradeParams};
+use ceteris_trade::{Kernel, TradeParams, Wedges};
 
 use ceteris_calibrate::{StorageMode, write};
 use ceteris_econ_io::PackInputs;
@@ -234,13 +234,13 @@ pub struct Experiment {
 }
 
 impl Experiment {
-    /// The reference economies of a calibrated `pack` without and with the tariffs `tariff`
-    /// (`wedges.tariff` of the shocked world): the baseline at the calibration's own point,
-    /// border friction and distance cost ([`write::read_reference`] of the pack's data state,
-    /// exported as `ceteris export --pack` does under the calibration's storage), the branch the
-    /// same inputs with the duties and kernel weights of the data state under `tariff`. The
-    /// exports are written under `dir`.
-    pub fn new(dir: &Path, pack: &Path, tariff: &[f32]) -> Result<Experiment, String> {
+    /// The reference economies of a calibrated `pack` without and with the shocked world's
+    /// tariffs and export taxes, its `wedges`: the baseline at the calibration's own point, border
+    /// friction and distance cost ([`write::read_reference`] of the pack's data state, exported as
+    /// `ceteris export --pack` does under the calibration's storage), the branch the same inputs
+    /// with the duties and kernel weights of the data state under `wedges`. The exports are
+    /// written under `dir`.
+    pub fn new(dir: &Path, pack: &Path, wedges: &Wedges) -> Result<Experiment, String> {
         let graph = Pack::load(pack, &TransportParams::default()).map_err(|e| e.to_string())?;
         let calibrated = EconInputs::from_pack(&graph, pack).map_err(|e| e.to_string())?;
         let storage = if calibrated.re_storage {
@@ -251,11 +251,11 @@ impl Experiment {
             StorageMode::Off
         };
         let data = EconInputs::from_pack_data(&graph, pack).map_err(|e| e.to_string())?;
-        if data.wedges.tariff.len() != tariff.len() {
+        if data.wedges.tariff.len() != wedges.tariff.len() {
             return Err("the branch's tariffs are not the pack's".into());
         }
         let mut shocked = data.clone();
-        shocked.wedges.tariff = tariff.to_vec();
+        shocked.wedges = wedges.clone();
         let trade = ceteris_calibrate::pack_trade(&data, storage)?;
         let params = EconParams::default();
         let (b, s) = (dir.join("baseline"), dir.join("branch"));
@@ -273,20 +273,22 @@ impl Experiment {
         ];
         if let Some((field, _)) = same.iter().find(|(_, s)| !s) {
             return Err(format!(
-                "the branch differs from the baseline in more than its tariffs: crossing {field}"
+                "the branch differs from the baseline in more than its tariffs and export taxes: \
+                 crossing {field}"
             ));
         }
         let (calibrated, x) =
             write::read_reference(pack, &base_io, &write::read_pack_provinces(&b)?)?;
         // the calibration scales each crossing's k by factors of its good and pair alone (border
-        // friction, distance), so the tariff's change to k (route choice prices the duty) carries
-        // over as a ratio; base prices and Gamma stay the calibration's, as in the agent model
+        // friction, distance), so the duties' change to k (route choice prices them) carries over
+        // as a ratio; base prices and Gamma stay the calibration's, as in the agent model
         let mut shocked = calibrated.clone();
         shocked.crossing.inv_duty.clone_from(&c1.inv_duty);
+        shocked.crossing.inv_tariff.clone_from(&c1.inv_tariff);
         for (j, k) in shocked.crossing.k.iter_mut().enumerate() {
             if c0.k[j] != c1.k[j] {
                 if c0.k[j] == 0.0 {
-                    return Err(format!("crossing {j}: k opens from 0 under the tariff"));
+                    return Err(format!("crossing {j}: k opens from 0 under the duties"));
                 }
                 *k *= c1.k[j] / c0.k[j];
             }

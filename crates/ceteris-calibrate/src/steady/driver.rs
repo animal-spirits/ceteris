@@ -40,6 +40,11 @@ pub fn calibrate_from(
             "the calibration is the steady state of 2000 and takes no trends (ADR 1012)".into(),
         );
     }
+    if inp.crossing.inv_tariff != inp.crossing.inv_duty {
+        return Err(
+            "the calibration is the steady state of 2000 and takes no export tax (ADR 0908)".into(),
+        );
+    }
     if inp.base_price.data.iter().any(|p| !p.is_finite()) {
         return Err("a traded good is unreachable at some province".into());
     }

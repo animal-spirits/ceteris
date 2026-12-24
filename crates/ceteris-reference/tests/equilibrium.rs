@@ -288,6 +288,8 @@ struct Oracle {
     received: Mat,
     tariff: Mat,
     index: Mat,
+    /// (C,) by exporter.
+    export_tax: Vec<f64>,
     pair_value: Vec<f64>,
     pair_units: Vec<f64>,
 }
@@ -309,6 +311,7 @@ fn dense_route_oracle(inp: &Inputs, price: &Mat, spend: &Mat, gamma: Option<&Mat
         received: zeros(),
         tariff: zeros(),
         index: zeros(),
+        export_tax: vec![0.0; n_c],
         pair_value: vec![0.0; n_c * n_c * n_g],
         pair_units: vec![0.0; n_c * n_c * n_g],
     };
@@ -317,11 +320,11 @@ fn dense_route_oracle(inp: &Inputs, price: &Mat, spend: &Mat, gamma: Option<&Mat
     for g in traded_goods(inp) {
         let p = column(price, g);
         let w = weights(inp, g, &p, &active_column(inp, g));
-        // (o, d, k, 1 / tau, 1 / (1 + t))
-        let mut routes: Vec<(usize, usize, f64, f64, f64)> =
-            (0..n_p).map(|o| (o, o, 1.0, 1.0, 1.0)).collect();
+        // (o, d, k, 1 / tau, 1 / ((1 + t) (1 + x)), 1 / (1 + t))
+        let mut routes: Vec<(usize, usize, f64, f64, f64, f64)> =
+            (0..n_p).map(|o| (o, o, 1.0, 1.0, 1.0, 1.0)).collect();
         for j in (0..dom.good.len()).filter(|&j| dom.good[j] == g) {
-            routes.push((dom.row[j], dom.col[j], dom.k[j], dom.inv_tau[j], 1.0));
+            routes.push((dom.row[j], dom.col[j], dom.k[j], dom.inv_tau[j], 1.0, 1.0));
         }
         let mut gate_in: Vec<Vec<(usize, f64, f64)>> = vec![Vec::new(); inp.n_gateways()];
         let acc_g: Vec<usize> = (0..acc.good.len()).filter(|&j| acc.good[j] == g).collect();
@@ -334,12 +337,13 @@ fn dense_route_oracle(inp: &Inputs, price: &Mat, spend: &Mat, gamma: Option<&Mat
                 for &(d, k_bd, inv_bd) in &gate_in[cro.col[jc]] {
                     let k = acc.k[ja] * cro.k[jc] * k_bd;
                     let arrives = acc.inv_tau[ja] * cro.inv_loss[jc] * inv_bd;
-                    routes.push((o, d, k, arrives, cro.inv_duty[jc]));
+                    let (net, untaxed) = (cro.inv_duty[jc], cro.inv_tariff[jc]);
+                    routes.push((o, d, k, arrives, net, untaxed));
                 }
             }
         }
         let mut phi = vec![0.0; n_p];
-        for &(o, d, k, _, _) in &routes {
+        for &(o, d, k, ..) in &routes {
             phi[d] += k * w[o];
         }
         let active = active_column(inp, g);
@@ -350,7 +354,7 @@ fn dense_route_oracle(inp: &Inputs, price: &Mat, spend: &Mat, gamma: Option<&Mat
         let buyer =
             |d: usize| gamma.map(|gm| gm[(d, g)] * p_min * phi[d].powf(-1.0 / inp.theta[g]));
         let mut alpha = vec![0.0; n_p];
-        for &(o, d, k, arrives, net) in &routes {
+        for &(o, d, k, arrives, net, untaxed) in &routes {
             if w[o] == 0.0 {
                 continue;
             }
@@ -363,7 +367,8 @@ fn dense_route_oracle(inp: &Inputs, price: &Mat, spend: &Mat, gamma: Option<&Mat
                 None => units * arrives,
             };
             out.paid[(d, g)] += x;
-            out.tariff[(d, g)] += x * (1.0 - net);
+            out.tariff[(d, g)] += x * (1.0 - untaxed);
+            out.export_tax[country[o]] += x * (untaxed - net);
             out.received[(o, g)] += x * net;
             if o == d {
                 out.home[(d, g)] += units;
@@ -411,6 +416,15 @@ fn trade_money_matches_dense_route_oracle() {
     ] {
         oracle_case(inp, &m, gamma);
     }
+    // ADR 0908: the export tax goes to the exporter, the tariff on the taxed price to the importer
+    let taxed = &with_duties(inp, |e, m, g| {
+        (
+            0.01 * ((e + 2 * m + g) % 7) as f64,
+            0.02 * ((3 * e + m + 2 * g) % 9) as f64 - 0.05,
+        )
+    });
+    let m = Model::new(taxed).unwrap();
+    oracle_case(taxed, &m, Some(gamma));
 }
 
 fn oracle_case(inp: &Inputs, m: &Model, gamma: Option<&Mat>) {
@@ -440,6 +454,11 @@ fn oracle_case(inp: &Inputs, m: &Model, gamma: Option<&Mat>) {
         ("received", cells(&got.received), cells(&want.received)),
         ("tariff", cells(&got.tariff), cells(&want.tariff)),
         ("index", cells(&src.index), cells(&want.index)),
+        (
+            "export_tax",
+            m.export_tax(&spend, &src),
+            want.export_tax.clone(),
+        ),
         (
             "pair_value",
             pairs(&got.pair_value),
@@ -597,9 +616,8 @@ fn fixture_reference_is_current() {
     assert!((meta["price_index"].as_f64().unwrap() - eq.price_index).abs() <= 1e-8);
 }
 
-/// The fixture with a tariff per country pair and good, 0 to 10%: its own tariffs vary by
-/// importer and good only, which importer effects absorb.
-fn pair_tariffs(inp: &Inputs) -> Inputs {
+/// `inp` with the tariff and export tax `duties(exporter, importer, good)` in place of its own.
+fn with_duties(inp: &Inputs, duties: impl Fn(usize, usize, usize) -> (f64, f64)) -> Inputs {
     let mut out = inp.clone();
     let cro = &mut out.crossing;
     for j in 0..cro.k.len() {
@@ -608,11 +626,70 @@ fn pair_tariffs(inp: &Inputs) -> Inputs {
             inp.gateway_country[cro.col[j]],
             cro.good[j],
         );
-        let inv_duty = 1.0 / (1.0 + 0.01 * ((7 * e + 3 * m * m + 5 * e * m + g) % 11) as f64);
+        let (tariff, export_tax) = duties(e, m, g);
+        let inv_duty = 1.0 / ((1.0 + tariff) * (1.0 + export_tax));
         cro.k[j] *= (inv_duty / cro.inv_duty[j]).powf(inp.theta[g]);
         cro.inv_duty[j] = inv_duty;
+        cro.inv_tariff[j] = 1.0 / (1.0 + tariff);
     }
     out
+}
+
+/// The fixture with a tariff per country pair and good, 0 to 10%: its own tariffs vary by
+/// importer and good only, which importer effects absorb.
+fn pair_tariffs(inp: &Inputs) -> Inputs {
+    with_duties(inp, |e, m, g| {
+        (
+            0.01 * ((7 * e + 3 * m * m + 5 * e * m + g) % 11) as f64,
+            0.0,
+        )
+    })
+}
+
+/// Lerner (1936), the reference's side of toy Z10 (RFC 0553): with balanced trade, a country's tax
+/// on all its exports has every real effect of a tariff of the same rate on all its imports, and
+/// its wages fall by that rate. It holds only if the exporter keeps the tax (#1712).
+#[test]
+fn an_export_tax_is_an_import_tariff_of_the_same_rate() {
+    const RATE: f64 = 0.1;
+    let mut inp = inputs().clone();
+    inp.transfer.fill(0.0);
+    (inp.foreign, inp.owners) = (Mat::zeros(0, 0), Mat::zeros(0, 0));
+    let rate = |on: bool| if on { RATE } else { 0.0 };
+    let solve =
+        |inp: &Inputs| solve::equilibrium(&Model::new(inp).unwrap(), None, TOL, None).unwrap();
+    let free = solve(&with_duties(&inp, |_, _, _| (0.0, 0.0)));
+    let tariff = solve(&with_duties(&inp, |_, m, _| (rate(m == 0), 0.0)));
+    let tax = solve(&with_duties(&inp, |e, _, _| (0.0, rate(e == 0))));
+    let moved = |a: &[f64], b: &[f64]| {
+        a.iter()
+            .zip(b)
+            .filter(|(a, _)| **a > 0.0)
+            .map(|(a, b)| (a / b).ln().abs())
+            .fold(0.0, f64::max)
+    };
+    let traded = |eq: &Equilibrium| eq.units_by_country_pair_good.clone();
+    for (name, a, b, base) in [
+        ("output", &tax.output, &tariff.output, &free.output),
+        (
+            "employment",
+            &tax.employment,
+            &tariff.employment,
+            &free.employment,
+        ),
+        ("trade", &traded(&tax), &traded(&tariff), &traded(&free)),
+    ] {
+        let (gap, effect) = (moved(a, b), moved(b, base));
+        println!("{name}: gap {gap:.2e}, effect of the tariff {effect:.2e}");
+        assert!(gap <= 1e-6 * effect, "{name}: {gap} against {effect}");
+    }
+    let c = &inp.province_country;
+    let relative_wage = |eq: &Equilibrium| {
+        let at = |country: usize| eq.wage[c.iter().position(|&k| k == country).unwrap()];
+        (at(0) / at(1)).ln()
+    };
+    let fall = relative_wage(&tax) - relative_wage(&tariff);
+    assert!((fall + RATE.ln_1p()).abs() <= 1e-6, "{fall}");
 }
 
 /// Fewest crossings a class needs for its tariff regression to be identified.
@@ -887,6 +964,7 @@ fn two_provinces(
             k: vec![],
             inv_loss: vec![],
             inv_duty: vec![],
+            inv_tariff: vec![],
             lag: vec![],
         },
         ent_va_target: None,

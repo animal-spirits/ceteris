@@ -14,8 +14,9 @@
 //! delivers 1 / q_d units, so arrivals replace use. Without Gamma ([`Model::physical`], the
 //! calibration's model) q_d is the delivered unit price of the physical arrivals, 1 / alpha_d;
 //! X_od = E_d K_od w_o / Phi_d with w_o = (p_o / p_min)^-theta_g (theta per good, ADR 0018), K
-//! carrying the tariff on crossings. Origin o ships X_od / (p_o (1 + t)) units and receives p_o
-//! per unit, the importer's rebate account t p_o. Weights are relative to one p_min per good: Rust
+//! carrying the tariff t and the export tax x on crossings. Origin o ships
+//! X_od / (p_o (1 + x) (1 + t)) units and receives p_o per unit, the exporter's rebate account
+//! x p_o and the importer's t p_o (1 + x) (ADR 0908). Weights are relative to one p_min per good: Rust
 //! holds them per country in log scale (ADR 0093), which gives the same shares wherever the global
 //! scale does not underflow and E_d / Phi_d does not overflow. A destination is reachable where
 //! Phi_d > 0. Losses and duties multiply by the kernel's reciprocals.
@@ -193,10 +194,13 @@ pub struct Model<'a> {
     dom_zero: Vec<f64>,
     dom_arrive: Vec<f64>,
     acc_arrive: Vec<f64>,
-    /// K / (1 + t) of each crossing: what origins receive.
+    /// K / ((1 + t) (1 + x)) of each crossing: what origins receive.
     cro_net: Vec<f64>,
     cro_arrive: Vec<f64>,
+    /// The tariff's part of K.
     cro_duty: Vec<f64>,
+    /// The export tax's part of K (ADR 0908), empty where no crossing has one.
+    cro_export_tax: Vec<f64>,
 }
 
 /// Origin weights, Phi, the CES index and the buyer prices of every traded cell, as
@@ -371,7 +375,15 @@ impl<'a> Model<'a> {
             |a: &[f64], b: &[f64]| -> Vec<f64> { a.iter().zip(b).map(|(x, y)| x * y).collect() };
         let cro_net = times(&cro.k, &cro.inv_duty);
         let cro_arrive = times(&cro_net, &cro.inv_loss);
-        let cro_duty = cro.k.iter().zip(&cro_net).map(|(k, n)| k - n).collect();
+        let after_tariff = times(&cro.k, &cro.inv_tariff);
+        let minus =
+            |a: &[f64], b: &[f64]| -> Vec<f64> { a.iter().zip(b).map(|(x, y)| x - y).collect() };
+        let cro_duty = minus(&cro.k, &after_tariff);
+        let cro_export_tax = if cro.inv_tariff == cro.inv_duty {
+            Vec::new()
+        } else {
+            minus(&after_tariff, &cro_net)
+        };
 
         let c = &inp.province_country;
         let pop_country: Vec<usize> = inp.pop_province.iter().map(|&p| c[p]).collect();
@@ -452,6 +464,7 @@ impl<'a> Model<'a> {
             cro_net,
             cro_arrive,
             cro_duty,
+            cro_export_tax,
             inp,
             gamma,
         })
@@ -892,6 +905,36 @@ impl<'a> Model<'a> {
         }
     }
 
+    /// (C,) the export tax each country's gateways collect on `spend` (P, G), spending by
+    /// destination (ADR 0908), negative where they pay a subsidy.
+    pub fn export_tax(&self, spend: &Mat, src: &Sourcing) -> Vec<f64> {
+        let inp = self.inp;
+        let (acc, cro, l) = (&inp.access, &inp.crossing, &self.legs);
+        if self.cro_export_tax.is_empty() {
+            return vec![0.0; inp.n_countries()];
+        }
+        let n_ng = inp.n_goods() * inp.n_gateways();
+        let reach: Vec<f64> = good_major(spend)
+            .iter()
+            .zip(&src.phi)
+            .map(|(&e, &f)| if f > 0.0 { e / f } else { 0.0 })
+            .collect();
+        let gateway_sum = |values: &[f64]| {
+            bincount(
+                &l.a_gate,
+                acc.k.iter().zip(&l.a_prov).map(|(k, &i)| k * values[i]),
+                n_ng,
+            )
+        };
+        let (from, to) = (gateway_sum(&src.w), gateway_sum(&reach));
+        let exporter: Vec<usize> = cro.row.iter().map(|&a| inp.gateway_country[a]).collect();
+        bincount(
+            &exporter,
+            (0..cro.good.len()).map(|j| from[l.c_from[j]] * self.cro_export_tax[j] * to[l.c_to[j]]),
+            inp.n_countries(),
+        )
+    }
+
     /// Scaled excess demand of every market, all labour markets included. A labour market's is
     /// -phi(a, b), phi the Fischer-Burmeister function, a = ln(w / floor) with the floor at the
     /// province's consumer prices, and b = (N - L*) / N the unemployment above the natural rate: zero exactly where
@@ -1076,7 +1119,7 @@ pub fn evaluate(x: &[f64], m: &Model, a: &[f64]) -> Evaluation {
     // province's wage bill w L* (w (1 - u*) L^s where labour clears), its dividend share of its country's profit pool (ADR
     // 0104; the foreign-owned part f of a positive profit paid to the host's owners, ADR 0310)
     // and market cash, and its population share of its country's rebate, the tariff share of
-    // spending (national ownership, as `equilibrium.rs`); rebates
+    // its spending and the export tax on what it ships (national ownership, as `equilibrium.rs`); rebates
     // depend on household spending, so income is a fixed point. A pop also receives its
     // country's transfer D_c = s_c Y (ADR 0100), Y world income, in proportion to its income,
     // and spends income + D_c.
@@ -1125,7 +1168,11 @@ pub fn evaluate(x: &[f64], m: &Model, a: &[f64]) -> Evaluation {
         .collect();
     let duty_bill = |spend: &Mat| -> Vec<f64> {
         let rows = Mat::from_fn(n_p, n_g, |p, g| duty_share[(p, g)] * spend[(p, g)]).row_sums();
-        bincount(c, rows, n_c)
+        let mut bill = bincount(c, rows, n_c);
+        for (b, x) in bill.iter_mut().zip(m.export_tax(spend, &src)) {
+            *b += x;
+        }
+        bill
     };
     let from_inputs = duty_bill(&spend_int);
     let prices_k = consumer.select_rows(kp);

@@ -95,7 +95,9 @@ pub fn check(
     pair.check(inputs)?;
     let is_input = |e: &Edit| {
         e.kind == EditKind::Policy
-            && (e.target.starts_with("tariff.") || e.target.starts_with("ntb."))
+            && ["tariff.", "ntb.", "export_tax."]
+                .iter()
+                .any(|t| e.target.starts_with(t))
     };
     if pack.is_some()
         && (baseline_log.iter().any(is_input)
@@ -103,8 +105,8 @@ pub fn check(
     {
         return Err(
             "--reference on a calibrated pack solves the pack's own data state under the \
-             branch's tariffs: the baseline must leave tariffs and non-tariff barriers as they \
-             are and the branch must leave non-tariff barriers"
+             branch's tariffs and export taxes: the baseline must leave these and non-tariff \
+             barriers as they are and the branch must leave non-tariff barriers"
                 .into(),
         );
     }
@@ -209,7 +211,7 @@ pub fn run(r: &Request, dir: &Path, say: &mut dyn FnMut(String)) -> Result<Vec<R
         Some(pack) => {
             let shocked = tariff_inputs(inputs, r.logs.1).map_err(|e| format!("{e:?}"))?;
             let dir = dir.join("reference");
-            Some(Experiment::new(&dir, pack, &shocked.wedges.tariff)?)
+            Some(Experiment::new(&dir, pack, &shocked.wedges)?)
         }
         None => None,
     };

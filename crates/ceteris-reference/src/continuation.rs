@@ -49,7 +49,7 @@ pub const TANGENT_DELTA: f64 = 1e-6;
 pub const SLACK: f64 = 0.05;
 
 /// The columns the homotopy moves.
-fn moving(inp: &Inputs) -> [&Vec<f64>; 6] {
+fn moving(inp: &Inputs) -> [&Vec<f64>; 7] {
     [
         &inp.ent_a,
         &inp.ent_l0,
@@ -57,6 +57,7 @@ fn moving(inp: &Inputs) -> [&Vec<f64>; 6] {
         &inp.crossing.k,
         &inp.crossing.inv_loss,
         &inp.crossing.inv_duty,
+        &inp.crossing.inv_tariff,
     ]
 }
 
@@ -71,6 +72,7 @@ pub fn blend(from: &Inputs, to: &Inputs, t: f64) -> Inputs {
         &mut out.crossing.k,
         &mut out.crossing.inv_loss,
         &mut out.crossing.inv_duty,
+        &mut out.crossing.inv_tariff,
     ];
     for (a, b) in columns.into_iter().zip(moving(to)) {
         for (a, &b) in a.iter_mut().zip(b) {
@@ -99,7 +101,7 @@ fn same_economy(from: &Inputs, to: &Inputs) -> Result<(), String> {
     {
         return Err(
             "continuation needs two economies that differ only in productivity, fixed factors, \
-             wage floors and their crossings' k, inv_loss and inv_duty"
+             wage floors and their crossings' k, inv_loss, inv_duty and inv_tariff"
                 .into(),
         );
     }
