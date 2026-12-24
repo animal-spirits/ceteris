@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the next CI pack has no county table (#1764)
+
+- `pack subset` leaves `counties.arrow` out, takes an earlier cut's copy away and drops geoBoundaries from the manifest: ten of its files are share-alike. The committed pack changes when it is next cut.
+
 ### Added: `section.entry_exit` lets firms open and close (RFC 0590, #535)
 
 - Every quarter firms die, close when they no longer cover their fixed costs, or fail when their debt is written off. New ones enter where the return is above the cost of entry.

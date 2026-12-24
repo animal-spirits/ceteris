@@ -416,6 +416,7 @@ fn pack(dir: &Path) {
         r#"{"pack_format":3,"year":2000,"sources":[
             {"source":"baci","name":"b.zip","sha256":"1"},
             {"source":"epr-v1","name":"e.zip","sha256":"2"},
+            {"source":"epr-v1","name":"e2.zip","sha256":"5"},
             {"source":"exiobase-3","name":"x.zip","sha256":"3"},
             {"source":"faostat","name":"f.zip","sha256":"4"}],
             "lineage":{"provinces.arrow":["baci","epr-v1"],"econ_io.arrow":["baci","exiobase-3"],
@@ -555,9 +556,8 @@ fn geography_is_filtered_and_renumbered() {
     let t = |n: &str| read(&out.join(n)).unwrap();
     assert_eq!(t("provinces.arrow").rows(), 4);
     assert_eq!(t("countries.arrow").rows(), 3);
-    // cells of province 0, 2 survive as 0, 2 -> new 0, 2; counties: only province 1 -> 1
+    // cells of province 0, 2 survive as 0, 2 -> new 0, 2
     assert_eq!(t("cells.arrow").rows(), 2);
-    assert_eq!(t("counties.arrow").rows(), 1);
     // nodes 0, 1, 2 and the sea node survive, plus the rest of world's province and port nodes;
     // edges 0-1, 1-2 and sea-2 survive, plus the port access and sea edges
     assert_eq!(t("nodes.arrow").rows(), 6);
@@ -867,6 +867,22 @@ fn subset_is_deterministic() {
         std::fs::read(out_a.join("manifest.json")).unwrap(),
         std::fs::read(out_b.join("manifest.json")).unwrap()
     );
+}
+
+/// The counties are built from share-alike files (#1764): a cut has no such table and takes the one
+/// of an earlier cut away.
+#[test]
+fn the_counties_are_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("counties.arrow"), "an earlier cut").unwrap();
+    let (_, out, report) = run(dir.path(), CONFIG);
+    assert!(dir.path().join("in/counties.arrow").exists());
+    assert!(!out.join("counties.arrow").exists());
+    assert!(!report.tables.contains_key("counties.arrow"));
+    let ci = Config::parse(include_str!("../config/subset_ci.toml")).unwrap();
+    assert!(ci.exclude_sources.iter().any(|s| s == "geoboundaries"));
 }
 
 #[test]
