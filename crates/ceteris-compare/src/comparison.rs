@@ -281,7 +281,7 @@ impl Experiment {
             write::read_reference(pack, &base_io, &write::read_pack_provinces(&b)?)?;
         // the calibration scales each crossing's k by factors of its good and pair alone (border
         // friction, distance), so the duties' change to k (route choice prices them) carries over
-        // as a ratio; base prices and Gamma stay the calibration's, as in the agent model
+        // as a ratio; Gamma stays the calibration's, as in the agent model
         let mut shocked = calibrated.clone();
         shocked.crossing.inv_duty.clone_from(&c1.inv_duty);
         shocked.crossing.inv_tariff.clone_from(&c1.inv_tariff);
@@ -300,7 +300,18 @@ impl Experiment {
         let x: Vec<f64> = x.iter().map(|v| v - shift).collect();
         let start = continuation::with_slack_floors(&calibrated, &x)?;
         let off = model::max_abs(&model::residual(&x, &Model::new(&start)?));
-        eprintln!("reference: the calibration's own point has residual {off:.3e}");
+        // where the reference's floors are the run's, few or none are lowered here
+        let lowered = start
+            .nonemployment
+            .iter()
+            .zip(&calibrated.nonemployment)
+            .filter(|(a, b)| a < b)
+            .count();
+        eprintln!(
+            "reference: the calibration's own point has residual {off:.3e}, {lowered} wage floors \
+             within {} of it lowered",
+            continuation::SLACK
+        );
         Ok(Experiment {
             baseline: calibrated,
             branch: shocked,

@@ -11,6 +11,7 @@ use ceteris_calibrate::write::read_reference;
 use ceteris_core::sim::Sim;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::pop::{Cohorts, Demography, Fertility, N_AGE, N_EDU, N_SEX, toy};
+use ceteris_econ::world::wage_floors;
 use ceteris_econ::{EconParams, EconWorld};
 use ceteris_econ_io::CalibrationFiles;
 use ceteris_reference::io::{self, Inputs};
@@ -135,5 +136,30 @@ fn no_burn_in_against_the_moving_reference() {
     for (j, what) in ["wage", "price", "trade share"].iter().enumerate() {
         let (a, b) = (largest(first, j), largest(tenth, j));
         assert!(a <= b, "{what}: {a:.2e} in year 1, {b:.2e} in year 10");
+    }
+}
+
+/// ADRs 0567 and 0568: the reference read back from calibration tables has the calibrated run's
+/// wage floors, z of the calibrated base wages over the data state's base prices.
+#[test]
+fn the_reference_read_back_has_the_runs_wage_floors() {
+    let calibration = fixture().join("calibration");
+    let export = io::load(fixture()).unwrap();
+    let provinces: Vec<usize> = (0..export.n_provinces()).collect();
+    let (reference, _) = read_reference(&calibration, &export, &provinces).unwrap();
+    let mut world = small_world();
+    world.calibrate(&calibration).unwrap();
+    let moved = world.provinces.w0.iter().zip(&export.w0);
+    assert!(moved.map(|(a, b)| (a / b - 1.0).abs()).fold(0.0, f64::max) > 0.01);
+
+    let run = wage_floors(&world, &EconParams::default());
+    let floors = Model::new(&reference).unwrap().ln_floor;
+    assert_eq!(floors.len(), run.len());
+    for (p, (a, b)) in floors.iter().zip(&run).enumerate() {
+        assert!(
+            (a - b.ln()).abs() < 1e-12,
+            "province {p}: {} against {b}",
+            a.exp()
+        );
     }
 }

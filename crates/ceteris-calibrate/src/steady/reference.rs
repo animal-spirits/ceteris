@@ -44,7 +44,7 @@ pub fn reference_inputs(inp: &Inputs, s: &Steady) -> Inputs {
     out.ent_a.clone_from(&s.a);
     out.ent_va0.clone_from(&s.va0);
     out.ent_l0.clone_from(&s.l0);
-    out.w0.clone_from(&s.w0);
+    out.set_base_wages(&s.w0);
     out.u_star.clone_from(&s.u_star);
     out.calibrated_coef = Some(s.coef.clone());
     out.calibrated_a_va = Some(s.a_va.clone());

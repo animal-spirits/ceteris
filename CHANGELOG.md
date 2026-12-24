@@ -22,6 +22,11 @@
 - On a calibrated pack it left a branch's export taxes out of the reference without saying so. It now uses them, and refuses them in the baseline as it does tariffs.
 - Runs without an export tax are unchanged, and no golden moves.
 
+### Fixed: the tariff comparison's reference has the model's wage floors (#1808)
+
+- On a calibrated pack the reference set each province's wage floor from the wages before calibration. On the CI pack 169 of 1,340 provinces, most in Slovenia and Malta, sat at a floor above their own wage, with too few people in work. The model has no such floor.
+- Both now take 0.47 of the calibrated wage, at the same base prices. The model's runs do not change, and no golden moves.
+
 ### Changed: central banks react to twelve months of inflation (RFC 0595, ADRs 1037 and 1038, #1188)
 
 - With `section.monetary` on, a bank read one month's price change as if it lasted a year. Rates of some countries swung between 0% and 250% every month and moved their currencies by 20%, and two members of the rate-shock ensemble overflowed. The rule now reads the last twelve months, as Taylor (1993) defines it. No golden moves; monetary snapshots of older builds are refused.
