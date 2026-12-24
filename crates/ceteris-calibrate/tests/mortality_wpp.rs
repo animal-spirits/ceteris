@@ -1209,6 +1209,275 @@ impl Unrounded<'_> {
     }
 }
 
+/// A float year of one country whose provinces are summed, under one way to age it, for
+/// [`cdr_gap_sources`].
+struct Variant {
+    /// Each boundary's exit rate over the life table's, by sex, from the month-start stock.
+    exits: fn(&[f64], &Stationary) -> [[f64; OPEN]; N_SEX],
+    /// Net migrants a month per kernel cell, empty for none.
+    arrivals: Vec<f64>,
+}
+
+/// The stock a closed stationary population would hold in each age group per person in the first
+/// one, by sex, at the kernel's death and exit rates.
+type Stationary = [[f64; N_AGE]; N_SEX];
+
+/// Every person of (age group, sex) in `n`.
+fn of_group(n: &[f64], a: usize, s: usize) -> f64 {
+    (0..N_EDU).map(|e| n[cell(a, s, e)]).sum()
+}
+
+/// The life table's exits, as the kernel ages.
+fn life_table_exits(_: &[f64], _: &Stationary) -> [[f64; OPEN]; N_SEX] {
+    [[1.0; OPEN]; N_SEX]
+}
+
+fn no_exits(_: &[f64], _: &Stationary) -> [[f64; OPEN]; N_SEX] {
+    [[0.0; OPEN]; N_SEX]
+}
+
+/// The persons passing each boundary interpolated between the two groups beside it, in proportion to
+/// their stationary stocks and geometrically, as variable-r methods do (Preston, Heuveline and Guillot
+/// 2001, ch. 8); age 0 leaves at the life table's rate, since births fill it.
+fn interpolated_exits(n: &[f64], stationary: &Stationary) -> [[f64; OPEN]; N_SEX] {
+    std::array::from_fn(|s| {
+        std::array::from_fn(|a| {
+            let filled = |a: usize| of_group(n, a, s) / stationary[s][a];
+            let (here, next) = (filled(a), filled(a + 1));
+            if a > 0 && here > 0.0 {
+                (next / here).sqrt()
+            } else {
+                1.0
+            }
+        })
+    })
+}
+
+/// The deaths of a year of `n` under `v`, and its mean persons per cell.
+fn variant_year(
+    demography: &Demography,
+    c: usize,
+    n: &[f64],
+    stationary: &Stationary,
+    v: &Variant,
+) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    let base = demography.ageing.as_ref().unwrap().exit[c];
+    let mut own = Demography {
+        ageing: demography.ageing.clone(),
+        mortality: demography.mortality.clone(),
+        fertility: demography.fertility.clone(),
+        education: demography.education.clone(),
+    };
+    let mut died = vec![0.0; CELLS];
+    let mut mean = n.iter().map(|x| x / 24.0).collect::<Vec<_>>();
+    let mut stock = n.to_vec();
+    for month in 0..12 {
+        let factor = (v.exits)(&stock, stationary);
+        own.ageing.as_mut().unwrap().exit[c] =
+            std::array::from_fn(|s| std::array::from_fn(|a| base[s][a] * factor[s][a]));
+        let brass = own.mortality.as_ref().unwrap();
+        let mut run = Unrounded {
+            demography: &own,
+            country: c,
+            n: stock,
+        };
+        if month == 0 {
+            run.progress();
+        }
+        for a in 0..N_AGE {
+            for s in 0..N_SEX {
+                for e in 0..N_EDU {
+                    let k = cell(a, s, e);
+                    died[k] += run.n[k] * (brass.annual_rate(c, a, s, e) / 12.0).min(1.0);
+                }
+            }
+        }
+        run.month();
+        for (x, m) in run.n.iter_mut().zip(&v.arrivals) {
+            *x = (*x + m).max(0.0);
+        }
+        let weight = if month == 11 { 24.0 } else { 12.0 };
+        for (sum, x) in mean.iter_mut().zip(&run.n) {
+            *sum += x / weight;
+        }
+        stock = run.n;
+    }
+    (died, mean, stock)
+}
+
+/// Where a country's gap to WPP's 2000 crude death rate comes from, in `f64` (#1695, #1703). Per country its CDR
+/// with the kernel's ageing (`life`), without ageing (`still`), with exits interpolated from the stocks
+/// (`interp`), with the kernel's ageing and the net migrants that take each age group from WPP's 1 January 2000 to
+/// its 1 January 2001 (`migr`), and at the kernel's rates on WPP's own 1 July stock (`july`). For the countries that
+/// `MORTALITY_COUNTRIES` names, the stocks and deaths by age group.
+#[test]
+#[ignore = "a diagnostic: prints, asserts nothing; owner-side, needs the WPP files"]
+fn cdr_gap_sources() {
+    let Some((tables, rows, cdr, population)) = wpp_2000() else {
+        return;
+    };
+    let years = ceteris_pack::read::wpp::read_population_years(
+        &ceteris_pack::fetch::path_of(POPULATION),
+        ORIGIN - 1..=ORIGIN + 1,
+    )
+    .unwrap()
+    .persons;
+    let named = only().unwrap_or_default();
+    for dir in packs().into_iter().filter(|d| built_per_country(d)) {
+        let (t, codes, province_country) = tables_of(&dir);
+        println!(
+            "{}: code persons wpp | life still interp migr july",
+            dir.display()
+        );
+        let names = ["life", "still", "interp", "migr", "july"];
+        let mut outside: Vec<Vec<String>> = vec![Vec::new(); names.len()];
+        for (c, code) in codes.iter().enumerate() {
+            let Some((_, wpp)) = wpp_of(code, &tables, &rows, &cdr, &population) else {
+                continue;
+            };
+            let (whole, _) = cohorts_of(&t, &province_country, code);
+            if whole.iter().sum::<u64>() == 0 {
+                continue;
+            }
+            let (demography, cohorts, _) = start(&t, c, &whole);
+            let n: Vec<f64> = cohorts.counts().iter().map(|&x| x as f64).collect();
+            let brass = demography.mortality.as_ref().unwrap();
+            let exit = &demography.ageing.as_ref().unwrap().exit[c];
+            // the country's rate of each group at its cohorts' education mix
+            let rate = |a: usize, s: usize| {
+                let persons = of_group(&n, a, s);
+                (0..N_EDU)
+                    .map(|e| {
+                        brass.annual_rate(c, a, s, e)
+                            * if persons > 0.0 {
+                                n[cell(a, s, e)] / persons
+                            } else {
+                                0.25
+                            }
+                    })
+                    .sum::<f64>()
+            };
+            let mut stationary = [[1.0; N_AGE]; N_SEX];
+            for (s, l) in stationary.iter_mut().enumerate() {
+                for a in 1..N_AGE {
+                    let leaves = rate(a, s) + if a < OPEN { exit[s][a] } else { 0.0 };
+                    l[a] = l[a - 1] * exit[s][a - 1] / leaves;
+                }
+            }
+            // WPP's stock of a year by kernel group, band 0 split as the cohorts split it
+            let parts: Vec<&str> = (PARTS.iter().find(|(p, _)| p == code))
+                .map_or_else(|| vec![code.as_str()], |(_, parts)| parts.to_vec());
+            let wpp_stock = |year: i64| -> Option<Vec<f64>> {
+                let mut out = vec![0.0; N_AGE * N_SEX];
+                for p in &parts {
+                    let bands = years.get(&((*p).to_owned(), year))?;
+                    for s in 0..N_SEX {
+                        let (zero, rest) = (of_group(&n, 0, s), of_group(&n, 1, s));
+                        let share = if zero + rest > 0.0 {
+                            zero / (zero + rest)
+                        } else {
+                            0.2
+                        };
+                        out[s] += bands[s][0] * share;
+                        out[N_SEX + s] += bands[s][0] * (1.0 - share);
+                        for b in 1..BANDS {
+                            out[(b + 1) * N_SEX + s] += bands[s][b];
+                        }
+                    }
+                }
+                Some(out)
+            };
+            let (Some(before), Some(july), Some(after)) = (
+                wpp_stock(ORIGIN - 1),
+                wpp_stock(ORIGIN),
+                wpp_stock(ORIGIN + 1),
+            ) else {
+                continue;
+            };
+            let run = |exits, arrivals| {
+                let v = Variant { exits, arrivals };
+                variant_year(&demography, c, &n, &stationary, &v)
+            };
+            let (life, still, interp) = (
+                run(life_table_exits, Vec::new()),
+                run(no_exits, Vec::new()),
+                run(interpolated_exits, Vec::new()),
+            );
+            let mut arrivals = vec![0.0; CELLS];
+            for a in 0..N_AGE {
+                for s in 0..N_SEX {
+                    let i = a * N_SEX + s;
+                    let (jan, next) = ((before[i] + july[i]) / 2.0, (july[i] + after[i]) / 2.0);
+                    let had = of_group(&n, a, s);
+                    let wanted = if jan > 0.0 { had * next / jan } else { next };
+                    let closed = of_group(&life.2, a, s);
+                    for e in 0..N_EDU {
+                        let k = cell(a, s, e);
+                        let mix = if closed > 0.0 {
+                            life.2[k] / closed
+                        } else {
+                            0.25
+                        };
+                        arrivals[k] = (wanted - closed) * mix / 12.0;
+                    }
+                }
+            }
+            let migrants = 12.0 * arrivals.iter().sum::<f64>();
+            let migr = run(life_table_exits, arrivals);
+            let of = |r: &(Vec<f64>, Vec<f64>, Vec<f64>)| {
+                1000.0 * r.0.iter().sum::<f64>() / r.1.iter().sum::<f64>()
+            };
+            let july_deaths: f64 = (0..N_AGE * N_SEX)
+                .map(|i| july[i] * rate(i / N_SEX, i % N_SEX))
+                .sum();
+            let on_july = 1000.0 * july_deaths / july.iter().sum::<f64>();
+            let all = [of(&life), of(&still), of(&interp), of(&migr), on_july];
+            for (list, x) in outside.iter_mut().zip(all) {
+                if (x - wpp).abs() > CDR_TOLERANCE {
+                    list.push(format!("{code} {:+.2}", x - wpp));
+                }
+            }
+            let line: Vec<String> = all.iter().map(|x| format!("{x:.3}")).collect();
+            println!(
+                "{code} {:.0} {wpp:.3} | {}",
+                n.iter().sum::<f64>(),
+                line.join(" ")
+            );
+            if !named.contains(code) {
+                continue;
+            }
+            println!("  net migrants of the year {migrants:.1}");
+            println!("  group rate start wpp_jan wpp_july wpp_next | deaths life interp migr july");
+            for a in 0..N_AGE {
+                let both = |v: &[f64]| (0..N_SEX).map(|s| of_group(v, a, s)).sum::<f64>();
+                let wpp = |v: &[f64]| v[a * N_SEX] + v[a * N_SEX + 1];
+                let own: f64 = (0..N_SEX).map(|s| of_group(&n, a, s) * rate(a, s)).sum();
+                println!(
+                    "  {a} {:.5} {:.0} {:.0} {:.0} {:.0} | {:.2} {:.2} {:.2} {:.2}",
+                    if both(&n) > 0.0 { own / both(&n) } else { 0.0 },
+                    both(&n),
+                    (wpp(&before) + wpp(&july)) / 2.0,
+                    wpp(&july),
+                    (wpp(&july) + wpp(&after)) / 2.0,
+                    both(&life.0),
+                    both(&interp.0),
+                    both(&migr.0),
+                    (0..N_SEX)
+                        .map(|s| july[a * N_SEX + s] * rate(a, s))
+                        .sum::<f64>(),
+                );
+            }
+        }
+        for (name, list) in names.iter().zip(&outside) {
+            println!(
+                "outside by more than {CDR_TOLERANCE}, {name}: {} {}",
+                list.len(),
+                list.join(", ")
+            );
+        }
+    }
+}
+
 /// The countries `MORTALITY_COUNTRIES` keeps, codes separated by commas; `None` where it is not
 /// set, every country.
 fn only() -> Option<Vec<String>> {
