@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed: the carried split picks its units from a heap, every split unchanged (RFC 0563 fast stage, #1755)
+
+- `rounding::carried_split_with` keeps the entries in a heap by residual, ties to the lower index, in place of a scan of every entry for each unit left after the floors: only the entry given a unit changes its residual, so the picks are the scan's. `the_heap_picks_what_the_scan_picks` and `the_kept_scratch_and_the_held_floor_change_no_split` hold allocations and carries to the scan bit for bit, for units short and units over, with ties and caps. The buffers are `rounding::Targets`.
+- A split over 41,184 entries, Great Britain's cells on the CI pack, takes 5.2 ms against 1,995 ms; the migration step on the CI pack over two years takes 332 and 347 ms a tick against 369 and 376 ms at one thread, its printed tables identical (release without LTO, a shared 4-core host, back to back). It is what RFC 0563's deaths need, one split a country a month (#1743). No golden moves.
+
 ### Changed: each origin province's migration departures are one carried total over its cells (RFC 0563 D4, ADRs 0937 and 0938, #1742)
 
 - `Migration::step` departs each origin `U = min(S, max(0, round(e + R)))`, `e = sum_c mu_move N_c (1 - s_oo)` on the pre-tick counts, `S` its persons and `R` the sum of its cells' departure carries, and shares `U` over its cells by `rounding::carried_split` with weights by expectation, each capped at its count; the destination split, the drawn allocation, the admissions and the moves after them are as before. Each origin still reads only its own state and stream, so the parallel loop over origins stays and the results do not depend on the thread count.

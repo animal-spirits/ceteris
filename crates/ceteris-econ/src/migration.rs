@@ -14,7 +14,7 @@ use crate::admission::{Account, Carries, ration};
 use crate::pop::{CELLS, Cohorts};
 #[cfg(test)]
 use crate::pop::{N_AGE, N_EDU};
-use crate::rounding::{CARRY_LIMIT, Controlled, Split};
+use crate::rounding::{CARRY_LIMIT, Controlled, Split, Targets};
 use ceteris_core::entity::Kind;
 use ceteris_core::rng::Stream;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
@@ -286,7 +286,7 @@ struct Scratch {
     cells: Vec<usize>,
     /// The destination weights and the destination split's targets (#1745).
     weight: Vec<f64>,
-    target: Vec<f64>,
+    targets: Targets,
     total: Vec<u64>,
     out: Vec<u64>,
 }
@@ -361,7 +361,7 @@ impl Origin<'_> {
             None,
             destination,
             &mut s.total,
-            &mut s.target,
+            &mut s.targets,
         );
         if u > 0 {
             // ADR 0930: which cell's persons go to which destination
