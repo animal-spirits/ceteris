@@ -17,7 +17,7 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, Float64Array, UInt8Array, UInt32Array};
 
 use super::cohorts::Country;
-use crate::read::wpp::{BySexBand, EDGES, Infant, InfantRows, LifeTables, Table};
+use crate::read::wpp::{BANDS, BySexBand, EDGES, Infant, InfantRows, LifeTables, Table};
 
 /// Each country's standard by sex and age (ADR 0897).
 pub const TABLE: &str = "econ_mortality_standard.arrow";
@@ -115,7 +115,8 @@ pub struct CountryMortality {
     pub alpha_edu: [f64; 4],
     /// Life expectancy at 100, male and female (ADR 0723).
     pub e100: [f64; 2],
-    /// The largest relative gap of the 2000 band rates against WPP's (ADR 0897; [`rate_gap`]).
+    /// The largest relative gap of the kernel's 2000 death rates against WPP's (ADR 0958;
+    /// [`rate_gap`]).
     pub rate_gap: f64,
     /// The life table's rates and exits by kernel age group, the rows of ages 0 and 1 and the
     /// 2000 births (RFC 0556; [`life`]).
@@ -584,20 +585,54 @@ pub fn check(
     })
 }
 
-/// The 2000 band rate of a monthly risk: twelve months of it, deaths per person-year.
+/// The band rate of a monthly risk: twelve months of it, deaths per person-year.
 pub fn band_rate(monthly_risk: f64) -> f64 {
     12.0 * monthly_risk
 }
 
-/// ADR 0897's `rate_gap`: the largest relative gap of the 2000 band rates ([`band_rate`] of
-/// each band's monthly risk on the cohorts' education mix) against WPP's band death rates `m`
-/// by sex, over the bands and sexes with persons; 0 where there is none.
-pub fn rate_gap(row: &CountryMortality, m: [&[f64; EDGES]; 2], cohorts: &Country) -> f64 {
+/// The kernel's annual death rate of its age group `g` and sex `s` in `row` (ADR 0917): the mean
+/// over the persons `n` by education of each level's Brass hazard, times the group's
+/// [`Life::factor`]; `None` without persons.
+fn group_rate(row: &CountryMortality, n: &[u64; 4], s: usize, g: usize) -> Option<f64> {
+    let band = g.saturating_sub(1);
+    let total: u64 = n.iter().sum();
+    let hazards: f64 = n
+        .iter()
+        .enumerate()
+        .map(|(e, &k)| {
+            let q = risk(
+                &row.standard[s],
+                level(row, band, e),
+                row.beta,
+                row.e100[s],
+                band,
+            );
+            k as f64 * -12.0 * libm::log1p(-q)
+        })
+        .sum();
+    (total > 0).then(|| row.life.factor[s][g] * hazards / total as f64)
+}
+
+/// ADR 0958's `rate_gap`: the largest relative gap of the kernel's 2000 death rates by age group
+/// and sex ([`group_rate`] on the cohorts, groups 0 and 1 on band 0-4's) against WPP's, the `m` of
+/// `national` and of its rows of ages 0 and 1 `infant`, over the groups with persons; 0 where there
+/// is none.
+pub fn rate_gap(
+    row: &CountryMortality,
+    national: &[Table; 2],
+    infant: &[Infant; 2],
+    cohorts: &Country,
+) -> f64 {
     let mut gap: f64 = 0.0;
-    for (s, rates) in m.iter().enumerate() {
-        for (a, &rate) in rates.iter().enumerate() {
-            if let Some(q) = mix_risk(row, cohorts, s, a) {
-                gap = gap.max(relative_gap(band_rate(q), rate));
+    for (s, (table, young)) in national.iter().zip(infant).enumerate() {
+        for g in 0..KERNEL_GROUPS {
+            let wpp = match g {
+                0 => young.m0,
+                1 => young.m1,
+                _ => table.m[g - 1],
+            };
+            if let Some(m) = group_rate(row, &cohorts.counts[s][g.saturating_sub(1)], s, g) {
+                gap = gap.max(relative_gap(m, wpp));
             }
         }
     }
@@ -642,35 +677,32 @@ pub fn country(
         rounds: solved.rounds,
         ..check(&row, &l, cohorts)?
     };
-    row.rate_gap = rate_gap(&row, [&national[0].m, &national[1].m], cohorts);
+    row.rate_gap = rate_gap(&row, national, infant, cohorts);
     Ok((row, checked))
 }
 
 /// The World line (ADR 0735): the World table as the standard at slope 1 and level 0 at every
-/// education, its e100; its rate gap is the World table's own band rates against its m; its
+/// education, its e100; its [`rate_gap`] at that one level; its
 /// [`life`] flows from the World table and the World's rows of ages 0 and 1 `infant`, births 0
 /// (each country's are set from its own persons, [`births_share`]).
 pub fn world_row(world: &[Table; 2], infant: &[Infant; 2]) -> Result<CountryMortality, String> {
     let e100 = [world[0].e[EDGES - 1], world[1].e[EDGES - 1]];
-    let gap = (0..2)
-        .flat_map(|s| (0..EDGES).map(move |a| (s, a)))
-        .map(|(s, a)| {
-            relative_gap(
-                band_rate(national_risk(&world[s].l, e100[s], a)),
-                world[s].m[a],
-            )
-        })
-        .fold(0.0, f64::max);
-    Ok(CountryMortality {
+    let mut row = CountryMortality {
         standard: [world[0].l, world[1].l],
         e: [world[0].e, world[1].e],
         beta: 1.0,
         alpha: 0.0,
         alpha_edu: [0.0; 4],
         e100,
-        rate_gap: gap,
+        rate_gap: 0.0,
         life: life(world, infant, 0.0).map_err(|e| format!("World: {e}"))?,
-    })
+    };
+    let one_level = Country {
+        counts: [[[1, 0, 0, 0]; BANDS]; 2],
+        donor: None,
+    };
+    row.rate_gap = rate_gap(&row, world, infant, &one_level);
+    Ok(row)
 }
 
 /// ADR 0944: the builder refuses a split country whose e0 is off the e0 its own l and m

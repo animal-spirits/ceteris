@@ -31,7 +31,7 @@ pub const EDGES: usize = 21;
 /// One sex's life table at the edges: survivors l (radix 1), life expectancy e and the band
 /// death rate m (deaths over person-years) of each band from the edge; e at 100 closes the open
 /// band. m of band 0-4 joins WPP's rows 0 and 1-4: their deaths `l_0 - l_5` over their
-/// person-years `L_0 + L_1` (RFC 0547, ADR 0897's `rate_gap`).
+/// person-years `L_0 + L_1` (RFC 0547).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Table {
     /// Survivors at each edge, radix 1.

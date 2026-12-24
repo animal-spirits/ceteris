@@ -9,8 +9,8 @@
 //! risks, its e100 the open band's combined risk read back as a life-table rate, and its e at
 //! each edge the person-years of that table over its survivors (the trapezoid to 100 and
 //! `l_100 e100`, the rule of the builder's e15). Its `rate_gap` has no WPP rows to compare with:
-//! it is the largest of its members', a bound on its own gap, since its band rate and the
-//! members' WPP rates are both person-weighted means of theirs.
+//! it is the largest of its members' (ADR 0958), a bound on its own gap, since its death rates
+//! and the members' WPP rates are both person-weighted means of theirs.
 //!
 //! Its life-table flows (RFC 0556) keep its members' deaths and exits by kernel age group the
 //! same way ([`combined_life`]), and its births are its members' summed.

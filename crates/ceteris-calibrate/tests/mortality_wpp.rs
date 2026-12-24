@@ -119,7 +119,8 @@ fn gompertz(scale: f64, young: f64, e100: f64) -> Table {
 
 /// The builder's rows run in the kernel: every level's monthly risk is the builder's bit for bit,
 /// and the kernel's education mix on the cohorts dies at the national table's monthly risk in
-/// every band and sex within 1e-9 (ADR 0898's identity, checked with the kernel itself).
+/// every band and sex within 1e-9 (ADR 0898's identity, checked with the kernel itself). The row's
+/// `rate_gap` is the kernel's own.
 #[test]
 fn the_kernel_reproduces_the_built_national_risks() {
     let national = [gompertz(1.1, 0.0009, 1.7), gompertz(0.6, 0.0004, 2.3)];
@@ -177,6 +178,30 @@ fn the_kernel_reproduces_the_built_national_risks() {
             );
         }
     }
+    // the row's rate gap is the largest of the kernel's own death rates against the table's
+    // (ADR 0958)
+    let young = infant_of(&national);
+    let mut worst: f64 = 0.0;
+    for (s, by_band) in counts.iter().enumerate() {
+        for g in 0..N_AGE {
+            let band = &by_band[band_of(g)];
+            let deaths: f64 = (0..N_EDU)
+                .map(|e| band[e] as f64 * brass.annual_rate(0, g, s, e))
+                .sum();
+            let wpp = match g {
+                0 => young[s].m0,
+                1 => young[s].m1,
+                _ => national[s].m[g - 1],
+            };
+            let rate = deaths / band.iter().sum::<u64>() as f64;
+            worst = worst.max((rate / wpp - 1.0).abs());
+        }
+    }
+    assert!(
+        (row.rate_gap - worst).abs() <= 1e-12,
+        "{} against the kernel's {worst}",
+        row.rate_gap
+    );
 }
 
 /// One country's 2000 life-table figures under the kernel on its cohorts.

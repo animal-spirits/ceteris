@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed: the builder's rate gap compares the rates the kernel dies at (RFC 0567, ADR 0958, #1710)
+
+- `econ_mortality`'s `rate_gap` and the build's log line take each age group's 2000 death rate as the kernel does, the education levels' Brass hazards times the group's `m / h` averaged over the 2000 cohorts, against WPP's `m`, in place of twelve times the monthly risk. `mortality::rate_gap` takes the national tables and their rows of ages 0 and 1.
+- No run or criterion reads the figure. The column changes when a pack is next built.
+
 ### Changed: a country's deaths are split over age and sex first, and death and departure carries start spread (RFC 0566, ADRs 0955 to 0957, #1756)
 
 - `Cohorts::die_and_age` shares each country's deaths of a month over its 44 (age group, sex) groups, then each group's over its cells by the new `rounding::carried_share`; the country total, the cell carries and the snapshot are as before.
