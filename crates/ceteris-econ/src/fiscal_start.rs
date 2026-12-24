@@ -10,10 +10,11 @@ use ceteris_core::sim::Sim;
 use crate::edit::EditError;
 use crate::energy_policy::{EnergyPolicy, EnergyWedges, N_ENERGY_GOODS};
 use crate::fiscal::{
-    CORPORATE, EXCISES, Fiscal, Government, Instrument, N_REVENUE, N_SPENDING, ROYALTIES,
-    SEIGNIORAGE, TARIFFS, VAT,
+    CONSUMED, CORPORATE, EXCISES, Fiscal, Government, Instrument, N_REVENUE, N_SPENDING, Purchases,
+    ROYALTIES, SEIGNIORAGE, TARIFFS, VAT,
 };
-use crate::world::{EconWorld, MINOR_PER_UNIT};
+use crate::systems::{largest_remainder, pay};
+use crate::world::{EconWorld, MINOR_PER_UNIT, TAX, to_minor};
 
 /// One row of `econ_revenue`: a country's receipts of an instrument in 2000, over its GDP.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -98,6 +99,7 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
         .collect();
 
     let mut energy_notes = Vec::new();
+    let mut fuel_taxes = None;
     if energy {
         let fuels = w
             .inputs()
@@ -128,17 +130,27 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
             };
             energy_notes.push(at(c, EXCISES, &what));
         }
-        let paid: Vec<f64> = due.iter().zip(&gdp).map(|(f, y)| f * y).collect();
-        let government = blank(&start, extractive.clone());
-        w.energy = Some(wedges(w, &government, &paid).map_err(refuse)?);
+        fuel_taxes = Some(
+            due.iter()
+                .zip(&gdp)
+                .map(|(f, y)| f * y)
+                .collect::<Vec<f64>>(),
+        );
         for (s, due) in Arc::make_mut(&mut start).iter_mut().zip(&due) {
             s.revenue[EXCISES].revenue -= due;
         }
     }
 
+    let mut government = blank(&start, extractive);
+    let (purchases, mut held) =
+        take_over_purchases(w, &government, &start, &gdp).map_err(refuse)?;
+    government.purchases = purchases;
+    if let Some(due) = &fuel_taxes {
+        w.energy = Some(wedges(w, &government, due).map_err(refuse)?);
+    }
+
     // the bases of tick 0 (ADR 0975): once with every rate zero, and once with the royalties,
     // which come out of the profit pool before corporate tax reads it
-    let mut government = blank(&start, extractive);
     let bases = first_bases(w, &government).map_err(refuse)?;
     for (c, s) in start.iter().enumerate() {
         government.fiscal[c].instruments[ROYALTIES] =
@@ -152,6 +164,7 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
     }
     let (rates, mut notes) = invert(&start, &gdp, &people, &bases).map_err(refuse)?;
     notes.append(&mut energy_notes);
+    notes.append(&mut held);
     for ((f, rates), s) in government.fiscal.iter_mut().zip(rates).zip(start.iter()) {
         for (i, (rate, capacity)) in rates.into_iter().enumerate() {
             if i != ROYALTIES {
@@ -218,6 +231,88 @@ fn blank(start: &[CountryStart], extractive: Vec<usize>) -> Government {
     }
     g.extractive = extractive;
     g
+}
+
+/// Hands each government the purchases its pops made for it (RFC 0587): the government share of
+/// what they would spend in the first tick, at most its own spending on [`CONSUMED`] a month. The
+/// money for the first month's moves from their accounts to the government's, so the first tick
+/// buys what it would have. Returns the purchases, `None` where final demand has no government
+/// share, and a note for each country whose spending held them.
+#[allow(clippy::type_complexity)]
+fn take_over_purchases(
+    w: &mut EconWorld,
+    government: &Government,
+    start: &[CountryStart],
+    gdp: &[f64],
+) -> Result<(Option<Purchases>, Vec<String>), String> {
+    let (inp, lay) = (Arc::clone(&w.inputs), Arc::clone(&w.layout));
+    if lay.pigl.iter().all(|p| p.gov.is_empty()) {
+        return Ok((None, Vec::new()));
+    }
+    let (n, ng, acc) = (start.len(), inp.n_goods(), &lay.accounts);
+    // the final demand each pop pays for in the first tick, minor units; with enterprises buying
+    // the investment goods, the share it keeps for them too
+    let sim = first_tick(w.clone(), government)?;
+    let first = sim.world();
+    let demand: Vec<i64> = (first.scratch.pop_demand.chunks(ng).enumerate())
+        .map(|(k, units)| {
+            let i = inp.pops.province[k] as usize;
+            let price = &first.price_index[i * ng..(i + 1) * ng];
+            let bought = units.iter().zip(price).filter(|(q, _)| **q > 0.0);
+            let spent: f64 = bought.map(|(q, p)| q * p).sum();
+            let firms_invest = w.capital.is_some();
+            to_minor(lay.spend_in_full(&inp, k, spent, firms_invest, 0.0))
+        })
+        .collect();
+    let mut p = Purchases {
+        share: vec![0.0; n],
+        taken: vec![0.0; n],
+        per_head: vec![0.0; inp.n_provinces()],
+        reserve: vec![0; n],
+    };
+    let (mut notes, mut parts) = (Vec::new(), Vec::new());
+    for (c, pops) in lay.country_pops.iter().enumerate() {
+        let weights: Vec<i64> = pops.iter().map(|&k| demand[k as usize]).collect();
+        let gov: f64 = lay.pigl[c].gov.iter().sum();
+        let bought = gov * weights.iter().map(|&x| x as f64).sum::<f64>();
+        let revenue: f64 = start[c].revenue.iter().map(|r| r.revenue).sum();
+        let share = CONSUMED.map(|k| government.spending_share[c][k]);
+        let spent = share.iter().sum::<f64>() * revenue * gdp[c];
+        if bought <= 0.0 {
+            continue;
+        }
+        if spent < bought {
+            notes.push(format!(
+                "country {c}: government consumption of {:.1}% of GDP held to its spending of {:.1}%",
+                100.0 * bought / gdp[c],
+                100.0 * spent / gdp[c]
+            ));
+        }
+        if spent <= 0.0 {
+            continue;
+        }
+        p.taken[c] = (spent / bought).min(1.0);
+        p.share[c] = (bought / spent).min(1.0);
+        p.reserve[c] = (p.taken[c] * bought).round() as i128;
+        largest_remainder(p.reserve[c], &weights, &mut parts);
+        for (&k, &part) in pops.iter().zip(&parts) {
+            pay(
+                &mut w.ledger,
+                TAX,
+                acc.pop[k as usize],
+                acc.government[c],
+                part,
+            );
+        }
+        for i in (0..inp.n_provinces()).filter(|&i| inp.country_of(i) == c) {
+            let money: f64 = lay.pops(i).map(|k| demand[k] as f64).sum();
+            let people: f64 = lay.pops(i).map(|k| w.people.population[k]).sum();
+            if people > 0.0 {
+                p.per_head[i] = p.taken[c] * gov * money / people;
+            }
+        }
+    }
+    Ok((Some(p), notes))
 }
 
 /// The wedge per unit on refined fuels at which each country's buyers pay `due` in the first tick

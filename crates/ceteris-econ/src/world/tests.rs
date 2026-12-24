@@ -2057,6 +2057,7 @@ fn capital_orders_take_over_the_pops_investment_spending() {
                 price,
                 money,
                 firms_invest,
+                0.0,
                 inp.pops.population[k],
                 &mut x,
             );
@@ -4221,3 +4222,4 @@ mod rfc0576;
 mod rfc0577;
 mod rfc0584;
 mod rfc0586;
+mod rfc0587;

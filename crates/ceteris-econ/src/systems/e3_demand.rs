@@ -63,20 +63,24 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let r = rho(w.seeds.param::<T>("econ.sigma_fl", w.params.sigma_fl));
     // with capital on, enterprises buy the investment goods (system 234), not pops
     let firms_invest = w.capital.is_some();
+    // households choose at the buyer price, market price plus the energy wedge (system 233)
+    let buyer_index = buyer_index(w);
+    let taken: Vec<f64> = (0..inp.n_countries())
+        .map(|c| w.fiscal.as_ref().map_or(0.0, |g| g.taken(c)))
+        .collect();
+    let taken = |k: usize| taken[inp.country_of(inp.pops.province[k] as usize)];
     // the consumption rule's spending per pop (RFC 0480); off, each pop spends its balance
     let budget: Option<Vec<f64>> = w.consumption.as_mut().map(|c| {
         let b = (0..n_pops)
             .map(|k| {
                 let o = one_off.as_ref().map_or(0, |o| o[k]);
                 let spend = c.step(k, w.ledger.money(acc.pop[k]), o);
-                lay.spend_in_full(inp, k, spend, firms_invest)
+                lay.spend_in_full(inp, k, spend, firms_invest, taken(k))
             })
             .collect();
         c.started = true;
         b
     });
-    // households choose at the buyer price, market price plus the energy wedge (system 233)
-    let buyer_index = buyer_index(w);
     let sc = &mut w.scratch;
     let (ledger, params, index) = (&w.ledger, &w.params, &w.price_index);
     let (balance_t, goods_t) = (w.balance_t.as_ref(), w.goods_t.as_ref());
@@ -106,6 +110,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     None => money_of(acc.pop[k]),
                 },
                 firms_invest,
+                taken(k),
                 w.people.population[k],
                 x,
             );
@@ -234,7 +239,12 @@ pub(super) fn province_split(
 
 /// This tick's government purchases (ADR 0910), [`crate::world::Scratch::gov_spend`]: each
 /// country's standing amount of each good split over its provinces by population (largest
-/// remainder, parts adding up to the amount, as ONE_OFF), in value; empty while none stands.
+/// remainder, parts adding up to the amount, as ONE_OFF), and what each government set aside
+/// for its own consumption (RFC 0587) split over its provinces by [`Purchases::per_head`] times
+/// their people and there over the goods of its share of final demand, chosen at the price index,
+/// as an energy tax is money the government owes itself; in value, empty while no government buys.
+///
+/// [`Purchases::per_head`]: crate::fiscal::Purchases::per_head
 fn government_purchases<T: Real>(w: &EconWorld<T>) -> Vec<T> {
     let Some(g) = w.fiscal.as_ref().filter(|g| g.buys()) else {
         return Vec::new();
@@ -246,7 +256,7 @@ fn government_purchases<T: Real>(w: &EconWorld<T>) -> Vec<T> {
     for c in 0..inp.n_countries() {
         let provinces: Vec<usize> = (0..np).filter(|&i| inp.country_of(i) == c).collect();
         for good in 0..ng {
-            let total = g.final_demand[c * ng + good];
+            let total = g.final_demand.get(c * ng + good).copied().unwrap_or(0);
             if total == 0 {
                 continue;
             }
@@ -254,6 +264,32 @@ fn government_purchases<T: Real>(w: &EconWorld<T>) -> Vec<T> {
             province_split(total, population, &mut parts);
             for (&i, &part) in provinces.iter().zip(&parts) {
                 out[i * ng + good] = T::cst(to_numeraire(part));
+            }
+        }
+        let Some(p) = &g.purchases else { continue };
+        let mut weight = vec![0.0; provinces.len()];
+        for (&i, x) in provinces.iter().zip(&mut weight) {
+            let people = w.layout.pops(i).map(|k| w.people.population[k]);
+            *x = p.per_head[i] * people.sum::<f64>();
+        }
+        let all: f64 = weight.iter().sum();
+        if all <= 0.0 || p.reserve[c] == 0 {
+            continue;
+        }
+        // the final demand of which the amount is the government share
+        let gov = &w.layout.pigl[c].gov;
+        let demand = to_numeraire_wide(p.reserve[c]) / gov.iter().sum::<f64>();
+        let mut units = vec![T::cst(0.0); ng];
+        for (&i, x) in provinces.iter().zip(weight) {
+            let row = i * ng..(i + 1) * ng;
+            let prices = &w.price_index[row.clone()];
+            let money = T::cst(demand * (x / all));
+            units.fill(T::cst(0.0));
+            fixed_shares(gov, prices, money, &mut units);
+            for ((out, &q), &price) in out[row].iter_mut().zip(&units).zip(prices) {
+                if q.value() > 0.0 {
+                    *out += q * price;
+                }
             }
         }
     }

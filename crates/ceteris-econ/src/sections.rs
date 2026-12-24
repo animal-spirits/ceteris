@@ -720,7 +720,7 @@ mod tests {
             for k in 0..inp.n_pops() {
                 let i = inp.pops.province[k] as usize;
                 let at = lay.pigl_at(inp, &w.params, i, &price);
-                let money = lay.spend_in_full(inp, k, c, true);
+                let money = lay.spend_in_full(inp, k, c, true, 0.0);
                 assert!(money > c, "{k}: no investment share kept");
                 lay.pop_demand_at(
                     inp,
@@ -729,6 +729,7 @@ mod tests {
                     &price,
                     money,
                     true,
+                    0.0,
                     inp.pops.population[k],
                     &mut out,
                 );

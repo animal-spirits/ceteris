@@ -38,6 +38,12 @@ impl PiglWeights {
     pub fn household_share(&self) -> f64 {
         1.0 - self.gov.iter().sum::<f64>() - self.inv.iter().sum::<f64>()
     }
+
+    /// The share of final demand left to pops where the government buys the part `taken` of its
+    /// own share (RFC 0587).
+    pub fn own_share(&self, taken: f64) -> f64 {
+        1.0 - taken * self.gov.iter().sum::<f64>()
+    }
 }
 
 /// Adds to `out` the quantities that `money` buys at fixed spending shares `share` (ADR 0099,

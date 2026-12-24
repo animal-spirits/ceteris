@@ -566,7 +566,7 @@ pub fn write_off<T: Real>(w: &mut EconWorld<T>) {
 /// largest remainder: each part is the floor of its exact share, and the units left over go
 /// one each to the largest remainders, ties to the first. The parts add up to `total`, and
 /// none exceeds the ceiling of its share, so none exceeds its weight.
-pub(super) fn largest_remainder(total: i128, weights: &[i64], out: &mut Vec<i64>) {
+pub(crate) fn largest_remainder(total: i128, weights: &[i64], out: &mut Vec<i64>) {
     let sum: i128 = weights.iter().map(|&x| i128::from(x)).sum();
     assert!(
         (0..=sum).contains(&total),

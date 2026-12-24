@@ -137,6 +137,8 @@ pub struct FiscalTick {
     /// Per country, the energy wedges system 233 paid in and the subsidies it paid out; empty
     /// with the energy policy off.
     pub wedges: Vec<[i128; 2]>,
+    /// The part of `wedges` on the government's own purchases, which it owes to itself.
+    pub own_wedges: Vec<[i128; 2]>,
     /// Whether `section.fiscal` set the rates on this world's bases (ADR 0976).
     pub on_bases: bool,
 }

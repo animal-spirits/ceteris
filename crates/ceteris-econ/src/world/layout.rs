@@ -256,11 +256,19 @@ impl Layout {
     /// What [`Layout::pop_demand_at`] must be given for pop `k` to spend `spend` in all. With
     /// `firms_invest` the pop keeps its investment share of what it is given, so the consumption
     /// rule's spending is grossed up by that share: the rule's saving is the pop's only saving
-    /// (RFC 0480 D4).
-    pub fn spend_in_full(&self, inp: &EconInputs, k: usize, spend: f64, firms_invest: bool) -> f64 {
+    /// (RFC 0480 D4). `taken` as in [`Layout::pop_demand_at`].
+    pub fn spend_in_full(
+        &self,
+        inp: &EconInputs,
+        k: usize,
+        spend: f64,
+        firms_invest: bool,
+        taken: f64,
+    ) -> f64 {
         let w = &self.pigl[inp.country_of(inp.pops.province[k] as usize)];
         if firms_invest && !w.gov.is_empty() {
-            spend / (1.0 - w.inv.iter().sum::<f64>())
+            let own = w.own_share(taken);
+            spend * own / (own - w.inv.iter().sum::<f64>())
         } else {
             spend
         }
@@ -268,7 +276,9 @@ impl Layout {
 
     /// [`Layout::pop_demand`] from its province's [`Layout::pigl_at`] at the same prices. With
     /// `firms_invest` (capital on, system 234) the pop keeps its fixed investment share of the
-    /// balance unspent. `people` is the pop's heads ([`crate::people::People`]).
+    /// balance unspent. `people` is the pop's heads ([`crate::people::People`]). `taken` is the
+    /// part of the government share its government buys itself (RFC 0587): the pop's other
+    /// shares keep their proportions over what is left.
     #[allow(clippy::too_many_arguments)]
     pub fn pop_demand_at<T: Real>(
         &self,
@@ -278,6 +288,7 @@ impl Layout {
         price: &[T],
         money: T,
         firms_invest: bool,
+        taken: f64,
         people: f64,
         out: &mut [T],
     ) {
@@ -287,6 +298,12 @@ impl Layout {
         }
         let c = inp.country_of(inp.pops.province[k] as usize);
         let w = &self.pigl[c];
+        // the final demand of which the pop's money is what the government leaves to it
+        let money = if taken > 0.0 {
+            money / T::cst(w.own_share(taken))
+        } else {
+            money
+        };
         let household = if w.gov.is_empty() {
             money
         } else {
@@ -298,7 +315,7 @@ impl Layout {
             *x = *x * people;
         }
         if !w.gov.is_empty() {
-            fixed_shares(&w.gov, price, money, out);
+            fixed_shares(&w.gov, price, money * (1.0 - taken), out);
             // with enterprises buying the investment goods, the pop keeps that share: the
             // saving that their retained earnings, and so its smaller dividends, finance
             if !firms_invest {
