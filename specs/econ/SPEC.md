@@ -1553,7 +1553,7 @@ criterion was changed to pass.
 Static equilibrium of the same economy with all frictions off: unknowns are ln p for every
 active (province, good) cell (origin markets of traded goods, province markets of local goods)
 and ln w for every province. Conditions: every origin sells its output, output = sum_d X_od /
-(p_o (1 + t)) with X_od = E_d K_od w_o / Phi_d, destination spending E_d of households (PIGL at
+(p_o (1 + x) (1 + t)), x the exporter's tax (ADR 0908), with X_od = E_d K_od w_o / Phi_d, destination spending E_d of households (PIGL at
 q_d) and enterprises (a Y q_d); local goods clear locally; each province's labour market is the complementarity
 w_i >= z w0_i P_i / P0_i, sum_g L*_ig <= N_i = (1 - u*_i) L^s_i (`io.Inputs.employed_supply`),
 one of them binding (ADR 0566), with p_VA at q: z the value of non-employment (P192, 0.47 of
@@ -1566,7 +1566,7 @@ spends its income by PIGL (`reference/demand.py`, the mirror of `demand.rs`): it
 labour share e_k LF_k / L^s of its province's wage bill w L* (w (1 - u*) L^s where labour
 clears), and its population share of its country's
 profits (national ownership, Income) and rebate (market cash flow is zero at a fixed point); the rebate is the tariff share of
-spending, so income is iterated to a fixed point (relative 1e-15) inside each evaluation; the
+spending, t p_o (1 + x) a unit, and the export tax x p_o on what the country ships, so income is iterated to a fixed point (relative 1e-15) inside each evaluation; the
 world price index over consumer prices (q_d for traded goods, 2000 final demand weights) equals
 1, in place of the equation of the active market with the largest base output value (households
 paid the wage bill, Walras's law clears it). Solved with Newton-Krylov (scipy; steps capped at 0.3

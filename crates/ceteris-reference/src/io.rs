@@ -184,7 +184,9 @@ pub struct Legs {
 }
 
 /// Border crossings of all traded goods, row and col gateways: `inv_loss` is the share of shipped
-/// units that arrives (border loss included), `inv_duty` 1 / (1 + tariff), `lag` transit months.
+/// units that arrives (border loss included), `inv_duty` 1 / ((1 + tariff) (1 + export tax)), the
+/// share of the buyer's payment the origin keeps, `inv_tariff` 1 / (1 + tariff), the share that is
+/// not tariff (ADR 0908), `lag` transit months.
 #[derive(Clone, Debug)]
 pub struct Crossings {
     pub good: Vec<usize>,
@@ -193,6 +195,8 @@ pub struct Crossings {
     pub k: Vec<f64>,
     pub inv_loss: Vec<f64>,
     pub inv_duty: Vec<f64>,
+    /// `inv_duty` itself where no export tax is set.
+    pub inv_tariff: Vec<f64>,
     pub lag: Vec<usize>,
 }
 
@@ -805,13 +809,21 @@ fn legs(t: &Table, row: &str, col: &str) -> Result<Legs, String> {
 }
 
 fn crossings(t: &Table) -> Result<Crossings, String> {
+    let inv_duty = t.f64("inv_duty")?;
+    // written only where some export tax is set
+    let inv_tariff = if t.has("inv_tariff") {
+        t.f64("inv_tariff")?
+    } else {
+        inv_duty.clone()
+    };
     Ok(Crossings {
         good: t.usize("good")?,
         row: t.usize("a")?,
         col: t.usize("b")?,
         k: t.f64("k")?,
         inv_loss: t.f64("inv_loss")?,
-        inv_duty: t.f64("inv_duty")?,
+        inv_duty,
+        inv_tariff,
         lag: t.usize("lag")?,
     })
 }

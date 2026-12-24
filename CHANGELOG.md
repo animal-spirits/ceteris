@@ -6,6 +6,12 @@
 
 - The initial drift moved each country's capital to a steady state read off its growth of 1995 to 2000. 29 of the test map's 32 states lost capital, Latvia 98% of it, and on the full pack Iraq kept 1/32,000. Tested on 1960 to 1990 origins, the rule doubles the error of assuming no change, and no variant does better than no change. It is removed; the drift of productivity stays. Runs with the drift on move; no golden does.
 
+### Fixed: the long-run reference pays an export tax to the exporter (#1712)
+
+- `ceteris explain --reference` gave the revenue of an `export_tax` edit to the importing country. The taxing country now gets it.
+- On a calibrated pack it left a branch's export taxes out of the reference without saying so. It now uses them, and refuses them in the baseline as it does tariffs.
+- Runs without an export tax are unchanged, and no golden moves.
+
 ### Changed: central banks react to twelve months of inflation (RFC 0595, ADRs 1037 and 1038, #1188)
 
 - With `section.monetary` on, a bank read one month's price change as if it lasted a year. Rates of some countries swung between 0% and 250% every month and moved their currencies by 20%, and two members of the rate-shock ensemble overflowed. The rule now reads the last twelve months, as Taylor (1993) defines it. No golden moves; monetary snapshots of older builds are refused.
