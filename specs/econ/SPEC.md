@@ -1078,7 +1078,7 @@ per person h_c M / N. g_cg and s_cg are the shares of all final demand, absorpti
 spent by the three; calibrated in stage 4 (`PiglWeights::gov`, `inv`), else the data's parts over
 the country's final demand. The government and investment goods are consumed on arrival like the
 households': in P2 they are demand only (the fiscal and capital blocks, 9.6 and 7.4, replace the
-fixed shares; with `section.fiscal` on, the government buys its share from its own account, ADR 1014; with capital on, pops keep the investment share s_cg M unspent as saving and the
+fixed shares; with `section.fiscal` on, the government buys its share, and with its infrastructure spending part of the investment share, from its own account, ADRs 1014 and 1017; with capital on, pops keep the investment share s_cg M unspent as saving and the
 enterprises buy the pipeline's goods with their input orders, ADR 0615; the accelerator of ADR 0099 waits for P4, ADR 0306). Without the split h_c = 1 exactly and nothing changes
 (`households_only_keeps_the_fixture`); at the data state the three buy the final demand shares
 (`three_demanders_spend_the_final_demand_shares_at_the_data_state`, 1e-10) and leave the money

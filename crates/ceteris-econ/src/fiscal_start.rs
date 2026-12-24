@@ -10,7 +10,7 @@ use ceteris_core::sim::Sim;
 use crate::edit::EditError;
 use crate::energy_policy::{EnergyPolicy, EnergyWedges, N_ENERGY_GOODS};
 use crate::fiscal::{
-    CONSUMED, CORPORATE, EXCISES, Fiscal, Government, Instrument, N_REVENUE, N_SPENDING, Purchases,
+    BUYING, CORPORATE, EXCISES, Fiscal, Government, Instrument, N_REVENUE, N_SPENDING, Purchases,
     ROYALTIES, SEIGNIORAGE, TARIFFS, VAT,
 };
 use crate::systems::{largest_remainder, pay};
@@ -233,11 +233,13 @@ fn blank(start: &[CountryStart], extractive: Vec<usize>) -> Government {
     g
 }
 
-/// Hands each government the purchases its pops made for it (RFC 0587): the government share of
-/// what they would spend in the first tick, at most its own spending on [`CONSUMED`] a month. The
-/// money for the first month's moves from their accounts to the government's, so the first tick
-/// buys what it would have. Returns the purchases, `None` where final demand has no government
-/// share, and a note for each country whose spending held them.
+/// Hands each government the purchases its pops made for it (RFCs 0587, 0588): of the final demand of
+/// the first tick, the government share and as much of the investment share as it pays for, each at most
+/// its own spending on the categories of [`BUYING`] a month. The money for the first month's moves
+/// from their accounts to the government's, so the first tick buys what it would have. With
+/// capital on, enterprises hand over the same part of their capital and orders. Returns the
+/// purchases, `None` where final demand has no government share, and a note for each country
+/// whose spending held its consumption.
 #[allow(clippy::type_complexity)]
 fn take_over_purchases(
     w: &mut EconWorld,
@@ -261,40 +263,43 @@ fn take_over_purchases(
             let bought = units.iter().zip(price).filter(|(q, _)| **q > 0.0);
             let spent: f64 = bought.map(|(q, p)| q * p).sum();
             let firms_invest = w.capital.is_some();
-            to_minor(lay.spend_in_full(&inp, k, spent, firms_invest, 0.0))
+            to_minor(lay.spend_in_full(&inp, k, spent, firms_invest, [0.0; 2]))
         })
         .collect();
     let mut p = Purchases {
-        share: vec![0.0; n],
-        taken: vec![0.0; n],
+        share: vec![[0.0; 2]; n],
+        taken: vec![[0.0; 2]; n],
         per_head: vec![0.0; inp.n_provinces()],
-        reserve: vec![0; n],
+        reserve: vec![[0; 2]; n],
     };
     let (mut notes, mut parts) = (Vec::new(), Vec::new());
     for (c, pops) in lay.country_pops.iter().enumerate() {
         let weights: Vec<i64> = pops.iter().map(|&k| demand[k as usize]).collect();
-        let gov: f64 = lay.pigl[c].gov.iter().sum();
-        let bought = gov * weights.iter().map(|&x| x as f64).sum::<f64>();
+        let all: f64 = weights.iter().map(|&x| x as f64).sum();
         let revenue: f64 = start[c].revenue.iter().map(|r| r.revenue).sum();
-        let share = CONSUMED.map(|k| government.spending_share[c][k]);
-        let spent = share.iter().sum::<f64>() * revenue * gdp[c];
-        if bought <= 0.0 {
+        for (b, (shares, categories)) in lay.pigl[c].bundles().iter().zip(BUYING).enumerate() {
+            let bought = shares.iter().sum::<f64>() * all;
+            let share = categories.iter().map(|&k| government.spending_share[c][k]);
+            let spent = share.sum::<f64>() * revenue * gdp[c];
+            if b == 0 && spent < bought {
+                notes.push(format!(
+                    "country {c}: government consumption of {:.1}% of GDP held to its spending of {:.1}%",
+                    100.0 * bought / gdp[c],
+                    100.0 * spent / gdp[c]
+                ));
+            }
+            if bought <= 0.0 || spent <= 0.0 {
+                continue;
+            }
+            p.taken[c][b] = (spent / bought).min(1.0);
+            p.share[c][b] = (bought / spent).min(1.0);
+            p.reserve[c][b] = (p.taken[c][b] * bought).round() as i128;
+        }
+        let total: i128 = p.reserve[c].iter().sum();
+        if total == 0 {
             continue;
         }
-        if spent < bought {
-            notes.push(format!(
-                "country {c}: government consumption of {:.1}% of GDP held to its spending of {:.1}%",
-                100.0 * bought / gdp[c],
-                100.0 * spent / gdp[c]
-            ));
-        }
-        if spent <= 0.0 {
-            continue;
-        }
-        p.taken[c] = (spent / bought).min(1.0);
-        p.share[c] = (bought / spent).min(1.0);
-        p.reserve[c] = (p.taken[c] * bought).round() as i128;
-        largest_remainder(p.reserve[c], &weights, &mut parts);
+        largest_remainder(total, &weights, &mut parts);
         for (&k, &part) in pops.iter().zip(&parts) {
             pay(
                 &mut w.ledger,
@@ -308,7 +313,12 @@ fn take_over_purchases(
             let money: f64 = lay.pops(i).map(|k| demand[k] as f64).sum();
             let people: f64 = lay.pops(i).map(|k| w.people.population[k]).sum();
             if people > 0.0 {
-                p.per_head[i] = p.taken[c] * gov * money / people;
+                p.per_head[i] = money / people;
+            }
+            if let Some(capital) = &mut w.capital {
+                for e in lay.enterprises(i) {
+                    capital.hand_over(e, p.taken[c][1]);
+                }
             }
         }
     }

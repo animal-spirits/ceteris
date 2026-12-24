@@ -6067,3 +6067,15 @@ rows = "1016"
 topic = "[System 232 sets a month's purchases aside in the government account for the next E3, what short markets leave unspent stays set aside, the first month's comes from the pops at the opening, and the debt is minus the balance less what is set aside (amends ADRs 0363 and 0871) (#1792)](../rfcs/0587-governments-buy-their-own-goods.md)"
 sections = "9.6"
 status = "accepted"
+
+[[entry]]
+rows = "1017"
+topic = "[Infrastructure spending buys the goods of the investment share of final demand from the government's account, by the rules of its consumption, and the government takes over that part of the pops' investment share (amends ADR 1015) (#1793)](../rfcs/0588-infrastructure-buys-investment-goods.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1018"
+topic = "[With capital on, the enterprises of a country hand the government's part of investment over when the fiscal system goes on: order, work in progress, capital, reference capital and the order rule's references all shrink by it, so output does not move (#1793)](../rfcs/0588-infrastructure-buys-investment-goods.md)"
+sections = "7.4"
+status = "accepted"

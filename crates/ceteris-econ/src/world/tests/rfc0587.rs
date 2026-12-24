@@ -1,8 +1,9 @@
-//! RFC 0587's tests: a government that buys its own goods.
+//! The tests of RFCs 0587 and 0588: a government that buys its own goods, for consumption and for
+//! investment.
 
 use super::*;
 use crate::edit::apply_edit;
-use crate::fiscal::{CONSUMED, PERSONAL_INCOME, VAT};
+use crate::fiscal::{BUYING, INFRASTRUCTURE, PERSONAL_INCOME, Purchases, VAT};
 use crate::fiscal_start::{CountryStart, Revenue};
 use crate::fixture::invest_world;
 use crate::inputs::CurrencyMap;
@@ -10,7 +11,7 @@ use crate::sections::switch;
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
 
 /// Income taxes of 20% and VAT of 10% of GDP, all spent, `consumed` of it on what governments
-/// consume.
+/// consume and 3% on infrastructure.
 fn country(consumed: f64) -> CountryStart {
     let mut s = CountryStart::default();
     for (i, revenue) in [(PERSONAL_INCOME, 0.2), (VAT, 0.1)] {
@@ -21,8 +22,9 @@ fn country(consumed: f64) -> CountryStart {
     }
     s.revenue[VAT].statutory_rate = 0.2;
     s.revenue[VAT].rate_published = true;
-    s.spending[0] = 0.3 - consumed;
-    for k in CONSUMED {
+    s.spending[0] = 0.27 - consumed;
+    s.spending[INFRASTRUCTURE] = 0.03;
+    for &k in BUYING[0] {
         s.spending[k] = consumed / 4.0;
     }
     s
@@ -62,6 +64,16 @@ fn run(w: EconWorld, ticks: u32) -> EconWorld {
     s.world().clone()
 }
 
+fn purchases(w: &EconWorld) -> &Purchases {
+    w.fiscal.as_ref().unwrap().purchases.as_ref().unwrap()
+}
+
+/// What each account holds for the next month's purchases.
+fn aside(w: &EconWorld) -> Vec<i128> {
+    let reserve = purchases(w).reserve.iter();
+    reserve.map(|r| r.iter().sum()).collect()
+}
+
 /// What each government paid for goods in the last tick.
 fn bought(w: &EconWorld) -> Vec<i128> {
     let mut out = vec![0; w.inputs().n_countries()];
@@ -95,25 +107,32 @@ fn the_first_month_buys_the_same_and_governments_pay_their_share() {
         held.len() == 1 && held[0].contains(&format!("country {last}:")),
         "{notes:?}"
     );
-    let p = with.fiscal.as_ref().unwrap().purchases.clone().unwrap();
+    let (p, held) = (purchases(&with).clone(), aside(&with));
     let all = |w: &EconWorld| -> i128 {
         let accounts = 0..w.ledger.n_accounts() as u32;
         accounts.map(|a| w.ledger.money_wide(AccountId(a))).sum()
     };
     assert_eq!(all(&with), all(&without));
-    for c in 0..=last {
-        assert_eq!(money(&without, c) - money(&with, c), p.reserve[c] as f64);
+    for (c, &held) in held.iter().enumerate() {
+        assert_eq!(money(&without, c) - money(&with, c), held as f64);
         let gdp = with.inputs().base_gdp()[c] * MINOR_PER_UNIT;
-        let spent = if c < last { 0.2 } else { 0.06 } * gdp;
-        assert!((p.reserve[c] as f64 / (p.share[c] * spent) - 1.0).abs() < 1e-9);
-        assert_eq!(c < last, p.taken[c] == 1.0);
-        assert_eq!(c == last, p.share[c] == 1.0);
+        let consumed = if c < last { 0.2 } else { 0.06 };
+        for (b, spent) in [consumed, 0.03].into_iter().enumerate() {
+            let want = p.share[c][b] * spent * gdp;
+            assert!((p.reserve[c][b] as f64 / want - 1.0).abs() < 1e-9);
+        }
+        // the investment share is larger than what any of them spends on infrastructure
+        assert_eq!(
+            (c < last, c == last),
+            (p.taken[c][0] == 1.0, p.share[c][0] == 1.0)
+        );
+        assert!(p.taken[c][1] > 0.0 && p.taken[c][1] < 1.0 && p.share[c][1] == 1.0);
     }
     let (a, b) = (run(without, 1), run(with, 1));
     for (cell, (x, y)) in a.markets.demand.iter().zip(&b.markets.demand).enumerate() {
         assert!((x - y).abs() <= 1e-9 * x.abs(), "cell {cell}: {x} and {y}");
     }
-    for (paid, aside) in bought(&b).into_iter().zip(p.reserve) {
+    for (paid, aside) in bought(&b).into_iter().zip(held) {
         assert!(filled(paid, aside), "{paid} of {aside}");
     }
 }
@@ -125,15 +144,6 @@ fn the_first_month_buys_the_same_and_governments_pay_their_share() {
 fn a_budget_buys_next_months_goods_and_pays_pops_the_rest() {
     let start = on();
     let w = run(start.clone(), 1);
-    let aside = |w: &EconWorld| {
-        w.fiscal
-            .as_ref()
-            .unwrap()
-            .purchases
-            .clone()
-            .unwrap()
-            .reserve
-    };
     let paid = bought(&w);
     for (c, b) in w.scratch.fiscal.budgets.iter().enumerate() {
         assert_eq!(b.interest, 0);
@@ -143,20 +153,12 @@ fn a_budget_buys_next_months_goods_and_pays_pops_the_rest() {
     }
     let later = run(on(), 12);
     let next = run(on(), 13);
-    let aside = &later
-        .fiscal
-        .as_ref()
-        .unwrap()
-        .purchases
-        .as_ref()
-        .unwrap()
-        .reserve;
-    for (paid, &aside) in bought(&next).into_iter().zip(aside) {
+    for (paid, aside) in bought(&next).into_iter().zip(aside(&later)) {
         assert!(filled(paid, aside), "{paid} of {aside}");
     }
 }
 
-/// More defence spending buys goods; more pensions reach pops, who spend them.
+/// More spending on defence or infrastructure buys goods; more pensions reach pops, who spend them.
 #[test]
 fn defence_buys_goods_and_pensions_reach_pops() {
     let after = |category: usize| {
@@ -179,59 +181,68 @@ fn defence_buys_goods_and_pensions_reach_pops() {
     };
     let base = run(on(), 4).scratch.fiscal.budgets[0];
     let extra = 0.1 * base.revenue.iter().sum::<i128>() as f64;
-    let (defence, pensions) = (after(4), after(0));
+    let (defence, pensions, roads) = (after(4), after(0), after(INFRASTRUCTURE));
     assert_eq!(pensions.purchases, base.purchases);
     assert!(((pensions.transfers() - base.transfers()) as f64 / extra - 1.0).abs() < 1e-6);
-    let share = on()
-        .fiscal
-        .as_ref()
-        .unwrap()
-        .purchases
-        .as_ref()
-        .unwrap()
-        .share[0];
+    let share = purchases(&on()).share[0][0];
     assert!(share > 0.5 && share < 1.0, "{share}");
     let more = (defence.purchases - base.purchases) as f64;
     assert!(
         (more / (share * extra) - 1.0).abs() < 1e-6,
         "{more} of {extra}"
     );
+    let more = (roads.purchases - base.purchases) as f64;
+    assert!((more / extra - 1.0).abs() < 1e-6, "{more} of {extra}");
 }
 
-/// The consumption rule and capital keep the first month's demand too, and what is set aside
+/// The consumption rule keeps the first month's demand too. With capital on, enterprises hand over
+/// the government's part of their orders and capital, and what they make stays. What is set aside
 /// survives a snapshot and follows a change of unit.
 #[test]
 fn purchases_stand_with_the_other_sections_and_in_a_snapshot() {
-    let sections = |mut w: EconWorld| {
-        for s in [
-            "section.currencies",
-            "section.capital",
-            "section.consumption",
-        ] {
-            switch(&mut w, s, 1.0).unwrap();
+    let sections = |w: EconWorld, names: &[&str]| {
+        let mut without = w;
+        for s in names {
+            switch(&mut without, s, 1.0).unwrap();
         }
-        w
+        let mut with = without.clone();
+        switch(&mut with, "section.fiscal", 1.0).unwrap();
+        (without, with)
     };
-    let without = sections(off());
-    let mut with = without.clone();
-    switch(&mut with, "section.fiscal", 1.0).unwrap();
-    let (a, b) = (run(without, 1), run(with.clone(), 1));
+    let (without, with) = sections(off(), &["section.currencies", "section.consumption"]);
+    let (a, b) = (run(without, 1), run(with, 1));
     for (cell, (x, y)) in a.markets.demand.iter().zip(&b.markets.demand).enumerate() {
         assert!((x - y).abs() <= 1e-9 * x.abs(), "cell {cell}: {x} and {y}");
+    }
+    let names = [
+        "section.currencies",
+        "section.capital",
+        "section.investment_rule",
+    ];
+    let (without, with) = sections(off(), &names);
+    let (inp, ng) = (with.inputs(), with.inputs().n_goods());
+    let [mut all, mut left] = [vec![0.0; ng], vec![0.0; ng]];
+    for e in 0..inp.n_enterprises() {
+        let c = inp.country_of(inp.enterprises.province[e] as usize);
+        let own = 1.0 - purchases(&with).taken[c][1];
+        let (before, after) = (
+            without.capital.as_ref().unwrap(),
+            with.capital.as_ref().unwrap(),
+        );
+        before.need(e, &mut all);
+        after.need(e, &mut left);
+        for (x, y) in all.iter().zip(&left) {
+            assert!(
+                (x * own - y).abs() <= 1e-12 * x,
+                "enterprise {e}: {x} and {y}"
+            );
+        }
+        assert!((after.factor(e, 0.6) - 1.0).abs() < 1e-12);
     }
     let mut w = run(with, 12);
     let (bytes, mut back) = round_trip(&w);
     assert_eq!(back.fiscal, w.fiscal);
     assert_eq!(canonical(12, &back), bytes);
-    let aside = |w: &EconWorld| {
-        w.fiscal
-            .as_ref()
-            .unwrap()
-            .purchases
-            .clone()
-            .unwrap()
-            .reserve
-    };
     let before = aside(&w);
     w.restate_local(1, 2.0, 1.0);
     assert_eq!(aside(&w)[1], 2 * before[1]);

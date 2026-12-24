@@ -73,7 +73,7 @@ struct Plan {
     /// (country, new pending one-off) of the fiscal system.
     one_off: Vec<(usize, i64)>,
     /// (country, new amount set aside for purchases) of the fiscal system (RFC 0587).
-    reserve: Vec<(usize, i128)>,
+    reserve: Vec<(usize, [i128; 2])>,
 }
 
 impl EconWorld {
@@ -131,7 +131,8 @@ impl EconWorld {
                 if self.same_money(country, c) {
                     one_off.push((c, i64::try_from(scaled(i128::from(x), lambda)?).ok()?));
                     if let Some(p) = &g.purchases {
-                        reserve.push((c, scaled(p.reserve[c], lambda)?));
+                        let [consumed, invested] = p.reserve[c];
+                        reserve.push((c, [scaled(consumed, lambda)?, scaled(invested, lambda)?]));
                     }
                 }
             }

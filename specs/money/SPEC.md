@@ -228,7 +228,7 @@ k^P173`, `k` the stock over the path it would have had at the run's opening infr
 constant efficiency (P174) cancel in `k`; an edit from a zero share is refused. r minus g is
 reported per state.
 
-**Government purchases (ADRs 1014 to 1016; `fiscal::Purchases`).** `section.fiscal` hands each government the
+**Government purchases (ADRs 1014 to 1018; `fiscal::Purchases`).** `section.fiscal` hands each government the
 purchases its pops made for it. Let `F_k` be the final demand pop k pays for in the first tick, `g_c` the government
 share and `S_c` a month's spending on health, education, defence and general services. The government takes the
 part `theta_c = min(1, S_c / (g_c F_c))` of its share over and spends the part `phi_c = min(1, g_c F_c / S_c)` of `S_c` on
@@ -237,7 +237,10 @@ goods, both held. A pop with money m then buys `(1 - theta_c) g_cg`, `s_cg` and 
 split over the provinces by `theta_c g_c F_i / N_i(0)` times their people now, and there over the goods by `g_cg` at the price index
 (`demand::fixed_shares`), consumed on arrival. A standing `final_demand` purchase shares what markets leave unspent in proportion. The first `R_c`
 moves from the pops to the account at the opening, by `F_k`. The energy wedge on what a government buys is booked in its receipts and moves no
-money. Off, and in a world built by `with_fiscal`, ADR 0361 holds. Shortcut: infrastructure is paid to pops (#1793). Tests:
+money. The same holds for
+infrastructure spending and the investment share `s_c` (ADR 1017), each with its own `theta`, `phi` and `R`; the pops' shares are then over
+`1 - theta_c g_c - theta^I_c s_c`. With capital on, every pipeline of the country keeps `1 - theta^I_c` of its order, work in progress, capital and
+reference capital, and the order rule of its references (ADR 1018; `Capital::hand_over`). Off, and in a world built by `with_fiscal`, ADR 0361 holds. Tests:
 `world/tests/rfc0587.rs`, `a_government_buying_fuel_taxes_itself_without_moving_money`.
 
 **Fiscal start (ADRs 0883 to 0891, 0974 to 0976; `crates/ceteris-econ/src/fiscal_start.rs`).** `section.fiscal` reads the three tables above, is refused by name

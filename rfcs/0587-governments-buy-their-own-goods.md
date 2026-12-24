@@ -58,7 +58,7 @@ Where a country spends less on the four than the government share of final deman
 what it can pay for (phi_c = 1) and pops go on buying the rest. The section notes each such country.
 
 Shortcut: infrastructure is investment, not consumption, and its goods are in the investment share. It stays a
-payment to pops until public investment is split from private in 7.4 (#1793).
+payment to pops until public investment is split from private in 7.4 (#1793; done by RFC 0588).
 
 Decision: A, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-24.
 Row: ADR 1015

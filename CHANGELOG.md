@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed: infrastructure spending buys construction and equipment (RFC 0588, #1793)
+
+- With the fiscal system on, a government's infrastructure budget buys investment goods from its own account. Before, the money went to people, who spent it on consumption.
+- On the test map, 3% of revenue more on infrastructure raises a country's construction by 4% and all its output by 1% within three years.
+- With capital on, enterprises invest only the private part.
+
 ### Changed: with the fiscal system on, governments buy their own goods (RFC 0587, #1792)
 
 - Health, education, defence and general services buy goods from the government's account. Pensions, social transfers and infrastructure still reach people as money. Before, all of it did, and people bought the government's goods for it.
