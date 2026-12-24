@@ -514,6 +514,7 @@ pub fn build_at(
     let drifts = drift::drifts(
         &codes,
         &|c| parts(c, &iso),
+        &|c| labour.get(c).map(|l| l.labour_share),
         &obs.drift_pwt,
         &obs.region,
         year,

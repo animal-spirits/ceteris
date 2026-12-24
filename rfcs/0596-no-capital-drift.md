@@ -17,7 +17,7 @@ growers: Latvia ends with 2.4% of its capital of 2000, China with 62%, and Iraq,
 
 Options:
 
-- A. Nothing. `f_gap` leaves the pack, and the fixed factor stays at its value of 2000 unless a section moves it (`section.capital`). The TFP drift of ADR 0103 is unchanged.
+- A. Nothing. No system reads `f_gap`, and the fixed factor stays at its value of 2000 unless a section moves it (`section.capital`). The TFP drift of ADR 0103 is unchanged.
 - B. The rule as built, with the CES inverse that #1715 asks for. It predicts the change in ln K/Y over 10 and 20 years with about twice the error of no change, unweighted, and the inverse makes the extreme cases worse.
 - C. The gap at the world's growth rate, or that gap shrunk by its measured slope. The first is no better than B, and the slope is 0.000, so the second is A.
 
@@ -37,7 +37,7 @@ Row: ADR 1039
 
 - phi is 1 everywhere, so the wage floor of ADR 0103's section grows with productivity alone, and #1717's two readings of it agree.
 - Every run on a pack with S23 on moves. The committed goldens run with S23 off or on inputs without drifts, and none moves.
-- A pack built before this RFC keeps its `f_gap` column. It is read into the inputs' digest alone, so the calibrations made on such a pack still load, and no system reads it. The next build has no column.
+- `f_gap` is still built and read into the inputs' digest, and nowhere else, so the calibrations made on today's packs still load and no table changes. The column goes with the next change of the pack's tables that is blessed (#1708).
 - `systems::drift_factors` keeps its pair of multipliers, the second now 1, while `ceteris-compare` reads it.
 
 ## Tests
