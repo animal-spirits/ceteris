@@ -5,16 +5,17 @@
 Usage: python3 scripts/fetch_table_sources.py [--out DIR]
 
 Each OECD key is built from the dataflow's own dimension order, so a changed structure stops the
-script. A file already in the cache is not downloaded again, only pinned.
+script. A file already in the cache is not downloaded again, only pinned. A download that fails is
+reported and the rest go on; the script then exits 1. curl does the transfers, on the system's own
+certificates.
 """
 
 import argparse
 import hashlib
 import json
 import pathlib
-import shutil
+import subprocess
 import sys
-import urllib.request
 
 OECD = "https://sdmx.oecd.org/public/rest"
 GHSL = "https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/GHSL"
@@ -63,16 +64,17 @@ def plus(codes: str) -> str:
     return "+".join(codes.split())
 
 
-def request(url: str, accept: str = "*/*") -> urllib.request.Request:
-    return urllib.request.Request(url, headers={"User-Agent": "ceteris-packs", "Accept": accept})
+def curl(url: str, *options: str) -> bytes:
+    command = ["curl", "--fail", "--silent", "--show-error", "--location", "--retry", "3"]
+    command += ["--connect-timeout", "30", "--max-time", "3600", "--user-agent", "ceteris-packs"]
+    return subprocess.run([*command, *options, url], check=True, stdout=subprocess.PIPE).stdout
 
 
 def dimensions(agency: str, flow: str) -> list[str]:
     """The dataflow's dimensions in key order, time left out."""
     url = f"{OECD}/dataflow/{agency}/{flow}/?references=datastructure"
     accept = "application/vnd.sdmx.structure+json; version=1.0"
-    with urllib.request.urlopen(request(url, accept), timeout=120) as r:
-        structures = json.load(r)["data"]["dataStructures"]
+    structures = json.loads(curl(url, "--header", f"Accept: {accept}"))["data"]["dataStructures"]
     if len(structures) != 1:
         sys.exit(f"{flow}: {len(structures)} data structures")
     dims = structures[0]["dataStructureComponents"]["dimensionList"]["dimensions"]
@@ -141,21 +143,28 @@ def main() -> None:
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("data/cache"))
     cache = parser.parse_args().out
     cache.mkdir(parents=True, exist_ok=True)
+    failed = []
     for name, (source, url) in urls().items():
-        url = url or oecd_url(*OECD_FILES[name])
         path = cache / name
-        if not path.exists():
-            print(f"fetching {name}", file=sys.stderr)
-            part = path.with_name(name + ".part")
-            with urllib.request.urlopen(request(url), timeout=600) as r, part.open("wb") as f:
-                shutil.copyfileobj(r, f)
-            part.rename(path)
+        try:
+            url = url or oecd_url(*OECD_FILES[name])
+            if not path.exists():
+                print(f"fetching {name}", file=sys.stderr)
+                part = path.with_name(name + ".part")
+                curl(url, "--output", str(part))
+                part.rename(path)
+        except subprocess.CalledProcessError as e:
+            print(f"{name}: curl exit {e.returncode}", file=sys.stderr)
+            failed.append(name)
+            continue
         data = path.read_bytes()
         print(
             f'[[file]]\nsource = "{source}"\nname = "{name}"\n'
             f'sha256 = "{hashlib.sha256(data).hexdigest()}"\nbytes = {len(data)}\n'
             f'optional = true\nurl = "{url}"\n'
         )
+    if failed:
+        sys.exit(f"{len(failed)} not fetched: {', '.join(failed)}")
 
 
 if __name__ == "__main__":
