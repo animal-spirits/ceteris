@@ -139,7 +139,7 @@ fn root(banks: &[CentralBank], i: usize) -> usize {
 }
 
 /// Per-country policy state of system 230: one bank per country and the rate it set last month.
-/// Inflation is the annualised log change of the country's consumption-weighted buyer price
+/// Inflation is the annualised log change of its currency area's consumption-weighted buyer price
 /// level; the output gap is the log of real value added over potential, value added at
 /// natural-rate employment (ADR 0686). The rate carries no premium for FX pressure on a peg
 /// (#543); pegs are defended from reserves (`fx.rs`).
@@ -344,8 +344,29 @@ impl Policy {
         self
     }
 
+    /// Whether country `c`'s bank sets the rate it applies: a peg or a follower takes its
+    /// anchor's.
+    pub fn sets_its_rate(&self, c: usize) -> bool {
+        matches!(self.banks[c].regime, Regime::Float(_))
+    }
+
+    /// Restates country `c`'s remembered levels when its currency area changes membership: those
+    /// of `prior` times how its observed price `level` and real `output` moved with the change, so
+    /// the next step reads no inflation or growth from it.
+    pub(crate) fn retake(&mut self, c: usize, prior: &Self, level: f64, output: f64) {
+        for (now, was, by) in [
+            (&mut self.level, &prior.level, level),
+            (&mut self.year_level, &prior.year_level, level),
+            (&mut self.base_output, &prior.base_output, output),
+        ] {
+            if let (Some(now), Some(was)) = (now.get_mut(c), was.get(c)) {
+                *now = was * by;
+            }
+        }
+    }
+
     /// One month: sets every bank's rate from `price_level`, real value added `output` and its
-    /// `potential` per country.
+    /// `potential`, each per country as its bank observes it (its currency area's).
     pub fn step(&mut self, price_level: &[f64], output: &[f64], potential: &[f64]) {
         let n = self.banks.len();
         if self.level.is_empty() {

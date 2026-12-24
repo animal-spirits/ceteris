@@ -457,6 +457,15 @@ impl EconInputs {
         self.provinces.country.len()
     }
 
+    /// Each country's base value added a month, its base nominal GDP.
+    pub fn base_gdp(&self) -> Vec<f64> {
+        let mut gdp = vec![0.0; self.n_countries()];
+        for (&i, &va) in self.enterprises.province.iter().zip(&self.enterprises.va0) {
+            gdp[self.country_of(i as usize)] += va;
+        }
+        gdp
+    }
+
     pub fn n_pops(&self) -> usize {
         self.pops.province.len()
     }

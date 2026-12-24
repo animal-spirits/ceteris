@@ -65,6 +65,8 @@ pub enum EditError {
         /// What is missing.
         missing: String,
     },
+    /// A rate shock on a country whose bank follows another's rate, which would move nothing.
+    FollowsRate(String),
     /// Two settings that cannot run together, the edit's and one already on (ADR 0911: fixed
     /// prices with the money anchor, frictionless settings or the rational-expectations
     /// storage switch, whichever comes first).
@@ -107,6 +109,9 @@ impl fmt::Display for EditError {
             }
             Self::NeedsSection { target, needs } => {
                 write!(f, "edit: `{target}` needs `{needs}` on first")
+            }
+            Self::FollowsRate(t) => {
+                write!(f, "edit: `{t}`: that country's bank follows another's rate")
             }
             Self::NoOutput { target, currency } => {
                 write!(
@@ -517,7 +522,8 @@ fn set_export_tax_in(wedges: &mut Wedges, target: &str, v: f64) -> Result<(), Ed
 }
 
 /// `rate_shock.<country>`: `v` (annual, 0.01 for 100 bp) added to the country's policy rate from
-/// the next month on, decaying with half-life P210 (ADR 0619). Needs `section.monetary`.
+/// the next month on, decaying with half-life P210 (ADR 0619). Needs `section.monetary`; refused
+/// where the country's bank takes its rate from another's.
 fn set_rate_shock(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
     let [c] = indices::<1>(target, "rate_shock")?;
     let n = w.inputs().n_countries();
@@ -529,6 +535,9 @@ fn set_rate_shock(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditErr
     };
     if c >= n || !v.is_finite() {
         return Err(EditError::OutOfRange(target.to_string()));
+    }
+    if !policy.sets_its_rate(c) {
+        return Err(EditError::FollowsRate(target.to_string()));
     }
     policy.shock(c, v);
     Ok(())

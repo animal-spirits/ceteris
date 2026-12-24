@@ -2095,19 +2095,106 @@ fn union_entry_conserves_money_per_currency() {
 }
 
 /// An entrant that leaves others in its currency keeps that currency, whose bank passes to
-/// its next country when the entrant held it (ADR 0676).
+/// the largest country left when the entrant held it (ADR 0676).
 #[test]
 fn union_entry_from_a_shared_currency_keeps_it_and_passes_its_bank() {
     let w = world().with_currencies(vec![0, 1, 1, 2]);
     let cur = w.currencies.as_ref().unwrap();
-    assert_eq!(cur.bank, vec![0, 1, 3]);
-    let mut w = w.clone();
-    w.enter_union(1, 0);
-    let cur = w.currencies.as_ref().unwrap();
-    assert_eq!(cur.of_country, vec![0, 0, 1, 2]);
+    let gdp = w.inputs().base_gdp();
+    assert!(gdp[2] > gdp[1], "{gdp:?}");
     assert_eq!(cur.bank, vec![0, 2, 3]);
+    let mut other = w.clone();
+    other.enter_union(1, 0);
+    assert_eq!(other.currencies.as_ref().unwrap().bank, vec![0, 2, 3]);
+    let mut w = w.clone();
+    w.enter_union(2, 0);
+    let cur = w.currencies.as_ref().unwrap();
+    assert_eq!(cur.of_country, vec![0, 1, 0, 2]);
+    assert_eq!(cur.bank, vec![0, 1, 3]);
     assert!(!cur.retired[1]);
     assert!(cur.balances(&w.ledger).iter().all(|&b| b == 0));
+}
+
+/// A shared currency's rate is set by its largest country on the whole area's prices and output,
+/// wherever that country sits in the list (#1433: American Samoa set the dollar's rate, so a
+/// United States shock moved no exchange rate).
+#[test]
+fn a_shared_currency_follows_its_largest_country_and_the_areas_data() {
+    let mut inputs = small_world();
+    let gdp = inputs.base_gdp();
+    let us = (0..gdp.len()).fold(0, |a, c| if gdp[c] > gdp[a] { c } else { a });
+    let small = 0;
+    assert!(
+        us > small,
+        "the largest country must not come first: {gdp:?}"
+    );
+    let map: Vec<u32> = (0..gdp.len())
+        .scan(0, |next, k| {
+            Some(if k == small || k == us {
+                0
+            } else {
+                *next += 1;
+                *next
+            })
+        })
+        .collect();
+    inputs.currencies = Some(crate::inputs::CurrencyMap {
+        codes: (0..gdp.len() - 1).map(|c| format!("C{c}")).collect(),
+        of_country: map,
+        periods: Vec::new(),
+    });
+    let inputs = crate::fixture::with_banks(inputs, crate::fixture::TAYLOR_1993);
+    let mut w = EconWorld::new(
+        Arc::new(inputs),
+        EconParams::default(),
+        TradeParams::default(),
+    );
+    for s in ["section.monetary", "section.currencies", "section.fx"] {
+        crate::sections::switch(&mut w, s, 1.0).unwrap();
+    }
+    let cur = w.currencies.as_ref().unwrap();
+    assert_eq!((cur.numeraire, cur.bank[0]), (0, us as u32));
+    let policy = w.monetary.as_ref().unwrap();
+    assert!(policy.sets_its_rate(us) && !policy.sets_its_rate(small));
+
+    let edit = |country: usize| ceteris_run::Edit {
+        tick: 0,
+        source: ceteris_run::EditSource::User,
+        god: false,
+        kind: ceteris_run::EditKind::Policy,
+        target: format!("rate_shock.{country}"),
+        value: 0.01,
+        op: ceteris_run::EditOp::Set,
+        query: None,
+    };
+    let mut shocked = w.clone();
+    assert_eq!(
+        crate::edit::apply_edit(&mut shocked, &edit(small)),
+        Err(crate::edit::EditError::FollowsRate(format!(
+            "rate_shock.{small}"
+        )))
+    );
+    crate::edit::apply_edit(&mut shocked, &edit(us)).unwrap();
+    let run = |w: EconWorld| {
+        let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+        // the first step is the baseline, the second carries the shock
+        sim.run_until(2).unwrap_or_else(|v| panic!("{v}"));
+        sim
+    };
+    let (base, shocked) = (run(w), run(shocked));
+    let (base, shocked) = (base.world(), shocked.world());
+    let rate = |w: &EconWorld, k: usize| w.monetary.as_ref().unwrap().rates[k];
+    for k in [us, small] {
+        assert!((rate(shocked, k) - rate(base, k) - 0.01).abs() < 1e-12);
+    }
+    let e = |w: &EconWorld| w.currencies.as_ref().unwrap().e.clone();
+    for (c, (a, b)) in e(shocked).iter().zip(e(base)).enumerate().skip(1) {
+        assert!(*a < b, "currency {c} does not fall against the shocked one");
+    }
+    let seen = crate::systems::observe_areas(base);
+    let (output, _) = crate::systems::output_and_potential(base);
+    assert_eq!(seen.output[us], output[small] + output[us]);
+    assert_eq!(seen.level[us], seen.level[small]);
 }
 
 fn floating(w: EconWorld) -> EconWorld {
@@ -2459,10 +2546,31 @@ fn union_entry_at_a_cross_rate_converts_the_entrant() {
                 after.monetary.as_ref().unwrap(),
                 before.monetary.as_ref().unwrap(),
             );
+            let (seen_a, seen_b) = (
+                crate::systems::observe_areas(&after),
+                crate::systems::observe_areas(&before),
+            );
             for k in 0..inp.n_countries() {
                 let s = if k == c { r } else { 1.0 };
-                assert_eq!(pa.level[k], pb.level[k] * s);
-                assert_eq!(pa.year_level[k], pb.year_level[k] * s);
+                // the inflation and growth each bank has yet to read are the ones it had
+                for (a, b, seen_a, seen_b) in [
+                    (pa.level[k], pb.level[k], seen_a.level[k], seen_b.level[k]),
+                    (
+                        pa.year_level[k],
+                        pb.year_level[k],
+                        seen_a.level[k],
+                        seen_b.level[k],
+                    ),
+                    (
+                        pa.base_output[k],
+                        pb.base_output[k],
+                        seen_a.output[k],
+                        seen_b.output[k],
+                    ),
+                ] {
+                    let (now, was) = (seen_a / a, seen_b / b);
+                    assert!((now / was - 1.0).abs() <= 1e-12, "country {k}: {now} {was}");
+                }
                 let (fa, fb) = (
                     &after.fiscal.as_ref().unwrap().fiscal[k],
                     &before.fiscal.as_ref().unwrap().fiscal[k],
