@@ -73,6 +73,8 @@ pub struct Scratch<T: Real = f64> {
     pub payments: Vec<Payments<T>>,
     /// Working space of `Ledger::post` at T2b.
     pub post: PostScratch,
+    /// What the fiscal system reads and leaves for the end-of-tick checks.
+    pub fiscal: FiscalTick,
     /// Whether T2b journals every leg (detail) or one netted entry per buyer and network leg
     /// (RFC 0316). Balances and hashes are the same.
     pub detail: bool,
@@ -120,6 +122,20 @@ pub struct Scratch<T: Real = f64> {
     pub cap: Vec<f64>,
 }
 
+/// One tick of the government accounts beside the ledger (ADRs 0871 and 0873); empty with the
+/// fiscal system off and before the first tick.
+#[derive(Clone, Debug, Default)]
+pub struct FiscalTick {
+    /// Each government account's balance at the start of the tick, minus the debt that interest
+    /// is charged on.
+    pub opening: Vec<i128>,
+    /// Each country's budget, from system 232.
+    pub budgets: Vec<crate::fiscal::Budget>,
+    /// Per country, the energy wedges system 233 paid in and the subsidies it paid out; empty
+    /// with the energy policy off.
+    pub wedges: Vec<[i128; 2]>,
+}
+
 impl Scratch {
     pub(super) fn new(nc: usize, np: usize, n_pops: usize, n_ent: usize, goods: &Goods) -> Self {
         let (ng, n_traded) = (goods.n(), goods.traded);
@@ -152,6 +168,7 @@ impl Scratch {
             columns: vec![Columns::default(); n_traded],
             payments: vec![Payments::default(); n_traded],
             post: PostScratch::default(),
+            fiscal: FiscalTick::default(),
             detail: false,
             money_scaled: None,
             netted: Vec::new(),
@@ -217,6 +234,7 @@ impl Scratch<f64> {
             post: self.post.clone(),
             detail: self.detail,
             money_scaled: self.money_scaled,
+            fiscal: self.fiscal.clone(),
             netted: self.netted.clone(),
             buyer_tot: self.buyer_tot.clone(),
             edge_tot: self.edge_tot.clone(),

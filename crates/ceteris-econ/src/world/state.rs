@@ -76,8 +76,8 @@ impl State for EconWorld {
     /// the normal range the kernel carries, [`dispatch_tolerance`])
     /// and income (wages, dividends and rebates credited to each pop in the journal equal
     /// its recorded income, exact in minor units); the world transfer account at zero
-    /// (ADR 0100, exact); and with the fiscal system on, each government account and its bonds
-    /// at minus the debt and the balance sheet's rows closed (#630, exact).
+    /// (ADR 0100, exact); and with the fiscal system on, each government's postings equal
+    /// to its budget (ADR 0873, exact).
     fn end_tick(&self, tick: u32) -> Result<(), Violation> {
         let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
         let span = timing::span("end.ledger", timing::NONE);
@@ -240,32 +240,7 @@ impl State for EconWorld {
             let detail = format!("world dividend account holds {}", self.ledger.money_wide(a));
             return fail("foreign dividends", detail);
         }
-        // the debt is minus the government account (RFC 0454): only fiscal flows move it
-        let mut government = vec![false; self.ledger.n_accounts()];
-        for a in &lay.accounts.government {
-            government[a.0 as usize] = true;
-        }
-        let fiscal = [
-            TAX,
-            GOV_TRANSFER,
-            GOV_INTEREST,
-            ONE_OFF,
-            FINAL_DEMAND,
-            MONEY_SCALE,
-            DIVIDEND,
-            MINT,
-        ];
-        let touches = |a: AccountId| government[a.0 as usize];
-        if let Some(x) = self
-            .ledger
-            .journal()
-            .iter()
-            .find(|x| (touches(x.from) || touches(x.to)) && !fiscal.contains(&x.flow))
-        {
-            let detail = format!(
-                "flow {} moves a government account by {}",
-                x.flow.0, x.amount
-            );
+        if let Some(detail) = self.budget_violation() {
             return fail("budget", detail);
         }
 
@@ -492,6 +467,9 @@ impl State for EconWorld {
             None
         } else {
             let g = crate::fiscal::Government::decode(d)?;
+            if g.extractive.iter().any(|&g| g >= self.inputs.n_goods()) {
+                return Err(DecodeError("an extractive good out of range".into()));
+            }
             expect_len(
                 "fiscal countries",
                 g.fiscal.len(),
@@ -785,5 +763,81 @@ impl State for EconWorld {
         }
         // the shares' prices are rebuilt from the smoothed state at the next tick's start
         Ok(restored)
+    }
+}
+
+impl EconWorld {
+    /// What breaks the government accounts' books this tick (ADRs 0627 and 0873), if anything:
+    /// a flow that is not fiscal, a balance that is not its opening one plus the tick's postings,
+    /// or taxes, transfers or interest in the journal other than the budgets of system 232 and
+    /// the wedges of system 233.
+    fn budget_violation(&self) -> Option<String> {
+        const FISCAL: [Flow; 8] = [
+            TAX,
+            GOV_TRANSFER,
+            GOV_INTEREST,
+            MONEY_SCALE,
+            ONE_OFF,
+            FINAL_DEMAND,
+            DIVIDEND,
+            MINT,
+        ];
+        let accounts = &self.layout.accounts.government;
+        let mut country = vec![usize::MAX; self.ledger.n_accounts()];
+        for (c, a) in accounts.iter().enumerate() {
+            country[a.0 as usize] = c;
+        }
+        let mut net = vec![[0i128; FISCAL.len()]; accounts.len()];
+        for x in self.ledger.journal() {
+            let (from, to) = (country[x.from.0 as usize], country[x.to.0 as usize]);
+            if from == usize::MAX && to == usize::MAX {
+                continue;
+            }
+            let Some(f) = FISCAL.iter().position(|&f| f == x.flow) else {
+                return Some(format!(
+                    "flow {} moves a government account by {}",
+                    x.flow.0, x.amount
+                ));
+            };
+            let amount = i128::from(x.amount);
+            if let Some(n) = net.get_mut(from) {
+                n[f] -= amount;
+            }
+            if let Some(n) = net.get_mut(to) {
+                n[f] += amount;
+            }
+        }
+        let tick = &self.scratch.fiscal;
+        if tick.opening.is_empty() {
+            return None;
+        }
+        if tick.budgets.len() != accounts.len() {
+            return Some("the fiscal system set no budget".into());
+        }
+        for (c, (net, b)) in net.iter().zip(&tick.budgets).enumerate() {
+            let [wedges, subsidies] = tick.wedges.get(c).copied().unwrap_or_default();
+            let [tax, transfer, interest, scaled, ..] = *net;
+            for (what, got, want) in [
+                ("taxes", tax, b.revenue.iter().sum::<i128>() + wedges),
+                ("transfers", -transfer, b.spending + subsidies),
+                ("interest", -interest, b.interest),
+            ] {
+                if got != want {
+                    return Some(format!(
+                        "country {c}: {what} of {got} on the ledger, {want} in the budget"
+                    ));
+                }
+            }
+            // a money_scale edit's postings came before the tick opened (ADR 0909)
+            let moved = net.iter().sum::<i128>() - scaled;
+            let held = self.ledger.money_wide(accounts[c]);
+            if held != tick.opening[c] + moved {
+                return Some(format!(
+                    "country {c}: the account holds {held}, not {} plus the tick's {moved}",
+                    tick.opening[c]
+                ));
+            }
+        }
+        None
     }
 }

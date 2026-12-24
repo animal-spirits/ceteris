@@ -128,16 +128,16 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
 /// System 232 (`specs/money/SPEC.md`, P5 C1; ADRs 0359 to 0363): monthly collection and
 /// spending through each country's government account. The income and payroll base is the pops'
 /// wage income (their province's wage bill by effective labour, as the E-step splits it), the
-/// VAT base their spending; corporate tax was collected from the profit pool at E4
-/// ([`distribute`]). Each of these taxes is taken from the pops of its base by
-/// [`largest_remainder`] over their minor-unit amounts; any other instrument from pops by
-/// population (#546). Spending is paid to pops by population and interest by dividend share
+/// VAT and excise base their spending; corporate tax, taxes on trade and royalties were
+/// collected at E4 ([`distribute`], ADR 0870). Each tax taken here comes from the pops of its
+/// base by [`largest_remainder`] over their minor-unit amounts. Spending is paid to pops by
+/// population and interest, on the debt at the start of the tick (ADR 0871), by dividend share
 /// ([`split`], as the E4 payouts). The deficit leaves the account negative. A country without
 /// pops has no base and no budget. Then each country's education spending of the tick goes to
 /// the education drivers ([`super::population::education_spending`], #1647). A no-op when the
 /// fiscal system is off.
 pub fn fiscal(w: &mut EconWorld) {
-    use crate::fiscal::{CORPORATE, N_REVENUE, PAYROLL, PERSONAL_INCOME, VAT};
+    use crate::fiscal::{EXCISES, N_REVENUE, PAYROLL, PERSONAL_INCOME, VAT};
     let Some(government) = &mut w.fiscal else {
         return;
     };
@@ -184,12 +184,16 @@ pub fn fiscal(w: &mut EconWorld) {
             b[PERSONAL_INCOME] = Some(base(&wage_income, pops));
             b[PAYROLL] = b[PERSONAL_INCOME];
             b[VAT] = Some(base(&spending, pops));
+            b[EXCISES] = b[VAT];
             b
         })
         .collect();
-    let debt: Vec<i128> = (lay.accounts.government.iter())
-        .map(|&a| -w.ledger.money_wide(a))
-        .collect();
+    assert_eq!(
+        w.scratch.fiscal.opening.len(),
+        bases.len(),
+        "the tick was not opened"
+    );
+    let debt: Vec<i128> = w.scratch.fiscal.opening.iter().map(|b| -b).collect();
     let budgets = government.step(&bases, &debt);
     let education: Vec<i128> = budgets.iter().map(|b| b.education).collect();
 
@@ -201,6 +205,7 @@ pub fn fiscal(w: &mut EconWorld) {
             (b.revenue[PERSONAL_INCOME], &wage_income),
             (b.revenue[PAYROLL], &wage_income),
             (b.revenue[VAT], &spending),
+            (b.revenue[EXCISES], &spending),
         ] {
             weights.clear();
             weights.extend(pops.iter().map(|&k| amounts[k as usize]));
@@ -209,10 +214,6 @@ pub fn fiscal(w: &mut EconWorld) {
                 pay(&mut w.ledger, TAX, acc.pop[k as usize], gov, part);
             }
         }
-        let other: i128 = (0..N_REVENUE)
-            .filter(|&r| ![PERSONAL_INCOME, PAYROLL, VAT, CORPORATE].contains(&r))
-            .map(|r| b.revenue[r])
-            .sum();
         let population = pops.iter().map(|&k| inp.pops.population[k as usize]);
         let wealth = pops.iter().map(|&k| {
             let k = k as usize;
@@ -222,10 +223,6 @@ pub fn fiscal(w: &mut EconWorld) {
                 inp.pops.dividend[k]
             }
         });
-        split(other, population.clone(), &mut parts);
-        for (&k, &part) in pops.iter().zip(&parts) {
-            pay(&mut w.ledger, TAX, acc.pop[k as usize], gov, part);
-        }
         split(b.spending, population, &mut parts);
         for (&k, &part) in pops.iter().zip(&parts) {
             pay(&mut w.ledger, GOV_TRANSFER, gov, acc.pop[k as usize], part);
@@ -235,6 +232,7 @@ pub fn fiscal(w: &mut EconWorld) {
             pay(&mut w.ledger, GOV_INTEREST, gov, acc.pop[k as usize], part);
         }
     }
+    w.scratch.fiscal.budgets = budgets;
     super::population::education_spending(w, &education);
 }
 
@@ -372,6 +370,7 @@ pub fn energy_policy(w: &mut EconWorld) {
     let (inp, lay, sc) = (&*w.inputs, &*w.layout, &w.scratch);
     let (nt, acc) = (inp.goods.traded, &lay.accounts);
     let (mut buyers, mut parts) = (Vec::new(), Vec::new());
+    let mut booked = vec![[0i128; 2]; policy.countries.len()];
     for (c, wedges) in policy.countries.iter().enumerate() {
         let gov = acc.government[c];
         for (&g, &wedge) in policy.goods.iter().zip(&wedges.wedge) {
@@ -412,6 +411,7 @@ pub fn energy_policy(w: &mut EconWorld) {
                 continue;
             }
             let amount = wedge_amount(wedge, units);
+            booked[c][usize::from(wedge < 0)] += amount;
             split(amount, buyers.iter().map(|b| b.1), &mut parts);
             for (&(account, _), &part) in buyers.iter().zip(&parts) {
                 let paid = if wedge > 0 {
@@ -431,6 +431,7 @@ pub fn energy_policy(w: &mut EconWorld) {
             }
         }
     }
+    w.scratch.fiscal.wedges = booked;
 }
 
 /// The pop whose account is `a`, if any.

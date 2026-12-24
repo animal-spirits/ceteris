@@ -1,21 +1,26 @@
-//! Endogenous neutral rate (P5 Branch B3, spec/09 9.3, ADR 0176): annual one-sided
-//! Holston-Laubach-Williams (2017) Kalman filter. Each year the central bank updates its estimate
-//! of r* from published output, inflation and the real policy rate. Variances are inputs fixed at
-//! published values; none is estimated here. Wired into the monetary system 230 (`monetary::Policy::with_hlw`), off by
-//! default.
+//! Endogenous neutral rate (P5 Branch B3, spec/09 9.3, ADRs 0176 and 0875): the one-sided
+//! Kalman filter of Holston, Laubach and Williams' (2023) quarterly stage-3 model. Once a year a
+//! central bank runs it over the year's four quarters and takes the last one's r* as its rule's
+//! intercept. Parameters and the start covariance are inputs from HLW's own run ([`Estimate`],
+//! ADRs 0877 and 0878); none is estimated here, and HLW's COVID terms are left out (ADR 0879).
+//! Wired into the monetary system 230 (`monetary::Policy::with_hlw`), off by default until the
+//! estimates are in the pack (ADR 0880, #1677).
 //!
-//! Annual form of the model (lags in years; the quarterly inflation lag average of 2 to 4 becomes
-//! the second lag):
+//! The model, `t` in quarters, `y` the log of real output, `pi`, `r`, `g`, `z` and `r*` annual
+//! rates as fractions:
 //! `y_t = y*_t + a1 (y_{t-1} - y*_{t-1}) + a2 (y_{t-2} - y*_{t-2})
 //!        + a_r/2 (r_{t-1} - r*_{t-1} + r_{t-2} - r*_{t-2}) + e_y`,
-//! `pi_t = b_pi pi_{t-1} + (1 - b_pi) pi_{t-2} + b_y (y_{t-1} - y*_{t-1}) + e_pi`,
-//! `y*_t = y*_{t-1} + g_{t-1} + e_ystar`, `g_t = g_{t-1} + e_g`, `z_t = z_{t-1} + e_z`,
-//! `r*_t = c g_t + z_t`. Output is log real GDP.
+//! `pi_t = b_pi pi_{t-1} + (1 - b_pi) (pi_{t-2} + pi_{t-3} + pi_{t-4}) / 3
+//!         + b_y (y_{t-1} - y*_{t-1}) + e_pi`,
+//! `y*_t = y*_{t-1} + g_{t-1} / 4 + e_ystar`, `g_t = g_{t-1} + e_g`, `z_t = z_{t-1} + e_z`,
+//! `r*_t = c g_t + z_t`.
 
 const N: usize = 9;
 // State: [y*_t, y*_{t-1}, y*_{t-2}, g_t, g_{t-1}, g_{t-2}, z_t, z_{t-1}, z_{t-2}].
 type Vector = [f64; N];
-type Matrix = [[f64; N]; N];
+/// A covariance of the filter's state: trend output, trend growth and z, each at the quarter and
+/// its two lags.
+pub type Matrix = [[f64; N]; N];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HlwParams {
@@ -34,12 +39,33 @@ pub struct HlwParams {
     pub sigma_z: f64,
 }
 
-/// One annual observation: log real GDP, inflation and the ex ante real policy rate.
+/// One economy's row of HLW's run: the parameters, trend growth at the start (an annual rate) and
+/// the covariance of the state at the start (ADRs 0877, 0878 and 0900).
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Estimate {
+    /// The model's parameters.
+    pub params: HlwParams,
+    /// Trend growth at the start.
+    pub g0: f64,
+    /// Covariance of the state at the start.
+    pub cov: Matrix,
+}
+
+/// One quarter's observation (ADR 0876): log real output against the base, annualized inflation
+/// and the ex ante real policy rate.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Observation {
     pub y: f64,
     pub pi: f64,
     pub r: f64,
+}
+
+/// What the filter's next quarter reads of the past, the last quarter first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Lags {
+    y: [f64; 2],
+    r: [f64; 2],
+    pi: [f64; 4],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -47,49 +73,41 @@ pub struct NeutralRateFilter {
     params: HlwParams,
     state: Vector,
     cov: Matrix,
-    lags: [Observation; 2],
+    /// The covariance a start or restart takes (ADRs 0878 and 0881).
+    cov0: Matrix,
+    lags: Lags,
     frozen: bool,
 }
 
 impl NeutralRateFilter {
-    /// Start at the 2000 value `r_star0` (P35) with trend growth `g0`; `lag1` and `lag2` are the
-    /// two observations before the first update, `lag1` the later one.
-    pub fn new(
-        params: HlwParams,
-        r_star0: f64,
-        g0: f64,
-        lag1: Observation,
-        lag2: Observation,
-    ) -> Self {
+    /// A start from `r_star0` (P35) after the four quarters `past`, the last one first, with
+    /// trend output at the output of the last three (a zero gap): the state is that of the last
+    /// quarter, so the first update predicts the next (ADRs 0878, 0881 and 0882).
+    pub fn new(estimate: &Estimate, r_star0: f64, past: &[Observation; 4]) -> Self {
+        let Estimate { params, g0, cov } = *estimate;
         let z0 = r_star0 - params.c * g0;
-        let y0 = lag1.y;
-        let state = [y0 + g0, y0, lag2.y, g0, g0, g0, z0, z0, z0];
-        let mut cov = [[0.0; N]; N];
-        for (i, var) in [4.0, 4.0, 4.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-            .iter()
-            .enumerate()
-        {
-            cov[i][i] = var * 2.5e-5; // sd 1pp on trend output, 0.5pp on g and z
-        }
+        let [y0, y1, y2] = [past[0].y, past[1].y, past[2].y];
         Self {
             params,
-            state,
+            state: [y0, y1, y2, g0, g0, g0, z0, z0, z0],
             cov,
-            lags: [lag1, lag2],
+            cov0: cov,
+            lags: Lags {
+                y: [y0, y1],
+                r: [past[0].r, past[1].r],
+                pi: past.map(|o| o.pi),
+            },
             frozen: false,
         }
     }
 
     /// A filter that ignores observations and keeps its initial estimate (status-quo path).
-    pub fn frozen(params: HlwParams, r_star0: f64) -> Self {
-        let flat = Observation {
-            y: 0.0,
-            pi: 0.0,
-            r: 0.0,
+    pub fn frozen(estimate: &Estimate, r_star0: f64) -> Self {
+        let estimate = Estimate {
+            g0: 0.0,
+            ..*estimate
         };
-        let mut f = Self::new(params, r_star0, 0.0, flat, flat);
-        f.frozen = true;
-        f
+        Self::new(&estimate, r_star0, &[Observation::default(); 4]).freeze()
     }
 
     /// The same filter, ignoring observations until [`NeutralRateFilter::restart`].
@@ -102,13 +120,19 @@ impl NeutralRateFilter {
         self.frozen
     }
 
-    /// Starts updating again from `r_star0` at the filter's trend growth, with `obs` as both
-    /// lags (a broken peg's fallback rule, #1308).
-    pub fn restart(&mut self, r_star0: f64, obs: Observation) {
-        *self = Self::new(self.params, r_star0, self.trend_growth(), obs, obs);
+    /// Starts updating again from `r_star0` at the filter's trend growth and the start
+    /// covariance, with the quarters `past`, the last one first, as its lags (a broken peg's
+    /// fallback rule, #1308, ADR 0881).
+    pub fn restart(&mut self, r_star0: f64, past: &[Observation; 4]) {
+        let estimate = Estimate {
+            params: self.params,
+            g0: self.trend_growth(),
+            cov: self.cov0,
+        };
+        *self = Self::new(&estimate, r_star0, past);
     }
 
-    /// Flat snapshot form: params, state, covariance, lags, frozen flag.
+    /// Flat snapshot form: params, state, covariance, start covariance, lags, frozen flag.
     pub fn encode(&self) -> Vec<f64> {
         let p = &self.params;
         let mut v = vec![
@@ -126,16 +150,17 @@ impl NeutralRateFilter {
         ];
         v.extend(self.state);
         v.extend(self.cov.iter().flatten());
-        for o in self.lags {
-            v.extend([o.y, o.pi, o.r]);
-        }
+        v.extend(self.cov0.iter().flatten());
+        v.extend(self.lags.y);
+        v.extend(self.lags.r);
+        v.extend(self.lags.pi);
         v.push(f64::from(u8::from(self.frozen)));
         v
     }
 
-    pub const ENCODED_LEN: usize = 11 + N + N * N + 6 + 1;
+    pub const ENCODED_LEN: usize = 11 + N + 2 * N * N + 8 + 1;
 
-    pub fn decode(v: &[f64]) -> Self {
+    pub fn decode(v: &[f64; Self::ENCODED_LEN]) -> Self {
         let params = HlwParams {
             a1: v[0],
             a2: v[1],
@@ -149,20 +174,20 @@ impl NeutralRateFilter {
             sigma_g: v[9],
             sigma_z: v[10],
         };
-        let state = std::array::from_fn(|i| v[11 + i]);
-        let cov = std::array::from_fn(|i| std::array::from_fn(|j| v[11 + N + i * N + j]));
-        let o = 11 + N + N * N;
-        let lag = |k: usize| Observation {
-            y: v[o + 3 * k],
-            pi: v[o + 3 * k + 1],
-            r: v[o + 3 * k + 2],
-        };
+        let matrix =
+            |at: usize| std::array::from_fn(|i| std::array::from_fn(|j| v[at + i * N + j]));
+        let o = 11 + N + 2 * N * N;
         Self {
             params,
-            state,
-            cov,
-            lags: [lag(0), lag(1)],
-            frozen: v[o + 6] != 0.0,
+            state: std::array::from_fn(|i| v[11 + i]),
+            cov: matrix(11 + N),
+            cov0: matrix(11 + N + N * N),
+            lags: Lags {
+                y: [v[o], v[o + 1]],
+                r: [v[o + 2], v[o + 3]],
+                pi: std::array::from_fn(|k| v[o + 4 + k]),
+            },
+            frozen: v[o + 8] != 0.0,
         }
     }
 
@@ -177,21 +202,21 @@ impl NeutralRateFilter {
 
     /// Filtered output gap at the last update.
     pub fn output_gap(&self) -> f64 {
-        self.lags[0].y - self.state[0]
+        self.lags.y[0] - self.state[0]
     }
 
-    /// Advance one year with the newly published `obs`; returns the new r* estimate.
+    /// Advances one quarter with its observation; returns the new r* estimate.
     pub fn update(&mut self, obs: Observation) -> f64 {
         if self.frozen {
             return self.r_star();
         }
         let p = &self.params;
-        let [l1, l2] = self.lags;
+        let lag = self.lags;
 
         // Predict.
         let mut f = [[0.0; N]; N];
-        f[0][0] = 1.0; // y*_t = y*_{t-1} + g_{t-1}; the old state's index 3 is last year's g
-        f[0][3] = 1.0;
+        f[0][0] = 1.0; // y*_t = y*_{t-1} + g_{t-1} / 4; the old state's index 3 is last quarter's g
+        f[0][3] = 0.25;
         f[1][0] = 1.0;
         f[2][1] = 1.0;
         f[3][3] = 1.0;
@@ -222,8 +247,11 @@ impl NeutralRateFilter {
         h[0][8] = -half_ar;
         h[1][1] = -p.b_y;
         let v = [
-            obs.y - p.a1 * l1.y - p.a2 * l2.y - half_ar * (l1.r + l2.r),
-            obs.pi - p.b_pi * l1.pi - (1.0 - p.b_pi) * l2.pi - p.b_y * l1.y,
+            obs.y - p.a1 * lag.y[0] - p.a2 * lag.y[1] - half_ar * (lag.r[0] + lag.r[1]),
+            obs.pi
+                - p.b_pi * lag.pi[0]
+                - (1.0 - p.b_pi) * (lag.pi[1] + lag.pi[2] + lag.pi[3]) / 3.0
+                - p.b_y * lag.y[0],
         ];
         let r_diag = [p.sigma_y_gap.powi(2), p.sigma_pi.powi(2)];
 
@@ -261,7 +289,11 @@ impl NeutralRateFilter {
             }
         }
         self.cov = cov;
-        self.lags = [obs, l1];
+        self.lags = Lags {
+            y: [obs.y, lag.y[0]],
+            r: [obs.r, lag.r[0]],
+            pi: [obs.pi, lag.pi[0], lag.pi[1], lag.pi[2]],
+        };
         self.r_star()
     }
 }
@@ -279,142 +311,182 @@ fn transpose(a: &Matrix) -> Matrix {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    // Illustrative values, not the published HLW estimates (those need the pack, ADR 0182).
-    fn params() -> HlwParams {
-        HlwParams {
-            a1: 1.0,
-            a2: -0.2,
-            a_r: -0.3,
-            b_pi: 0.7,
-            b_y: 0.1,
-            c: 1.0,
-            sigma_y_gap: 0.005,
-            sigma_pi: 0.005,
-            sigma_y_star: 0.004,
-            sigma_g: 0.0005,
-            sigma_z: 0.0015,
+    /// HLW (2023) Table 1's United States values in the filter's units (RFC 0543 D3), with
+    /// stand-ins for the three it leaves out: a1 and a2 of its sum 0.936, and b_pi.
+    pub(crate) const UNITED_STATES: HlwParams = HlwParams {
+        a1: 1.53,
+        a2: -0.594,
+        a_r: -0.079,
+        b_pi: 0.69,
+        b_y: 0.073,
+        c: 1.128,
+        sigma_y_gap: 0.00452,
+        sigma_pi: 0.00787,
+        sigma_y_star: 0.005,
+        sigma_g: 0.00145,
+        sigma_z: 0.00118,
+    };
+
+    /// [`UNITED_STATES`] at trend growth `g0`, from a stand-in covariance: correlations falling
+    /// with distance, standard deviations of 0.6% on trend output, 0.4 points on g and 0.5 on z.
+    pub(crate) fn estimate(g0: f64) -> Estimate {
+        let sd = |i: usize| [0.006, 0.004, 0.005][i / 3];
+        let cov = std::array::from_fn(|i| {
+            std::array::from_fn(|j| {
+                let rho = if i == j {
+                    1.0
+                } else {
+                    0.3 / (1 + i.abs_diff(j)) as f64
+                };
+                rho * sd(i) * sd(j)
+            })
+        });
+        Estimate {
+            params: UNITED_STATES,
+            g0,
+            cov,
         }
     }
 
-    /// splitmix64 uniform in (-1, 1)
-    fn noise(s: &mut u64) -> f64 {
-        *s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = *s;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_133E_B11B);
-        z ^= z >> 31;
-        (z >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+    fn obs(y: f64, pi: f64, r: f64) -> Observation {
+        Observation { y, pi, r }
     }
 
-    /// Simulate the model with r* falling from 2.5% to 0.5% and a policy rate stuck at the old intercept.
-    fn simulate(years: usize) -> (Vec<Observation>, Vec<f64>) {
-        let p = params();
-        let mut seed = 7;
-        let (mut ystar, mut g, mut z) = (0.0, 0.02, 0.005);
-        let mut gap = [0.0, 0.0];
-        let mut hist = vec![
-            Observation {
-                y: 0.0,
-                pi: 0.02,
-                r: 0.025
-            };
-            2
+    /// Four quarters of growth `g`, inflation 2% and real rate `r`, ending at output 0.
+    fn steady_past(g: f64, r: f64) -> [Observation; 4] {
+        std::array::from_fn(|k| obs(-(k as f64) * g / 4.0, 0.02, r))
+    }
+
+    /// The filter against an independent writing of the same model (equations by name, generic
+    /// inverse, Joseph-form covariance; `docs/research/spikes/hlw-quarterly/reference.py`) over
+    /// 24 quarters: r*, trend growth and the output gap at each fourth quarter.
+    #[test]
+    fn the_filter_equals_an_independent_writing_of_the_model() {
+        let past = [
+            obs(0.004, 0.021, 0.030),
+            obs(0.001, 0.024, 0.027),
+            obs(-0.002, 0.019, 0.0),
+            obs(-0.006, 0.022, 0.0),
         ];
-        let mut rstar_path = vec![0.025; 2];
-        let mut out = Vec::new();
-        let mut truth = Vec::new();
-        for t in 0..years {
-            ystar += g + p.sigma_y_star * noise(&mut seed);
-            g += 0.0 * noise(&mut seed);
-            if (8..18).contains(&t) {
-                z -= 0.002; // drift of the neutral rate
+        let mut f = NeutralRateFilter::new(&estimate(0.03), 0.028, &past);
+        let want = [
+            [
+                0.028860029077340203,
+                0.030525141725358907,
+                0.0021216503742132187,
+            ],
+            [
+                0.027622319682926843,
+                0.029776108413958256,
+                -0.0015615678437594649,
+            ],
+            [
+                0.02490617865926857,
+                0.027644402348758267,
+                -0.006120144749428277,
+            ],
+            [
+                0.023580330935356532,
+                0.02661122130721156,
+                -0.0070529273556597105,
+            ],
+            [
+                0.023956999681191124,
+                0.027225147170423937,
+                -0.002375408167180487,
+            ],
+            [
+                0.024135098703623528,
+                0.027027673123140396,
+                0.008302149479005927,
+            ],
+        ];
+        let six = |x: f64| (x * 1e6).round() / 1e6;
+        for t in 0..24 {
+            let u = f64::from(t);
+            f.update(obs(
+                six(0.004 + 0.0065 * (u + 1.0) + 0.01 * libm::sin(u / 3.0)),
+                six(0.022 + 0.006 * libm::cos(u / 2.0)),
+                six(0.03 - 0.0008 * u + 0.004 * libm::sin(u)),
+            ));
+            if t % 4 == 3 {
+                let got = [f.r_star(), f.trend_growth(), f.output_gap()];
+                for (g, w) in got.iter().zip(want[t as usize / 4]) {
+                    assert!((g - w).abs() < 1e-12, "quarter {t}: {got:?}");
+                }
             }
-            let rstar = p.c * g + z;
-            let n = hist.len();
-            let (l1, l2) = (hist[n - 1], hist[n - 2]);
-            let rgap = 0.5 * ((l1.r - rstar_path[n - 1]) + (l2.r - rstar_path[n - 2]));
-            let g0 = p.a1 * gap[0]
-                + p.a2 * gap[1]
-                + p.a_r * rgap
-                + p.sigma_y_gap * 2.0 * noise(&mut seed);
-            let y = ystar + g0;
-            let pi = p.b_pi * l1.pi
-                + (1.0 - p.b_pi) * l2.pi
-                + p.b_y * gap[0]
-                + p.sigma_pi * noise(&mut seed);
-            // the bank keeps a fixed intercept, so policy turns tight as r* falls
-            let r = 0.025 + 0.5 * (pi - 0.02) + 0.5 * g0;
-            gap = [g0, gap[0]];
-            let obs = Observation { y, pi, r };
-            hist.push(obs);
-            rstar_path.push(rstar);
-            out.push(obs);
-            truth.push(rstar);
         }
-        (out, truth)
-    }
-
-    fn start() -> NeutralRateFilter {
-        let flat = Observation {
-            y: 0.0,
-            pi: 0.02,
-            r: 0.025,
-        };
-        NeutralRateFilter::new(params(), 0.025, 0.02, flat, flat)
     }
 
     #[test]
     fn frozen_filter_leaves_hashes_unchanged() {
-        let mut f = NeutralRateFilter::frozen(params(), 0.02);
-        let (obs, _) = simulate(30);
-        for o in obs {
+        let mut f = NeutralRateFilter::frozen(&estimate(0.03), 0.02);
+        for t in 0..30 {
+            let o = obs(f64::from(t) * 0.01, 0.05, -0.01);
             assert_eq!(f.update(o).to_bits(), 0.02f64.to_bits());
         }
     }
 
+    /// Output at trend, inflation at a constant rate and the real rate at r*: nothing to learn.
     #[test]
-    fn filter_replays_bit_identically() {
-        let (obs, _) = simulate(30);
-        let run = || {
-            let mut f = start();
-            obs.iter()
-                .map(|&o| f.update(o).to_bits())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(run(), run());
-    }
-
-    #[test]
-    fn filter_tracks_a_two_point_fall_in_the_neutral_rate() {
-        let (obs, truth) = simulate(40);
-        let mut f = start();
-        let est: Vec<f64> = obs.iter().map(|&o| f.update(o)).collect();
-        let (e0, e1) = (est[5], est[39]);
-        assert!(e0 - e1 > 0.01, "estimate fell {} -> {}", e0, e1);
-        assert!(
-            (est[39] - truth[39]).abs() < 0.01,
-            "est {} truth {}",
-            est[39],
-            truth[39]
-        );
-    }
-
-    #[test]
-    fn steady_inputs_hold_the_estimate_at_the_initial_value() {
-        let mut f = start();
-        let mut y = 0.0;
-        for _ in 0..30 {
-            y += 0.02;
-            f.update(Observation {
-                y,
-                pi: 0.02,
-                r: 0.025,
-            });
+    fn steady_quarters_hold_the_estimate() {
+        let mut f = NeutralRateFilter::new(&estimate(0.03), 0.025, &steady_past(0.03, 0.025));
+        for t in 1..=80 {
+            f.update(obs(f64::from(t) * 0.03 / 4.0, 0.02, 0.025));
         }
-        assert!((f.r_star() - 0.025).abs() < 2e-3);
-        assert!(f.output_gap().abs() < 2e-3);
+        assert!((f.r_star() - 0.025).abs() < 1e-12, "{}", f.r_star());
+        assert!(f.output_gap().abs() < 1e-12);
+    }
+
+    /// Output that keeps growing at trend while the bank holds the real rate two points above
+    /// the estimate says that r* is higher than thought.
+    #[test]
+    fn a_harmless_high_rate_raises_the_estimate() {
+        let mut f = NeutralRateFilter::new(&estimate(0.03), 0.025, &steady_past(0.03, 0.025));
+        let mut last = f.r_star();
+        for year in 1..=10 {
+            for q in 1..=4 {
+                let t = f64::from(4 * (year - 1) + q);
+                f.update(obs(t * 0.03 / 4.0, 0.02, 0.045));
+            }
+            assert!(f.r_star() > last, "year {year}");
+            last = f.r_star();
+        }
+        assert!(last < 0.045, "{last}");
+    }
+
+    /// A restart is a start: the same filter as a new one at that rate, with the trend growth
+    /// held and the start covariance, whatever it had learnt (ADR 0881).
+    #[test]
+    fn a_restart_is_a_new_start_with_the_growth_held() {
+        let mut f = NeutralRateFilter::new(&estimate(0.03), 0.025, &steady_past(0.03, 0.025));
+        for t in 1..=8 {
+            f.update(obs(f64::from(t) * 0.004, 0.03, 0.01));
+        }
+        let past = [
+            obs(0.04, 0.03, 0.01),
+            obs(0.03, 0.025, 0.02),
+            obs(0.02, 0.01, 0.03),
+            obs(0.01, 0.04, 0.04),
+        ];
+        let held = f.trend_growth();
+        let mut f = f.freeze();
+        f.restart(0.031, &past);
+        assert_eq!(f, NeutralRateFilter::new(&estimate(held), 0.031, &past));
+        assert!((f.r_star() - 0.031).abs() < 1e-15);
+        assert_eq!(f.output_gap(), 0.0);
+    }
+
+    #[test]
+    fn a_filter_survives_its_flat_form() {
+        let mut f = NeutralRateFilter::new(&estimate(0.03), 0.025, &steady_past(0.03, 0.025));
+        for t in 1..=5 {
+            f.update(obs(f64::from(t) * 0.004, 0.03, 0.01));
+        }
+        let flat: [f64; NeutralRateFilter::ENCODED_LEN] = f.encode().try_into().unwrap();
+        assert_eq!(NeutralRateFilter::decode(&flat), f);
     }
 }

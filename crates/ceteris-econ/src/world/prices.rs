@@ -227,6 +227,12 @@ impl<T: Real> EconWorld<T> {
             self.ledger.begin_tick();
         }
         self.clear_income();
+        self.scratch.fiscal = FiscalTick::default();
+        if self.fiscal.is_some() {
+            self.scratch.fiscal.opening = (self.layout.accounts.government.iter())
+                .map(|&a| self.ledger.money_wide(a))
+                .collect();
+        }
         self.scratch.flows.advance();
     }
 

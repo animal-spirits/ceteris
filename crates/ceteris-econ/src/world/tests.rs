@@ -955,23 +955,8 @@ fn monetary_off_equals_status_quo_and_on_sets_policy_rates() {
 
 /// The monetary world with the HLW r* filter on, starting from r* = 2%.
 fn hlw_world(w: EconWorld) -> EconWorld {
-    use crate::hlw::HlwParams;
-    let m = w.monetary.clone().unwrap().with_hlw(
-        HlwParams {
-            a1: 1.0,
-            a2: -0.2,
-            a_r: -0.3,
-            b_pi: 0.7,
-            b_y: 0.1,
-            c: 1.0,
-            sigma_y_gap: 0.005,
-            sigma_pi: 0.005,
-            sigma_y_star: 0.004,
-            sigma_g: 0.0005,
-            sigma_z: 0.0015,
-        },
-        0.02,
-    );
+    let estimates = vec![crate::hlw::tests::estimate(0.02); w.inputs().n_countries()];
+    let m = w.monetary.clone().unwrap().with_hlw(&estimates);
     w.with_monetary(m)
 }
 
@@ -1177,7 +1162,8 @@ fn no_hazards_log_no_events() {
 
 fn government(nc: usize) -> crate::fiscal::Government {
     use crate::fiscal::{
-        CORPORATE, Fiscal, Government, Instrument, N_REVENUE, PERSONAL_INCOME, VAT,
+        CORPORATE, EXCISES, Fiscal, Government, Instrument, N_REVENUE, PERSONAL_INCOME, ROYALTIES,
+        VAT,
     };
     let mut instruments = [Instrument {
         rate: 0.0,
@@ -1185,7 +1171,13 @@ fn government(nc: usize) -> crate::fiscal::Government {
         informality: 0.0,
         capacity: 0.0,
     }; N_REVENUE];
-    for (i, rate) in [(PERSONAL_INCOME, 0.2), (VAT, 0.15), (CORPORATE, 0.25)] {
+    for (i, rate) in [
+        (PERSONAL_INCOME, 0.2),
+        (VAT, 0.15),
+        (CORPORATE, 0.25),
+        (EXCISES, 0.03),
+        (ROYALTIES, 0.1),
+    ] {
         instruments[i] = Instrument {
             rate,
             base: 0,
@@ -1201,13 +1193,89 @@ fn government(nc: usize) -> crate::fiscal::Government {
     };
     let mut capacity = [0.0; N_REVENUE];
     capacity[VAT] = 0.02;
-    Government::uniform(
+    let mut g = Government::uniform(
         nc,
         fiscal,
-        [0.3, 0.2, 0.2, 0.2, 0.1, 0.05, 0.05],
+        [0.3, 0.2, 0.2, 0.2, 0.1, 0.05, 0.05, 0.0],
         capacity,
         0.004,
-    )
+    );
+    g.extractive = vec![1, 2];
+    g
+}
+
+/// Every instrument from its own payer, on the ledger as in the budget (ADRs 0870, 0871 and
+/// 0873), with an export tax, a one-off transfer, energy wedges and subsidies in the same ticks.
+/// The end of each tick checks every country's postings against its budget; here the payers:
+/// trade taxes from the rebate account, which pays pops nothing, royalties from the producers of
+/// extractive goods alone, excises from pops, and interest on the debt the tick opened with.
+#[test]
+fn government_budget_equals_its_ledger_postings_every_tick() {
+    use crate::edit::apply_edit;
+    use crate::energy_policy::{EnergyPolicy, EnergyWedges};
+    use crate::fiscal::{EXCISES, ROYALTIES, SEIGNIORAGE, TARIFFS};
+    let unit = MINOR_PER_UNIT as i128 / 20;
+    let w = fiscal_world();
+    let nc = w.inputs().n_countries();
+    let mut sim = Sim::new(
+        w.with_energy_policy(EnergyPolicy {
+            goods: [1, 2, 7],
+            countries: vec![
+                EnergyWedges {
+                    wedge: [unit, -unit, unit]
+                };
+                nc
+            ],
+        }),
+        crate::systems::schedule(),
+        crate::systems::SEED,
+    );
+    let mut seen = [0i128; crate::fiscal::N_REVENUE];
+    let mut interest = 0;
+    for t in 1..=14 {
+        if t == 3 {
+            apply_edit(sim.world_mut(), &one_off_edit("one_off.0", 0.5)).unwrap();
+            apply_edit(sim.world_mut(), &one_off_edit("export_tax.0.1.0", 0.1)).unwrap();
+        }
+        let debt: Vec<i128> = (sim.world().layout.accounts.government.iter())
+            .map(|&a| -sim.world().ledger.money_wide(a))
+            .collect();
+        sim.run_until(t).unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world();
+        let (acc, inp) = (&w.layout.accounts, w.inputs());
+        let received = |flows: &[Flow], from: &dyn Fn(AccountId) -> bool, to: AccountId| {
+            (w.ledger.journal().iter())
+                .filter(|x| flows.contains(&x.flow) && from(x.from) && x.to == to)
+                .map(|x| i128::from(x.amount))
+                .sum::<i128>()
+        };
+        assert!(w.ledger.journal().iter().all(|x| x.flow != REBATE));
+        for (c, b) in w.scratch.fiscal.budgets.iter().enumerate() {
+            let (gov, rebate) = (acc.government[c], acc.rebate[c]);
+            let paid_out = (w.ledger.journal().iter())
+                .filter(|x| x.flow == EXPORT_TAX && x.from == rebate)
+                .map(|x| i128::from(x.amount))
+                .sum::<i128>();
+            let duties = received(&[TARIFF, EXPORT_TAX], &|_| true, rebate) - paid_out;
+            assert_eq!(b.revenue[TARIFFS], duties);
+            assert_eq!(received(&[TAX], &|a| a == rebate, gov), duties);
+            assert_eq!(w.ledger.money_wide(rebate), 0);
+            let mines = |a: AccountId| {
+                (acc.enterprise.iter().zip(&inp.enterprises.good))
+                    .any(|(&e, &g)| e == a && [1, 2].contains(&g))
+            };
+            let from_mines = received(&[TAX], &mines, gov);
+            assert!(from_mines >= b.revenue[ROYALTIES]);
+            assert_eq!(b.revenue[SEIGNIORAGE], 0);
+            assert_eq!(b.interest, (debt[c] as f64 * 0.004).round() as i128);
+            interest += b.interest;
+            for (s, r) in seen.iter_mut().zip(&b.revenue) {
+                *s += r;
+            }
+        }
+    }
+    assert!(seen[TARIFFS] > 0 && seen[EXCISES] > 0 && seen[ROYALTIES] > 0);
+    assert!(interest > 0);
 }
 
 /// With the fiscal system off the government accounts stay at zero; on, each country collects
@@ -1267,7 +1335,7 @@ fn fiscal_off_equals_status_quo_and_on_books_the_government_account() {
         for i in [PERSONAL_INCOME, VAT, CORPORATE] {
             assert!(s[i], "instrument {i} has no base");
         }
-        assert!(f.total_revenue() > 0);
+        assert!(f.revenue(PERSONAL_INCOME) > 0);
         assert!(w.ledger.money_wide(a) < 0, "no debt");
         assert!(f.instruments[VAT].capacity > 0.6);
         assert!(f.instruments[PERSONAL_INCOME].capacity < 0.6);
@@ -4008,8 +4076,22 @@ fn end_tick_catches_planted_accounting_violations() {
     fiscal.end_tick(0).unwrap();
     let mut w = fiscal;
     let (gov, m) = (w.layout.accounts.government[0], w.layout.accounts.mint);
+    let opened = w.clone();
     w.ledger.transfer(TRADE, m, gov, 1);
     assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
+    // after a tick, a tax, a transfer or interest beyond the budget, and a budget never set
+    let mut sim = Sim::new(opened, crate::systems::schedule(), crate::systems::SEED);
+    sim.run_until(2).unwrap_or_else(|v| panic!("{v}"));
+    let ran = sim.world().clone();
+    ran.end_tick(2).unwrap();
+    for flow in [TAX, GOV_TRANSFER, GOV_INTEREST] {
+        let mut w = ran.clone();
+        w.ledger.transfer(flow, w.layout.accounts.pop[0], gov, 1);
+        assert_eq!(w.end_tick(2).unwrap_err().invariant, "budget");
+    }
+    let mut w = ran;
+    w.scratch.fiscal.budgets.clear();
+    assert_eq!(w.end_tick(2).unwrap_err().invariant, "budget");
 }
 
 /// E3's price refresh begun at T1 (`EconWorld::start_refresh`) equals computing it at E3:
