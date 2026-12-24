@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: the refit-border test reads the current committed fit (#1768)
+
+- `refit_border_ci` read `epsilon-71832ee.json`, whose theta_2 `calibrate` refuses since #1646, and failed in the nightly. It reads `epsilon-993bcdd.json`; the old file, which nothing else read, is removed.
+
 ### Fixed: tariff and barrier edits refuse values that are no rate or no factor (#1692, #1718)
 
 - A `tariff.*` edit at or below -1, not finite, or beyond the table's `f32` is refused with `EditError::OutOfRange` before anything changes, as `export_tax.*` is (ADR 0908); such a value made the duty factor `1 + t` zero, negative or not a number. An `ntb.*` edit is also refused when its factor overflows `f32`. Edits in range are unchanged, so no golden moves.
