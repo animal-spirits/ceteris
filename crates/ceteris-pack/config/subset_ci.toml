@@ -15,8 +15,9 @@ countries = [
 ]
 row = "ROW"
 cap_mb = 25
-# Excluded by construction (ADR 0374): share-alike and validation-only sources.
-exclude_sources = ["epr*", "geoepr*", "exiobase*"]
+# Excluded by construction (ADR 0374): share-alike and validation-only sources. The one table built
+# from geoBoundaries, counties.arrow, is left out of the subset (#1764).
+exclude_sources = ["epr*", "geoepr*", "exiobase*", "geoboundaries"]
 
 [rules.econ_countries]
 code = "const:ROW"
