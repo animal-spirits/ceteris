@@ -269,11 +269,20 @@ reproduce the current model exactly.
 
     mu_od = exp((beta V_d - m_od)/nu) / sum_k exp((beta V_k - m_ok)/nu)
 
-Moving costs from the pack: `m_od = c_d ln(1 + d_od / d_0) + c_b [country_o != country_d]`, `m_oo = 0`, `d_od` the great-circle distance between pack province centroids (`MovingCost`); `c_d`, `d_0`, `c_b` are the calibrated part of `m_od` (D1).
+Costs and starting values are inverted at the switch (`migration_start.rs`, ADR 0989): with `s_od`
+the share of o's persons the table moves to d in a month and `u = ln w`,
+`V_o = (u_o - nu ln s_oo) / (1 - beta)` and `m_od = beta (V_d - V_o) - nu ln(s_od / s_oo)`, `m_oo = 0`.
+The shares come from `econ_migrants` (ADRs 0991, 0992). Inside a country, province pairs share its
+flow by `N_o N_d d^-1.35`, `d` the great-circle km between pack centroids, each origin keeping its 40
+strongest; between countries both ends share by persons, matched along the province order, over each
+origin country's 24 largest destinations and each destination's 3 largest origins, scaled to the
+destination's total.
 
-`V` by the Caliendo-Dvorkin-Parro recursion, one update per tick, on utility `ln(w_p e_c)`: the province wage valued in the numeraire at its currency's rate, 1 without the currency layer, so units never differ across a border (ADR 0714, #1358). International admissions: if
+`V` by the Caliendo-Dvorkin-Parro recursion, one update per tick, on utility `ln(w_p e_c)`: the province wage valued in the numeraire at its currency's rate, 1 without the currency layer, so units never differ across a border (ADR 0714, #1358). International admissions, for a country
+under a cap `Q_d` (none is at the start, ADR 0993): if
 `sum_o A_od > Q_d / 12` the destination rations proportionally to `A_od` weighted by a
-diaspora preference `(1 + chi * stock_share_od)`; rejected applicants stay, and a fraction `z`,
+diaspora preference `(1 + chi * stock_share_od)`, the origin country's share of the destination's
+residents from abroad; rejected applicants stay, and a fraction `z`,
 in [0, 1], of them migrate irregularly at extra cost. Settlement classes (D3): within a province, class
 shares move by the same logit with short distances; cities grow with agglomeration net of
 congestion (P167), slum share rises when housing supply lags (P168). Class utility is
@@ -416,9 +425,11 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P186 | Skill CES elasticity s | 1.6 | literature (Katz and Murphy 1992; Ciccone and Peri 2005) |
 | P187 | Sector-switch share m, leaving cost, dispersion omega_s | 1, 3.48, 0.574 at 10 sectors (ADR 0523) | literature |
 | P188 | Expected segment wage weight | 1/12 a month (ADR 0524) | free |
-| Q_d | Admission cap per country, persons a year | the sum of `econ_migrants.flow` into it: Abel and Cohen's flows of the five years before the origin over five (ADRs 0986 to 0988) | data |
-| z | Irregular share of rejected applicants | 0 to 0.2 | calibrated to Abel and Cohen |
-| nu, beta, m_od | Migration dispersion, discount, moving costs | calibrated to 2000-2010 bilateral stocks | calibrated |
+| Q_d | Admission cap per country, persons a year | none at the start; set by a scenario (ADR 0993) | scenario |
+| z | Irregular share of rejected applicants | 0 at the start; 0 to 0.2 (P170) | calibrated with the first cap |
+| beta, mu_move | Discount factor a month; share reconsidering a month | 0.99^(1/3); 1 (ADR 0990) | literature (Caliendo et al. 2019) |
+| nu (P16) | Migration dispersion a month | 102.0: yearly flows answer income as in Ortega and Peri 2013, 0.76 (ADR 0990) | literature |
+| m_od | Moving costs | inverted on `econ_migrants` (ADR 0989) | data |
 
 
 ## Equilibrium nesting

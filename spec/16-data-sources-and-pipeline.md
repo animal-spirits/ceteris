@@ -18,7 +18,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | Penn World Table 11 | GDP per person, labour share, price level of domestic absorption (pl_da) | Donor ranking, labour shares, local base prices p_c (ADRs 0282, 0317) | CC BY 4.0 | Bundle |
 | UN World Population Prospects | Fertility, mortality, age structure | Demography | CC BY 3.0 IGO | Bundle extracts |
 | UN World Urbanization Prospects 2025 | Urban share by degree of urbanisation (ADR 0611) | Validation | CC BY 3.0 IGO | Fetch |
-| UN International Migrant Stock 2024; Abel and Cohen's bilateral flow estimates | Migrants by origin and destination in 2000; movers a year from 1995 to 2000 | Migration: `econ_migrants` (ADRs 0986 to 0988) | CC BY 3.0 IGO; CC BY 4.0 | Bundle |
+| UN International Migrant Stock 2024; Abel and Cohen's bilateral flow estimates | Migrants by origin and destination in 2000; movers a year from 1995 to 2000 | Migration: `econ_migrants` (ADRs 0986 to 0988, 0991) | CC BY 3.0 IGO; CC BY 4.0 | Bundle |
 | Barro-Lee, Wittgenstein Centre | Education attainment | Pops | Varies | Fetch |
 | ILOSTAT | Labour status | Pops | Open terms | Fetch |
 | National financial accounts; IMF and BIS series | Balance sheets, rates, debt | Finance | Varies | Fetch |

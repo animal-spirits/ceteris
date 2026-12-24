@@ -34,68 +34,6 @@ pub(crate) fn is_share(x: f64) -> bool {
     (0.0..=1.0).contains(&x)
 }
 
-/// Moving-cost form `m_od = per_log_km ln(1 + d_od / scale_km) + border [country_o != country_d]`,
-/// zero on the diagonal (`specs/pop/SPEC.md`, Migration). The coefficients are calibrated (D1).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct MovingCost {
-    pub per_log_km: f64,
-    pub scale_km: f64,
-    pub border: f64,
-}
-
-const EARTH_RADIUS_KM: f64 = 6371.0088;
-
-fn great_circle_km(lon1: f64, lat1: f64, lon2: f64, lat2: f64) -> f64 {
-    let (p1, p2) = (lat1.to_radians(), lat2.to_radians());
-    let s = libm::sin((p2 - p1) / 2.0);
-    let t = libm::sin((lon2 - lon1).to_radians() / 2.0);
-    let a = s * s + libm::cos(p1) * libm::cos(p2) * (t * t);
-    2.0 * EARTH_RADIUS_KM * libm::asin(a.min(1.0).sqrt())
-}
-
-impl MovingCost {
-    /// Row-major `n x n` cost matrix for provinces at `(lon, lat)` degrees (pack centroids).
-    pub fn matrix(&self, lon: &[f64], lat: &[f64], country: &[u16]) -> Vec<f64> {
-        let n = lon.len();
-        assert!(
-            lat.len() == n && country.len() == n,
-            "one point per province"
-        );
-        let mut cost = vec![0.0; n * n];
-        for o in 0..n {
-            for d in 0..n {
-                if o != d {
-                    let km = great_circle_km(lon[o], lat[o], lon[d], lat[d]);
-                    let border = if country[o] == country[d] {
-                        0.0
-                    } else {
-                        self.border
-                    };
-                    cost[o * n + d] =
-                        self.per_log_km * libm::log(1.0 + km / self.scale_km) + border;
-                }
-            }
-        }
-        cost
-    }
-
-    /// The matrix for the economy provinces of a pack-loaded world (`ProvinceData::pack`).
-    pub fn from_pack(
-        &self,
-        pack: &ceteris_geo::pack::Provinces,
-        provinces: &crate::inputs::ProvinceData,
-    ) -> Vec<f64> {
-        let at = |v: &[f64]| {
-            provinces
-                .pack
-                .iter()
-                .map(|&i| v[i as usize])
-                .collect::<Vec<_>>()
-        };
-        self.matrix(&at(&pack.lon), &at(&pack.lat), &provinces.country)
-    }
-}
-
 /// Sparse choice set (`specs/pop/SPEC.md`, Bounds): per origin province the destinations it
 /// considers and the moving costs to them, in CSR layout with ascending destination index.
 /// The origin itself is always a member (staying).
@@ -107,6 +45,33 @@ pub struct ChoiceSet {
 }
 
 impl ChoiceSet {
+    /// The choice set of `rows`, one per origin: (destination, moving cost) in ascending
+    /// destination order, the origin itself among them.
+    pub fn from_rows(rows: Vec<Vec<(u32, f64)>>) -> Self {
+        let mut offsets = vec![0u32];
+        let (mut dest, mut cost) = (Vec::new(), Vec::new());
+        for (o, row) in rows.into_iter().enumerate() {
+            assert!(
+                row.windows(2).all(|w| w[0].0 < w[1].0),
+                "ascending destinations"
+            );
+            assert!(
+                row.iter().any(|x| x.0 as usize == o),
+                "the origin is a member"
+            );
+            for (d, c) in row {
+                dest.push(d);
+                cost.push(c);
+            }
+            offsets.push(dest.len() as u32);
+        }
+        Self {
+            offsets,
+            dest,
+            cost,
+        }
+    }
+
     /// Per origin: itself, every `anchor` (largest cities, foreign gateways) and the cheapest
     /// remaining destinations (ties to the lowest index) up to `k` members, or all anchors if
     /// they already exceed `k`. `cost` is row-major `n x n`. `k >= n` keeps every destination.
@@ -571,12 +536,11 @@ impl Migration {
                 continue;
             }
             let a: Vec<u64> = apps.iter().map(|&(e, _)| applied[e]).collect();
+            // each origin's share of the country's residents from abroad (ADR 0993)
+            let abroad: u64 = (0..nc).map(|oc| self.diaspora[oc * nc + dc]).sum();
             let stock_share: Vec<f64> = apps
                 .iter()
-                .map(|&(_, o)| {
-                    let stock = self.diaspora[country[o] * nc + dc] as f64;
-                    stock / (stock + 1.0)
-                })
+                .map(|&(_, o)| self.diaspora[country[o] * nc + dc] as f64 / abroad.max(1) as f64)
                 .collect();
             let mut carry = Carries {
                 admitted: apps.iter().map(|&(e, _)| self.admitted[e]).collect(),
@@ -785,22 +749,6 @@ mod tests {
     use ceteris_core::rng::Seed;
     use ceteris_core::schedule::SystemId;
     use proptest::prelude::*;
-
-    #[test]
-    fn moving_costs_grow_with_distance_and_borders() {
-        let m = MovingCost {
-            per_log_km: 0.1,
-            scale_km: 100.0,
-            border: 0.5,
-        };
-        // equator points 0, 1 and 10 degrees east; the last is in another country
-        let c = m.matrix(&[0.0, 1.0, 10.0], &[0.0; 3], &[0, 0, 1]);
-        assert_eq!((c[0], c[4], c[8]), (0.0, 0.0, 0.0));
-        assert_eq!(c[1], c[3]);
-        assert!(c[1] > 0.0 && c[1] < c[2]);
-        let km = 10.0 * 2.0 * EARTH_RADIUS_KM * std::f64::consts::PI / 360.0;
-        assert!((c[2] - (0.1 * libm::log(1.0 + km / 100.0) + 0.5)).abs() < 1e-9);
-    }
 
     #[test]
     fn shares_sum_to_one_and_favour_high_value() {

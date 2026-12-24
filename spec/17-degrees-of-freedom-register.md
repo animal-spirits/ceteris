@@ -24,7 +24,7 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P13 | Catch-up rate and its determinants (education, trade exposure, FDI, institutions) | Technology | A few percent of the gap per year | Conditional-convergence evidence; Buera and Oberfield (2020) | Calibrated | free | 5 | 1.0 |
 | P14 | Fertility response gammas | Demography | Signed priors | Crude birth rates, transition timing | Calibrated | free | 4 | 1.0 |
 | P15 | Mortality level mapping (Preston curve) | Demography | Fitted curve | Life tables, crude death rates | Data + calibrated | data | 0 | 1.0 |
-| P16 | Migration dispersion nu and cost weights | Migration | Literature range | Artuc et al. (2010); Caliendo et al. (2019); flow data | Literature + calibrated | literature | 0 | 1.0 |
+| P16 | Migration dispersion nu a month; the costs are inverted on the flows (ADR 0989) | Migration | 102.0, band 100 to 125 (ADR 0990) | Ortega and Peri (2013), 0.76 and 0.63; Caliendo et al. (2019) for the discount factor | Literature | literature | 0 | 1.0 |
 | P17 | Diaspora network weight | Migration | Positive | Chain-migration flows | Calibrated | free | 1 | 1.0 |
 | P18 | Cultural transmission rates | Culture | Free | Assimilation and language shift rates | Calibrated | free | 2 | 2.0 |
 | P19 | Heuristic-switching intensity of choice | Expectations | Laboratory estimates | Anufriev and Hommes (2012); out of 1.0 unless an ablation on the 15.7 scores shows a gain (ADR 0488) | Literature | literature | 0 | 1.x |

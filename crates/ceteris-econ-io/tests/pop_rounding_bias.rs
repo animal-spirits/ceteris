@@ -43,8 +43,9 @@ use std::path::{Path, PathBuf};
 use ceteris_core::entity::EntityId;
 use ceteris_core::rng::Seed;
 use ceteris_core::schedule::SystemId;
+use ceteris_econ::distance::great_circle_km;
 use ceteris_econ::inputs::EconInputs;
-use ceteris_econ::migration::{ChoiceSet, KIND, Migration, MovingCost, shares};
+use ceteris_econ::migration::{ChoiceSet, KIND, Migration, shares};
 use ceteris_econ::pop::{
     CELLS, Cohorts, Demography, ENTRY_BAND, N_EDU, N_SEX, PROGRESS_BANDS, Progression,
 };
@@ -76,7 +77,10 @@ struct MigrationStandIn {
     beta: f64,
     nu: f64,
     mu_move: f64,
-    cost: MovingCost,
+    /// `per_log_km ln(1 + km / scale_km)`, plus `border` between countries.
+    per_log_km: f64,
+    scale_km: f64,
+    border: f64,
     destinations: usize,
 }
 
@@ -84,11 +88,9 @@ const MIGRATION: MigrationStandIn = MigrationStandIn {
     beta: 0.0,
     nu: 0.7,
     mu_move: 0.02,
-    cost: MovingCost {
-        per_log_km: 2.0,
-        scale_km: 100.0,
-        border: 3.0,
-    },
+    per_log_km: 2.0,
+    scale_km: 100.0,
+    border: 3.0,
     destinations: 16,
 };
 
@@ -496,7 +498,23 @@ fn measure(dir: &Path, years: u32) -> MigrationSummary {
         12 * years
     );
 
-    let cost = MIGRATION.cost.from_pack(&pack.provinces, &inputs.provinces);
+    let at: Vec<(f64, f64)> = inputs
+        .provinces
+        .pack
+        .iter()
+        .map(|&p| {
+            let p = p as usize;
+            (pack.provinces.lon[p], pack.provinces.lat[p])
+        })
+        .collect();
+    let cost: Vec<f64> = (0..np * np)
+        .map(|k| {
+            let (o, d) = (k / np, k % np);
+            let km = great_circle_km(at[o].0, at[o].1, at[d].0, at[d].1);
+            let border = f64::from(country[o] != country[d]) * MIGRATION.border;
+            MIGRATION.per_log_km * libm::log(1.0 + km / MIGRATION.scale_km) + border
+        })
+        .collect();
     let choice = ChoiceSet::build(&cost, np, MIGRATION.destinations, &[]);
     drop(cost);
     let mut migration = Migration::new(choice, nc, MIGRATION.beta, MIGRATION.nu, MIGRATION.mu_move);

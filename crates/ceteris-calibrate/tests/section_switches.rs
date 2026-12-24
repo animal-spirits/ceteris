@@ -17,8 +17,10 @@ use ceteris_core::sim::Sim;
 use ceteris_econ::edit::{EditError, apply_edit};
 use ceteris_econ::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
 use ceteris_econ::fiscal_start::{CountryStart, Revenue};
+use ceteris_econ::migration_start::{Migrants, Pair};
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::world::{EconWorld, MINOR_PER_UNIT};
+use ceteris_geo::graph::TransportParams;
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
 use ceteris_trade::market::Markets;
 
@@ -295,11 +297,86 @@ fn population_switches_on() {
     eprintln!("persons after {TICKS} ticks: {after} from {before}");
     assert!(after > before, "deaths at least births in {TICKS} ticks");
 }
-section_test!(
-    migration_switches_on,
-    "#730",
-    ["section.population", "section.migration"]
-);
+/// Migration (system 227) from `econ_migrants` (RFC 0580). Labour supply does not read the
+/// cohorts yet (#1293), so its behaviour is the moves: a year of them brings each country the
+/// arrivals its table counts. The CI pack has no table yet (#949), so without one the switch is
+/// refused by name and the run starts from a made-up one: each country's persons move to another
+/// province at 1% a year and to other countries at 0.1%, spread over them by their persons.
+#[test]
+fn migration_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let mut world = benchmark::world(&pack, &[], None).unwrap();
+    assert!(matches!(
+        apply_edit(&mut world.clone(), &switch("section.migration")),
+        Err(EditError::NoTable { .. } | EditError::NeedsSection { .. })
+    ));
+    apply_edit(&mut world, &switch("section.population")).unwrap();
+    let nc = world.inputs().n_countries();
+    if world.inputs().migrants.is_none() {
+        let mut persons = vec![0.0; nc];
+        let (_, cohorts) = world.pop.as_ref().unwrap();
+        for (p, n) in cohorts.province_totals().into_iter().enumerate() {
+            persons[world.inputs().country_of(p)] += n as f64;
+        }
+        let all: f64 = persons.iter().sum();
+        let pairs = (0..nc * nc).map(|k| {
+            let (origin, destination) = (k / nc, k % nc);
+            let (stock, rate) = if origin == destination {
+                (0.0, 0.01)
+            } else {
+                let to = persons[destination] / (all - persons[origin]);
+                (0.03 * to * persons[origin], 0.001 * to)
+            };
+            Pair {
+                origin,
+                destination,
+                stock,
+                flow: rate * persons[origin],
+            }
+        });
+        let pairs = pairs.collect();
+        let geo = ceteris_geo::pack::Pack::load(&pack, &TransportParams::default())
+            .unwrap()
+            .provinces;
+        let at = world.inputs().provinces.pack.iter().map(|&p| {
+            let p = p as usize;
+            [geo.lon[p], geo.lat[p]]
+        });
+        let mut inputs = world.inputs().clone();
+        inputs.migrants = Some(Arc::new(Migrants {
+            pairs,
+            at: at.collect(),
+        }));
+        world = EconWorld::new(
+            Arc::new(inputs),
+            world.params().clone(),
+            world.trade().clone(),
+        );
+        apply_edit(&mut world, &switch("section.population")).unwrap();
+    }
+    let table = world.inputs().migrants.clone().unwrap();
+    apply_edit(&mut world, &switch("section.migration")).unwrap();
+    let start = world.migration.as_ref().unwrap().diaspora.clone();
+    let mut sim = Sim::new(world, schedule(), SEED);
+    for _ in 0..12 {
+        sim.step().expect("invariants hold");
+    }
+    let end = &sim.world().migration.as_ref().unwrap().diaspora;
+    for d in 0..nc {
+        let of = |v: &[u64]| (0..nc).map(|o| v[o * nc + d]).sum::<u64>();
+        let arrived = (of(end) - of(&start)) as f64;
+        let due: f64 = table
+            .pairs
+            .iter()
+            .filter(|p| p.destination == d && p.origin != d)
+            .map(|p| p.flow)
+            .sum();
+        eprintln!("country {d}: {arrived} arrivals in a year, {due:.0} in the table");
+        assert!((arrived - due).abs() < 0.1 * due + 100.0);
+    }
+}
 section_test!(
     disease_switches_on,
     "#731",

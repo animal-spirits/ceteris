@@ -30,6 +30,7 @@ pub mod krylov;
 pub mod labour;
 pub mod local;
 pub mod migration;
+pub mod migration_start;
 pub mod monetary;
 mod money_scale;
 pub mod params;

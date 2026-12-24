@@ -1131,13 +1131,14 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
             tables.push((name, agg(name, &t(name)?, &["country"])?));
         }
     }
-    // migrants, those from one member of the rest of world to another no longer abroad (ADR 0988)
+    // migrants, those from one member of the rest of world to another no longer abroad, nor its
+    // members' own moves between one pseudo-province (ADRs 0988 and 0991)
     let name = crate::econ::migrants::TABLE;
     if pack.join(name).exists() {
         let x = agg(name, &t(name)?, &["origin", "destination"])?;
         let ends = x.u32s("origin")?.iter().zip(x.u32s("destination")?);
-        let abroad: Vec<bool> = ends.map(|(o, d)| o != d).collect();
-        tables.push((name, x.keep(&abroad)));
+        let kept: Vec<bool> = ends.map(|(o, d)| o != d || *o != row_index).collect();
+        tables.push((name, x.keep(&kept)));
     }
 
     let subset_currencies = currencies(&t(crate::econ::currencies::TABLE)?, config, &new_codes)?;

@@ -124,24 +124,32 @@ pub(super) fn breach(
         })
 }
 
+/// Each province's wage in the numeraire, at its currency's rate (ADR 0714).
+pub(crate) fn province_wages(w: &EconWorld) -> Vec<f64> {
+    let rate = province_rates(&w.currencies, &w.inputs);
+    if rate.is_empty() {
+        w.wage.clone()
+    } else {
+        w.wage.iter().zip(&rate).map(|(&x, &e)| x * e).collect()
+    }
+}
+
 /// System 227 (`specs/pop/SPEC.md`): internal migration and capped international admissions on
 /// the cohort cells. A no-op when population or migration is off. Moves persons between
 /// provinces only, so each province's change must equal its arrivals less departures. Wages
 /// are compared in the numeraire, at each province's currency rate (ADR 0714). `draws(o)` is
 /// origin `o`'s stream of the tick under [`crate::migration::KIND`] (ADR 0930).
 pub fn migration(w: &mut EconWorld, tick: u32, draws: impl Fn(usize) -> Stream + Sync) {
-    let rate = province_rates(&w.currencies, &w.inputs);
+    if w.migration.is_none() {
+        return;
+    }
+    let wage = province_wages(w);
     let (Some((_, cohorts)), Some(m)) = (&mut w.pop, &mut w.migration) else {
         return;
     };
     let country: Vec<usize> = (0..w.inputs.n_provinces())
         .map(|i| w.inputs.country_of(i))
         .collect();
-    let wage: Vec<f64> = if rate.is_empty() {
-        w.wage.clone()
-    } else {
-        w.wage.iter().zip(&rate).map(|(&x, &e)| x * e).collect()
-    };
     let before = cohorts.province_totals();
     let net = m.step(cohorts, &wage, &country, tick, draws).net;
     let moved = breach(&before, &cohorts.province_totals(), |p| i128::from(net[p]));

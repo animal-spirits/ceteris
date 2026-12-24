@@ -1957,6 +1957,24 @@ confidence = "high"
 notes = "Versions are re-based silently on new UN inputs: pin the version DOI. The pack reads da_pb_closed, 1995 to 2000 for the 2000 origin (econ_migrants, ADRs 0986 and 0987), from the file on the 2020 stocks and 2022 population prospects."
 
 [[source]]
+id = "undp-hdrp-2009-30"
+name = "Cross-National Comparisons of Internal Migration, Table 4"
+provider = "Bell and Muhidin, UNDP Human Development Research Paper 2009/30"
+version = "July 2009"
+role = "Moves between provinces within a country (6.5)"
+licence = "CC-BY-3.0-IGO"
+licence_url = "https://hdr.undp.org/copyright-and-terms-use"
+attribution = "Bell, M. and Muhidin, S. (2009). Cross-National Comparisons of Internal Migration. UNDP Human Development Research Paper 2009/30."
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle"
+reason = "CC BY 3.0 IGO on the Human Development Report Office's terms of use, which cover its publications"
+checked = 2026-12-24
+confidence = "medium"
+notes = "The five-year shares of 19 countries are typed into config/internal_migration.toml (ADR 0991). The paper itself prints no licence line; the site's terms are the basis."
+
+[[source]]
 id = "wic-reconstruction"
 name = "Reconstructing educational attainment 1950-2015 (WIC back-projection)"
 provider = "KC, Mamolo, Potancokova et al. (Wittgenstein Centre / IIASA), Zenodo 16927371"

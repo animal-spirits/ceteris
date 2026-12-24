@@ -5899,3 +5899,33 @@ rows = "0988"
 topic = "[One table, econ_migrants, holds stock and yearly flow by origin and destination; Q_d is a destination's sum, pairs inside one pack country or inside the CI subset's rest of world are dropped, and a destination without estimates admits at its donor's rate per resident, flagged; written only where both files are cached (#1778)](../rfcs/0579-migrants-table.md)"
 sections = "6.5, 16"
 status = "accepted"
+
+[[entry]]
+rows = "0989"
+topic = "[section.migration inverts its costs and starting values in closed form at the switch, so the first month moves the persons econ_migrants counts and values hold still while wages do; the distance and border cost form is deleted (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0990"
+topic = "[Migration discounts at 0.99^(1/3) a month and P16 is 102.0, at which yearly flows answer last year's income with the 0.76 of Ortega and Peri (2013), not the 16.1 of US interstate moves, whose long-run response is 18.5; everybody reconsiders each month (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5, 17"
+status = "accepted"
+
+[[entry]]
+rows = "0991"
+topic = "[Moves inside a country are econ_migrants rows with it at both ends: Courgeau's k ln(n^2) from the census shares of 19 countries (Bell and Muhidin 2009), a donor's k elsewhere, flagged; province pairs share them by both populations over distance to the 1.35 (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0992"
+topic = "[A province considers the 40 strongest destinations of its own country, its country's 24 largest destination countries and every destination's 3 largest origins; country flows are spread over both ends by persons, matched along the province order (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0993"
+topic = "[No country starts with an admission cap, because the inverted costs already hold the policies of the time; P17 and P170 act only under a cap and start at zero, and the diaspora weight is the origin's share of the destination's migrants (amends ADRs 0109 and 0988) (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5, 10.6"
+status = "accepted"

@@ -1468,18 +1468,18 @@ fn rest_of_world_migrants_leave_out_moves_between_its_members() {
     let from = text.find("[rules.econ_migrants]").unwrap();
     let to = text.find("[rules.econ_io]").unwrap();
     let config = Config::parse(&format!("{CONFIG}{}", &text[from..to])).unwrap();
-    // A to B, A to C, A to D, C to B, C to D, D to B
+    // within A, A to B, A to C, A to D, C to B, C to D, within D, D to B
     put(
         &input,
         "econ_migrants.arrow",
         vec![
-            ("origin", u(&[0, 0, 0, 2, 2, 3])),
-            ("destination", u(&[1, 2, 3, 1, 3, 1])),
-            ("stock", f(&[1.0, 2.0, 4.0, 8.0, 16.0, 32.0])),
-            ("flow", f(&[0.1, 0.2, 0.4, 0.8, 1.6, 3.2])),
+            ("origin", u(&[0, 0, 0, 0, 2, 2, 3, 3])),
+            ("destination", u(&[0, 1, 2, 3, 1, 3, 3, 1])),
+            ("stock", f(&[0.0, 1.0, 2.0, 4.0, 8.0, 16.0, 0.0, 32.0])),
+            ("flow", f(&[7.0, 0.1, 0.2, 0.4, 0.8, 1.6, 9.0, 3.2])),
             (
                 "flow_imputed",
-                flags(&[false, false, true, false, false, false]),
+                flags(&[false, false, false, true, false, false, true, false]),
             ),
         ],
     );
@@ -1488,8 +1488,8 @@ fn rest_of_world_migrants_leave_out_moves_between_its_members() {
     let m = read(&out.join("econ_migrants.arrow")).unwrap();
     assert_eq!(
         (col_u(&m, "origin"), col_u(&m, "destination")),
-        (vec![0, 0, 2], vec![1, 2, 1])
+        (vec![0, 0, 0, 2], vec![0, 1, 2, 1])
     );
-    assert_eq!(col_f(&m, "stock"), [1.0, 6.0, 40.0]);
-    assert_eq!(col_f(&m, "flow"), [0.1, 0.2 + 0.4, 0.8 + 3.2]);
+    assert_eq!(col_f(&m, "stock"), [0.0, 1.0, 6.0, 40.0]);
+    assert_eq!(col_f(&m, "flow"), [7.0, 0.1, 0.2 + 0.4, 0.8 + 3.2]);
 }

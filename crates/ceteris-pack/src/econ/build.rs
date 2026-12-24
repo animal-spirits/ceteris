@@ -17,7 +17,8 @@ use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
     cohorts, currencies, drift, factors, fertility, fiscal, foreign, goods, headship, icio,
-    migrants, monetary, mortality, people, price_level, progression, shocks, tariffs, transfers,
+    internal_moves, migrants, monetary, mortality, people, price_level, progression, shocks,
+    tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -800,7 +801,18 @@ pub fn build_at(
         .only_for(&[migrants::TABLE], || {
             migrants::load(cache, &m49_to_iso, year)
         })?
-        .map(|inputs| migrants::rows(&inputs, &countries, &iso, &obs, &persons))
+        .map(|inputs| -> Result<_, String> {
+            let (mut rows, abroad) = migrants::rows(&inputs, &countries, &iso, &obs, &persons)?;
+            let mut provinces: BTreeMap<&str, usize> = BTreeMap::new();
+            for c in &country {
+                *provinces.entry(c).or_default() += 1;
+            }
+            let k = internal_moves::parse(internal_moves::CONFIG)?;
+            let (within, report) =
+                internal_moves::rows(&k, &countries, &provinces, &iso, &obs, &persons)?;
+            rows.extend(within);
+            Ok((rows, format!("{abroad}\n{report}")))
+        })
         .transpose()?;
     let mut tables = vec![
         write(out, goods_t, goods_columns(weight, &classes))?,
@@ -861,6 +873,9 @@ pub fn build_at(
             let mut sources = cache.sources_of(t);
             if t == currencies_t || t == monetary_t {
                 sources.insert(currencies::SOURCE.to_owned());
+            }
+            if t == migrants::TABLE {
+                sources.insert(internal_moves::SOURCE.to_owned());
             }
             (t.to_owned(), sources)
         })

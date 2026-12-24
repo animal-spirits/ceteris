@@ -14,6 +14,7 @@ pub mod gateways;
 pub mod goods;
 pub mod headship;
 pub mod icio;
+pub mod internal_moves;
 pub mod leave_out;
 pub mod migrants;
 pub mod monetary;
