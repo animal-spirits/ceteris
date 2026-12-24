@@ -6,6 +6,9 @@
 //! origin province's departures are one carried total over its cells (ADR 0937), and a
 //! settlement class departs with `pop::carried` and a carry of its own (ADR 0932).
 
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
+
 use ceteris_core::rng::Stream;
 
 /// An integer uniform on `[0, n)`, exactly, by rejection on [`Stream::next_u64`] (ADR 0930):
@@ -43,11 +46,60 @@ pub fn carried_split(
     carry: &mut [f64],
     out: &mut [u64],
 ) {
-    carried_split_with(total, exact, weight, cap, carry, out, &mut Vec::new());
+    carried_split_with(
+        total,
+        exact,
+        weight,
+        cap,
+        carry,
+        out,
+        &mut Targets::default(),
+    );
 }
 
-/// [`carried_split`] with the targets in `target`, scratch kept between calls (#1745): the same
-/// arithmetic in the same order, so the same split and carries bit for bit.
+/// An entry of a split and its residual, its target less what it has: the next unit goes to the
+/// greatest, the larger residual and on a tie the lower index.
+#[derive(Clone, Copy, Debug)]
+struct Residual {
+    left: f64,
+    entry: usize,
+}
+
+impl Ord for Residual {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.left
+            .total_cmp(&other.left)
+            .then(other.entry.cmp(&self.entry))
+    }
+}
+
+impl PartialOrd for Residual {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Residual {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Residual {}
+
+/// The targets of a split and the heap its units are given from, kept between calls so that a
+/// split allocates nothing (#1745).
+#[derive(Clone, Debug, Default)]
+pub struct Targets {
+    /// Each entry's target `U w_i + k_i - R w_i`.
+    pub target: Vec<f64>,
+    heap: Vec<Residual>,
+}
+
+/// [`carried_split`] with its buffers in `scratch`, kept between calls (#1745): the same
+/// arithmetic in the same order, so the same split and carries bit for bit. The units left after
+/// the floors come from a heap: a unit changes the residual of its own entry alone, so each is
+/// the one a scan of every entry would pick (#1755).
 pub fn carried_split_with(
     total: u64,
     exact: f64,
@@ -55,7 +107,7 @@ pub fn carried_split_with(
     cap: Option<&[u64]>,
     carry: &mut [f64],
     out: &mut [u64],
-    target: &mut Vec<f64>,
+    scratch: &mut Targets,
 ) {
     let n = weight.len();
     assert!(
@@ -63,6 +115,7 @@ pub fn carried_split_with(
         "one weight, carry, cap and allocation per entry"
     );
     let big_r: f64 = carry.iter().sum();
+    let Targets { target, heap } = scratch;
     target.clear();
     target.extend((0..n).map(|d| total as f64 * weight[d] + carry[d] - big_r * weight[d]));
     let target = &target[..];
@@ -93,30 +146,44 @@ pub fn carried_split_with(
         };
         given += u128::from(out[d]);
     }
-    let residual = |d: usize, out: &[u64]| target[d] - out[d] as f64;
-    while given < u128::from(total) {
-        let d = (0..n)
-            .filter(|&d| out[d] < cap_of(d))
-            .max_by(|&i, &j| {
-                residual(i, out)
-                    .total_cmp(&residual(j, out))
-                    .then(j.cmp(&i))
-            })
-            .expect("the caps hold the total");
-        out[d] += 1;
-        given += 1;
-    }
-    while given > u128::from(total) {
-        let d = (0..n)
-            .filter(|&d| out[d] > 0)
-            .min_by(|&i, &j| {
-                residual(i, out)
-                    .total_cmp(&residual(j, out))
-                    .then(i.cmp(&j))
-            })
-            .expect("a surplus has a positive allocation to come from");
-        out[d] -= 1;
-        given -= 1;
+    // the units short go one at a time to the largest residual, the units over come back from
+    // the smallest: the largest of the residuals' negatives
+    let key = |d: usize, has: u64, sign: f64| Residual {
+        left: sign * (target[d] - has as f64),
+        entry: d,
+    };
+    heap.clear();
+    if given < u128::from(total) {
+        heap.extend(
+            (0..n)
+                .filter(|&d| out[d] < cap_of(d))
+                .map(|d| key(d, out[d], 1.0)),
+        );
+        let mut open = BinaryHeap::from(std::mem::take(heap));
+        while given < u128::from(total) {
+            let d = open.pop().expect("the caps hold the total").entry;
+            out[d] += 1;
+            given += 1;
+            if out[d] < cap_of(d) {
+                open.push(key(d, out[d], 1.0));
+            }
+        }
+        *heap = open.into_vec();
+    } else if given > u128::from(total) {
+        heap.extend((0..n).filter(|&d| out[d] > 0).map(|d| key(d, out[d], -1.0)));
+        let mut held = BinaryHeap::from(std::mem::take(heap));
+        while given > u128::from(total) {
+            let d = held
+                .pop()
+                .expect("a surplus has a positive allocation to come from")
+                .entry;
+            out[d] -= 1;
+            given -= 1;
+            if out[d] > 0 {
+                held.push(key(d, out[d], -1.0));
+            }
+        }
+        *heap = held.into_vec();
     }
     for d in 0..n {
         carry[d] += exact * weight[d] - out[d] as f64;
@@ -164,10 +231,10 @@ pub fn carried_total(
         u64::try_from(c.iter().map(|&x| u128::from(x)).sum::<u128>()).unwrap_or(u64::MAX)
     });
     let total = crate::pop::carried(exact + big_r, room);
-    let Split { weight, target } = scratch;
+    let Split { weight, targets } = scratch;
     weight.clear();
     weight.extend(expected.iter().map(|&e| e / exact));
-    carried_split_with(total, exact, weight, cap, carry, out, target);
+    carried_split_with(total, exact, weight, cap, carry, out, targets);
     (total, exact)
 }
 
@@ -177,8 +244,8 @@ pub fn carried_total(
 pub struct Split {
     /// Each member's weight `expected[i] / E`.
     pub weight: Vec<f64>,
-    /// Each member's target `U w_i + k_i - R w_i` in the split.
-    pub target: Vec<f64>,
+    /// The split's targets and heap.
+    pub targets: Targets,
 }
 
 /// The largest sum of a carry column's absolute values a decode accepts (#1745), `f64::MAX /
@@ -708,6 +775,67 @@ mod tests {
                 }
             }
         }
+    }
+
+    proptest! {
+        /// #1755: the heap gives each unit left after the floors, and takes each one over, where
+        /// the scan of every entry does, bit for bit, on weights and carries drawn from few
+        /// values so that residuals tie, with and without caps, one scratch kept throughout.
+        #[test]
+        fn the_heap_picks_what_the_scan_picks(
+            entries in proptest::collection::vec((0u32..4, -12i32..=12, 0u64..6), 1..40),
+            total in 0u64..60,
+            capped in any::<bool>(),
+        ) {
+            let sum = f64::from(entries.iter().map(|e| e.0).sum::<u32>()).max(1.0);
+            let weight: Vec<f64> = entries.iter().map(|e| f64::from(e.0) / sum).collect();
+            let carry: Vec<f64> = entries.iter().map(|e| f64::from(e.1) * 0.25).collect();
+            let cap: Vec<u64> = entries.iter().map(|e| e.2).collect();
+            let cap = capped.then_some(&cap[..]);
+            let total = cap.map_or(total, |c| total.min(c.iter().sum()));
+            let mut kept = Targets::default();
+            let (mut a, mut b) = (carry.clone(), carry);
+            for month in 0..6 {
+                let exact = total as f64 + 0.25;
+                let (mut oa, mut ob) = (vec![0; weight.len()], vec![0; weight.len()]);
+                carried_split_with(total, exact, &weight, cap, &mut a, &mut oa, &mut kept);
+                split_before_1745(total, exact, &weight, cap, &mut b, &mut ob);
+                prop_assert_eq!(&oa, &ob, "month {}", month);
+                let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+                prop_assert_eq!(bits(&a), bits(&b));
+            }
+        }
+    }
+
+    /// The seconds of a split over the 41,184 cells of Great Britain on the CI pack, by the
+    /// heap and by the scan it replaces, on the same state (#1755).
+    #[test]
+    #[ignore = "a timing: prints, asserts only that both give one split; run with --release"]
+    fn a_country_sized_split_by_heap_and_by_scan() {
+        let n = 41_184usize;
+        let mut r = Seed(1).stream(0, SystemId(220), Kind(1), EntityId(0));
+        let mut weight: Vec<f64> = (0..n).map(|_| below(&mut r, 1000) as f64).collect();
+        let sum: f64 = weight.iter().sum();
+        weight.iter_mut().for_each(|w| *w /= sum);
+        let mut kept = Targets::default();
+        let (mut a, mut b) = (vec![0.0; n], vec![0.0; n]);
+        let (mut heap, mut scan) = (0.0, 0.0);
+        for _ in 0..3 {
+            let (mut oa, mut ob) = (vec![0; n], vec![0; n]);
+            let t = std::time::Instant::now();
+            carried_split_with(50_000, 5e4, &weight, None, &mut a, &mut oa, &mut kept);
+            heap += t.elapsed().as_secs_f64();
+            let t = std::time::Instant::now();
+            split_before_1745(50_000, 5e4, &weight, None, &mut b, &mut ob);
+            scan += t.elapsed().as_secs_f64();
+            assert_eq!(oa, ob);
+            assert_eq!(a, b);
+        }
+        println!(
+            "{n} entries: {:.6} s by heap, {:.3} s by scan",
+            heap / 3.0,
+            scan / 3.0
+        );
     }
 
     #[test]
