@@ -52,7 +52,7 @@ fn off() -> EconWorld {
     )
 }
 
-fn on() -> EconWorld {
+pub(super) fn on() -> EconWorld {
     let mut w = off();
     switch(&mut w, "section.fiscal", 1.0).unwrap();
     w
@@ -158,9 +158,15 @@ fn a_budget_buys_next_months_goods_and_pays_pops_the_rest() {
     }
 }
 
-/// More spending on defence or infrastructure buys goods; more pensions reach pops, who spend them.
+/// More spending on defence or infrastructure buys goods; more pensions reach pops, who spend them. The budget rule (RFC 0617)
+/// is off, since it spreads its adjustment over all categories.
 #[test]
 fn defence_buys_goods_and_pensions_reach_pops() {
+    let on = || {
+        let mut w = on();
+        w.fiscal.as_mut().unwrap().rule.clear();
+        w
+    };
     let after = |category: usize| {
         let mut s = Sim::new(on(), crate::systems::schedule(), crate::systems::SEED);
         s.run_until(3).unwrap_or_else(|v| panic!("{v}"));

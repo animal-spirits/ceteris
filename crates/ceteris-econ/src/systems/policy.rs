@@ -157,6 +157,14 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
 /// fiscal system is off.
 pub fn fiscal(w: &mut EconWorld) {
     use crate::fiscal::{EXCISES, N_REVENUE, PAYROLL, PERSONAL_INCOME, VAT};
+    let gap = match &w.fiscal {
+        Some(g) if !g.rule.is_empty() => {
+            let (output, potential) = output_and_potential(w);
+            let gap = output.iter().zip(&potential);
+            gap.map(|(y, p)| libm::log(y / p)).collect()
+        }
+        _ => vec![0.0; w.inputs.n_countries()],
+    };
     let Some(government) = &mut w.fiscal else {
         return;
     };
@@ -235,7 +243,7 @@ pub fn fiscal(w: &mut EconWorld) {
     if let Some(policy) = &w.monetary {
         government.renew_debt(&policy.rates);
     }
-    let budgets = government.step(&bases, &debt);
+    let budgets = government.step(&bases, &debt, &gap);
     let education: Vec<i128> = budgets.iter().map(|b| b.education).collect();
 
     let acc = &lay.accounts;

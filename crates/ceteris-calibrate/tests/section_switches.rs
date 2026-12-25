@@ -17,8 +17,7 @@ use ceteris_core::sim::Sim;
 use ceteris_econ::banks::MINIMUM;
 use ceteris_econ::edit::{EditError, apply_edit};
 use ceteris_econ::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
-use ceteris_econ::fiscal_start::{CountryStart, Revenue};
-use ceteris_econ::fixture::united_states_banks;
+use ceteris_econ::fixture::{made_up_government, united_states_banks};
 use ceteris_econ::migration_start::{Migrants, Pair};
 use ceteris_econ::params::EconParams;
 use ceteris_econ::pop::{Cohorts, WORKING_BANDS};
@@ -598,33 +597,6 @@ fn settlement_switches_on() {
             "class {k}: {year} for {past}"
         );
     }
-}
-/// One made-up government, shares of GDP near the OECD averages of 2000, rounded; VAT at a
-/// published 17.5%.
-fn made_up_government() -> CountryStart {
-    let mut c = CountryStart {
-        other_revenue: 0.03,
-        spending: [0.07, 0.05, 0.05, 0.07, 0.02, 0.03, 0.0, 0.06],
-        debt: 0.6,
-        interest_rate: 0.05,
-        ..CountryStart::default()
-    };
-    for (i, revenue) in [
-        (PERSONAL_INCOME, 0.08),
-        (PAYROLL, 0.08),
-        (VAT, 0.05),
-        (CORPORATE, 0.03),
-        (EXCISES, 0.03),
-    ] {
-        c.revenue[i] = Revenue {
-            revenue,
-            informality: 0.15,
-            ..Revenue::default()
-        };
-    }
-    c.revenue[VAT].statutory_rate = 0.175;
-    c.revenue[VAT].rate_published = true;
-    c
 }
 
 /// The fiscal system (232) from its tables. The CI pack has none yet (#949), so without them the

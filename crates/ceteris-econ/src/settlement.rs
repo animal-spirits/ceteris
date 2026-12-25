@@ -26,6 +26,8 @@ const ANCHOR_SCALE: [f64; 3] = [1.0, 11.0 / 23.0, 7.0 / 23.0];
 pub const WAGE_FLOOR: f64 = 1e-12;
 /// US CPI-U annual averages, 2019 over 2000 (ADR 0700).
 pub const USD_2019_PER_2000: f64 = 255.657 / 172.2;
+/// The high-income floor in USD of 2000.
+pub const HIGH_INCOME: f64 = ANCHOR_INCOME[2] / USD_2019_PER_2000;
 
 /// P213: each class's real wage premium over rural at income `y` (USD of 2019), piecewise linear
 /// in `ln y` between the anchors and flat outside them.

@@ -6460,3 +6460,9 @@ rows = "1084"
 topic = "[The paths of credit and house prices are scored by their downturns: the part of the time in one, the mean quarters and the median fall, against 21 rich countries from 1960 to 2007 (Claessens, Kose and Terrones 2011), reported with crisis frequencies at the P5b gate (#217)](../rfcs/0616-credit-and-house-price-cycles.md)"
 sections = "9.14"
 status = "accepted"
+
+[[entry]]
+rows = "1085"
+topic = "[A government's primary balance over GDP moves by P251 per unit of its country's output gap and P252 per unit of its debt over GDP since the first month, 0.309 and 0.020 in high-income countries and 0.090 and 0.036 elsewhere (Mendoza and Ostry 2008); spending makes the move at held tax rates; extends ADR 0361 (#1829)](../rfcs/0617-budget-rule.md)"
+sections = "9.6, 17.1"
+status = "accepted"

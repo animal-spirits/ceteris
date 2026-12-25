@@ -68,11 +68,22 @@ A run on every bank of every country, P234 of the deposits that fund loans to en
 | 18 | -7.7% | +0.7% | -0.03% | +0.2% | -0.00% |
 | 36 | -4.9% | +0.3% | +0.03% | +0.0% | +0.03% |
 
+**Measured again with the budget rule of RFC 0617 (2026-12-25).** The runs above started from an economy that the made-up government had overheated: 98% of the labour force had work and prices rose 7% a year. From month 37 of a run with a balanced budget and the rule, where 95% has work and prices are flat:
+
+| | Loans | Investment orders | Output |
+|---|---|---|---|
+| Buffer, 4 quarters after | -0.58% | -0.21% | -0.015% |
+| Buffer, 18 quarters | -1.60% (MAG -1.4%) | -0.25% | -0.024% |
+| Buffer, 32 quarters | -1.94% (MAG -1.9%) | -0.29% | -0.036% |
+| Run, 3 months after | -11.3% | -11.4% | +0.05% |
+| Run, 12 months | -9.1% | +1.9% | -0.23% |
+| Run, 36 months | -5.5% | -0.1% | +0.11% |
+
 A policy-rate rise of a point on the CI pack (`policy_shock_ci`, 32 pairs of runs, banks on) meets every target as before: output falls by 0.149% at its trough in month 10 (0.153% before; 0.1% asked), and lending is 0.012% lower over years 2 and 3 (0.011%). The policy rate is not a price of banks' capital, so D1 leaves this path alone.
 
 ## Known limits
 
-- Output answers investment and spending too little. The models of the MAG lose 0.16% of output after 18 quarters where this one loses 0.016%. Government spending of 1% of GDP raises the output of the United States by 0.2% after a year, where the record of the United States is 0.7 to 1 (Ramey and Zubairy 2018). A policy-rate rise of a point, scored at the P5a gate, is also near the low end of its range (0.149%, 0.1% to 3% asked).
+- Output answers investment and spending too little. The models of the MAG lose 0.16% of output after 18 quarters where this one loses 0.024%. Government spending of 1% of GDP raises the output of the United States by 0.4% after a year (RFC 0617), below its record (Ramey and Zubairy 2018). A policy-rate rise of a point, scored at the P5a gate, is also near the low end of its range (0.149%, 0.1% to 3% asked).
 - Large companies can issue bonds where banks withhold credit, and lose little; here every enterprise is like the small ones that cannot.
 - Every country has the bank ratios of the United States, since the pack has no `econ_banks`.
 

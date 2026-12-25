@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: budgets that answer debt and the output gap (RFC 0617, #1829)
+
+- With `section.fiscal` on, a government spends more when its country's output falls below potential and less as its debt grows, by estimates on 56 countries. It spent a fixed share of the month's revenue before. Snapshots of runs with governments on from earlier builds are refused.
+
 ### Added: cycles of credit and house prices against the data (RFC 0616, #217)
 
 - `crisis_report` also prints how often, how long and how far real credit and house prices fall, beside the record of 21 rich countries. The model falls about as often and much less far.
