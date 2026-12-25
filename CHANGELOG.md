@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added: banks lose part of their loans in ordinary years (RFC 0603, #575)
+
+- With `section.banks` on, banks lose 0.75% of their loans a year, as United States banks do on average, and more when more companies close (`section.entry_exit`). Before, they lost nothing until a company collapsed.
+- Banks pay deposits back with money they cannot lend. Before, it stayed idle in the banks, and with yearly losses prices would have fallen 14% over ten calm years.
+- Off by default; no golden moves.
+
 ### Added: companies refill their reserve of local services over months (RFC 0602, #1188)
 
 - With `section.local_refill` on, a company that drew on its two-month reserve of utilities, construction or services orders 40% of the gap each month. Before, it ordered all of it at once, and local prices could jump by 30% a month for years. After a large border shock it moves price jumps from the first year to the second.

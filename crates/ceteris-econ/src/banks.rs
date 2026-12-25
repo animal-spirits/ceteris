@@ -44,6 +44,10 @@ pub const RESCUE_MONTHS: u32 = 12;
 /// almost 140 countries, 2000 to 2015 (Global Credit Data 2019).
 pub const LOSS_GIVEN_DEFAULT: f64 = 0.24;
 
+/// P230, what a bank loses in a year on the loans of firms that close in ordinary times: the net charge-off rate on
+/// business loans of United States banks, 0.76% on average from 1985 to 2025 and 0.74% in 2000 (Federal Reserve, ADR 1051).
+pub const CHARGE_OFFS: f64 = 0.0075;
+
 /// One archetype of a country at the start of 2000: a row of `econ_banks`. Rates are annual.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Terms {
@@ -145,10 +149,11 @@ impl Book {
         }
     }
 
-    /// Lends `wanted` in all and takes back `repaid` (RFC 0597), `overdrafts` already lent; returns what is lent. The
-    /// archetypes meet the demand in their shares of 2000, each as far as its capital stays at [`MINIMUM`], and
-    /// deposits move with the loans.
-    pub fn lend(&mut self, wanted: i128, repaid: i128, overdrafts: i128) -> i128 {
+    /// Lends `wanted` in all and takes back `repaid` (RFC 0597), `overdrafts` already lent; returns what is lent and
+    /// what the banks pay back to depositors. The archetypes meet the demand in their shares of 2000, each as far as its
+    /// capital stays at [`MINIMUM`], and deposits move with the loans. An archetype that then holds money beyond its loans, such
+    /// as the dividends it kept back after a loss, pays that much of its deposits back (RFC 0603).
+    pub fn lend(&mut self, wanted: i128, repaid: i128, overdrafts: i128) -> (i128, i128) {
         let mut parts = Vec::new();
         crate::systems::split(repaid, self.shares().into_iter(), &mut parts);
         for (a, &part) in parts.iter().enumerate() {
@@ -158,7 +163,7 @@ impl Book {
         let mut lent = Vec::new();
         crate::systems::split(overdrafts, self.shares().into_iter(), &mut lent);
         crate::systems::split(wanted, self.terms.iter().map(|t| t.share), &mut parts);
-        let mut total = 0;
+        let (mut total, mut back) = (0, 0);
         for a in 0..N_ARCHETYPE {
             let most = (self.equity[a] as f64 / MINIMUM).floor() as i128;
             let room = (most - self.loans[a] - i128::from(lent[a])).max(0);
@@ -166,8 +171,13 @@ impl Book {
             self.loans[a] += new;
             self.deposits[a] += new;
             total += new;
+            let idle = (self.equity[a] + self.deposits[a] - self.loans[a])
+                .min(self.deposits[a])
+                .max(0);
+            self.deposits[a] -= idle;
+            back += idle;
         }
-        total
+        (total, back)
     }
 
     /// The largest loss archetype `a` can write off and stay at the minimum: with capital `E` and

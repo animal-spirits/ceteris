@@ -1204,7 +1204,8 @@ at E4, and the share `b_e` its bank rolled over. In the last month of a quarter,
 - cutoff rise `rho = max(J / (r^e ell), 1)`, at most 1,000 (its limit without surplus), `ell` the firms' lower bound;
 - `M' = M (1 - P219)(1 - F)(1 - (1 - z)(1 - rho^-zeta)) + E` and `J' = J (1 - P219)(1 - F)(1 - (1 - z)(1 - rho^(1 - zeta))) + E`;
 - `E = P220 v0 J ln max(v, 1)`, `v = v0 r^e / J`, `P220 v0 ln v0 = P219` (v0 = 1.432);
-- `ell' = (ell rho)^(1 - E / M')`; zombies `b + (1 - b) z (1 - rho^-zeta)`.
+- `ell' = (ell rho)^(1 - E / M')`; zombies `b + (1 - b) z (1 - rho^-zeta)`;
+- closures `k = (1 - (1 - P219)(1 - (1 - z)(1 - rho^(1 - zeta)))) / P219`, which scale the banks' ordinary loan losses (ADR 1052).
 
 System 201 multiplies A by `J^gamma_g`, `gamma_g = P221 / theta_g` for traded manufactures and 0 for other goods. All state is ratios to the base, so a change of
 currency or a scale of money leaves it. Tests: `entry_exit.rs`, `world/tests/rfc0590.rs`, `entry_exit_switches_on`.

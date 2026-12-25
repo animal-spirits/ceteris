@@ -6255,3 +6255,21 @@ rows = "1050"
 topic = "[The gradual refill is the tick-0 switch section.local_refill, off by default; full-pack runs of the overflowing members and the border shocks, with it and without it, decide the default (#1188, #985)](../rfcs/0602-gradual-refill-of-local-goods.md)"
 sections = "8.2, 14"
 status = "accepted"
+
+[[entry]]
+rows = "1051"
+topic = "[Banks lose P230 = 0.75% of their term loans in an ordinary year, the net charge-off rate on business loans of United States banks (1985 to 2025, and 2000), out of capital and under the same minimum; no money moves (#575)](../rfcs/0603-ordinary-loan-losses.md)"
+sections = "9.11, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1052"
+topic = "[With section.entry_exit on, an enterprise's ordinary loan loss scales with the size share of its firms that closed in the last quarter over the share that closes at the base, firms closed by a write-off left out (#575, #535)](../rfcs/0603-ordinary-loan-losses.md)"
+sections = "7.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1053"
+topic = "[Banks pay deposits back with the money they hold beyond their loans, such as dividends kept back after a loss, so losses do not drain money from households; amends ADR 1041 (#575)](../rfcs/0603-ordinary-loan-losses.md)"
+sections = "9.11"
+status = "accepted"

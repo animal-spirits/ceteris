@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::banks::{
-    ADJUSTMENT, Book, DEBT_ADJUSTMENT, LOSS_GIVEN_DEFAULT, N_ARCHETYPE, RESCUE_MONTHS,
+    ADJUSTMENT, Book, CHARGE_OFFS, DEBT_ADJUSTMENT, LOSS_GIVEN_DEFAULT, N_ARCHETYPE, RESCUE_MONTHS,
 };
 use crate::world::{DEPOSIT, INTEREST, LOAN, RESCUE};
 
@@ -87,7 +87,8 @@ fn to_payment(x: i128) -> i64 {
 /// ([`Month::outlay`], paid once the profit pool has paid its tax). It writes off the overdrafts beyond their
 /// owners' limited liability, `Layout::ent_loss_cap`, as far as its capital stays at the minimum, and rolls the rest over
 /// (ADR 0368). The firms that such an overdraft closes hold its part of their enterprise's debt; of their term loans the
-/// bank loses [`LOSS_GIVEN_DEFAULT`] along with it, and those who buy their assets take over the rest (RFC 0600). It pays the pool what leaves its capital [`ADJUSTMENT`] a year closer to its target, and
+/// bank loses [`LOSS_GIVEN_DEFAULT`] along with it, and those who buy their assets take over the rest (RFC 0600). On the
+/// other firms' term loans it loses [`CHARGE_OFFS`] a year, more or less as more or fewer of them close (RFC 0603). It pays the pool what leaves its capital [`ADJUSTMENT`] a year closer to its target, and
 /// nothing below the minimum. With the fiscal system on, a bank that has rolled loans over for [`RESCUE_MONTHS`] gets from its
 /// government the capital to write them all off (RFC 0599). What it still lacks sets next month's premium on its loans (RFC 0591).
 pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) {
@@ -105,10 +106,17 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
         let owed = -w.ledger.money(ent).min(0);
         overdrafts[c] += i128::from(owed);
         let cap = loss_cap(lay.ent_loss_cap[e], unit.map_or(1.0, |u| u[c]));
-        if owed > cap {
-            let (bad, loan) = (owed - cap, banks.loans[e] as f64);
-            let closing = bad as f64 / (owed as f64 + loan);
-            holders[c].push((e, bad, (LOSS_GIVEN_DEFAULT * closing * loan) as i64));
+        let (bad, loan) = ((owed - cap).max(0), banks.loans[e] as f64);
+        let closing = if bad > 0 {
+            bad as f64 / (owed as f64 + loan)
+        } else {
+            0.0
+        };
+        let closures = w.firms.as_ref().map_or(1.0, |f| f.cells[e].closures);
+        let ordinary = (CHARGE_OFFS / 12.0 * closures).min(1.0) * (1.0 - closing);
+        let lost = ((LOSS_GIVEN_DEFAULT * closing + ordinary) * loan) as i64;
+        if bad > 0 || lost > 0 {
+            holders[c].push((e, bad, lost));
         }
     }
     let gain = 1.0 - libm::pow(1.0 - ADJUSTMENT, 1.0 / 12.0);
@@ -190,8 +198,8 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
 /// each enterprise's capital and `spent` of the work it put in place this month, numeraire. An enterprise borrows or repays
 /// [`DEBT_ADJUSTMENT`] a year of the gap between its term loan and its leverage of the first month times `worth`. New
 /// loans stop where the banks' capital does ([`crate::banks::Book::lend`]), in proportion to what each asked for. The country's
-/// pops deposit what the loans grow by, out of the money they hold and in proportion to it, and get back what the loans
-/// shrink by, by population, so lending makes no money. What an enterprise is overdrawn by after its month, up to `spent`, is investment nobody covered
+/// pops deposit what the loans grow by beyond the money the banks hold idle, out of their own money and in proportion to it, and
+/// get back what the loans shrink by and what the banks hold idle, by population, so lending makes no money. What an enterprise is overdrawn by after its month, up to `spent`, is investment nobody covered
 /// ([`crate::banks::Banks::uncovered`]).
 pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64]) {
     let Some(banks) = &mut w.banks else { return };
@@ -238,7 +246,7 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
         let savings: i128 = held.iter().map(|&x| i128::from(x)).sum();
         let wanted: i128 = askers[c].iter().map(|&(_, x)| i128::from(x)).sum();
         let wanted = wanted.min(savings + repaid[c]);
-        let lent = book.lend(wanted, repaid[c], overdrafts[c]);
+        let (lent, paid_back) = book.lend(wanted, repaid[c], overdrafts[c]);
         let weights: Vec<i64> = askers[c].iter().map(|&(_, x)| x).collect();
         largest_remainder(lent, &weights, &mut parts);
         for (&(e, _), &part) in askers[c].iter().zip(&parts) {
@@ -251,7 +259,7 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
             );
             banks.loans[e] += part;
         }
-        let saved = lent - repaid[c];
+        let saved = lent - paid_back - repaid[c];
         if saved >= 0 {
             largest_remainder(saved, &held, &mut parts);
         } else {
