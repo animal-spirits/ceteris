@@ -27,13 +27,15 @@ pub const P209: f64 = 0.01;
 /// Run month of the shock edit (ADR 0619); month `h = 0` is the first month the rate carries it.
 pub const SHOCK_MONTH: u32 = 12;
 /// The sections the gate configuration switches on at tick 0, in order (ADR 0619, RFC 0502):
-/// the investment rule carries the policy rate to demand through the cost of capital.
-pub const SECTIONS: [&str; 5] = [
+/// the investment rule carries the policy rate to demand through the cost of capital, and stocks of local goods
+/// that refill at once would let small countries swing until the ledger overflows (RFC 0618).
+pub const SECTIONS: [&str; 6] = [
     "section.monetary",
     "section.currencies",
     "section.fx",
     "section.capital",
     "section.investment_rule",
+    "section.local_refill",
 ];
 /// What the P5b gate switches on besides [`SECTIONS`]: the banks whose loans it reads (RFC 0504).
 pub const BANKS: &str = "section.banks";
@@ -293,7 +295,7 @@ fn neer(o: &Obs, weights: &[f64], country: usize) -> f64 {
 ///
 /// # Errors
 ///
-/// A member whose edits do not apply or whose run breaks an invariant, or a country with no
+/// Every member whose edits do not apply or whose run breaks an invariant, after all have run, or a country with no
 /// trade before the shock.
 pub fn measure(
     inputs: &Arc<EconInputs>,
@@ -307,6 +309,7 @@ pub fn measure(
     let first = SHOCK_MONTH + 1;
     let ticks = first + HORIZON as u32;
     let mut r = Responses::default();
+    let mut stopped: Vec<String> = Vec::new();
     for &seed in seeds {
         let pair = run_pair_path(
             inputs,
@@ -316,8 +319,14 @@ pub fn measure(
             &[seed],
             (ticks, 1),
             |w| observe(w, country),
-        )
-        .map_err(|e| format!("member {seed}: {e:?}"))?;
+        );
+        let pair = match pair {
+            Ok(pair) => pair,
+            Err(e) => {
+                stopped.push(format!("member {seed}: {e:?}"));
+                continue;
+            }
+        };
         let (b, s) = (&pair.baseline[0].outcome, &pair.branch[0].outcome);
         let at = |path: &[(u32, Obs)], tick: u32| -> Result<Obs, String> {
             path.iter()
@@ -349,7 +358,11 @@ pub fn measure(
             r.credit.get_or_insert_default().push(credit);
         }
     }
-    Ok(r)
+    if stopped.is_empty() {
+        Ok(r)
+    } else {
+        Err(stopped.join("; "))
+    }
 }
 
 /// Item 2 is met when every criterion is.

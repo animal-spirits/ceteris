@@ -706,7 +706,7 @@ zero, so the steady state (and the GE reference) is that of the lagged rule.
 
 With `section.capital` on, the order adds the goods `n_k` that the enterprise's pipeline needs this month at full progress: `(1 + cover + L_k) n_k` of a traded good and `n_k` of a local one, which cannot be stocked (ADR 1048).
 
-With `section.local_refill` on, the order of a local good closes P229 = 40% of the gap to its target `(1 + cover) coef_k Y_plan,k` a month; stock above the target is used first, and `n_k` is ordered in full (ADRs 1049 and 1050, `LOCAL_REFILL`, `world/tests/rfc0602.rs`).
+With `section.local_refill` on, the order of a local good closes P229 = 40% of the gap to its target `(1 + cover) coef_k Y_plan,k` a month; stock above the target is used first, and `n_k` is ordered in full (ADRs 1049, 1086 and 1087, `LOCAL_REFILL`, `world/tests/rfc0602.rs`).
 
 **Effective demand for inputs (ADR 0266; owner decision 2026-10-30T22:43Z).** Once E1 caps labour
 at what traded inputs allow (Labour, Input cap), Y_cap is itself cut by the scarcest input, and
