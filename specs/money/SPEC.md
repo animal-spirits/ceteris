@@ -227,7 +227,7 @@ month, paid with the spending by population, each standing until set again (ADRs
 policy on, `energy_tax.<country>.<energy good>` (0 crude oil and gas, 1 refined fuels, 2 electricity) sets the wedge to
 the value times the good's base cost in the country, the mean of its provinces' base prices by base income, or
 multiplies the wedge in force (ADR 1013). No ceiling
-on the overdraft before system 237 (ADR 0872). Public capital (ADRs 0977 to 0979): `A = A_cal
+on the overdraft before system 237 (ADR 0872); households save part of it (econ SPEC, Final demand; ADR 1097). Public capital (ADRs 0977 to 0979): `A = A_cal
 k^P173`, `k` the stock over the path it would have had at the run's opening infrastructure share, from 1 by
 `k' = k + (P217 / 12)(x - k)` each month, `x` the share (category 5) over that share. The stock's 2000 level and a
 constant efficiency (P174) cancel in `k`; an edit from a zero share is refused. r minus g is

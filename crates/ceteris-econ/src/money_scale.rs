@@ -69,7 +69,7 @@ struct Plan {
     /// order.
     changes: Vec<(AccountId, i64)>,
     /// (pop, new carried balance) of the consumption rule.
-    after: Vec<(usize, i64)>,
+    after: Vec<(usize, i64, i64)>,
     /// (country, new pending one-off) of the fiscal system.
     one_off: Vec<(usize, i64)>,
     /// (country, new amount set aside for purchases) of the fiscal system (RFC 0587).
@@ -123,7 +123,8 @@ impl EconWorld {
         if let Some(c) = &self.consumption {
             for (k, &x) in c.after.iter().enumerate() {
                 if self.same_money(country, inp.country_of(inp.pops.province[k] as usize)) {
-                    after.push((k, i64::try_from(scaled(i128::from(x), lambda)?).ok()?));
+                    let by = |x: i64| i64::try_from(scaled(i128::from(x), lambda)?).ok();
+                    after.push((k, by(x)?, by(c.saved[k])?));
                 }
             }
         }
@@ -184,8 +185,8 @@ impl EconWorld {
         }
         self.banks = plan.banks;
         if let Some(c) = &mut self.consumption {
-            for &(k, x) in &plan.after {
-                c.after[k] = x;
+            for &(k, after, saved) in &plan.after {
+                (c.after[k], c.saved[k]) = (after, saved);
             }
         }
         if let Some(g) = &mut self.fiscal {
@@ -238,6 +239,7 @@ impl<T: Real> EconWorld<T> {
             }
             if let Some(c) = &mut self.consumption {
                 c.after[k] = grown(c.after[k], by);
+                c.saved[k] = grown(c.saved[k], by);
             }
         }
         let by: Vec<f64> = issued(self)

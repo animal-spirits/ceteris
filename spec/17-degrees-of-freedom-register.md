@@ -252,6 +252,8 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P259 | Standard deviation of the monthly surprise of that log size (9.12, ADR 1090) | Finance | 0.21 | As P258 | Estimated | data | 0 | 1.0 |
 | P260 | Rise of the premium per unit of a surprise rise of the policy rate at the centre (9.12, ADR 1091) | Finance | 0.52 | Gertler and Karadi (2015): 13 basis points per 25; 25 per 25 in IMF WP/20/267 | Literature | literature | 0 | 1.0 |
 | P261 | Part of the gap between a market's stock and its target that enterprises plan to close in a quarter (7.3, ADR 1093) | Enterprises | 0.35; 0.20 to 0.47 over factories, wholesalers and shops, 0.09 to 0.28 before 1981 | Becker and Stanley (1992), Tables 1 and 2, United States, 1981 to 1991 | Literature | literature | 0 | 1.0 |
+| P262 | Part of what a government borrows that its households save in the end (8.6, ADR 1097) | Households | 0.41; 0.30 to 0.90 over studies | Checherita-Westphal and Stechert (2021), median long-run offset, euro area, 1999 to 2019 | Literature | literature | 0 | 1.0 |
+| P263 | Part of the gap to P262 that households close in a month (8.6, ADR 1097) | Households | 0.11; gives 19% within the year | Checherita-Westphal and Stechert (2021), median short-run offset; 0.11 to 0.50 over studies | Literature | literature | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 

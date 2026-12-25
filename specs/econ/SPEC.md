@@ -1076,7 +1076,11 @@ the data, whose rest its pops still buy (RFC 0587). C is spent at buyer prices (
 province price for local goods; a good with no reachable origin has q_d infinite and gets
 nothing): PIGL across three categories, a CES over goods within each. A pop's energy excise or
 subsidy (System 233) is part of what its purchases cost, so it moves the carried balance `A` and
-not the next month's receipts `y`.
+not the next month's receipts `y`. With both sections on, a pop also saves `s` for the debt: at the end of
+system 233 `s += P263 (P262 d - s)`, `d` the pop's share by dividends (by population where a country has none) of the
+rise of its government's debt in the tick, and `C` falls by `s` within its bounds. The sum of those cuts, `saved` (minor
+units, in the snapshot, moved by a money scale and a redenomination as the balance is), is taken off `B` and `A` before
+the rule reads them (ADRs 1097, 1098; `world/tests/rfc0623.rs`).
 
 *Three demanders (ADR 0099 as accepted by ADRs 0301 to 0306, RFC 0301).* Where the inputs split final
 demand (`Countries::gov`, `inv`), a pop's spending M (the C above) is split over three demanders: government buys
@@ -1774,7 +1778,7 @@ personal income tax at `theta = G0 / W0` with every other rate, every spending s
 at 0; a standing purchase `G0_g = 0.05 f0_g p_g` from tick 0, f0 and p the final demand and
 prices of the run with neither, W0 its wage income; at tick 1 the purchase set to `(1 + s) G0_g`,
 s 1% and 10%, which SIM moves the wage income by s; `section.consumption` on at its literature
-start; the toy's unemployment 0.20; read at tick 1,200 when the labour cap is slack and every
+start; the toy's unemployment 0.20; no saving for the debt (ADR 1099); read at tick 1,200 when the labour cap is slack and every
 enterprise's output is within 1e-6 in log of its value 50 ticks before, in the base and the
 shocked run. RFC 0553's setup (no tax, revenue paid back, spend-all pops) had no stationary
 state and failed (#1711).

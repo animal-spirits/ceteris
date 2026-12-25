@@ -99,7 +99,8 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
 17. `fx` (231): the exchange-rate rule of the external-balance closure (ADR 0228).
 18. `fiscal` (232): taxes on wage income, payroll and spending, the money set aside for next month's
     government purchases, transfers and interest; deficits are debt on the government account.
-19. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278).
+19. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278),
+    then what households will save for the debt their government took on this month (RFC 0623).
 20. `investment` (234): advances the capital pipelines.
 21. `housing` (236): each province's stock of homes and their price (RFC 0611).
 22. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order
