@@ -7,7 +7,7 @@ use crate::banks::{Book, DEBT_ADJUSTMENT, MINIMUM};
 use crate::sections::switch;
 use crate::sfc::{BANKS, DEPOSITS, ENTERPRISES, HOUSEHOLDS, LOANS, LedgerView};
 
-fn world() -> EconWorld {
+pub(crate) fn world() -> EconWorld {
     let mut inputs = crate::fixture::invest_world();
     inputs.goods.name[8] = "Construction".into();
     inputs.banks = Some(Arc::new(vec![Some(united_states()); inputs.n_countries()]));
@@ -23,7 +23,7 @@ fn world() -> EconWorld {
     w
 }
 
-fn run(w: EconWorld, ticks: u32) -> EconWorld {
+pub(crate) fn run(w: EconWorld, ticks: u32) -> EconWorld {
     let mut s = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
     s.run_until(ticks).unwrap_or_else(|v| panic!("{v}"));
     s.world().clone()
@@ -77,8 +77,11 @@ fn deposits_fund_the_loans_that_enterprises_take() {
                 assert!(m.closes());
                 let lent = m.acquired[LOANS][BANKS];
                 assert_eq!(lent, -m.acquired[LOANS][ENTERPRISES]);
-                assert_eq!(lent, m.acquired[DEPOSITS][HOUSEHOLDS]);
-                assert!(m.revalued[LOANS].iter().all(|x| *x == 0));
+                // banks pay deposits back with money they hold idle (RFC 0603)
+                assert!(m.acquired[DEPOSITS][HOUSEHOLDS] <= lent);
+                // the loans that banks lose in an ordinary month (RFC 0603)
+                assert!(m.revalued[LOANS][BANKS] <= 0);
+                assert_eq!(m.revalued[LOANS][BANKS], -m.revalued[LOANS][ENTERPRISES]);
             }
         }
         let w = sim.world();
@@ -99,11 +102,11 @@ fn banks_at_their_minimum_capital_do_not_lend() {
     for a in 0..poor.equity.len() {
         poor.equity[a] = (poor.loans[a] as f64 * MINIMUM) as i128;
     }
-    assert_eq!(full.lend(10_000, 0, 0), 10_000);
+    assert_eq!(full.lend(10_000, 0, 0).0, 10_000);
     let kept = poor.account();
-    assert!(poor.lend(10_000, 0, 0) < 10);
+    assert!(poor.lend(10_000, 0, 0).0 < 10);
     // what is paid back can be lent again
-    let again = poor.lend(10_000, 5_000, 0);
+    let (again, _) = poor.lend(10_000, 5_000, 0);
     assert!((4_000..=5_000).contains(&again), "{again}");
     assert_eq!(poor.account(), kept);
     for (l, e) in poor.loans.iter().zip(&poor.equity) {

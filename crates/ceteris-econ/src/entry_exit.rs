@@ -10,7 +10,7 @@
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the entry and exit section of a snapshot, which follows the banks one.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F0B;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F0E;
 
 /// P219, the share of firms that die in a quarter whatever their profit (Bilbiie, Ghironi and Melitz 2012).
 pub const DEATH: f64 = 0.025;
@@ -50,6 +50,9 @@ pub struct Cell {
     pub zombies: f64,
     /// Expected surplus over the wage, the return that draws entrants.
     pub expected: f64,
+    /// Share of the size that closed in the last quarter, but for the firms whose debt was written off,
+    /// over the share that dies whatever its profit ([`DEATH`]).
+    pub closures: f64,
 }
 
 impl Cell {
@@ -60,6 +63,7 @@ impl Cell {
         bound: 1.0,
         zombies: 0.0,
         expected: 1.0,
+        closures: 1.0,
     };
 
     /// Entrants in a quarter: `ENTRY v0 ln v` of the size, `v` the value of an entrant over its cost, none
@@ -97,6 +101,7 @@ impl Cell {
             bound: libm::pow(self.bound * rise, 1.0 - renewed),
             zombies: rolled + (1.0 - rolled) * closing * forbearance,
             expected: self.expected,
+            closures: (1.0 - (1.0 - DEATH) * (1.0 - shrinking * (1.0 - forbearance))) / DEATH,
         }
     }
 }
@@ -179,6 +184,7 @@ impl Firms {
             column(|c| c.bound),
             column(|c| c.zombies),
             column(|c| c.expected),
+            column(|c| c.closures),
         ] {
             e.f64s(&v);
         }
@@ -198,7 +204,7 @@ impl Firms {
         if d.u32()? != SNAPSHOT_TAG {
             return Err(DecodeError("entry and exit section tag".into()));
         }
-        let columns: Vec<Vec<f64>> = (0..8).map(|_| d.f64s()).collect::<Result<_, _>>()?;
+        let columns: Vec<Vec<f64>> = (0..9).map(|_| d.f64s()).collect::<Result<_, _>>()?;
         let n = columns[0].len();
         if columns.iter().any(|c| c.len() != n) {
             return Err(DecodeError(
@@ -212,9 +218,10 @@ impl Firms {
                 bound: columns[2][e],
                 zombies: columns[3][e],
                 expected: columns[4][e],
+                closures: columns[5][e],
             })
             .collect();
-        let [scale, returns, solvent] = [5, 6, 7].map(|i| columns[i].clone());
+        let [scale, returns, solvent] = [6, 7, 8].map(|i| columns[i].clone());
         Ok(Self {
             cells,
             scale,
@@ -247,6 +254,7 @@ mod tests {
         assert!((Cell::BASE.entrants() - DEATH).abs() < 1e-11);
         let c = settle(1.0);
         assert!((c.count - 1.0).abs() < 1e-9 && (c.size - 1.0).abs() < 1e-9);
+        assert!((c.closures - 1.0).abs() < 1e-9);
     }
 
     #[test]
@@ -272,6 +280,7 @@ mod tests {
         // the firms that close are the smallest, a fifth of them with 1% of the sales
         let size = (1.0 - DEATH) * libm::pow(0.8, ZIPF - 1.0);
         assert!((next.size - entrants - size).abs() < 1e-12);
+        assert!((next.closures - (1.0 - size) / DEATH).abs() < 1e-9);
     }
 
     #[test]

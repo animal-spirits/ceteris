@@ -149,8 +149,8 @@ fn bank_balance_sheets_close_every_tick() {
     }
 }
 
-/// With no loss and an unchanged policy rate each bank keeps its opening capital and hands on
-/// everything it earns.
+/// With an unchanged policy rate each bank keeps its opening capital, less what it need not hold against the loans it
+/// lost in an ordinary month (RFC 0603), and hands on everything else it earns.
 #[test]
 fn a_calm_month_leaves_capital_at_its_target() {
     let w = run(on(united_states()), 1);
@@ -162,10 +162,14 @@ fn a_calm_month_leaves_capital_at_its_target() {
         .sum();
     assert!(interest > 0);
     let out = paid(&w, INTEREST, account) + paid(&w, DIVIDEND, account);
-    assert!((interest - out).abs() <= N_ARCHETYPE as i128 * 2);
+    let then = book(&start, 0);
+    let total = |x: &[i128]| x.iter().sum::<i128>();
+    let lost = total(&then.loans) - total(&b.loans);
+    let kept = total(&b.equity) - total(&then.equity);
+    assert!((interest - out - lost - kept).abs() <= N_ARCHETYPE as i128 * 2);
     assert_eq!(b.zombie, [0.0; N_ARCHETYPE]);
-    for (now, then) in b.equity.iter().zip(&book(&start, 0).equity) {
-        assert!((now - then).abs() <= 2);
+    for (now, then) in b.equity.iter().zip(&then.equity) {
+        assert!(*now <= then + 2 && now + lost / 50 >= *then);
     }
 }
 

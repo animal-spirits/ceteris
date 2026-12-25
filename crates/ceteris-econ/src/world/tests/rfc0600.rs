@@ -2,7 +2,7 @@
 
 use super::rfc0589::{book, lose, on, paid, united_states};
 use super::*;
-use crate::banks::{LOSS_GIVEN_DEFAULT, MINIMUM, N_ARCHETYPE};
+use crate::banks::{CHARGE_OFFS, LOSS_GIVEN_DEFAULT, MINIMUM, N_ARCHETYPE};
 use crate::sfc::{BANKS, ENTERPRISES, LOANS, LedgerView};
 use crate::world::WRITE_OFF;
 
@@ -24,19 +24,19 @@ fn month(capital: Option<f64>) -> (EconWorld, EconWorld, crate::sfc::TickMatrice
     (before, sim.world().clone(), m)
 }
 
-/// What each enterprise of country 0 owes less in `after`, and which one that is.
+/// The enterprise of country 0 whose loan fell most, and by how much.
 fn cut(before: &EconWorld, after: &EconWorld) -> (usize, i64) {
     let loans = |w: &EconWorld| w.banks.as_ref().unwrap().loans.clone();
-    let falls: Vec<(usize, i64)> = (loans(before).iter().zip(loans(after)))
-        .map(|(b, a)| b - a)
-        .enumerate()
-        .filter(|x| x.1 != 0)
-        .collect();
-    assert_eq!(falls.len(), 1, "{falls:?}");
-    falls[0]
+    let (then, now, inp) = (loans(before), loans(after), &before.inputs);
+    let e = (0..then.len())
+        .filter(|&e| inp.country_of(inp.enterprises.province[e] as usize) == 0)
+        .max_by_key(|&e| then[e] - now[e])
+        .unwrap();
+    (e, then[e] - now[e])
 }
 
-/// The loan falls by the loss rate times the part of the debt written off, out of the banks' capital, with no money moved.
+/// The loan falls by the loss rate times the part of the debt written off, and by the ordinary loss on the rest (RFC
+/// 0603), out of the banks' capital, with no money moved.
 #[test]
 fn a_failed_borrower_takes_part_of_its_loan_along() {
     let (before, after, m) = month(None);
@@ -49,7 +49,8 @@ fn a_failed_borrower_takes_part_of_its_loan_along() {
         .ledger
         .money(after.layout.accounts.enterprise[e])
         .min(0) as f64;
-    let expected = LOSS_GIVEN_DEFAULT * loan * gone / (gone + kept + loan);
+    let closing = gone / (gone + kept + loan);
+    let expected = loan * (LOSS_GIVEN_DEFAULT * closing + CHARGE_OFFS / 12.0 * (1.0 - closing));
     assert!(
         (lost as f64 / expected - 1.0).abs() < 1e-6,
         "{lost} {expected}"
@@ -57,16 +58,14 @@ fn a_failed_borrower_takes_part_of_its_loan_along() {
 
     let b = book(&after, 0);
     let owed: i128 = b.loans.iter().sum();
-    assert_eq!(
-        book(&before, 0).loans.iter().sum::<i128>() - owed,
-        i128::from(lost)
-    );
+    let country = book(&before, 0).loans.iter().sum::<i128>() - owed;
+    assert!(country > i128::from(lost));
     assert_eq!(after.ledger.money_wide(account), b.account());
     assert_eq!(b.deposits, book(&before, 0).deposits);
     // a loss that the bank takes on its own is a change in the claim, not a transaction
     assert!(m.closes());
-    assert_eq!(m.revalued[LOANS][BANKS], -i128::from(lost));
-    assert_eq!(m.revalued[LOANS][ENTERPRISES], i128::from(lost));
+    assert_eq!(m.revalued[LOANS][BANKS], -country);
+    assert_eq!(m.revalued[LOANS][ENTERPRISES], country);
 }
 
 /// A bank near its minimum writes off as much of both as it can bear, in the same proportion.
