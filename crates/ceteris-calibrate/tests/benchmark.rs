@@ -118,7 +118,7 @@ fn kernel_bits(k: &Kernel) -> Vec<u64> {
         for e in gk.domestic.entries.iter().chain(&gk.access.entries) {
             out.extend([u64::from(e.col), e.k.to_bits(), e.inv_tau.to_bits()]);
         }
-        for e in &gk.crossings.entries {
+        for e in gk.crossings.iter() {
             out.extend([
                 u64::from(e.col),
                 e.k.to_bits(),
@@ -171,7 +171,7 @@ fn border_shock_scales_only_its_good() {
         let (a, b) = (base.good(g), shocked.good(g));
         assert_eq!(a.domestic.entries, b.domestic.entries, "good {g}");
         assert_eq!(a.access.entries, b.access.entries, "good {g}");
-        for (x, y) in a.crossings.entries.iter().zip(&b.crossings.entries) {
+        for (x, y) in a.crossings.iter().zip(b.crossings.iter()) {
             if g == 3 {
                 let ratio = y.k / x.k;
                 let want = 1.1f64.powf(-theta[g]);

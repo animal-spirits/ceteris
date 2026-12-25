@@ -85,17 +85,22 @@ impl GoodFlows {
             self.absorption[o] += (r.paid[o] - r.tariff[o]).value();
             let at = pair(province_country[o], province_country[o]);
             let legs = gk.domestic.offsets[o] as usize..gk.domestic.offsets[o + 1] as usize;
-            for j in legs {
-                self.pair_value[at] += r.domestic_value[j].value();
-                self.pair_units[at] += (r.domestic_value[j] / price[o]).value();
+            let (mut value, mut units) = (self.pair_value[at], self.pair_units[at]);
+            for &sent in &r.domestic_value[legs] {
+                value += sent.value();
+                units += (sent / price[o]).value();
             }
+            (self.pair_value[at], self.pair_units[at]) = (value, units);
         }
-        for a in 0..kernel.n_gateways() {
-            let lo = gk.crossings.offsets[a] as usize;
-            for (j, e) in gk.crossings.row(a).iter().enumerate() {
-                let at = pair(gateway_country[a], gateway_country[e.col as usize]);
-                self.pair_value[at] += r.crossing_value[lo + j].value();
-                self.pair_units[at] += r.crossing_units[lo + j].value();
+        for (a, &ex) in gateway_country.iter().enumerate() {
+            let (row, to) = (gk.crossings.row(a), pair(ex, 0));
+            let (value, units) = (&mut self.pair_value[to..], &mut self.pair_units[to..]);
+            let sent = r.crossing_value[row.clone()]
+                .iter()
+                .zip(&r.crossing_units[row.clone()]);
+            for (&im, (v, u)) in gk.crossings.country()[row].iter().zip(sent) {
+                value[usize::from(im)] += v.value();
+                units[usize::from(im)] += u.value();
             }
         }
     }

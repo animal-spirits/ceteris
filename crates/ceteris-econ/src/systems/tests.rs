@@ -200,6 +200,19 @@ fn a_split_is_exact_and_non_negative_beyond_two_to_the_53() {
 }
 
 #[test]
+fn a_split_in_two_is_the_split() {
+    let mut out = Vec::new();
+    for total in [0, 1, 7, 100_001, -7, (1 << 53) + 1, i64::MAX, i64::MIN + 1] {
+        for f in [0.0, 1e-300, 0.1, 0.5, 0.7, 1.0] {
+            split(total, [1.0 - f, f].into_iter(), &mut out);
+            assert_eq!(split_two(total, [1.0 - f, f]), out[..], "{total} {f}");
+        }
+    }
+    split(5, [0.0, 0.0].into_iter(), &mut out);
+    assert_eq!(split_two(5, [0.0, 0.0]), out[..]);
+}
+
+#[test]
 #[should_panic(expected = "not a non-negative number")]
 fn a_split_refuses_a_nan_weight() {
     split(10, [1.0, f64::NAN].into_iter(), &mut Vec::new());

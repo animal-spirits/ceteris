@@ -6,6 +6,8 @@
 //! evaluates the sums through gateway aggregates. Factors are f64, which holds `tau^-theta`
 //! down to about 1e-308 (tau 1e4 at theta 64.85, ADR 0093).
 
+use std::ops::Range;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rayon::prelude::*;
@@ -73,21 +75,22 @@ pub struct ByColumn {
 }
 
 impl ByColumn {
-    fn new<E>(csr: &Csr<E>, col: impl Fn(&E) -> usize, n_cols: usize) -> Self {
+    /// The entries of the rows `rows` delimits, entry j in column `col(j)`.
+    fn new(rows: &[u32], col: impl Fn(usize) -> usize, n_cols: usize) -> Self {
+        let n = rows.last().map_or(0, |&n| n as usize);
         let mut offsets = vec![0u32; n_cols + 1];
-        for e in &csr.entries {
-            offsets[col(e) + 1] += 1;
+        for j in 0..n {
+            offsets[col(j) + 1] += 1;
         }
         for c in 0..n_cols {
             offsets[c + 1] += offsets[c];
         }
         let mut next = offsets.clone();
-        let mut pairs = vec![(0, 0); csr.entries.len()];
-        for row in 0..csr.n_rows() {
-            let lo = csr.offsets[row];
-            for (j, e) in csr.row(row).iter().enumerate() {
-                let c = col(e);
-                pairs[next[c] as usize] = (row as u32, lo + j as u32);
+        let mut pairs = vec![(0, 0); n];
+        for (row, ends) in rows.windows(2).enumerate() {
+            for j in ends[0]..ends[1] {
+                let c = col(j as usize);
+                pairs[next[c] as usize] = (row as u32, j);
                 next[c] += 1;
             }
         }
@@ -117,7 +120,7 @@ pub struct Entry {
 /// importer's gateway pays the exporter's; equal to `inv_duty` without an export tax), and
 /// `inv_loss = 1 / (tau (1 + nu))`, the share of the units shipped that arrive. `lag` is the
 /// extra transit time in months, `round(hours / 730)` capped at 3, from the least-cost leg's
-/// hours or the good's expected route hours.
+/// hours or the good's expected route hours. [`Crossings`] holds them by field.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Crossing {
     pub col: u32,
@@ -129,6 +132,112 @@ pub struct Crossing {
     pub lag: u8,
 }
 
+/// The endpoints of the crossings, the same for every good of a kernel.
+#[derive(Debug, PartialEq)]
+pub struct CrossingLegs {
+    /// The crossings from gateway a are `offsets[a]..offsets[a + 1]`.
+    offsets: Vec<u32>,
+    /// Destination gateway per crossing, and its country.
+    col: Vec<u32>,
+    country: Vec<u16>,
+}
+
+/// The duty factors of the crossings, the same for every good of a tariff group.
+#[derive(Clone, Debug, PartialEq)]
+struct Duties {
+    inv_duty: Vec<f64>,
+    /// Empty where no crossing has an export tax: `inv_duty` then, bit for bit.
+    inv_tariff: Vec<f64>,
+}
+
+/// The crossings of one traded good, one array per field of [`Crossing`]: each pass over them
+/// streams only the fields it reads, and the goods share what does not depend on the good. Rows
+/// are origin gateways, columns gateways of other countries, in the order of the network's legs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Crossings {
+    legs: Arc<CrossingLegs>,
+    duties: Arc<Duties>,
+    k: Vec<f64>,
+    inv_loss: Vec<f64>,
+    lag: Vec<u8>,
+}
+
+impl Crossings {
+    pub fn len(&self) -> usize {
+        self.k.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.k.is_empty()
+    }
+
+    /// Indices of the crossings from gateway `a`.
+    pub fn row(&self, a: usize) -> Range<usize> {
+        self.legs.offsets[a] as usize..self.legs.offsets[a + 1] as usize
+    }
+
+    /// Crossing `j`.
+    pub fn at(&self, j: usize) -> Crossing {
+        Crossing {
+            col: self.legs.col[j],
+            k: self.k[j],
+            inv_duty: self.inv_duty()[j],
+            inv_tariff: self.inv_tariff()[j],
+            inv_loss: self.inv_loss[j],
+            lag: self.lag[j],
+        }
+    }
+
+    /// Every crossing, in order.
+    pub fn iter(&self) -> impl Iterator<Item = Crossing> + '_ {
+        (0..self.len()).map(|j| self.at(j))
+    }
+
+    /// Destination gateway per crossing.
+    pub fn col(&self) -> &[u32] {
+        &self.legs.col
+    }
+
+    /// Country of the destination gateway per crossing.
+    pub fn country(&self) -> &[u16] {
+        &self.legs.country
+    }
+
+    pub fn k(&self) -> &[f64] {
+        &self.k
+    }
+
+    pub fn inv_duty(&self) -> &[f64] {
+        &self.duties.inv_duty
+    }
+
+    pub fn inv_tariff(&self) -> &[f64] {
+        if self.export_taxed() {
+            &self.duties.inv_tariff
+        } else {
+            &self.duties.inv_duty
+        }
+    }
+
+    /// Whether some crossing has an export tax; without one `inv_tariff` is `inv_duty`.
+    pub fn export_taxed(&self) -> bool {
+        !self.duties.inv_tariff.is_empty()
+    }
+
+    pub fn inv_loss(&self) -> &[f64] {
+        &self.inv_loss
+    }
+
+    pub fn lag(&self) -> &[u8] {
+        &self.lag
+    }
+
+    /// The share of a value that reaches the origin times that of the units that arrive.
+    fn per_unit(&self, j: usize) -> f64 {
+        self.inv_loss[j] * self.inv_duty()[j]
+    }
+}
+
 /// Kernel legs of one traded good.
 #[derive(Clone, Debug)]
 pub struct GoodKernel {
@@ -137,8 +246,7 @@ pub struct GoodKernel {
     /// Rows over provinces, columns are gateways of the province's country. Read as
     /// province to gateway for origin access and gateway to province for destination access.
     pub access: Csr<Entry>,
-    /// Rows over gateways, columns are gateways of other countries.
-    pub crossings: Csr<Crossing>,
+    pub crossings: Crossings,
     /// Whether gateway a has a crossing with `k > 0` into a gateway of country B, at
     /// `a * n_countries + B`.
     pub links: Vec<bool>,
@@ -311,20 +419,32 @@ impl Kernel {
             "wedges cover {covered} countries, network has {n_countries}"
         );
         let theta: Vec<f64> = p.theta.iter().map(|t| t * p.theta_scale).collect();
+        let shared = CrossingShare::new(net, ng, wedges, &p.goods);
         let goods: Vec<Option<GoodKernel>> = (0..p.goods.n())
             .map(|g| {
                 p.goods.is_traded(g).then(|| {
-                    good_kernel(net, np, ng, n_countries, g, weight[g], theta[g], wedges, p)
+                    good_kernel(
+                        net,
+                        np,
+                        n_countries,
+                        g,
+                        weight[g],
+                        theta[g],
+                        wedges,
+                        p,
+                        &shared,
+                    )
                 })
             })
             .collect();
         let first: Option<&GoodKernel> = goods.iter().flatten().next();
         let (crossings_by_target, access_by_gateway, domestic_by_destination) =
             first.map_or_else(Default::default, |gk| {
+                let (crossings, access, domestic) = (&gk.crossings.legs, &gk.access, &gk.domestic);
                 (
-                    ByColumn::new(&gk.crossings, |e| e.col as usize, ng),
-                    ByColumn::new(&gk.access, |e| e.col as usize, ng),
-                    ByColumn::new(&gk.domestic, |e| e.col as usize, np),
+                    ByColumn::new(&crossings.offsets, |j| crossings.col[j] as usize, ng),
+                    ByColumn::new(&access.offsets, |j| access.entries[j].col as usize, ng),
+                    ByColumn::new(&domestic.offsets, |j| domestic.entries[j].col as usize, np),
                 )
             });
         Kernel {
@@ -466,19 +586,24 @@ impl Kernel {
             });
         let carry = &out.carry;
 
-        // u and Phi gather what flows into each gateway and province, in the order of the
-        // rows feeding them, and run in parallel
+        // each gateway b adds v'_a K_ab carry(A, B) over the gateways a in their order, row by
+        // row of the crossings, so the crossings are read in place; an a without access adds 0
+        let supplies = |v: T| T::TANGENTS || v.value() > 0.0;
         let u = &mut out.u;
         u.clear();
         u.resize(self.n_gateways, zero);
-        u.par_iter_mut().enumerate().for_each(|(b, u)| {
-            let cb = usize::from(gc[b]);
-            for &(a, j) in self.crossings_by_target.column(b) {
-                let ca = usize::from(gc[a as usize]);
-                *u += v[a as usize] * gk.crossings.entries[j as usize].k * carry[ca * nc + cb];
+        for (a, &ca) in gc.iter().enumerate().filter(|&(a, _)| supplies(v[a])) {
+            let (row, carry) = (gk.crossings.row(a), &carry[usize::from(ca) * nc..][..nc]);
+            let legs = gk.crossings.col()[row.clone()]
+                .iter()
+                .zip(&gk.crossings.country()[row.clone()]);
+            for ((&b, &cb), &k) in legs.zip(&gk.crossings.k()[row]) {
+                u[b as usize] += v[a] * k * carry[usize::from(cb)];
             }
-        });
+        }
         let u = &out.u;
+        // Phi gathers what flows into each province, in the order of the rows feeding it, in
+        // parallel
         out.home.clear();
         out.home.extend_from_slice(weight);
         out.abroad.clear();
@@ -525,12 +650,8 @@ impl Kernel {
                     (Some(a), Some(b)) => {
                         legs(&a.domestic, &b.domestic)
                             && legs(&a.access, &b.access)
-                            && a.crossings.offsets == b.crossings.offsets
-                            && a.crossings
-                                .entries
-                                .iter()
-                                .zip(&b.crossings.entries)
-                                .all(|(x, y)| x.col == y.col)
+                            && (Arc::ptr_eq(&a.crossings.legs, &b.crossings.legs)
+                                || a.crossings.legs == b.crossings.legs)
                     }
                     (None, None) => true,
                     _ => false,
@@ -556,29 +677,27 @@ impl Kernel {
             };
             let rho = rho(g);
             gk.links.clone_from(&t.links);
-            for (e, t) in gk.crossings.entries.iter_mut().zip(&t.crossings.entries) {
-                let (k, per_unit) = (e.k, e.inv_loss * e.inv_duty);
-                *e = *t;
-                let cost_moved = per_unit != t.inv_loss * t.inv_duty;
+            let (held, t) = (&mut gk.crossings, &t.crossings);
+            let from = std::mem::replace(held, t.clone());
+            for (j, (&k, &t_k)) in from.k.iter().zip(&t.k).enumerate() {
+                let (per_unit, t_per_unit) = (from.per_unit(j), t.per_unit(j));
                 // the held quantity weight in the target's spending units
-                let held = if cost_moved && k > 0.0 {
-                    libm::exp(
-                        libm::log(k) + libm::log(per_unit) - libm::log(t.inv_loss * t.inv_duty),
-                    )
+                let now = if per_unit != t_per_unit && k > 0.0 {
+                    libm::exp(libm::log(k) + libm::log(per_unit) - libm::log(t_per_unit))
                 } else {
                     k
                 };
                 if rho <= 0.0 {
-                    moved |= held != k;
-                    e.k = held;
+                    moved |= now != k;
+                    held.k[j] = now;
                     continue;
                 }
-                if rho >= 1.0 || held <= 0.0 || t.k <= 0.0 {
+                if rho >= 1.0 || now <= 0.0 || t_k <= 0.0 {
                     continue;
                 }
-                let gap = libm::log(t.k) - libm::log(held);
+                let gap = libm::log(t_k) - libm::log(now);
                 if gap.abs() > SNAP {
-                    e.k = libm::exp(libm::log(held) + rho * gap);
+                    held.k[j] = libm::exp(libm::log(now) + rho * gap);
                     moved = true;
                 }
             }
@@ -592,28 +711,23 @@ impl Kernel {
         self.goods
             .iter()
             .flatten()
-            .flat_map(|gk| gk.crossings.entries.iter().map(|e| e.k))
+            .flat_map(|gk| gk.crossings.k.iter().copied())
             .collect()
     }
 
     /// Sets the k of every crossing from [`Kernel::crossing_k`] of a kernel with the same legs;
     /// false when the length is not this kernel's.
     pub fn set_crossing_k(&mut self, k: &[f64]) -> bool {
-        let n: usize = self
-            .goods
-            .iter()
-            .flatten()
-            .map(|g| g.crossings.entries.len())
-            .sum();
+        let n: usize = self.goods.iter().flatten().map(|g| g.crossings.len()).sum();
         if k.len() != n {
             return false;
         }
         self.id = next_id();
-        let mut k = k.iter();
+        let mut rest = k;
         for gk in self.goods.iter_mut().flatten() {
-            for e in &mut gk.crossings.entries {
-                e.k = *k.next().expect("length checked");
-            }
+            let (k, after) = rest.split_at(gk.crossings.len());
+            gk.crossings.k.copy_from_slice(k);
+            rest = after;
         }
         true
     }
@@ -630,7 +744,7 @@ impl Kernel {
         assert!(f64::from(lag) <= MAX_LAG, "lag {lag} above {MAX_LAG}");
         self.id = next_id();
         for gk in self.goods.iter_mut().flatten() {
-            gk.crossings.entries.iter_mut().for_each(|e| e.lag = lag);
+            gk.crossings.lag.fill(lag);
         }
     }
 }
@@ -839,17 +953,84 @@ fn validate(net: &Network, np: usize, ng: usize, goods: &Goods) {
     }
 }
 
+/// What the goods' crossings share: the order that sorts the network's crossing legs by origin
+/// gateway, their endpoints and the duties of each tariff group.
+struct CrossingShare {
+    order: Vec<usize>,
+    legs: Arc<CrossingLegs>,
+    duties: Vec<Option<Arc<Duties>>>,
+}
+
+impl CrossingShare {
+    fn new(net: &Network, ng: usize, wedges: &Wedges, goods: &Goods) -> Self {
+        let legs = &net.crossings;
+        // entries of a row keep the order of the input legs, as in [`Csr::from_legs`]
+        let mut order: Vec<usize> = (0..legs.len()).collect();
+        order.sort_by_key(|&i| legs[i].from);
+        let mut offsets = vec![0u32; ng + 1];
+        for l in legs {
+            offsets[l.from as usize + 1] += 1;
+        }
+        for i in 0..ng {
+            offsets[i + 1] += offsets[i];
+        }
+        let country = |b: u32| net.gateway_country[b as usize];
+        let mut duties: Vec<Option<Arc<Duties>>> = Vec::new();
+        for group in goods.traded_goods().map(|g| goods.tariff_group(g)) {
+            if duties.len() <= group {
+                duties.resize(group + 1, None);
+            }
+            if duties[group].is_none() {
+                let inv = |factor: &dyn Fn(usize, usize) -> f64| -> Vec<f64> {
+                    order
+                        .iter()
+                        .map(|&i| {
+                            let l = &legs[i];
+                            1.0 / factor(usize::from(country(l.to)), usize::from(country(l.from)))
+                        })
+                        .collect()
+                };
+                let inv_duty = inv(&|to, from| duty_factors(wedges, to, from, group).0);
+                let inv_tariff = inv(&|to, from| duty_factors(wedges, to, from, group).1);
+                let taxed = inv_duty != inv_tariff;
+                duties[group] = Some(Arc::new(Duties {
+                    inv_duty,
+                    inv_tariff: if taxed { inv_tariff } else { Vec::new() },
+                }));
+            }
+        }
+        CrossingShare {
+            legs: Arc::new(CrossingLegs {
+                offsets,
+                col: order.iter().map(|&i| legs[i].to).collect(),
+                country: order.iter().map(|&i| country(legs[i].to)).collect(),
+            }),
+            order,
+            duties,
+        }
+    }
+}
+
+/// `(1 + t)(1 + x)` and `1 + t` of a tariff group between two countries: the tariff is levied on
+/// the price including the export tax (ADR 0908); with no export tax the product is the tariff
+/// factor exactly.
+fn duty_factors(wedges: &Wedges, importer: usize, exporter: usize, group: usize) -> (f64, f64) {
+    let tariff = 1.0 + f64::from(wedges.rate(importer, exporter, group));
+    let duty = tariff * (1.0 + f64::from(wedges.export_rate(importer, exporter, group)));
+    (duty, tariff)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn good_kernel(
     net: &Network,
     np: usize,
-    ng: usize,
     nc: usize,
     g: usize,
     w: f64,
     theta: f64,
     wedges: &Wedges,
     p: &TradeParams,
+    shared: &CrossingShare,
 ) -> GoodKernel {
     let least = |l: &Leg| 1.0 + l.cost_per_t * w + p.time_cost[g] * l.hours / 24.0;
     let rt = net.route_taus.as_ref();
@@ -875,7 +1056,19 @@ fn good_kernel(
     let group = p.goods.tariff_group(g);
     let border_tau = 1.0 + p.border_nu_of(g);
     let mass = &net.gateway_mass;
-    let crossing = |i: usize, l: &Leg| {
+    let n = crossing_legs.len();
+    let mut crossings = Crossings {
+        legs: Arc::clone(&shared.legs),
+        duties: Arc::clone(
+            shared.duties[group]
+                .as_ref()
+                .expect("a traded good's group"),
+        ),
+        k: Vec::with_capacity(n),
+        inv_loss: Vec::with_capacity(n),
+        lag: Vec::with_capacity(n),
+    };
+    for (i, l) in shared.order.iter().map(|&i| (i, &crossing_legs[i])) {
         let (tau, hours) = rt.map_or_else(
             || (least(l), l.hours),
             |rt| (rt.crossings[i][g], rt.crossing_hours[i][g]),
@@ -883,10 +1076,7 @@ fn good_kernel(
         let (a, b) = (l.from as usize, l.to as usize);
         let importer = usize::from(net.gateway_country[b]);
         let exporter = usize::from(net.gateway_country[a]);
-        let tariff = 1.0 + f64::from(wedges.rate(importer, exporter, group));
-        // the tariff is levied on the price including the export tax (ADR 0908); with no
-        // export tax the product is the tariff factor exactly
-        let duty = tariff * (1.0 + f64::from(wedges.export_rate(importer, exporter, group)));
+        let (duty, _) = duty_factors(wedges, importer, exporter, group);
         // at the kernel's theta (P150 included), so the trade elasticity to the dark cost is
         // epsilon whatever the theta scale (RFC 0272)
         let dark = net.pair_distance.as_ref().map_or(1.0, |d| {
@@ -894,20 +1084,17 @@ fn good_kernel(
         });
         let loss =
             tau * border_tau * dark * f64::from(wedges.ntb_factor(importer, exporter, group));
-        Crossing {
-            col: l.to,
-            k: mass[a] * mass[b] * k_of(loss * duty),
-            inv_duty: 1.0 / duty,
-            inv_tariff: 1.0 / tariff,
-            inv_loss: 1.0 / loss,
-            lag: (hours / HOURS_PER_MONTH).round().min(MAX_LAG) as u8,
-        }
-    };
-    let crossings = Csr::from_legs(ng, crossing_legs, crossing);
+        crossings.k.push(mass[a] * mass[b] * k_of(loss * duty));
+        crossings.inv_loss.push(1.0 / loss);
+        crossings
+            .lag
+            .push((hours / HOURS_PER_MONTH).round().min(MAX_LAG) as u8);
+    }
+    let ng = net.n_gateways();
     let mut links = vec![false; ng * nc];
     for a in 0..ng {
-        for e in crossings.row(a).iter().filter(|e| e.k > 0.0) {
-            links[a * nc + usize::from(net.gateway_country[e.col as usize])] = true;
+        for j in crossings.row(a).filter(|&j| crossings.k[j] > 0.0) {
+            links[a * nc + usize::from(crossings.country()[j])] = true;
         }
     }
     GoodKernel {
@@ -1015,11 +1202,16 @@ mod tests {
             .unwrap()
     }
 
-    fn crossing(csr: &Csr<Crossing>, l: &Leg) -> Crossing {
-        *csr.row(l.from as usize)
-            .iter()
+    fn crossing(c: &Crossings, l: &Leg) -> Crossing {
+        c.row(l.from as usize)
+            .map(|j| c.at(j))
             .find(|e| e.col == l.to)
             .unwrap()
+    }
+
+    /// The first crossing from gateway `a`.
+    fn first(c: &Crossings, a: usize) -> Crossing {
+        c.at(c.row(a).start)
     }
 
     fn two_provinces(cost: f64, hours: f64) -> Network {
@@ -1173,7 +1365,7 @@ mod tests {
             Kernel::build(&same, &W, &wedges, &p),
         );
         for g in 0..TRADED {
-            assert_eq!(a.good(g).crossings.entries, b.good(g).crossings.entries);
+            assert_eq!(a.good(g).crossings, b.good(g).crossings);
             assert_eq!(a.good(g).domestic.entries, b.good(g).domestic.entries);
             assert_eq!(a.good(g).access.entries, b.good(g).access.entries);
         }
@@ -1416,7 +1608,7 @@ mod tests {
             let (ga, gb) = (a.good(g), b.good(g));
             assert_eq!(ga.domestic.entries, gb.domestic.entries, "good {g}");
             assert_eq!(ga.access.entries, gb.access.entries, "good {g}");
-            assert_eq!(ga.crossings.entries, gb.crossings.entries, "good {g}");
+            assert_eq!(ga.crossings, gb.crossings, "good {g}");
         }
         assert_ne!(
             a.good(0).domestic.entries,
@@ -1487,7 +1679,7 @@ mod tests {
 
         // 0 -> 1, good 4 (manufactured, group 1): lag round(1500 / 730) = 2
         let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * b.abs();
-        let e = k.good(4).crossings.row(0)[0];
+        let e = first(&k.good(4).crossings, 0);
         let tau = 1.0 + 100.0 * W[4] + p.time_cost[4] * 1500.0 / 24.0;
         assert!(close(e.inv_loss, 1.0 / (tau * 1.3)));
         assert!(close(e.inv_duty, 1.0 / (1.0 + f64::from(0.25f32))));
@@ -1501,10 +1693,7 @@ mod tests {
         let mut with_ntb = wedges.clone();
         with_ntb.ntb = vec![1.0; wedges.tariff.len()];
         with_ntb.ntb[at(1, 0, 1)] = 1.5;
-        let n = Kernel::build(&net, &W, &with_ntb, &p)
-            .good(4)
-            .crossings
-            .row(0)[0];
+        let n = first(&Kernel::build(&net, &W, &with_ntb, &p).good(4).crossings, 0);
         assert!(close(n.inv_loss, 1.0 / (tau * 1.3 * 1.5)));
         assert_eq!(n.inv_duty, e.inv_duty);
         assert_eq!(
@@ -1519,7 +1708,7 @@ mod tests {
             taxed.export_tax = vec![0.0; wedges.tariff.len()];
             taxed.export_tax[at(1, 0, 1)] = x;
             let kt = Kernel::build(&net, &W, &taxed, &p);
-            let t = kt.good(4).crossings.row(0)[0];
+            let t = first(&kt.good(4).crossings, 0);
             let duty = (1.0 + f64::from(0.25f32)) * (1.0 + f64::from(x));
             assert!(close(t.inv_duty, 1.0 / duty));
             assert_eq!(t.inv_tariff, e.inv_tariff);
@@ -1527,12 +1716,12 @@ mod tests {
             assert!(close(t.k, f64::powf(tau * 1.3 * duty, -p.theta[4])));
             // other pairs and groups are untouched
             assert_eq!(
-                kt.good(0).crossings.row(0)[0],
-                k.good(0).crossings.row(0)[0]
+                first(&kt.good(0).crossings, 0),
+                first(&k.good(0).crossings, 0)
             );
             assert_eq!(
-                kt.good(4).crossings.row(1)[0],
-                k.good(4).crossings.row(1)[0]
+                first(&kt.good(4).crossings, 1),
+                first(&k.good(4).crossings, 1)
             );
         }
         // an export-tax table of zeros builds the kernel without one, bit for bit
@@ -1540,11 +1729,11 @@ mod tests {
         zeros.export_tax = vec![0.0; wedges.tariff.len()];
         let kz = Kernel::build(&net, &W, &zeros, &p);
         for g in [0, 4] {
-            assert_eq!(kz.good(g).crossings.entries, k.good(g).crossings.entries);
+            assert_eq!(kz.good(g).crossings, k.good(g).crossings);
         }
 
         // same leg, good 0 (primary, group 0)
-        let e = k.good(0).crossings.row(0)[0];
+        let e = first(&k.good(0).crossings, 0);
         assert!(close(e.inv_duty, 1.0 / (1.0 + f64::from(0.10f32))));
         let tau = 1.0 + 100.0 * W[0] + p.time_cost[0] * 1500.0 / 24.0;
         assert!(close(
@@ -1553,23 +1742,20 @@ mod tests {
         ));
 
         // 1 -> 0, good 0: lag round(5000 / 730) = 7 capped at 3; importer is country 0
-        let e = k.good(0).crossings.row(1)[0];
+        let e = first(&k.good(0).crossings, 1);
         assert_eq!(e.lag, 3);
         assert!(close(e.inv_duty, 1.0 / (1.0 + f64::from(0.40f32))));
         // good 4 in the same direction carries no tariff
-        assert_eq!(k.good(4).crossings.row(1)[0].inv_duty, 1.0);
+        assert_eq!(first(&k.good(4).crossings, 1).inv_duty, 1.0);
         assert_eq!(Goods::p2().tariff_group(4), 1);
 
         // forced lags change nothing but the lags
         let mut forced = k.clone();
         forced.set_crossing_lags(0);
         for g in 0..7 {
-            let (a, b) = (
-                &k.good(g).crossings.entries,
-                &forced.good(g).crossings.entries,
-            );
-            for (x, y) in a.iter().zip(b) {
-                assert_eq!((y.lag, Crossing { lag: x.lag, ..*y }), (0, *x));
+            let (a, b) = (&k.good(g).crossings, &forced.good(g).crossings);
+            for (x, y) in a.iter().zip(b.iter()) {
+                assert_eq!((y.lag, Crossing { lag: x.lag, ..y }), (0, x));
             }
         }
     }
@@ -1638,7 +1824,7 @@ mod tests {
                 gk.domestic.entries[0].inv_tau
             );
         }
-        let lags: Vec<u8> = k.good(0).crossings.entries.iter().map(|e| e.lag).collect();
+        let lags: Vec<u8> = k.good(0).crossings.lag().to_vec();
         assert!(lags.contains(&0) && lags.contains(&3), "{lags:?}");
     }
 
@@ -1808,7 +1994,7 @@ mod tests {
             }
             let want = libm::pow(1e4 * (1.0 + p.border_nu_of(g)), -64.85);
             for a in 0..3 {
-                for e in gk.crossings.row(a) {
+                for e in gk.crossings.row(a).map(|j| gk.crossings.at(j)) {
                     let m = net.gateway_mass[a] * net.gateway_mass[e.col as usize];
                     assert!(libm::log(e.k).is_finite());
                     assert!((e.k - m * want).abs() <= 1e-7 * m * want);

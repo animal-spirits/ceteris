@@ -3284,8 +3284,13 @@ fn lagged_kernel_without_a_change_equals_instant() {
 fn per_unit(k: &Kernel) -> Vec<f64> {
     (0..k.n_goods())
         .filter_map(|g| k.try_good(g))
-        .flat_map(|gk| gk.crossings.entries.iter().map(|e| e.inv_loss * e.inv_duty))
+        .flat_map(|gk| gk.crossings.iter().map(|e| e.inv_loss * e.inv_duty))
         .collect()
+}
+
+/// The first crossing from gateway 6.
+fn first_crossing(gk: &ceteris_trade::kernel::GoodKernel) -> ceteris_trade::kernel::Crossing {
+    gk.crossings.at(gk.crossings.row(6).start)
 }
 
 /// ADRs 0027 and 0633, closed form: a tariff edit keeps each crossing's quantity weight
@@ -3320,8 +3325,8 @@ fn tariff_edit_moves_crossings_along_the_closed_form() {
         before.iter().zip(&target).any(|(a, b)| a != b),
         "the edit moves some k"
     );
-    let duty = w.target.good(6).crossings.row(6)[0].inv_duty;
-    assert_eq!(w.kernel().good(6).crossings.row(6)[0].inv_duty, duty);
+    let duty = first_crossing(w.target.good(6)).inv_duty;
+    assert_eq!(first_crossing(w.kernel().good(6)).inv_duty, duty);
     for n in 1..=6 {
         w.advance_kernel();
         let decay = (1.0 - rho).powi(n);
@@ -4054,9 +4059,9 @@ fn set_network_rebuilds_the_kernel_and_the_digest() {
     w.set_network(net.clone());
     assert_ne!(w.digest(), digest);
     assert_eq!(w.inputs().network.crossings, net.crossings);
-    let loss = w.kernel().good(6).crossings.row(6)[0].inv_loss;
+    let loss = first_crossing(w.kernel().good(6)).inv_loss;
     let base = Kernel::build(&net, &w.inputs().weight, &w.inputs().wedges, w.trade());
-    assert_eq!(loss, base.good(6).crossings.row(6)[0].inv_loss);
+    assert_eq!(loss, first_crossing(base.good(6)).inv_loss);
     // the buyer prices of the last E3 stand; at the next refresh the island's machinery,
     // all imported, costs more
     assert_eq!(w.price_index[island], before);

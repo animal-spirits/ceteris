@@ -366,6 +366,25 @@ pub(crate) fn split(
     }
 }
 
+/// [`split`] in two.
+fn split_two(total: i64, weights: [f64; 2]) -> [i64; 2] {
+    let [a, b] = weights;
+    assert!(
+        a >= 0.0 && b >= 0.0,
+        "split: weights {a} and {b} are not non-negative numbers"
+    );
+    let sum = a + b;
+    let share = if sum > 0.0 { a / sum } else { 0.0 };
+    let first = (total as f64 * share).round_ties_even() as i64;
+    // above 2^53 `total as f64` can round past `total`
+    let first = if total >= 0 {
+        first.min(total)
+    } else {
+        first.max(total)
+    };
+    [first, total - first]
+}
+
 /// Index of the first largest positive value, if any.
 fn largest(values: impl Iterator<Item = f64>) -> Option<usize> {
     let mut best: Option<(usize, f64)> = None;

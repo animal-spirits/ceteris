@@ -492,11 +492,11 @@ mod tests {
         let w = small_world();
         let k = Kernel::build(&w.network, &w.weight, &w.wedges, &TradeParams::default());
         // the island port has a sea lane to both mainland ports, about 15,000 km: lag 1
-        let row = k.good(4).crossings.row(6);
-        assert_eq!(row.len(), 2);
-        assert!(row.iter().all(|e| e.lag == 1));
+        let crossings = &k.good(4).crossings;
+        assert_eq!(crossings.row(6).len(), 2);
+        assert!(crossings.row(6).all(|j| crossings.at(j).lag == 1));
         // land crossings are short: lag 0
-        assert_eq!(k.good(4).crossings.row(1)[0].lag, 0);
+        assert_eq!(crossings.at(crossings.row(1).start).lag, 0);
     }
 
     #[test]
@@ -520,7 +520,8 @@ mod tests {
         let p = TradeParams::default();
         let k = Kernel::build(&w.network, &w.weight, &w.wedges, &p);
         let coal = 2;
-        for c in k.good(coal).crossings.row(island_port) {
+        let crossings = &k.good(coal).crossings;
+        for c in crossings.row(island_port).map(|j| crossings.at(j)) {
             let tau = 1.0 / (c.inv_loss * (1.0 + p.border_nu_of(coal)));
             assert!(tau < 2.5, "island coal crossing tau {tau}");
         }
@@ -586,7 +587,7 @@ mod tests {
             let (a, b) = (a.good(g), b.good(g));
             assert_eq!(a.domestic.entries, b.domestic.entries);
             assert_eq!(a.access.entries, b.access.entries);
-            for (x, y) in a.crossings.entries.iter().zip(&b.crossings.entries) {
+            for (x, y) in a.crossings.iter().zip(b.crossings.iter()) {
                 if x != y {
                     assert_eq!((g, y.k, y.inv_loss), (UNREACHABLE, 0.0, 0.0));
                     changed += 1;

@@ -26,6 +26,10 @@
 
 - The local goods of a province, the wage check and the monthly goods totals take much less time. No result changes: state hashes are the same.
 
+### Changed: shipping, pricing and payouts run faster (#1473)
+
+- Each good's crossings between countries are stored by field and share what no good changes, and the pricing and payout steps do less work per market and payment. No result changes: state hashes are the same.
+
 ### Added: mortgages (RFC 0612, #217)
 
 - With `section.housing` and `section.banks` on, households owe the mortgages of 2000, borrow more as their homes gain value, and default when homes are worth less than they were when the loans were made. Banks take the losses.
