@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: a count of crises against the data (RFC 0614, #217)
+
+- `crisis_report` counts how often banking, currency and housing crises start in runs of any calibrated pack, beside the database of Laeven and Valencia. The model has fewer than the data so far.
+
 ### Added: limits on what may be lent on a home (RFC 0613, #217)
 
 - The scenario edit `mortgage_limit.<country>` takes points off the part of a home's value that banks may lend, from 0 to 25, until set again. Mortgages, house prices and banks' losses in a fall are then lower. It needs `section.housing` and `section.banks`.

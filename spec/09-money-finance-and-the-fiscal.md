@@ -167,7 +167,7 @@ No crisis is scripted. Each type below emerges from the mechanisms above and is 
 | Sudden stop | Drop in global risk appetite; foreign investor classes exit | Credit crunch, current-account reversal | Emerging markets 2008-09; taper tantrum 2013 |
 | Housing bust | Leveraged price boom with extrapolative expectations | Mortgage defaults; consumption falls through household balance sheets | United States 2006-2009; Spain and Ireland 2008 |
 
-Crisis frequencies and types by region are scored against the systemic banking crisis database of Laeven and Valencia (2018).
+Crisis frequencies and types by region are scored against the systemic banking crisis database of Laeven and Valencia (2018, 2026), counted by its own marks (ADR 1080) over twenty years without a scenario (ADR 1081).
 
 ### 9.14 Calibration, validation and build order
 

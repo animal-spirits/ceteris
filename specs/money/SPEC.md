@@ -553,7 +553,7 @@ demand system collapses to Koijen and Yogo (2019, 2020).
 - Union entries (ADRs 0670 to 0676): the five invariant tests above on the fixture with four
   currencies and on the CI pack's table.
 - Validation (reported, asserted at P9): the 9.14 targets and 9.13 crisis frequencies against
-  Laeven and Valencia (2018), Cruces and Trebesch haircuts, PWT investment paths, HLW estimates.
+  Laeven and Valencia (2018, 2026; `ceteris_calibrate::crises`, `crisis_report.rs`, ADRs 1080 and 1081), Cruces and Trebesch haircuts, PWT investment paths, HLW estimates.
 - Benchmarks: tick cost of each system against 19.2 before each branch merges; the 19.2 finance
   budget is unmeasured today and is measured at Branch A.
 - Data: JST Macrohistory is priors-only and never bundled; BIS, IMF, ECB commercial terms and

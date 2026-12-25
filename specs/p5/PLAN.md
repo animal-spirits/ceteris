@@ -125,7 +125,7 @@ P3's and P4's constraints carry over (determinism at 1, 3 and all threads with `
 ## Branch K: gates
 
 - [ ] P5a gate: matrices close every tick, policy-rate shock table, x10 criterion, budgets against 19.2, coupling register complete. Recorded in `tests/perf/p5a-gate.md` and the SPEC.
-- [ ] P5b gate: HANK comparison, spread response, the policy-rate shock's credit criterion (ADR 0774), crisis frequencies reported against 9.14 targets, budgets, coupling register. Recorded in `tests/perf/p5b-gate.md`. Mac and the full pack.
+- [ ] P5b gate: HANK comparison, spread response, the policy-rate shock's credit criterion (ADR 0774), crisis frequencies reported against 9.14 targets (`crisis_report.rs`, ADR 1081), budgets, coupling register. Recorded in `tests/perf/p5b-gate.md`. Mac and the full pack.
 
 ## Dependencies
 
