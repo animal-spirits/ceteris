@@ -190,6 +190,7 @@ fn debit(tally: i128, amount: i64) -> i128 {
 }
 
 /// `balance + delta` for an account of the given kind, an [`overflow`] past its range.
+#[inline]
 fn moved(balance: i128, wide: bool, delta: i128) -> i128 {
     match balance.checked_add(delta) {
         Some(next) if wide || i64::try_from(next).is_ok() => next,
@@ -223,13 +224,14 @@ impl Journal {
         self.pool.pop().unwrap_or_default()
     }
 
-    fn push(&mut self, e: Entry) {
+    /// The block that takes single transfers.
+    fn tail(&mut self) -> &mut Vec<Entry> {
         if !self.open_tail {
             let b = self.buffer();
             self.blocks.push(b);
             self.open_tail = true;
         }
-        self.blocks.last_mut().expect("tail block").push(e);
+        self.blocks.last_mut().expect("tail block")
     }
 
     fn seal(&mut self, block: Vec<Entry>) {
@@ -384,6 +386,7 @@ impl Ledger {
     }
 
     /// `balance + delta` for account index `i`, panicking past its kind's range.
+    #[inline]
     fn moved(&self, i: usize, delta: i128) -> i128 {
         moved(self.money[i], self.wide[i], delta)
     }
@@ -402,13 +405,19 @@ impl Ledger {
         &mut self.goods[a.0 as usize * self.n_goods + good]
     }
 
+    /// Makes room in the journal for `n` more single transfers.
+    pub fn reserve(&mut self, n: usize) {
+        self.journal.tail().reserve(n);
+    }
+
+    #[inline]
     pub fn transfer(&mut self, flow: Flow, from: AccountId, to: AccountId, amount: i64) {
         debug_assert!(self.is_open(from) && self.is_open(to));
         let (f, t) = (from.0 as usize, to.0 as usize);
         let amount_wide = i128::from(amount);
         self.money[f] = self.moved(f, -amount_wide);
         self.money[t] = self.moved(t, amount_wide);
-        self.journal.push(Entry {
+        self.journal.tail().push(Entry {
             flow,
             from,
             to,
@@ -714,14 +723,14 @@ impl Ledger {
                 self.tally[t] = credit(self.tally[t], e.amount);
                 self.tally[f] = debit(self.tally[f], e.amount);
             }
-            self.journal.push(e);
+            self.journal.tail().push(e);
         }
     }
 
     /// Puts back into the journal an entry whose money the balances already hold: a posting made
     /// between ticks that a snapshot carried ([`Ledger::begin_tick_carrying`]).
     pub fn restore_entry(&mut self, entry: Entry) {
-        self.journal.push(entry);
+        self.journal.tail().push(entry);
     }
 
     pub fn begin_tick(&mut self) {

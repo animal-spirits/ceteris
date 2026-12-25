@@ -472,9 +472,10 @@ fn write_kernel(dir: &Path, kernel: &Kernel) -> Result<(), ExportError> {
 
     let mut rows = Vec::new();
     for g in traded() {
-        let csr = &kernel.good(g).crossings;
-        for a in 0..csr.n_rows() {
-            rows.extend(csr.row(a).iter().map(|e| (g as u8, a as u32, *e)));
+        let crossings = &kernel.good(g).crossings;
+        for a in 0..kernel.n_gateways() {
+            let row = crossings.row(a);
+            rows.extend(row.map(|j| (g as u8, a as u32, crossings.at(j))));
         }
     }
     let mut columns = vec![
@@ -976,12 +977,9 @@ mod tests {
         assert_eq!(access.num_rows(), n);
 
         let crossing = table("kernel_crossing");
-        let n: usize = traded
-            .iter()
-            .map(|&g| kernel.good(g).crossings.entries.len())
-            .sum();
+        let n: usize = traded.iter().map(|&g| kernel.good(g).crossings.len()).sum();
         assert_eq!(crossing.num_rows(), n);
-        let last = kernel.good(6).crossings.entries.last().unwrap();
+        let last = kernel.good(6).crossings.iter().last().unwrap();
         let at = crossing.num_rows() - 1;
         assert_eq!(u8s(&crossing, "good").unwrap()[at], 6);
         assert_eq!(u32s(&crossing, "b").unwrap()[at], last.col);

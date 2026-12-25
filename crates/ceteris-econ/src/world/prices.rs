@@ -242,19 +242,14 @@ impl<T: Real> EconWorld<T> {
     pub fn world_price_index(&self) -> T {
         let (mut num, mut den) = (T::cst(0.0), 0.0);
         let ng = self.inputs.n_goods();
-        for (c, (&a, &p)) in self
-            .layout
-            .index_weights
-            .iter()
-            .zip(&self.price_index)
-            .enumerate()
-        {
-            if p.is_finite() {
-                // buyer prices are local; the world index is in the numeraire (RFC 0366, D5)
-                let e = self.currencies.as_ref().map_or(1.0, |cur| {
-                    cur.e[cur.of_country[self.inputs.country_of(c / ng)] as usize]
-                });
-                num += T::cst(a) * p * T::cst(e);
+        let cells = self.layout.index_weights.chunks_exact(ng);
+        for (i, (weights, prices)) in cells.zip(self.price_index.chunks_exact(ng)).enumerate() {
+            // buyer prices are local; the world index is in the numeraire (RFC 0366, D5)
+            let e = T::cst(self.currencies.as_ref().map_or(1.0, |cur| {
+                cur.e[cur.of_country[self.inputs.country_of(i)] as usize]
+            }));
+            for (&a, &p) in weights.iter().zip(prices).filter(|(_, p)| p.is_finite()) {
+                num += T::cst(a) * p * e;
                 den += a;
             }
         }
@@ -270,15 +265,10 @@ impl<T: Real> EconWorld<T> {
         let ng = self.inputs.n_goods();
         let n = cur.e.len();
         let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
-        for (c, (&a, &p)) in self
-            .layout
-            .index_weights
-            .iter()
-            .zip(&self.price_index)
-            .enumerate()
-        {
-            if p.is_finite() {
-                let k = cur.of_country[self.inputs.country_of(c / ng)] as usize;
+        let cells = self.layout.index_weights.chunks_exact(ng);
+        for (i, (weights, prices)) in cells.zip(self.price_index.chunks_exact(ng)).enumerate() {
+            let k = cur.of_country[self.inputs.country_of(i)] as usize;
+            for (&a, &p) in weights.iter().zip(prices).filter(|(_, p)| p.is_finite()) {
                 num[k] += a * p.value();
                 den[k] += a;
             }

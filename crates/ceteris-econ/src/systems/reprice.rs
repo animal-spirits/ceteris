@@ -20,16 +20,11 @@ fn currency_groups(w: &EconWorld) -> (Vec<usize>, usize) {
 fn local_indices(w: &EconWorld, group: &[usize], n: usize) -> Vec<f64> {
     let ng = w.inputs.n_goods();
     let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
-    for (c, (&a, &p)) in w
-        .layout
-        .index_weights
-        .iter()
-        .zip(&w.price_index)
-        .enumerate()
-    {
-        if p.is_finite() {
-            num[group[c / ng]] += a * p;
-            den[group[c / ng]] += a;
+    let cells = w.layout.index_weights.chunks_exact(ng);
+    for ((weights, prices), &k) in cells.zip(w.price_index.chunks_exact(ng)).zip(group) {
+        for (&a, &p) in weights.iter().zip(prices).filter(|(_, p)| p.is_finite()) {
+            num[k] += a * p;
+            den[k] += a;
         }
     }
     num.iter().zip(&den).map(|(n, d)| n / d).collect()
@@ -42,9 +37,11 @@ fn local_indices(w: &EconWorld, group: &[usize], n: usize) -> Vec<f64> {
 fn chained_index(w: &mut EconWorld, group: &[usize], n: usize) -> Vec<f64> {
     let ng = w.inputs.n_goods();
     let traded = w.inputs.goods.traded;
-    let bought: Vec<bool> = (0..w.price_index.len())
-        .map(|c| w.price_index[c].is_finite() && (c % ng < traded || w.markets.sales[c] > 0.0))
-        .collect();
+    let mut bought = Vec::with_capacity(w.price_index.len());
+    for (prices, sales) in (w.price_index.chunks_exact(ng)).zip(w.markets.sales.chunks_exact(ng)) {
+        let cells = prices.iter().zip(sales).enumerate();
+        bought.extend(cells.map(|(g, (p, &s))| p.is_finite() && (g < traded || s > 0.0)));
+    }
     let levels = match &w.anchor_chain {
         None => local_indices(w, group, n),
         Some(prev) => {
@@ -53,11 +50,12 @@ fn chained_index(w: &mut EconWorld, group: &[usize], n: usize) -> Vec<f64> {
                 None => vec![prev.level],
             };
             let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
-            for (c, &now) in bought.iter().enumerate() {
+            let cells = group.iter().flat_map(|&k| std::iter::repeat_n(k, ng));
+            for ((c, &now), k) in bought.iter().enumerate().zip(cells) {
                 if now && prev.bought[c] {
                     let share = w.layout.index_weights[c] * prev.price[c];
-                    num[group[c / ng]] += share * libm::log(w.price_index[c] / prev.price[c]);
-                    den[group[c / ng]] += share;
+                    num[k] += share * libm::log(w.price_index[c] / prev.price[c]);
+                    den[k] += share;
                 }
             }
             (0..n)

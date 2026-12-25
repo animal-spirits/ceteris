@@ -32,6 +32,10 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             *after = w.ledger.money(acc.pop[k]);
         }
     }
+    // room for a payment to each of the pool, the owners abroad and the state per enterprise,
+    // the markets' payments, and what a pop receives and pays
+    w.ledger
+        .reserve(2 * w.profit.len() + inp.n_provinces() + 4 * acc.pop.len());
     let mut months = banking::charge_interest(w);
     let bt = &mut w.balance_t;
     let mut parts = Vec::new();
@@ -53,9 +57,12 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     ];
     let mut abroad: Vec<i128> = vec![0; n_abroad];
     let mut abroad_t = vec![T::cst(0.0); if T::TANGENTS { n_abroad } else { 0 }];
+    let foreign = &inp.countries.foreign;
     for i in 0..inp.n_provinces() {
         let c = inp.country_of(i);
         let pool = acc.dividend[c];
+        // each good's foreign-owned share here, 0 without any ([`EconInputs::ent_foreign`])
+        let owned: &[f64] = if foreign.is_empty() { &[] } else { &foreign[c] };
         for e in lay.enterprises(i) {
             let ent = acc.enterprise[e];
             if let Some(g) = &w.fiscal
@@ -83,18 +90,20 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                 pay(&mut w.ledger, DIVIDEND, ent, acc.government[c], state);
                 paid -= state;
             }
-            let f = inp.ent_foreign(e);
+            let f = owned
+                .get(usize::from(inp.enterprises.good[e]))
+                .map_or(0.0, |&f| f);
             match acc.foreign {
                 Some(account) if paid > 0 && f > 0.0 => {
-                    split(paid, [1.0 - f, f].into_iter(), &mut parts);
-                    pay(&mut w.ledger, DIVIDEND, ent, pool, parts[0]);
+                    let [home, away] = split_two(paid, [1.0 - f, f]);
+                    pay(&mut w.ledger, DIVIDEND, ent, pool, home);
                     let received = pay_across(
                         &mut w.ledger,
                         w.currencies.as_ref(),
                         FOREIGN_DIVIDEND,
                         ent,
                         account,
-                        parts[1],
+                        away,
                     );
                     abroad[c] += i128::from(received);
                     if T::TANGENTS {
