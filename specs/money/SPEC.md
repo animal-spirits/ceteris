@@ -329,7 +329,7 @@ ensemble sampled quarterly; the model's pooled coefficient must lie in the surve
 coefficient's 90% interval (Newey-West, four lags). Report-only until P9 (RFC 0314 D3). No new
 system: the update stays where ADR 0019 put it. Built with P5a after the freeze (#629).
 
-**Banks (9.11; ADRs 1019 to 1023, 1028, 1029, 1040 to 1043, 1045 to 1047, 1051 to 1053; `banks.rs`, `systems/banking.rs`).** `section.banks` opens one ledger account per country, empty,
+**Banks (9.11; ADRs 1019 to 1023, 1028, 1029, 1040 to 1043, 1045 to 1047, 1051 to 1053, 1061 to 1064; `banks.rs`, `systems/banking.rs`).** `section.banks` opens one ledger account per country, empty,
 and a book per archetype a: term loans `L_a`, deposits `T_a`, equity `E_a`, with `account = sum_a (E_a + T_a - L_a)` exact. An overdraft `O` is
 an enterprise's negative balance; archetypes share a country's loans, overdrafts and bad debt in fixed proportions. In E4, for a month:
 
@@ -347,14 +347,17 @@ an enterprise's negative balance; archetypes share a country's loans, overdrafts
 7. Each month `min(max(-B_e, 0), I_e)` is investment not covered, `B_e` the balance before payouts and `I_e` the value of the work put in place. From the order rule's fifth refresh the quarter's sum over the
    quarter's work is taken off the next orders (ADR 1043).
 
+8. Runs, at the start of system 234. A bank with `(E_a - X_a + R_a) / (W_a - X_a) < (1 - P232) c_a` after step 3 (`W_a` net of its write-offs) and `F_a = 0` is run when a uniform on stream (kind 0x5202, entity c), one for all banks of the country, is below `1 - (1 - P233)^(1/12)`; then
+   `F_a = P234 T_a` and the event `(234, 1)` is logged, subject c, value a. `F_a` is the part of `T_a` that households hold on the central bank and it lends to the bank: rows LOANS and DEPOSITS of the central bank carry it and no account moves. While `F_a > 0`
+   the bank lends nothing new in step 6 and takes back `min(L_a / P235, F_a)` a month from the enterprises of its country, by what they owe, paid out like any repayment; `F_a` falls by every fall of `T_a` (ADRs 1061 to 1064). Without capital on nothing repays it.
+
 A scale of money, a union entry and a redenomination restate the book with the ledger, the rounding on the largest archetype. Tests: `world/tests/rfc0589.rs`,
-`world/tests/rfc0591.rs`, `world/tests/rfc0597.rs`, `world/tests/rfc0599.rs`, `world/tests/rfc0600.rs`, `world/tests/rfc0603.rs`, `banks_switch_on`.
+`world/tests/rfc0591.rs`, `world/tests/rfc0597.rs`, `world/tests/rfc0599.rs`, `world/tests/rfc0600.rs`, `world/tests/rfc0603.rs`, `world/tests/rfc0608.rs`, `banks_switch_on`.
 
 **Contagion (9.11, not built).** Up to five archetypes per state with risk-weighted capital,
 leverage and liquidity ratios; lending tightens as buffers shrink and eligibility terms push
 risky sales. Four channels resolved inside the monthly fixed-point loop: direct exposures, fire
-sales on common holdings, funding runs past a threshold with seeded noise keyed by the run's
-streams (14.4), the sovereign-bank loop. Margin-constrained leverage per ADR 0233. Safety-net
+sales on common holdings, funding runs (built: step 8 above), the sovereign-bank loop. Margin-constrained leverage per ADR 0233. Safety-net
 levers per 9.11 and ADR 0229 state-triggered rules.
 
 **Housing (ADR 0040).** Supply elasticity per province from land unavailability and regulation

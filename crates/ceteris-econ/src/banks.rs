@@ -9,12 +9,13 @@
 //! Later slices of F1: the monthly fixed-point loop, the contagion channels, deposit insurance and
 //! the rest of the safety net.
 
+use ceteris_core::entity::Kind;
 use ceteris_core::ledger::AccountId;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-/// Opens the banks section of a snapshot, which follows the consumption one. RFC 0599 gave it a new tag, so earlier
+/// Opens the banks section of a snapshot, which follows the consumption one. RFC 0608 gave it a new tag, so earlier
 /// ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F1B;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F1C;
 
 /// Global systemic, domestic universal, regional savings and cooperative, state-owned, nonbank
 /// lenders (DESIGN 9.11, ADR 0367).
@@ -47,6 +48,25 @@ pub const LOSS_GIVEN_DEFAULT: f64 = 0.24;
 /// P230, what a bank loses in a year on the loans of firms that close in ordinary times: the net charge-off rate on
 /// business loans of United States banks, 0.76% on average from 1985 to 2025 and 0.74% in 2000 (Federal Reserve, ADR 1051).
 pub const CHARGE_OFFS: f64 = 0.0075;
+
+/// RNG stream kind of the monthly draw of runs on banks (RFC 0608), one entity per country and archetype.
+pub const RUN_KIND: Kind = Kind(0x5202);
+
+/// P232, how far a bank's capital ratio, net of the bad loans it has not written off, is below its target when
+/// depositors may run: 36%, what banks' equity had lost when panics began (Baron, Verner and Xiong 2021).
+pub const RUN_THRESHOLD: f64 = 0.36;
+
+/// P233, the yearly chance of a run on a bank below [`RUN_THRESHOLD`]: 34 of the 143 crashes of bank equity from 1870 to
+/// 2016 came with a panic (Baron, Verner and Xiong 2021).
+pub const RUN_CHANCE: f64 = 34.0 / 143.0;
+
+/// P234, the part of its deposits that a bank loses in a run: 19.2%, the fall of deposits after systemic runs from 1800 to
+/// 2022 (Jamilov, Koenig, Mueller and Saidi 2024). Central banks lent a median 20.2% of deposits at the peak
+/// of a crisis (Laeven and Valencia 2018).
+pub const RUN_SIZE: f64 = 0.192;
+
+/// P235, the months to maturity of a new business loan: 389 days, United States banks in 2000 (Federal Reserve).
+pub const LOAN_MONTHS: f64 = 389.0 / 365.25 * 12.0;
 
 /// One archetype of a country at the start of 2000: a row of `econ_banks`. Rates are annual.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -102,6 +122,8 @@ pub struct Book {
     pub deposits: [i128; N_ARCHETYPE],
     /// Capital: loans and overdrafts less what the bank owes.
     pub equity: [i128; N_ARCHETYPE],
+    /// The part of its deposits that depositors took out in a run and its central bank has lent it since (RFC 0608).
+    pub withdrawn: [i128; N_ARCHETYPE],
     /// `z_b` of the last month (ADR 0368): of the loans that insolvent enterprises cannot repay, the
     /// share each bank rolled over because writing it off would have taken it below [`MINIMUM`].
     pub zombie: [f64; N_ARCHETYPE],
@@ -126,6 +148,7 @@ impl Book {
             loans,
             deposits: std::array::from_fn(|a| loans[a] - equity[a]),
             equity,
+            withdrawn: [0; N_ARCHETYPE],
             zombie: [0.0; N_ARCHETYPE],
             rolling: [0; N_ARCHETYPE],
             premium: [0.0; N_ARCHETYPE],
@@ -149,17 +172,49 @@ impl Book {
         }
     }
 
-    /// Lends `wanted` in all and takes back `repaid` (RFC 0597), `overdrafts` already lent; returns what is lent and
-    /// what the banks pay back to depositors. The archetypes meet the demand in their shares of 2000, each as far as its
-    /// capital stays at [`MINIMUM`], and deposits move with the loans. An archetype that then holds money beyond its loans, such
-    /// as the dividends it kept back after a loss, pays that much of its deposits back (RFC 0603).
-    pub fn lend(&mut self, wanted: i128, repaid: i128, overdrafts: i128) -> (i128, i128) {
-        let mut parts = Vec::new();
-        crate::systems::split(repaid, self.shares().into_iter(), &mut parts);
-        for (a, &part) in parts.iter().enumerate() {
-            self.loans[a] -= i128::from(part);
-            self.deposits[a] -= i128::from(part);
+    /// Whether depositors may run on archetype `a`, which has rolled over `bad` of its `assets`: its capital net of them is
+    /// [`RUN_THRESHOLD`] below its target, and it has paid for the last run.
+    pub fn is_weak(&self, a: usize, assets: i128, bad: i128) -> bool {
+        let floor = (1.0 - RUN_THRESHOLD) * self.terms[a].capital;
+        self.deposits[a] > 0
+            && self.withdrawn[a] == 0
+            && ((self.equity[a] - bad) as f64) < floor * (assets - bad) as f64
+    }
+
+    /// Of its loans that mature this month, what each archetype does not renew, until its central bank has its money back (RFC 0608).
+    pub fn called(&self) -> [i128; N_ARCHETYPE] {
+        std::array::from_fn(|a| {
+            let due = (self.loans[a].max(0) as f64 / LOAN_MONTHS).floor() as i128;
+            due.min(self.withdrawn[a])
+        })
+    }
+
+    /// Takes back `repaid` of the country's loans, and `called` of those that the archetypes do not renew, in the proportions of
+    /// [`Book::called`]. Deposits fall as much and go back to the depositors, those whose money the central bank had replaced first.
+    pub fn repay(&mut self, repaid: i128, called: i128) {
+        let (mut all, mut mine) = (Vec::new(), Vec::new());
+        crate::systems::split(repaid, self.shares().into_iter(), &mut all);
+        let calls = self.called().map(|x| x as f64);
+        crate::systems::split(called, calls.into_iter(), &mut mine);
+        for a in 0..N_ARCHETYPE {
+            let part = i128::from(all[a]) + i128::from(mine[a]);
+            self.loans[a] -= part;
+            self.pay_back(a, part);
         }
+    }
+
+    /// Archetype `a` pays `x` of its deposits back.
+    fn pay_back(&mut self, a: usize, x: i128) {
+        self.deposits[a] -= x;
+        self.withdrawn[a] = (self.withdrawn[a] - x).max(0);
+    }
+
+    /// Lends `wanted` in all (RFC 0597), `overdrafts` already lent; returns what is lent and what the banks then pay back to
+    /// depositors. The archetypes meet the demand in their shares of 2000, each as far as its
+    /// capital stays at [`MINIMUM`] and not while its central bank funds it after a run (RFC 0608), and deposits move with the loans. An archetype that then holds money beyond its loans, such
+    /// as the dividends it kept back after a loss, pays that much of its deposits back (RFC 0603).
+    pub fn lend(&mut self, wanted: i128, overdrafts: i128) -> (i128, i128) {
+        let mut parts = Vec::new();
         let mut lent = Vec::new();
         crate::systems::split(overdrafts, self.shares().into_iter(), &mut lent);
         crate::systems::split(wanted, self.terms.iter().map(|t| t.share), &mut parts);
@@ -167,14 +222,18 @@ impl Book {
         for a in 0..N_ARCHETYPE {
             let most = (self.equity[a] as f64 / MINIMUM).floor() as i128;
             let room = (most - self.loans[a] - i128::from(lent[a])).max(0);
-            let new = i128::from(parts[a]).min(room);
+            let new = if self.withdrawn[a] > 0 {
+                0
+            } else {
+                i128::from(parts[a]).min(room)
+            };
             self.loans[a] += new;
             self.deposits[a] += new;
             total += new;
             let idle = (self.equity[a] + self.deposits[a] - self.loans[a])
                 .min(self.deposits[a])
                 .max(0);
-            self.deposits[a] -= idle;
+            self.pay_back(a, idle);
             back += idle;
         }
         (total, back)
@@ -229,7 +288,12 @@ impl Book {
         account: i128,
     ) -> Option<Self> {
         let mut book = self.clone();
-        for x in [&mut book.loans, &mut book.deposits, &mut book.equity] {
+        for x in [
+            &mut book.loans,
+            &mut book.deposits,
+            &mut book.equity,
+            &mut book.withdrawn,
+        ] {
             for v in x.iter_mut() {
                 *v = scale(*v)?;
             }
@@ -309,7 +373,7 @@ impl Banks {
                     e.f64(x);
                 }
             }
-            for x in [&b.loans, &b.deposits, &b.equity] {
+            for x in [&b.loans, &b.deposits, &b.equity, &b.withdrawn] {
                 for &v in x {
                     e.i128(v);
                 }
@@ -365,7 +429,7 @@ impl Banks {
                     cost_rate: d.f64()?,
                 };
             }
-            let mut amounts = [[0i128; N_ARCHETYPE]; 3];
+            let mut amounts = [[0i128; N_ARCHETYPE]; 4];
             for v in amounts.iter_mut().flatten() {
                 *v = d.i128()?;
             }
@@ -378,12 +442,13 @@ impl Banks {
                 *x = d.u32()?;
             }
             let base_rate = if flag(d)? { Some(d.f64()?) } else { None };
-            let [loans, deposits, equity] = amounts;
+            let [loans, deposits, equity, withdrawn] = amounts;
             books.push(Some(Book {
                 terms,
                 loans,
                 deposits,
                 equity,
+                withdrawn,
                 zombie,
                 rolling,
                 premium,

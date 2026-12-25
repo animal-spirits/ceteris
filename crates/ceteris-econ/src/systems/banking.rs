@@ -4,6 +4,7 @@
 use super::*;
 use crate::banks::{
     ADJUSTMENT, Book, CHARGE_OFFS, DEBT_ADJUSTMENT, LOSS_GIVEN_DEFAULT, N_ARCHETYPE, RESCUE_MONTHS,
+    RUN_CHANCE, RUN_KIND, RUN_SIZE,
 };
 use crate::world::{DEPOSIT, INTEREST, LOAN, RESCUE};
 
@@ -119,6 +120,7 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
             holders[c].push((e, bad, lost));
         }
     }
+    w.scratch.weak_banks.clear();
     let gain = 1.0 - libm::pow(1.0 - ADJUSTMENT, 1.0 / 12.0);
     let rescues = |c: usize| w.fiscal.is_some() && !lay.country_pops[c].is_empty();
     let mut parts = Vec::new();
@@ -165,6 +167,9 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
             dividend += paid;
             book.equity[a] = capital - paid;
             book.premium[a] = book.shortfall_premium(a, lent[a] - loss);
+            if book.is_weak(a, assets, bad - loss) {
+                w.scratch.weak_banks.push((c, a));
+            }
         }
         let account = banks.account[c];
         let gov = lay.accounts.government[c];
@@ -194,6 +199,30 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
     }
 }
 
+/// Runs on banks (RFC 0608), before the month's lending: of the banks that E4 found weak ([`crate::banks::Book::is_weak`]), each
+/// is run with the monthly part of [`RUN_CHANCE`], one draw per bank. Its depositors take out [`RUN_SIZE`] of their
+/// deposits and keep the central bank's money instead, which the central bank lends to the bank. No ledger account moves: the
+/// households' claim is on the central bank and the central bank's on the bank, as [`crate::sfc`] shows.
+pub(super) fn bank_runs(w: &mut EconWorld, ctx: &Ctx) {
+    let Some(banks) = &mut w.banks else { return };
+    let chance = 1.0 - libm::pow(1.0 - RUN_CHANCE, 1.0 / 12.0);
+    for (c, a) in std::mem::take(&mut w.scratch.weak_banks) {
+        // the same draw for every bank of the country: a panic hits all that are weak
+        if ctx.stream(RUN_KIND, EntityId(c as u32)).uniform() >= chance {
+            continue;
+        }
+        let book = banks.books[c].as_mut().expect("only a bank is weak");
+        book.withdrawn[a] = (book.deposits[a] as f64 * RUN_SIZE).round_ties_even() as i128;
+        w.events.push(Event {
+            tick: ctx.tick,
+            system: ctx.system,
+            kind: crate::events::BANK_RUN,
+            subject: EntityId(c as u32),
+            value: a as f64,
+        });
+    }
+}
+
 /// Lending for investment (RFC 0597), at the end of system 234 with capital and banks on; `worth` is the value of
 /// each enterprise's capital and `spent` of the work it put in place this month, numeraire. An enterprise borrows or repays
 /// [`DEBT_ADJUSTMENT`] a year of the gap between its term loan and its leverage of the first month times `worth`. New
@@ -215,6 +244,28 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
     let mut askers: Vec<Vec<(usize, i64)>> = vec![Vec::new(); inp.n_countries()];
     let mut repaid = vec![0i128; inp.n_countries()];
     let mut overdrafts = repaid.clone();
+    let called: Vec<i128> = (banks.books.iter())
+        .map(|b| b.as_ref().map_or(0, |b| b.called().iter().sum()))
+        .collect();
+    let mut parts = Vec::new();
+    // the loans that mature and are not renewed, in proportion to what each enterprise owes (RFC 0608)
+    for c in (0..called.len()).filter(|&c| called[c] > 0) {
+        let mine: Vec<usize> = (0..banks.loans.len())
+            .filter(|&e| inp.country_of(inp.enterprises.province[e] as usize) == c)
+            .collect();
+        let owed: Vec<i64> = mine.iter().map(|&e| banks.loans[e]).collect();
+        largest_remainder(called[c], &owed, &mut parts);
+        for (&e, &part) in mine.iter().zip(&parts) {
+            pay(
+                &mut w.ledger,
+                LOAN,
+                acc.enterprise[e],
+                banks.account[c],
+                part,
+            );
+            banks.loans[e] -= part;
+        }
+    }
     for (e, &ent) in acc.enterprise.iter().enumerate() {
         let c = inp.country_of(inp.enterprises.province[e] as usize);
         if banks.books[c].is_none() {
@@ -236,7 +287,6 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
         }
         overdrafts[c] += i128::from(-w.ledger.money(ent).min(0));
     }
-    let mut parts = Vec::new();
     for (c, book) in banks.books.iter_mut().enumerate() {
         let Some(book) = book else { continue };
         let pops = &w.layout.country_pops[c];
@@ -245,8 +295,9 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
             .collect();
         let savings: i128 = held.iter().map(|&x| i128::from(x)).sum();
         let wanted: i128 = askers[c].iter().map(|&(_, x)| i128::from(x)).sum();
-        let wanted = wanted.min(savings + repaid[c]);
-        let (lent, paid_back) = book.lend(wanted, repaid[c], overdrafts[c]);
+        let returned = repaid[c] + called[c];
+        book.repay(repaid[c], called[c]);
+        let (lent, idle) = book.lend(wanted.min(savings + returned), overdrafts[c]);
         let weights: Vec<i64> = askers[c].iter().map(|&(_, x)| x).collect();
         largest_remainder(lent, &weights, &mut parts);
         for (&(e, _), &part) in askers[c].iter().zip(&parts) {
@@ -259,7 +310,7 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
             );
             banks.loans[e] += part;
         }
-        let saved = lent - paid_back - repaid[c];
+        let saved = lent - idle - returned;
         if saved >= 0 {
             largest_remainder(saved, &held, &mut parts);
         } else {

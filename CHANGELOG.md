@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: depositors run on weak banks (RFC 0608, #575)
+
+- With `section.banks` on, a bank that has lost much of its capital may lose a fifth of its deposits. The central bank fills the gap, and with `section.capital` on the bank stops lending and renewing loans until its loans have shrunk by as much. Sound banks are not run.
+- Off by default; no golden moves. Snapshots of runs with banks on from earlier builds are refused, and new ones carry the event log.
+
 ### Fixed: central banks no longer loosen in a calm run (RFC 0606, #1818)
 
 - With `section.monetary` on, constant prices now count as inflation at the target. Before, every central bank saw inflation about 2 points under its target after a year and cut its rate for good, which made companies invest more without any shock.

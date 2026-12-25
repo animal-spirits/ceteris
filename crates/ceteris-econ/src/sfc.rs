@@ -373,14 +373,17 @@ fn rates(w: &EconWorld) -> &[f64] {
 }
 
 /// The loans and deposits rows of state `c`: its enterprises' term loans and the households'
-/// deposits that fund them, zero with banks off.
+/// deposits that fund them, zero with banks off. What a run took out of a bank (RFC 0608) households hold on the central bank,
+/// which lends it to the bank.
 fn term_book(w: &EconWorld, c: usize) -> [[i128; N_SECTOR]; 2] {
     let mut rows = [[0i128; N_SECTOR]; 2];
     if let Some(book) = w.banks.as_ref().and_then(|b| b.books[c].as_ref()) {
         let loans: i128 = book.loans.iter().sum();
         let deposits: i128 = book.deposits.iter().sum();
-        [rows[0][BANKS], rows[0][ENTERPRISES]] = [loans, -loans];
-        [rows[1][HOUSEHOLDS], rows[1][BANKS]] = [deposits, -deposits];
+        let run: i128 = book.withdrawn.iter().sum();
+        [rows[0][BANKS], rows[0][ENTERPRISES]] = [loans - run, -loans];
+        [rows[1][HOUSEHOLDS], rows[1][BANKS]] = [deposits, run - deposits];
+        (rows[0][CENTRAL_BANK], rows[1][CENTRAL_BANK]) = (run, -run);
     }
     rows
 }

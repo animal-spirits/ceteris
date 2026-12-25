@@ -18,6 +18,9 @@ pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F08;
 /// class the bank switched to (0 hard peg, 3 free float).
 pub const REGIME_SWITCH: EventKind = EventKind(1);
 
+/// System 234: depositors ran on a bank (RFC 0608). The subject is the country; the value is the archetype.
+pub const BANK_RUN: EventKind = EventKind(1);
+
 /// Writes the tagged section.
 pub fn encode(log: &EventLog, e: &mut Encoder) {
     e.u32(SNAPSHOT_TAG);
