@@ -27,6 +27,7 @@ pub fn read(dir: &Path, nc: usize) -> Result<Option<Vec<Option<CountryBanks>>>, 
     let name = "econ_banks";
     check_keys(&t, name, &[k("country", nc), k("archetype", N_ARCHETYPE)])?;
     let loans = bounded(&t, name, "loans", 0.0, f64::MAX)?;
+    let mortgages = bounded(&t, name, "mortgages", 0.0, f64::MAX)?;
     let column = |column| bounded(&t, name, column, 0.0, 1.0);
     let capital = column("capital")?;
     let (loan, funding) = (column("loan_rate")?, column("funding_rate")?);
@@ -40,6 +41,7 @@ pub fn read(dir: &Path, nc: usize) -> Result<Option<Vec<Option<CountryBanks>>>, 
             }
             let banks = CountryBanks {
                 loans: total,
+                mortgages: mortgages[rows.clone()].iter().sum(),
                 archetypes: std::array::from_fn(|a| {
                     let r = rows.start + a;
                     Terms {
@@ -85,6 +87,7 @@ mod tests {
             ("country", Arc::new(country)),
             ("archetype", Arc::new(archetype)),
             ("loans", first(0.4)),
+            ("mortgages", first(0.6)),
             ("capital", first(capital)),
             ("loan_rate", first(0.08)),
             ("funding_rate", first(0.04)),
@@ -105,7 +108,10 @@ mod tests {
         let banks = read(dir.path(), 2).unwrap().unwrap();
         assert_eq!(banks[1], None);
         let b = banks[0].unwrap();
-        assert_eq!((b.loans, b.archetypes[1].share), (0.4, 1.0));
+        assert_eq!(
+            (b.loans, b.mortgages, b.archetypes[1].share),
+            (0.4, 0.6, 1.0)
+        );
         assert_eq!(b.archetypes[1].capital, 0.12);
         assert_eq!(b.archetypes[0].share, 0.0);
         // below the Basel minimum no bank can open

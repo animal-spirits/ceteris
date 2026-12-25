@@ -120,7 +120,8 @@ pub const TAYLOR_1993: BankStart = BankStart {
 };
 
 /// The United States at the start of 2000 (RFC 0589, Data): banks above and below 10 billion dollars of
-/// assets, those below 1 billion with thrifts, and finance companies.
+/// assets, those below 1 billion with thrifts, and finance companies. Its mortgages are the mean of 2001 to 2005
+/// (Warnock and Warnock 2007, Table 2).
 pub fn united_states_banks() -> CountryBanks {
     let row = |share, capital, loan_rate, funding_rate, cost_rate| Terms {
         share,
@@ -131,6 +132,7 @@ pub fn united_states_banks() -> CountryBanks {
     };
     CountryBanks {
         loans: 0.16,
+        mortgages: 0.674,
         archetypes: [
             row(0.52, 0.1148, 0.082, 0.0446, 0.0091),
             row(0.10, 0.1281, 0.0848, 0.042, 0.014),

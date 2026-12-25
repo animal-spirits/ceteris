@@ -186,6 +186,7 @@ fn sets_tariff(e: &Edit) -> bool {
         && !e.target.starts_with("transfer.")
         && !e.target.starts_with("energy_tax.")
         && !e.target.starts_with("capital_buffer.")
+        && !e.target.starts_with("mortgage_limit.")
 }
 
 /// The tariff or export-tax edit `e` on `wedges`.
@@ -262,6 +263,9 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         }
         EditKind::Policy if target.starts_with("capital_buffer.") => {
             set_capital_buffer(w, target, e.value)
+        }
+        EditKind::Policy if target.starts_with("mortgage_limit.") => {
+            set_mortgage_limit(w, target, e.value)
         }
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
@@ -694,6 +698,28 @@ fn set_capital_buffer(w: &mut EconWorld, target: &str, v: f64) -> Result<(), Edi
     match book {
         Some(b) if v >= 0.0 && b.terms.iter().all(|t| t.capital + v < 1.0) => {
             b.buffer = v;
+            Ok(())
+        }
+        _ => Err(EditError::OutOfRange(target.to_string())),
+    }
+}
+
+/// `mortgage_limit.<country>` (ADR 1077): the part `v` of a home's value taken off what the country's banks may lend on it,
+/// from this tick until set again; 0 lifts it. Refused with banks or housing off, for a country without banks and
+/// outside 0 to [`crate::banks::MOST_HOME_LIMIT`].
+fn set_mortgage_limit(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [c] = indices::<1>(target, "mortgage_limit")?;
+    let needs = |needs: &str| EditError::NeedsSection {
+        target: target.into(),
+        needs: needs.into(),
+    };
+    if w.housing.is_none() {
+        return Err(needs("section.housing"));
+    }
+    let banks = w.banks.as_mut().ok_or_else(|| needs("section.banks"))?;
+    match banks.books.get_mut(c).and_then(Option::as_mut) {
+        Some(b) if (0.0..=crate::banks::MOST_HOME_LIMIT).contains(&v) => {
+            b.home_limit = v;
             Ok(())
         }
         _ => Err(EditError::OutOfRange(target.to_string())),

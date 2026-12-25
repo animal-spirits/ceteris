@@ -141,12 +141,18 @@ impl EconWorld {
         }
         let banks = match &self.banks {
             None => None,
-            Some(b) => Some(b.scaled(
-                |c| self.same_money(country, c),
-                |e| inp.country_of(inp.enterprises.province[e] as usize),
-                |x| scaled(x, lambda),
-                |a| scaled(self.ledger.money_wide(a), lambda),
-            )?),
+            Some(b) => {
+                let mut scaled = b.scaled(
+                    |c| self.same_money(country, c),
+                    |e| inp.country_of(inp.enterprises.province[e] as usize),
+                    |i| inp.country_of(i),
+                    |x| scaled(x, lambda),
+                    |a| scaled(self.ledger.money_wide(a), lambda),
+                )?;
+                // homes are worth more only once prices have followed the money
+                scaled.homes.pledged.clone_from(&b.homes.pledged);
+                Some(scaled)
+            }
         };
         Some(Plan {
             mint,

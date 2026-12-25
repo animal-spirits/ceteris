@@ -379,9 +379,11 @@ fn term_book(w: &EconWorld, c: usize) -> [[i128; N_SECTOR]; 2] {
     let mut rows = [[0i128; N_SECTOR]; 2];
     if let Some(book) = w.banks.as_ref().and_then(|b| b.books[c].as_ref()) {
         let loans: i128 = book.loans.iter().sum();
+        let homes: i128 = book.mortgages.iter().sum();
         let deposits: i128 = book.deposits.iter().sum();
         let run: i128 = book.withdrawn.iter().sum();
-        [rows[0][BANKS], rows[0][ENTERPRISES]] = [loans - run, -loans];
+        [rows[0][BANKS], rows[0][ENTERPRISES]] = [loans + homes - run, -loans];
+        rows[0][HOUSEHOLDS] = -homes;
         [rows[1][HOUSEHOLDS], rows[1][BANKS]] = [deposits, run - deposits];
         (rows[0][CENTRAL_BANK], rows[1][CENTRAL_BANK]) = (run, -run);
     }

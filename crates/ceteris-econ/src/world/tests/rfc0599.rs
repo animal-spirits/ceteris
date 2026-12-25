@@ -63,10 +63,10 @@ fn a_government_rescues_its_banks_after_a_year() {
 fn a_rescue_is_the_capital_that_the_write_off_lacks() {
     let b = Book::open(united_states().archetypes, 1_000_000);
     let (capital, assets, bad) = (45_000, 500_000, 40_000);
-    let added = Book::rescue(capital, assets, bad);
-    assert!(b.room(capital + added, assets) >= bad);
-    assert!(b.room(capital + added - 3, assets) < bad);
-    assert_eq!(Book::rescue(90_000, assets, bad), 0);
+    let added = Book::rescue(capital, assets, bad, 1.0);
+    assert!(b.room(capital + added, assets, 1.0) >= bad);
+    assert!(b.room(capital + added - 3, assets, 1.0) < bad);
+    assert_eq!(Book::rescue(90_000, assets, bad, 1.0), 0);
 }
 
 #[test]

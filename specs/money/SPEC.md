@@ -368,7 +368,18 @@ all relative to the base, which the first month sets: real value added `Y_r`, pe
 2. `d_r = P241 d_r + P242 (f_r - q_r)`, `H_r += P240 / 12 (exp(P171 q_r) - H_r)` at the price before the change, `q_r += d_r`. A province with no value added or people at the base, or no people now, keeps its price.
 3. At system 243, for the enterprise of the good Services in r, the order for structures becomes `(1 - s_r) O + s_r O_0 exp(P171 q_r)` before what it could not pay for comes off, `O` the order rule's, `O_0` its reference and `s_r = min(P243 VA_c / sum O_0, 1)` over the country's Services.
 
-Mortgages, their limits and their losses are not built. Tests: `housing.rs`, `world/tests/rfc0611.rs`.
+**Mortgages (9.10, 9.11; ADRs 1073 to 1076; `banks.rs`, `systems/banking.rs`).** With `section.housing` and `section.banks` both on, `M_c` is the country's `mortgages` of `econ_banks` times its yearly base GDP, split over provinces with pops by base value added (`M_r`) and over archetypes by their loans (`M_a`), with deposits
+and equity at `c_a / 2` against it; no balance moves. Everywhere in Banks `W_a = L_a + O_a + M_a / 2`, running costs count `M_a` whole, and a run takes P234 of `max(T_a - M_a, 0)`.
+
+1. With the loan interest, province r owes `M_r sum_a share_a max(l_a + q_a + i - i_0, 0) / 12`; its pops pay it after payouts by income, flow INTEREST.
+2. `u_r = min(P245 / 12 (1 - V_r / R_r)^+, 1) M_r` joins the month's bad debt `X`, whose weight is `k = 1 - U / (2 X)`, `U = sum_r u_r`: `R_a = min(X_a, (E_a - m W_a) / (1 - m k))`, and a rescue pays `m W_a + (1 - m k) X_a - E_a`. What is written off is split over provinces and enterprises by their bad debt.
+3. In system 236, after prices move: `V_r = M_r0 v_r / v_r0` the debt that the homes of the base carry now, `v_r` the consumer price level times `exp(q_r)`, base the first month; `R_r += (1 - (1 - P246)^(1/12)) (V_r - R_r)`, `R_r = M_r0` at the start. The province asks for `(1 - (1 - P244)^(1/12)) (H_r V_r - M_r)`, or repays it by the money its pops hold.
+4. Archetypes lend as in step 6 of Banks, at most `2 (E_a / m - W_a)`, and nothing while `F_a > 0`; loans go to the province's pops by income, flow LOAN, and count as receipts of the consumption rule. The pops of the country pay in the net rise by the money they hold, or get back a net fall by population, flow DEPOSIT, which moves the rule's carried balance.
+
+5. `mortgage_limit.<country>` sets `D_c` in [0, 0.25] (0 until set; ADRs 1077 to 1079). A new mortgage is `n = 1 - P247 D_c` of its size without it, and the loans in place `s_c += (1 - (1 - P246)^(1/12)) (n - s_c)`, 1 at the start. In step 3 `R_r` moves toward `n V_r`, the
+   gap closes toward `s_c H_r V_r`, `s_c` of the month before, and `M_r` moves with `s_c` on top. In Housing `f_r` falls by `P248 D_c`.
+
+A limit on debt over income is not built. Tests: `housing.rs`, `world/tests/rfc0611.rs`, `world/tests/rfc0612.rs`, `world/tests/rfc0613.rs`.
 
 **Sovereign debt (9.4; ADR 0043).** Spread `s = f(debt / revenue, deficit, foreign-currency
 share, reserves, institutions, default history, lender of last resort)` tied to the default
@@ -435,7 +446,7 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | 234 | investment (D1, capital pipeline; draws the stages' goods from the enterprise's stock, ADR 0615) | monthly | orders, enterprise goods | pipeline, K | after 233 |
 | 243 | investment order (the 7.4 order rule's refresh, RFC 0477; ADR 0790) | quarterly (`tick % 3 == 2`) | the quarter's sums of 234, area expected inflation | orders for the next three ticks, the rule's expectations and references | after 236 |
 | 235 | contagion (the books themselves are stepped inside E4, ADR 1019) | monthly, inside 242's loop | B, P | bank books, runs | with 242 |
-| 236 | housing (prices and homes; mortgages not built) | monthly | real value added and people by province, policy rate, banks' premium, expected inflation | house prices, homes; 243 reads the homes started | right after 234 |
+| 236 | housing (prices and homes, then mortgages) | monthly | real value added and people by province, policy rate, banks' premium, expected inflation | house prices, homes; 243 reads the homes started | right after 234 |
 | 237 | sovereign debt | monthly | fiscal, spreads | debt, default, restructuring | after 242 |
 | 238 | flows and risk appetite | monthly | all | positions, risk state | after 237 |
 | 239 | services trade | monthly | incomes | traded services | after 238 |
@@ -502,6 +513,8 @@ none changes after seeing results without an RFC (development laws).
 | P171, P240, P243 | Elasticity of home building to prices; homes completed a year over all homes; home building over GDP | 0.9, 0.0143, 0.048 (ADRs 1071 and 1072) | literature |
 | P237 to P239 | House price: elasticities to income and homes a head; fall per unit of the real mortgage rate | 1.6, 1.1, 2.3 (ADR 1069) | literature |
 | P241, P242 | House price: part of a month's change that carries on; part of the gap that closes in a month | 0.985, 0.0016 (ADR 1070) | literature |
+| P244 to P246 | Mortgages: gap closed in a year; lost in a year per unit of negative equity; made anew in a year | 0.066, 0.178, 0.35 (ADRs 1074, 1076) | literature, data |
+| P247, P248 | Mortgage limit: fall of a new mortgage and of what people would pay per point | 1.33, 0.9 (ADRs 1078, 1079) | literature |
 | P173, P174, P217 | Public capital elasticity 0.106; efficiency, constant; yearly speed 0.07 | ADRs 0042, 0977 to 0979 | literature, data, literature |
 | P218, P222 | Yearly share of the gap to its capital target a bank closes; loan premium per unit of the gap | 0.345 (ADR 1022); 0.161 (ADR 1028) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
