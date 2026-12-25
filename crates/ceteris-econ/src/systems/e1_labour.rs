@@ -117,50 +117,95 @@ pub fn scarcest_inputs<T: Real>(w: &EconWorld<T>, e: usize) -> u64 {
         .fold(0, |bits, k| bits | 1 << k)
 }
 
-/// The labour each enterprise of province `i` can use where the province's same-tick local
-/// chain ([`local::fills`]) is run on the output its labour `targets` give, capped by its traded
-/// inputs as E2 caps it ([`traded_output`]): VA^-1(a_VA Y) of its chain output Y where the chain cuts that
-/// output by more than [`SCARCEST`], infinite where it does not (RFC 0423). `None` where it cuts
-/// no enterprise's output. Read on the values; the cap holds its tangents at zero. `province`
-/// is province i's [`local::Province`] built from this tick's ledger; its capped outputs are
-/// overwritten.
-fn local_caps<T: Real>(
-    world: &EconWorld<T>,
-    i: usize,
-    province: &RefCell<local::Province>,
-    targets: &[T],
-    va_of: impl Fn(usize, f64) -> f64,
-    labour_of: impl Fn(usize, f64) -> f64,
-) -> Option<Vec<f64>> {
-    let lay = &*world.layout;
-    let ents = lay.enterprises(i);
-    let cap: Vec<f64> = ents
-        .clone()
-        .zip(targets)
-        .map(|(e, l)| {
-            let account = lay.accounts.enterprise[e];
-            let held = |k| world.ledger.goods(account, k);
-            traded_output(world, e, va_of(e, l.value()) / lay.a_va[e], held)
-        })
-        .collect();
-    let mut province = province.borrow_mut();
-    province.set_cap(&cap);
-    let mut y = Vec::new();
-    province.outputs(&local::fills(&province).fills, &mut y);
-    if !cap.iter().zip(&y).any(|(&c, &y)| cap_cuts(c, y)) {
-        return None;
+/// Province `i`'s same-tick local chain as E1 runs it: at the targets of the wage and on both
+/// sides of it, often with the same target for an enterprise at its input cap or for the whole
+/// province, whose results the last call then holds.
+struct ChainCaps {
+    /// The province built from this tick's ledger; its capped outputs are the last call's.
+    province: local::Province,
+    /// The last call's targets, none before the first.
+    labour: Vec<f64>,
+    /// The output each enterprise's traded inputs allow at the last call's targets.
+    cap: Vec<f64>,
+    /// What the last call returned.
+    caps: Option<Vec<f64>>,
+}
+
+impl ChainCaps {
+    fn new<T: Real>(world: &EconWorld<T>, i: usize) -> Self {
+        let cap = vec![0.0; world.layout.enterprises(i).len()];
+        let critical = world.params.critical_inputs;
+        ChainCaps {
+            province: local::Province::new(
+                &world.inputs,
+                &world.layout,
+                &world.ledger,
+                i,
+                &cap,
+                critical,
+            ),
+            labour: Vec::new(),
+            cap,
+            caps: None,
+        }
     }
-    Some(
-        ents.zip(y.iter().zip(&cap))
-            .map(|(e, (&y, &c))| {
-                if cap_cuts(c, y) {
-                    labour_of(e, lay.a_va[e] * y)
-                } else {
-                    f64::INFINITY
-                }
-            })
-            .collect(),
-    )
+
+    /// The labour each enterprise of province `i` can use where the province's same-tick local
+    /// chain ([`local::fills`]) is run on the output its labour `targets` give, capped by its
+    /// traded inputs as E2 caps it ([`traded_output`]): VA^-1(a_VA Y) of its chain output Y
+    /// where the chain cuts that output by more than [`SCARCEST`], infinite where it does not
+    /// (RFC 0423). `None` where it cuts no enterprise's output. Read on the values; the cap
+    /// holds its tangents at zero. `limit` holds the enterprises' [`input_output`], which is
+    /// all that their traded inputs' cap reads under Leontief.
+    fn at<T: Real>(
+        &mut self,
+        world: &EconWorld<T>,
+        i: usize,
+        limit: &[T],
+        targets: &[T],
+        va_of: impl Fn(usize, f64) -> f64,
+        labour_of: impl Fn(usize, f64) -> f64,
+    ) -> Option<&[f64]> {
+        let lay = &*world.layout;
+        let ents = lay.enterprises(i);
+        let first = self.labour.is_empty();
+        let mut moved = first;
+        self.labour.resize(ents.len(), 0.0);
+        for (j, (e, l)) in ents.clone().zip(targets).enumerate() {
+            let l = l.value();
+            if !first && self.labour[j].to_bits() == l.to_bits() {
+                continue;
+            }
+            moved = true;
+            self.labour[j] = l;
+            let cap = va_of(e, l) / lay.a_va[e];
+            self.cap[j] = if world.params.critical_inputs {
+                let account = lay.accounts.enterprise[e];
+                traded_output(world, e, cap, |k| world.ledger.goods(account, k))
+            } else {
+                cap.min(limit[j].value())
+            };
+        }
+        if moved {
+            self.province.set_cap(&self.cap);
+            let mut y = Vec::new();
+            let fills = local::fills(&self.province).fills;
+            self.province.outputs(&fills, &mut y);
+            let cut = self.cap.iter().zip(&y).any(|(&c, &y)| cap_cuts(c, y));
+            self.caps = cut.then(|| {
+                ents.zip(y.iter().zip(&self.cap))
+                    .map(|(e, (&y, &c))| {
+                        if cap_cuts(c, y) {
+                            labour_of(e, lay.a_va[e] * y)
+                        } else {
+                            f64::INFINITY
+                        }
+                    })
+                    .collect()
+            });
+        }
+        self.caps.as_deref()
+    }
 }
 
 /// Relative rounding within which a traded input ties for the scarcest (ADR 0266): stocks of
@@ -245,10 +290,12 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 })
                 .collect();
             let ent = &inp.enterprises;
+            let limit: Vec<T> = ents.clone().map(|e| input_output(world, e)).collect();
             let equipped: Vec<T> = ents
                 .clone()
-                .map(|e| {
-                    let va = c(lay.a_va[e]) * input_output(world, e);
+                .zip(&limit)
+                .map(|(e, &limit)| {
+                    let va = c(lay.a_va[e]) * limit;
                     let (a, l0) = tech(e);
                     labour_for_value_added(va, a, c(ent.va0[e]), l0, c(inp.ent_s_l(e)), r)
                 })
@@ -257,10 +304,17 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 let (s_l, (a, l0)) = (c(inp.ent_s_l(e)), tech(e));
                 labour_target(pv, w, a, c(ent.va0[e]), l0, s_l, r, c(supply))
             };
-            let targets = |w: T| -> Vec<T> {
+            let wants = |w: T| -> Vec<T> {
                 ents.clone()
-                    .zip(p_va.iter().zip(&equipped))
-                    .map(|(e, (&pv, &cap))| wanted(e, pv, w).min(cap))
+                    .zip(&p_va)
+                    .map(|(e, &pv)| wanted(e, pv, w))
+                    .collect()
+            };
+            let capped = |wants: &[T]| -> Vec<T> {
+                wants
+                    .iter()
+                    .zip(&equipped)
+                    .map(|(&l, &cap)| l.min(cap))
                     .collect()
             };
             let rv = r.value();
@@ -272,22 +326,17 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 let (a, l0) = tech(e);
                 labour_for_value_added(va, a.value(), ent.va0[e], l0.value(), inp.ent_s_l(e), rv)
             };
-            // the province's local chain, built once from this tick's ledger: each call of
-            // local_caps changes only its capped outputs (#1092)
-            let province = RefCell::new(local::Province::new(
-                inp,
-                lay,
-                &world.ledger,
-                i,
-                &vec![0.0; ents.len()],
-                world.params.critical_inputs,
-            ));
+            // the province's local chain, built once from this tick's ledger (#1092)
+            let chain = RefCell::new(ChainCaps::new(world, i));
             // the targets, each capped too at what the province's local chain lets it use at
             // the output they give (RFC 0423)
             let chained = |t: Vec<T>| -> Vec<T> {
-                match local_caps(world, i, &province, &t, va_of, labour_of) {
+                match chain
+                    .borrow_mut()
+                    .at(world, i, &limit, &t, va_of, labour_of)
+                {
                     None => t,
-                    Some(lc) => t.into_iter().zip(lc).map(|(t, l)| t.min(c(l))).collect(),
+                    Some(lc) => t.iter().zip(lc).map(|(t, &l)| t.min(c(l))).collect(),
                 }
             };
             let w0 = wage[i];
@@ -417,15 +466,13 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     Some(cleared),
                 );
             }
-            let (w1, t, clipped) = if fixed {
+            // the wage, the targets, whether the wage step was clipped, and the targets without
+            // the caps at the wage they were set at
+            let (w1, t, clipped, free) = if fixed {
                 // no wage moves; the targets are capped by the input caps (ADRs 0266, 0578)
                 // and by the province's local chain (ADR 0266 as RFC 0423 amends it)
-                let t = demand_led()
-                    .into_iter()
-                    .zip(&equipped)
-                    .map(|(l, &cap)| l.min(cap))
-                    .collect();
-                (w0, chained(t), false)
+                let free = demand_led();
+                (w0, chained(capped(&free)), false, free)
             } else if params.frictionless {
                 let natural = c((1.0 - u_star) * supply);
                 let free = |e: usize, pv: T, w: T| {
@@ -488,7 +535,11 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                         .map(|(e, (&pv, &cap))| free(e, pv, w).min(cap))
                         .collect()
                 };
-                let w1 = if local_caps(world, i, &province, &at(w1), va_of, labour_of).is_none() {
+                let w1 = if chain
+                    .borrow_mut()
+                    .at(world, i, &limit, &at(w1), va_of, labour_of)
+                    .is_none()
+                {
                     w1
                 } else {
                     let w2 = frictionless_wage(w0, natural, |w: T| T::fixed_sum(&chained(at(w))));
@@ -527,14 +578,16 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     }
                 };
                 let w1 = floored(w1);
-                (w1, chained(targets(w1)), false)
+                let free = wants(w1);
+                (w1, chained(capped(&free)), false, free)
             } else {
-                let t = chained(targets(w0));
+                let free = wants(w0);
+                let t = chained(capped(&free));
                 let excess = (T::fixed_sum(&t) - c(supply)) / c(supply);
                 // wage gain cap (econ SPEC, Wage rule): at most the share P03d of the
                 // province's limit 2 / Lambda_i, Lambda_i = -dx_i / d ln w of the targets,
                 // held at its primal
-                let at = |h: f64| T::fixed_sum(&chained(targets(w0 * c(h).exp()))).value();
+                let at = |h: f64| T::fixed_sum(&chained(capped(&wants(w0 * c(h).exp())))).value();
                 let slope = (at(-GAIN_CAP_SLOPE_STEP) - at(GAIN_CAP_SLOPE_STEP))
                     / (2.0 * GAIN_CAP_SLOPE_STEP * supply);
                 let kappa_w = if params.kappa_w * slope > 2.0 * gain_share {
@@ -555,20 +608,10 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     c_max,
                     smooth,
                 ));
-                (w1, t, clipped)
+                (w1, t, clipped, free)
             };
             let mut l = vec![c(0.0); t.len()];
             allocate(&t, &prev[ents.clone()], eta, c(supply), &mut l);
-            // the wage the targets were set at
-            let wt = if params.frictionless { w1 } else { w0 };
-            let free: Vec<T> = if fixed {
-                demand_led()
-            } else {
-                ents.clone()
-                    .zip(&p_va)
-                    .map(|(e, &pv)| wanted(e, pv, wt))
-                    .collect()
-            };
             let short = shortage(&free);
             let notional = if short.iter().any(|&s| s != 0) {
                 let mut n = vec![c(0.0); t.len()];
