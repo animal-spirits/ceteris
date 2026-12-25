@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: the rate-shock gate refills stocks of local services over months (RFC 0618, #1188)
+
+- `policy_shock_ci`, `crisis_report`, `member_report` and `spending_multiplier` run with `section.local_refill` on. Refilled at once, building and services in Malta swing up and down until the ledger overflows in one of four 20-year runs. The switch stays off by default until the goldens are next approved.
+
 ### Added: budgets that answer debt and the output gap (RFC 0617, #1829)
 
 - With `section.fiscal` on, a government spends more when its country's output falls below potential and less as its debt grows, by estimates on 56 countries. It spent a fixed share of the month's revenue before. Snapshots of runs with governments on from earlier builds are refused.

@@ -6255,7 +6255,8 @@ status = "accepted"
 rows = "1050"
 topic = "[The gradual refill is the tick-0 switch section.local_refill, off by default; full-pack runs of the overflowing members and the border shocks, with it and without it, decide the default (#1188, #985)](../rfcs/0602-gradual-refill-of-local-goods.md)"
 sections = "8.2, 14"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0618 D2"
 
 [[entry]]
 rows = "1051"
@@ -6465,4 +6466,16 @@ status = "accepted"
 rows = "1085"
 topic = "[A government's primary balance over GDP moves by P251 per unit of its country's output gap and P252 per unit of its debt over GDP since the first month, 0.309 and 0.020 in high-income countries and 0.090 and 0.036 elsewhere (Mendoza and Ostry 2008); spending makes the move at held tax rates; extends ADR 0361 (#1829)](../rfcs/0617-budget-rule.md)"
 sections = "9.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1086"
+topic = "[Enterprises keep their stock of local goods and refill it over months (ADR 1049): refilled at once, swings in small countries grow until the ledger overflows, and with no stock at all any shortage cuts output for good (#1188)](../rfcs/0618-slow-refill-of-local-goods-by-default.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1087"
+topic = "[section.local_refill joins the configuration of the rate-shock gate, whose shock, windows and criteria do not change, and goes on by default when the goldens are next approved (#1188)](../rfcs/0618-slow-refill-of-local-goods-by-default.md)"
+sections = "8.2, 14"
 status = "accepted"

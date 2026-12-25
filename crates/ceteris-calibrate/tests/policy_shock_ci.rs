@@ -6,7 +6,8 @@
 //! members per arm ([`MEMBERS`] by default); `POLICY_SHOCK_SEEDS=5,27` runs those members
 //! instead, which scores fewer than 32 and so cannot meet the item. `POLICY_SHOCK_GATE=p5b` runs the P5b
 //! gate, with banks and the credit criterion (RFC 0504), and gives every country the United States' bank ratios where the
-//! pack has no `econ_banks`. Run with `--release --ignored --nocapture`.
+//! pack has no `econ_banks`; `both` runs one gate after the other on members whose limits, most of the time on a small
+//! machine, are measured once. A gate whose members stop is reported, and the test fails at its end. Run with `--release --ignored --nocapture`.
 
 #[path = "common/data.rs"]
 mod data;
@@ -22,6 +23,7 @@ use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_run::ensemble::register_priors;
+use ceteris_trade::TradeParams;
 
 fn mean_at(x: &[Vec<f64>], h: usize) -> f64 {
     x.iter().map(|m| m[h]).sum::<f64>() / x.len() as f64
@@ -48,12 +50,13 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
     let mut inputs = EconInputs::from_pack(&graph, &dir).unwrap();
-    let gate = match std::env::var("POLICY_SHOCK_GATE").as_deref() {
-        Ok("p5b") => Gate::P5b,
-        Ok("p5a") | Err(_) => Gate::P5a,
-        Ok(other) => panic!("POLICY_SHOCK_GATE is p5a or p5b, not {other}"),
+    let gates: &[Gate] = match std::env::var("POLICY_SHOCK_GATE").as_deref() {
+        Ok("p5b") => &[Gate::P5b],
+        Ok("p5a") | Err(_) => &[Gate::P5a],
+        Ok("both") => &[Gate::P5a, Gate::P5b],
+        Ok(other) => panic!("POLICY_SHOCK_GATE is p5a, p5b or both, not {other}"),
     };
-    if gate == Gate::P5b && inputs.banks.is_none() {
+    if gates.contains(&Gate::P5b) && inputs.banks.is_none() {
         eprintln!(
             "no bank data in the pack: every country takes the United States' ratios of 2000"
         );
@@ -63,7 +66,20 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
     assert!(inputs.steady.is_some(), "no calibrated steady state");
     let base = (EconParams::default(), inputs.trade_params());
     let inputs = Arc::new(inputs);
-    let mut w = EconWorld::new(Arc::clone(&inputs), base.0.clone(), base.1.clone());
+    let stopped: Vec<String> = gates
+        .iter()
+        .filter_map(|&gate| scored(&inputs, &base, gate).err())
+        .collect();
+    assert!(stopped.is_empty(), "{stopped:?}");
+}
+
+/// Runs and scores `gate`; the message of the first member that stops, if one does.
+fn scored(
+    inputs: &Arc<EconInputs>,
+    base: &(EconParams, TradeParams),
+    gate: Gate,
+) -> Result<(), String> {
+    let mut w = EconWorld::new(Arc::clone(inputs), base.0.clone(), base.1.clone());
     for e in &policy_shock::logs(0, gate).0 {
         apply_edit(&mut w, e).unwrap();
     }
@@ -94,10 +110,10 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
     );
     let k = seeds.len();
     let t = Instant::now();
-    let r =
-        policy_shock::measure(&inputs, &base, &register_priors(), country, gate, &seeds).unwrap();
+    let r = policy_shock::measure(inputs, base, &register_priors(), country, gate, &seeds)
+        .inspect_err(|e| eprintln!("{gate:?} stopped: {e}"))?;
     eprintln!(
-        "country {country} of {}, {k} members per arm, {:.0} s",
+        "{gate:?}, country {country} of {}, {k} members per arm, {:.0} s",
         inputs.n_countries(),
         t.elapsed().as_secs_f64()
     );
@@ -107,4 +123,5 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
         eprintln!("  {:?}: {:.5} met {}", c.criterion, c.value, c.met);
     }
     eprintln!("item 2 met: {}", policy_shock::met(&checks));
+    Ok(())
 }
