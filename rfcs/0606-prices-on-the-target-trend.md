@@ -57,7 +57,8 @@ With investment (`section.capital`, `section.investment_rule`), currencies and t
 
 What is left comes from switching investment on: prices rise 0.6% in the first quarter, and the rate follows them for some years.
 
-GATE
+The rate-shock gate on the CI pack (P5a gate item 2, 32 members, United States up one point) meets every criterion, as before. Output is deepest at month 10, 0.153% below the baseline (0.108% before this RFC; 0.1% asked), prices are 0.08% lower
+over months 24 to 48 and the dollar rises 0.08% at once.
 
 ## Tests
 
