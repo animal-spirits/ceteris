@@ -13,9 +13,9 @@ use ceteris_core::entity::Kind;
 use ceteris_core::ledger::AccountId;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-/// Opens the banks section of a snapshot, which follows the consumption one. RFC 0612 gave it a new tag, so earlier
+/// Opens the banks section of a snapshot, which follows the consumption one. RFC 0615 gave it a new tag, so earlier
 /// ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F22;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F23;
 
 /// Global systemic, domestic universal, regional savings and cooperative, state-owned, nonbank
 /// lenders (DESIGN 9.11, ADR 0367).
@@ -36,6 +36,14 @@ pub const PREMIUM: f64 = 0.161;
 /// P225, the yearly share of the gap to its target debt that an enterprise closes: about 25% (Lemmon, Roberts
 /// and Zender 2008), inside the 7% to 34% of Fama and French (2002) and Flannery and Rangan (2006).
 pub const DEBT_ADJUSTMENT: f64 = 0.25;
+
+/// P249, the fall of the debt that an enterprise aims for, a log, per unit of what its banks add to the loan rate: the
+/// loans of the Macroeconomic Assessment Group's models (2010) 18 and 32 quarters on, with [`DEBT_ADJUSTMENT`].
+pub const DEBT_PRICE: f64 = 15.0;
+
+/// P250, the investment that an enterprise gives up per unit of credit it loses: 33 cents a dollar in the United
+/// States, 2021 to 2023 (Greenwald, Krainer and Paul 2024).
+pub const CREDIT_INVESTMENT: f64 = 0.33;
 
 /// P227, the months in a row a bank rolls bad loans over before its government makes up the capital to write them off:
 /// the median of the banking crises before 2007 (Laeven and Valencia 2010).
@@ -439,6 +447,11 @@ pub struct Banks {
     /// Per enterprise: the investment of the quarter so far that neither its cash flow nor its loans
     /// covered, minor units; empty as `leverage` is.
     pub uncovered: Vec<i64>,
+    /// Per enterprise: how much more it would owe had its banks lent at their usual rates all it asked for, minor units
+    /// (RFC 0615); empty as `leverage` is.
+    pub withheld: Vec<i64>,
+    /// Per enterprise: what `withheld` grew by in the quarter so far, minor units; empty as `leverage` is.
+    pub squeeze: Vec<i64>,
     /// What households owe on their homes.
     pub homes: Mortgages,
 }
@@ -472,8 +485,10 @@ impl Banks {
             if mine(c) {
                 *x = i64::try_from(scale(i128::from(*x))?).ok()?;
                 owed[c][0] += i128::from(*x);
-                if let Some(u) = out.uncovered.get_mut(e) {
-                    *u = i64::try_from(scale(i128::from(*u))?).ok()?;
+                for x in [&mut out.uncovered, &mut out.withheld, &mut out.squeeze] {
+                    if let Some(x) = x.get_mut(e) {
+                        *x = i64::try_from(scale(i128::from(*x))?).ok()?;
+                    }
                 }
             }
         }
@@ -491,7 +506,9 @@ impl Banks {
         e.u32s(&self.account.iter().map(|a| a.0).collect::<Vec<_>>());
         e.i64s(&self.loans);
         e.f64s(&self.leverage);
-        e.i64s(&self.uncovered);
+        for x in [&self.uncovered, &self.withheld, &self.squeeze] {
+            e.i64s(x);
+        }
         e.i64s(&self.homes.debt);
         e.i64s(&self.homes.pledged);
         e.f64s(&self.homes.fall);
@@ -538,10 +555,15 @@ impl Banks {
         }
         let account: Vec<AccountId> = d.u32s()?.into_iter().map(AccountId).collect();
         let loans = d.i64s()?;
-        let (leverage, uncovered) = (d.f64s()?, d.i64s()?);
-        if [leverage.len(), uncovered.len()] != [0, 0]
-            && [leverage.len(), uncovered.len()] != [loans.len(); 2]
-        {
+        let leverage = d.f64s()?;
+        let (uncovered, withheld, squeeze) = (d.i64s()?, d.i64s()?, d.i64s()?);
+        let lengths = [
+            leverage.len(),
+            uncovered.len(),
+            withheld.len(),
+            squeeze.len(),
+        ];
+        if ![[0; 4], [loans.len(); 4]].contains(&lengths) {
             return Err(DecodeError("banks: enterprises' funding".into()));
         }
         let homes = Mortgages {
@@ -618,6 +640,8 @@ impl Banks {
             loans,
             leverage,
             uncovered,
+            withheld,
+            squeeze,
             homes,
         })
     }

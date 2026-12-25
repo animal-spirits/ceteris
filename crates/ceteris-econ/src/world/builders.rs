@@ -692,6 +692,8 @@ impl EconWorld {
             loans,
             leverage: Vec::new(),
             uncovered: Vec::new(),
+            withheld: Vec::new(),
+            squeeze: Vec::new(),
             homes: crate::banks::Mortgages::default(),
         });
         self.open_mortgages();

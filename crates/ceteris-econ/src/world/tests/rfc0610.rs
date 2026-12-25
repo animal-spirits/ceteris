@@ -39,8 +39,10 @@ fn a_buffer_raises_capital_and_the_cost_of_loans() {
     assert_eq!(back.banks, later.banks);
     let mut released = later;
     buffer(&mut released, "capital_buffer.0", 0.0).unwrap();
-    // what is left is the little that growing loans leave a sound bank short of (RFC 0597)
-    assert!(book(&run(released, 67), 0).premium[0] < 1e-4);
+    // what is left is the little that growing loans leave a sound bank short of (RFC 0597),
+    // as borrowers come back
+    let left = book(&run(released, 67), 0).premium[0];
+    assert!(left < 2e-4, "{left}");
 }
 
 /// Loans and orders fall below those of a twin without the buffer.

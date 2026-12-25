@@ -3,9 +3,9 @@
 
 use super::*;
 use crate::banks::{
-    ADJUSTMENT, Book, CHARGE_OFFS, DEBT_ADJUSTMENT, HOME_BORROWING, HOME_LIMIT, HOME_LOSSES,
-    HOME_RENEWAL, HOME_WEIGHT, LOSS_GIVEN_DEFAULT, N_ARCHETYPE, RESCUE_MONTHS, RUN_CHANCE,
-    RUN_KIND, RUN_SIZE,
+    ADJUSTMENT, Banks, Book, CHARGE_OFFS, CREDIT_INVESTMENT, DEBT_ADJUSTMENT, DEBT_PRICE,
+    HOME_BORROWING, HOME_LIMIT, HOME_LOSSES, HOME_RENEWAL, HOME_WEIGHT, LOSS_GIVEN_DEFAULT,
+    N_ARCHETYPE, RESCUE_MONTHS, RUN_CHANCE, RUN_KIND, RUN_SIZE,
 };
 use crate::world::{DEPOSIT, INTEREST, LOAN, RESCUE};
 
@@ -265,7 +265,8 @@ pub(super) fn bank_runs(w: &mut EconWorld, ctx: &Ctx) {
 
 /// Lending for investment (RFC 0597), at the end of system 234 with capital and banks on; `worth` is the value of
 /// each enterprise's capital and `spent` of the work it put in place this month, numeraire. An enterprise borrows or repays
-/// [`DEBT_ADJUSTMENT`] a year of the gap between its term loan and its leverage of the first month times `worth`. New
+/// [`DEBT_ADJUSTMENT`] a year of the gap between its term loan and its leverage of the first month times `worth`, less
+/// what its banks' premium takes off ([`DEBT_PRICE`], RFC 0615). New
 /// loans stop where the banks' capital does ([`crate::banks::Book::lend`]), in proportion to what each asked for. The country's
 /// pops deposit what the loans grow by beyond the money the banks hold idle, out of their own money and in proportion to it, and
 /// get back what the loans shrink by and what the banks hold idle, by population, so lending makes no money. What an enterprise is overdrawn by after its month, up to `spent`, is investment nobody covered
@@ -278,8 +279,24 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
         banks.leverage = (banks.loans.iter().zip(worth))
             .map(|(&l, &v)| if v > 0.0 { to_numeraire(l) / v } else { 0.0 })
             .collect();
-        banks.uncovered = vec![0; banks.loans.len()];
+        for x in [
+            &mut banks.uncovered,
+            &mut banks.withheld,
+            &mut banks.squeeze,
+        ] {
+            *x = vec![0; banks.loans.len()];
+        }
     }
+    // what each enterprise owed, and the part of its debt target that its banks' premium leaves
+    let owed = if first {
+        Vec::new()
+    } else {
+        banks.loans.clone()
+    };
+    let kept: Vec<f64> = (banks.books.iter())
+        .map(|b| b.as_ref().map_or(0.0, |b| b.loan_premium()))
+        .map(|premium| libm::exp(-DEBT_PRICE * premium))
+        .collect();
     let gain = 1.0 - libm::pow(1.0 - DEBT_ADJUSTMENT, 1.0 / 12.0);
     let mut askers: Vec<Vec<(usize, i64)>> = vec![Vec::new(); inp.n_countries()];
     let mut repaid = vec![0i128; inp.n_countries()];
@@ -314,7 +331,7 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
         let short = to_minor((-w.profit[e]).clamp(0.0, spent[e]));
         banks.uncovered[e] += short;
         if !first {
-            let target = banks.leverage[e] * worth[e];
+            let target = kept[c] * banks.leverage[e] * worth[e];
             let step = to_minor(gain * (target - to_numeraire(banks.loans[e])));
             let step = step.max(-banks.loans[e]);
             if step > 0 {
@@ -372,10 +389,26 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
             }
         }
     }
+    withhold(banks, &owed, worth, gain);
 }
 
-/// The share of its orders each enterprise can go on placing after a quarter in which it put `spent` of work in place, numeraire,
-/// and what [`lend_for_investment`] found uncovered; clears the quarter. 1 with banks off.
+/// What each enterprise's credit fell short by in a month in which its loans went from `owed` to today's, at the end of
+/// [`lend_for_investment`] (RFC 0615): the loan it would have had at its banks' usual rates closes `gain` of the gap to the debt
+/// it aims for at them.
+fn withhold(banks: &mut Banks, owed: &[i64], worth: &[f64], gain: f64) {
+    for (e, &was) in owed.iter().enumerate() {
+        let target = banks.leverage[e] * worth[e];
+        let free = was + banks.withheld[e];
+        let step = to_minor(gain * (target - to_numeraire(free))).max(-free);
+        let withheld = (free + step - banks.loans[e]).max(0);
+        banks.squeeze[e] += withheld - banks.withheld[e];
+        banks.withheld[e] = withheld;
+    }
+}
+
+/// The share of its orders each enterprise can go on placing after a quarter in which it put `spent` of work in place, numeraire:
+/// it gives up what [`lend_for_investment`] found uncovered, or [`CREDIT_INVESTMENT`] of the credit its banks withheld in
+/// the quarter where that is more. As the credit comes back it orders more, twice as much at most. Clears the quarter. 1 with banks off.
 pub(super) fn funded(w: &mut EconWorld, spent: &[f64]) -> Vec<f64> {
     let Some(banks) = &mut w.banks else {
         return vec![1.0; spent.len()];
@@ -383,11 +416,18 @@ pub(super) fn funded(w: &mut EconWorld, spent: &[f64]) -> Vec<f64> {
     if banks.uncovered.is_empty() {
         return vec![1.0; spent.len()];
     }
-    (banks.uncovered.iter_mut().zip(spent))
-        .map(|(u, &s)| {
+    let quarter = banks.uncovered.iter_mut().zip(&mut banks.squeeze);
+    (quarter.zip(spent))
+        .map(|((u, x), &s)| {
             let short = to_numeraire(std::mem::take(u));
+            let squeeze = CREDIT_INVESTMENT * to_numeraire(std::mem::take(x));
+            let cut = if short > 0.0 {
+                short.max(squeeze)
+            } else {
+                squeeze
+            };
             if s > 0.0 {
-                (1.0 - short / s).clamp(0.0, 1.0)
+                (1.0 - cut / s).clamp(0.0, 2.0)
             } else {
                 1.0
             }

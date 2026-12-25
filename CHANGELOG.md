@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: companies borrow and invest less when banks withhold credit (RFC 0615, #575)
+
+- With `section.banks` and `section.capital` on, enterprises aim for less debt where banks short of capital charge more, and give up a third of the credit they lose in investment. Snapshots of runs with banks on from earlier builds are refused.
+
 ### Added: a count of crises against the data (RFC 0614, #217)
 
 - `crisis_report` counts how often banking, currency and housing crises start in runs of any calibrated pack, beside the database of Laeven and Valencia. The model has fewer than the data so far.

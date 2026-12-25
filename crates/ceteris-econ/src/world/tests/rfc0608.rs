@@ -108,10 +108,12 @@ fn a_bank_pays_for_a_run_with_its_loans() {
     assert!(start.loans[0] - b.loans[0] < taken);
 }
 
-/// In a run with investment, enterprises pay the loans that the bank does not renew, and order less than their twins.
+/// In a run with investment, enterprises pay the loans that the bank does not renew, and order less than their twins until
+/// they borrow again.
 #[test]
 fn a_run_shrinks_credit_and_investment() {
-    let calm = super::rfc0597::run(super::rfc0597::world(), 6);
+    // the order rule cuts nothing in its first four quarters
+    let calm = super::rfc0597::run(super::rfc0597::world(), 12);
     let mut w = calm.clone();
     let b = w.banks.as_mut().unwrap().books[0].as_mut().unwrap();
     b.withdrawn[0] = (b.deposits[0] as f64 * RUN_SIZE) as i128;
@@ -128,7 +130,8 @@ fn a_run_shrinks_credit_and_investment() {
     let (year, quiet) = (after(&w, 12), after(&calm, 12));
     assert_eq!(book(&year, 0).withdrawn, [0; N_ARCHETYPE]);
     let gap = loans(&year) / loans(&quiet) - 1.0;
-    let fall = orders(&year) / orders(&quiet) - 1.0;
+    let quarter = |w: &EconWorld| orders(&super::rfc0597::run(w.clone(), 3));
+    let fall = quarter(&w) / quarter(&calm) - 1.0;
     println!("loans {gap}, orders {fall}");
     // 17% of the 52% of loans that the largest archetype holds, less what enterprises borrowed again
     assert!((-0.095..-0.05).contains(&gap), "{gap}");

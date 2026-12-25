@@ -239,6 +239,8 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P246 | Mortgages made anew in a year (9.10, ADR 1076) | Finance | 0.35 | As P245 | Data | data | 0 | 1.0 |
 | P247 | Fall in the size of a new mortgage per unit of a home's value that a limit takes off what may be lent on it (9.10, ADR 1078) | Housing | 1.33; range 1.0 to 1.9 | Household credit falls 0.46% a point in a year, the mean of 68 tightenings in 58 countries, 2000 to 2016 (Alam and others 2019), over P246 | Literature | literature | 0 | 1.0 |
 | P248 | Fall of what people would pay for a home, a log, per unit of the same (9.10, ADR 1079) | Housing | 0.9; range 0.2 to 1.6 | Ireland, boom and bust (Lyons 2018); range from Arigoni, McCann and Yao (2022) | Literature | literature | 0 | 1.0 |
+| P249 | Fall of the debt that an enterprise aims for, a log, per unit of what its banks add to the loan rate (9.11, ADR 1082) | Banks | 15; range 13.8 to 16.6 | Loans and loan rates 18 and 32 quarters after a point more bank capital, medians of the models of the Macroeconomic Assessment Group (2010), with P225 | Literature | literature | 0 | 1.0 |
+| P250 | Investment given up per unit of credit that banks withhold (7.4, 9.11, ADR 1083) | Banks | 0.33 | United States firms, 2021 to 2023 (Greenwald, Krainer and Paul 2024) | Literature | literature | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 
