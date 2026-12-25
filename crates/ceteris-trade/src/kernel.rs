@@ -163,10 +163,12 @@ pub struct Crossings {
 }
 
 impl Crossings {
+    /// How many crossings the good has.
     pub fn len(&self) -> usize {
         self.k.len()
     }
 
+    /// Whether the good has no crossing.
     pub fn is_empty(&self) -> bool {
         self.k.is_empty()
     }
@@ -203,14 +205,17 @@ impl Crossings {
         &self.legs.country
     }
 
+    /// [`Crossing::k`] per crossing.
     pub fn k(&self) -> &[f64] {
         &self.k
     }
 
+    /// [`Crossing::inv_duty`] per crossing.
     pub fn inv_duty(&self) -> &[f64] {
         &self.duties.inv_duty
     }
 
+    /// [`Crossing::inv_tariff`] per crossing.
     pub fn inv_tariff(&self) -> &[f64] {
         if self.export_taxed() {
             &self.duties.inv_tariff
@@ -224,10 +229,12 @@ impl Crossings {
         !self.duties.inv_tariff.is_empty()
     }
 
+    /// [`Crossing::inv_loss`] per crossing.
     pub fn inv_loss(&self) -> &[f64] {
         &self.inv_loss
     }
 
+    /// [`Crossing::lag`] per crossing.
     pub fn lag(&self) -> &[u8] {
         &self.lag
     }
@@ -246,6 +253,7 @@ pub struct GoodKernel {
     /// Rows over provinces, columns are gateways of the province's country. Read as
     /// province to gateway for origin access and gateway to province for destination access.
     pub access: Csr<Entry>,
+    /// Rows over gateways, columns are gateways of other countries.
     pub crossings: Crossings,
     /// Whether gateway a has a crossing with `k > 0` into a gateway of country B, at
     /// `a * n_countries + B`.
