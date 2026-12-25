@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: limits on what may be lent on a home (RFC 0613, #217)
+
+- The scenario edit `mortgage_limit.<country>` takes points off the part of a home's value that banks may lend, from 0 to 25, until set again. Mortgages, house prices and banks' losses in a fall are then lower. It needs `section.housing` and `section.banks`.
+
 ### Added: mortgages (RFC 0612, #217)
 
 - With `section.housing` and `section.banks` on, households owe the mortgages of 2000, borrow more as their homes gain value, and default when homes are worth less than they were when the loans were made. Banks take the losses.

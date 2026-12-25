@@ -3,8 +3,9 @@
 
 use super::*;
 use crate::banks::{
-    ADJUSTMENT, Book, CHARGE_OFFS, DEBT_ADJUSTMENT, HOME_BORROWING, HOME_LOSSES, HOME_RENEWAL,
-    HOME_WEIGHT, LOSS_GIVEN_DEFAULT, N_ARCHETYPE, RESCUE_MONTHS, RUN_CHANCE, RUN_KIND, RUN_SIZE,
+    ADJUSTMENT, Book, CHARGE_OFFS, DEBT_ADJUSTMENT, HOME_BORROWING, HOME_LIMIT, HOME_LOSSES,
+    HOME_RENEWAL, HOME_WEIGHT, LOSS_GIVEN_DEFAULT, N_ARCHETYPE, RESCUE_MONTHS, RUN_CHANCE,
+    RUN_KIND, RUN_SIZE,
 };
 use crate::world::{DEPOSIT, INTEREST, LOAN, RESCUE};
 
@@ -431,7 +432,8 @@ pub(super) fn pay_mortgages<T: Real>(w: &mut EconWorld<T>) {
 /// country's households borrow comes out of the deposits of all of them, in proportion to the money they hold, as with
 /// loans to enterprises ([`lend_for_investment`]), and what they repay goes back to them by population. Under the
 /// consumption rule the borrowers spend a loan as they spend income, and the savers spend less only as their wealth falls. Loans are made anew at
-/// [`HOME_RENEWAL`] a year, and at the price of the month.
+/// [`HOME_RENEWAL`] a year, and at the price of the month. Under a limit on what may be lent on a home they are
+/// [`HOME_LIMIT`] times the limit smaller (RFC 0613), and what households owe falls with the loans in place.
 pub(super) fn lend_for_homes(w: &mut EconWorld, value: &[f64], homes: &[f64]) {
     let Some(banks) = &mut w.banks else { return };
     let (inp, acc) = (&*w.inputs, &w.layout.accounts);
@@ -447,20 +449,33 @@ pub(super) fn lend_for_homes(w: &mut EconWorld, value: &[f64], homes: &[f64]) {
     let monthly = |yearly: f64| 1.0 - libm::pow(1.0 - yearly, 1.0 / 12.0);
     let (gain, renewed) = (monthly(HOME_BORROWING), monthly(HOME_RENEWAL));
     let nc = inp.n_countries();
+    // per country: the size of the mortgages in place before and now, and of one made now
+    let mut size = vec![[1.0; 3]; nc];
+    for (size, book) in size.iter_mut().zip(&mut banks.books) {
+        let Some(book) = book else { continue };
+        let new = 1.0 - HOME_LIMIT * book.home_limit;
+        let before = book.home_size;
+        book.home_size += renewed * (new - before);
+        *size = [before, book.home_size, new];
+    }
     let (mut askers, mut repaid) = (vec![Vec::new(); nc], vec![0i128; nc]);
     let mut parts = Vec::new();
     for i in 0..state.debt.len() {
         let c = inp.country_of(i);
+        let [before, after, new] = size[c];
         let carried = state.ratio[i] * value[i];
         let now = to_minor(carried / homes[i]);
         let pledged = &mut state.pledged[i];
-        *pledged += (renewed * (now - *pledged) as f64).round_ties_even() as i64;
+        *pledged += (renewed * (now as f64 * new - *pledged as f64)).round_ties_even() as i64;
         state.fall[i] = if *pledged > now {
             1.0 - now as f64 / *pledged as f64
         } else {
             0.0
         };
-        let step = to_minor(gain * (carried - to_numeraire(state.debt[i])));
+        let step = {
+            let debt = to_numeraire(state.debt[i]);
+            to_minor(gain * (carried * before - debt) + debt * (after / before - 1.0))
+        };
         if step > 0 {
             askers[c].push((i, step));
         } else if step < 0 {

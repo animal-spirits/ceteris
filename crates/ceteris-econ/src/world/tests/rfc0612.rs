@@ -7,14 +7,14 @@ use crate::banks::{HOME_BORROWING, HOME_LOSSES};
 use crate::sections::switch;
 use crate::sfc::{BANKS, CENTRAL_BANK, DEPOSITS, HOUSEHOLDS, LOANS, LedgerView};
 
-fn mortgaged() -> EconWorld {
+pub(super) fn mortgaged() -> EconWorld {
     let mut w = world();
     switch(&mut w, "section.housing", 1.0).unwrap();
     w
 }
 
 /// Country `c`'s mortgages in the books of its banks, which its provinces' households owe.
-fn owed(w: &EconWorld, c: usize) -> i128 {
+pub(super) fn owed(w: &EconWorld, c: usize) -> i128 {
     let banks = w.banks.as_ref().unwrap();
     let held: i128 = banks.books[c].as_ref().unwrap().mortgages.iter().sum();
     let debt: i128 = (banks.homes.debt.iter().enumerate())
@@ -26,7 +26,7 @@ fn owed(w: &EconWorld, c: usize) -> i128 {
 }
 
 /// Homes in country 0 are worth `times` as much from now on: prices move at once and the income that carries them with them.
-fn worth(w: &mut EconWorld, times: f64) {
+pub(super) fn worth(w: &mut EconWorld, times: f64) {
     let inp = Arc::clone(&w.inputs);
     let housing = w.housing.as_mut().unwrap();
     for i in (0..inp.n_provinces()).filter(|&i| inp.country_of(i) == 0) {

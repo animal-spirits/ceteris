@@ -376,7 +376,10 @@ and equity at `c_a / 2` against it; no balance moves. Everywhere in Banks `W_a =
 3. In system 236, after prices move: `V_r = M_r0 v_r / v_r0` the debt that the homes of the base carry now, `v_r` the consumer price level times `exp(q_r)`, base the first month; `R_r += (1 - (1 - P246)^(1/12)) (V_r - R_r)`, `R_r = M_r0` at the start. The province asks for `(1 - (1 - P244)^(1/12)) (H_r V_r - M_r)`, or repays it by the money its pops hold.
 4. Archetypes lend as in step 6 of Banks, at most `2 (E_a / m - W_a)`, and nothing while `F_a > 0`; loans go to the province's pops by income, flow LOAN, and count as receipts of the consumption rule. The pops of the country pay in the net rise by the money they hold, or get back a net fall by population, flow DEPOSIT, which moves the rule's carried balance.
 
-Limits on loan to value and debt to income are not built. Tests: `housing.rs`, `world/tests/rfc0611.rs`, `world/tests/rfc0612.rs`.
+5. `mortgage_limit.<country>` sets `D_c` in [0, 0.25] (0 until set; ADRs 1077 to 1079). A new mortgage is `n = 1 - P247 D_c` of its size without it, and the loans in place `s_c += (1 - (1 - P246)^(1/12)) (n - s_c)`, 1 at the start. In step 3 `R_r` moves toward `n V_r`, the
+   gap closes toward `s_c H_r V_r`, `s_c` of the month before, and `M_r` moves with `s_c` on top. In Housing `f_r` falls by `P248 D_c`.
+
+A limit on debt over income is not built. Tests: `housing.rs`, `world/tests/rfc0611.rs`, `world/tests/rfc0612.rs`, `world/tests/rfc0613.rs`.
 
 **Sovereign debt (9.4; ADR 0043).** Spread `s = f(debt / revenue, deficit, foreign-currency
 share, reserves, institutions, default history, lender of last resort)` tied to the default
@@ -511,6 +514,7 @@ none changes after seeing results without an RFC (development laws).
 | P237 to P239 | House price: elasticities to income and homes a head; fall per unit of the real mortgage rate | 1.6, 1.1, 2.3 (ADR 1069) | literature |
 | P241, P242 | House price: part of a month's change that carries on; part of the gap that closes in a month | 0.985, 0.0016 (ADR 1070) | literature |
 | P244 to P246 | Mortgages: gap closed in a year; lost in a year per unit of negative equity; made anew in a year | 0.066, 0.178, 0.35 (ADRs 1074, 1076) | literature, data |
+| P247, P248 | Mortgage limit: fall of a new mortgage and of what people would pay per point | 1.33, 0.9 (ADRs 1078, 1079) | literature |
 | P173, P174, P217 | Public capital elasticity 0.106; efficiency, constant; yearly speed 0.07 | ADRs 0042, 0977 to 0979 | literature, data, literature |
 | P218, P222 | Yearly share of the gap to its capital target a bank closes; loan premium per unit of the gap | 0.345 (ADR 1022); 0.161 (ADR 1028) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |

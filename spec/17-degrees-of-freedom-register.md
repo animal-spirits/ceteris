@@ -237,6 +237,8 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P244 | Share of the gap between households' mortgages and what their homes carry that closes in a year (9.10, ADR 1074) | Housing | 0.066 | 3.3 cents of spending a year per dollar of home value, United States, 1990 to 2017 (Guren, McKay, Nakamura and Steinsson 2021), over a mortgage of half the value | Literature | literature | 0 | 1.0 |
 | P245 | Mortgages lost in a year per unit that homes are worth less than when the loans were made (9.10, ADR 1076) | Finance | 0.178 | With P246, the charge-off rate on home mortgages of United States commercial banks, 2000 to 2013 (Federal Reserve), on the Case-Shiller national index, R2 0.87 | Data | data | 0 | 1.0 |
 | P246 | Mortgages made anew in a year (9.10, ADR 1076) | Finance | 0.35 | As P245 | Data | data | 0 | 1.0 |
+| P247 | Fall in the size of a new mortgage per unit of a home's value that a limit takes off what may be lent on it (9.10, ADR 1078) | Housing | 1.33; range 1.0 to 1.9 | Household credit falls 0.46% a point in a year, the mean of 68 tightenings in 58 countries, 2000 to 2016 (Alam and others 2019), over P246 | Literature | literature | 0 | 1.0 |
+| P248 | Fall of what people would pay for a home, a log, per unit of the same (9.10, ADR 1079) | Housing | 0.9; range 0.2 to 1.6 | Ireland, boom and bust (Lyons 2018); range from Arigoni, McCann and Yao (2022) | Literature | literature | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 

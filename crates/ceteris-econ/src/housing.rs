@@ -22,6 +22,10 @@ pub const RATE: f64 = 2.3;
 /// (Geng 2018).
 pub const SUPPLY: f64 = 0.9;
 
+/// P248, the fall of what people would pay, a log, per unit of a home's value that a limit takes off what may be lent on
+/// it: 9% for 10 points in Ireland's boom and bust (Lyons 2018).
+pub const CREDIT: f64 = 0.9;
+
 /// P240, homes completed in a year over the homes there are, at the base: 1.61 of 112.3 million in the United States in 2000
 /// (HUD, U.S. Housing Market Conditions, winter 2000 and summer 2001).
 pub const RENEWAL: f64 = 0.0143;
@@ -76,9 +80,10 @@ impl Housing {
         }
     }
 
-    /// One month, on each province's real income, its people and its real mortgage rate. The
+    /// One month, on each province's real income, its people, its real mortgage rate and what a limit takes off the part of
+    /// a home's value that may be lent on it. The
     /// first month sets the base. A province with no income or people at the base stays there.
-    pub fn step(&mut self, income: &[f64], persons: &[f64], rate: &[f64]) {
+    pub fn step(&mut self, income: &[f64], persons: &[f64], rate: &[f64], limit: &[f64]) {
         if self.income.is_empty() {
             self.income = income.to_vec();
             self.persons = persons.to_vec();
@@ -94,7 +99,8 @@ impl Housing {
             let earned = (income[r] / base / people).max(FLOOR);
             let paid = INCOME * libm::log(earned)
                 - STOCK * libm::log(self.stock[r] / people)
-                - RATE * (rate[r] - self.rate[r]);
+                - RATE * (rate[r] - self.rate[r])
+                - CREDIT * limit[r];
             self.change[r] = MOMENTUM * self.change[r] + CORRECTION * (paid - self.price[r]);
             self.stock[r] += RENEWAL / 12.0 * (self.starts(r) - self.stock[r]);
             self.price[r] += self.change[r];
@@ -160,11 +166,11 @@ mod tests {
     /// One province whose people from the second month on would pay `gain` more, in logs, and its log price by month.
     fn after(gain: f64, months: usize) -> (Housing, Vec<f64>) {
         let mut h = Housing::new(0, vec![1.0]);
-        h.step(&[1.0], &[1.0], &[0.0]);
+        h.step(&[1.0], &[1.0], &[0.0], &[0.0]);
         let income = [libm::exp(gain / INCOME)];
         let price = (0..months)
             .map(|_| {
-                h.step(&income, &[1.0], &[0.0]);
+                h.step(&income, &[1.0], &[0.0], &[0.0]);
                 h.price[0]
             })
             .collect();
@@ -210,12 +216,13 @@ mod tests {
     #[test]
     fn people_and_rates_move_prices() {
         let mut h = Housing::new(0, vec![1.0; 4]);
-        h.step(&[1.0; 4], &[1.0; 4], &[0.05; 4]);
+        h.step(&[1.0; 4], &[1.0; 4], &[0.05; 4], &[0.0; 4]);
         for _ in 0..24 {
             h.step(
                 &[1.0, 1.1, 1.0, 0.0],
                 &[1.0, 1.1, 1.0, 0.0],
                 &[0.05, 0.05, 0.06, 0.05],
+                &[0.0; 4],
             );
         }
         assert_eq!(h.price[0], 0.0);

@@ -15,7 +15,7 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the banks section of a snapshot, which follows the consumption one. RFC 0612 gave it a new tag, so earlier
 /// ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F21;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F22;
 
 /// Global systemic, domestic universal, regional savings and cooperative, state-owned, nonbank
 /// lenders (DESIGN 9.11, ADR 0367).
@@ -82,6 +82,14 @@ pub const HOME_BORROWING: f64 = 0.066;
 pub const HOME_LOSSES: f64 = 0.178;
 /// P246, see [`HOME_LOSSES`].
 pub const HOME_RENEWAL: f64 = 0.35;
+
+/// P247, how much smaller a new mortgage is per unit of a home's value that a limit takes off what may be lent on it. With
+/// [`HOME_RENEWAL`], a point off lowers household credit by 0.46% in a year, the mean of 68 tightenings from 2000 to 2016
+/// in 58 countries (Alam and others 2019).
+pub const HOME_LIMIT: f64 = 1.33;
+
+/// The tightest limit a scenario may set: Alam and others measure tightenings of up to 25 points.
+pub const MOST_HOME_LIMIT: f64 = 0.25;
 
 /// One archetype of a country at the start of 2000: a row of `econ_banks`. Rates are annual.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -156,6 +164,10 @@ pub struct Book {
     pub premium: [f64; N_ARCHETYPE],
     /// What the country's regulator adds to the capital ratio that its banks aim for (`capital_buffer.<country>`, RFC 0610).
     pub buffer: f64,
+    /// What a limit takes off the part of a home's value that may be lent on it (`mortgage_limit.<country>`, RFC 0613).
+    pub home_limit: f64,
+    /// The size of the mortgages in place over what they would be without limits.
+    pub home_size: f64,
     /// The policy rate of the book's first month, which `terms` go with.
     pub base_rate: Option<f64>,
 }
@@ -180,6 +192,8 @@ impl Book {
             rolling: [0; N_ARCHETYPE],
             premium: [0.0; N_ARCHETYPE],
             buffer: 0.0,
+            home_limit: 0.0,
+            home_size: 1.0,
             base_rate: None,
         }
     }
@@ -505,7 +519,7 @@ impl Banks {
             for &x in &b.rolling {
                 e.u32(x);
             }
-            e.f64(b.buffer);
+            e.f64s(&[b.buffer, b.home_limit, b.home_size]);
             e.u32(u32::from(b.base_rate.is_some()));
             if let Some(r) = b.base_rate {
                 e.f64(r);
@@ -575,7 +589,10 @@ impl Banks {
             for x in &mut rolling {
                 *x = d.u32()?;
             }
-            let buffer = d.f64()?;
+            let limits = d.f64s()?;
+            let [buffer, home_limit, home_size] = limits[..] else {
+                return Err(DecodeError("bank limits".into()));
+            };
             let base_rate = if flag(d)? { Some(d.f64()?) } else { None };
             let [loans, mortgages, deposits, equity, withdrawn] = amounts;
             books.push(Some(Book {
@@ -590,6 +607,8 @@ impl Banks {
                 rolling,
                 premium,
                 buffer,
+                home_limit,
+                home_size,
                 base_rate,
             }));
         }
