@@ -219,7 +219,9 @@ impl<T: Real> EconWorld<T> {
     /// rebates), the ledger's tick, this tick's income and the flow record. The release world's
     /// `State::begin_tick` and [`crate::systems::gradient_tick`] both run it.
     pub fn open_tick(&mut self) {
-        self.ledger.track(&[WAGE, DIVIDEND, REBATE]);
+        // the pops hold the first accounts, and only their income is read
+        self.ledger
+            .track(&[WAGE, DIVIDEND, REBATE], self.inputs.n_pops());
         if let Some(from) = self.scratch.money_scaled.take() {
             // a money_scale edit's postings at this tick's boundary are this tick's (ADR 0909)
             self.ledger.begin_tick_carrying(MONEY_SCALE, from);
