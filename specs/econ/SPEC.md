@@ -1206,8 +1206,8 @@ at E4, and the share `b_e` its bank rolled over. In the last month of a quarter,
 - cutoff rise `rho = max(J / (r^e ell), 1)`, at most 1,000 (its limit without surplus), `ell` the firms' lower bound;
 - `M' = M (1 - P219)(1 - F)(1 - (1 - z)(1 - rho^-zeta)) + E` and `J' = J (1 - P219)(1 - F)(1 - (1 - z)(1 - rho^(1 - zeta))) + E`;
 - `E = P220 v0 J ln max(v, 1)`, `v = v0 D r^e / J`, `P220 v0 ln v0 = P219` (v0 = 1.432);
-- `D = (R0 + d) / (R^L + d)`, `d = 1 - (1 - P219)^4`; `R` the quarter's mean of the country's cost of capital (money SPEC) less, with monetary policy on, the
-  twelve-month inflation its bank reads, at least 0; `R^L += P231 (R - R^L)`, both `R` of the first quarter at the first step (ADRs 1055, 1056);
+- `D = (R0 + d) / (R^L + d)`, `d = 1 - (1 - P219)^4`; `R` the quarter's mean of the country's real cost of capital, that of the
+  7.4 order rule; `R^L += P231 (R - R^L)`, both `R` of the first quarter at the first step (ADRs 1055, 1056);
 - `ell' = (ell rho)^(1 - E / M')`; zombies `b + (1 - b) z (1 - rho^-zeta)`;
 - closures `k = (1 - (1 - P219)(1 - (1 - z)(1 - rho^(1 - zeta)))) / P219`, which scale the banks' ordinary loan losses (ADR 1052).
 

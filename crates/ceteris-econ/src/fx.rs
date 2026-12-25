@@ -12,12 +12,13 @@
 //! 0622's rule has the excess return ln(1 + Gamma_c q_c e_c(t-1) / (1 + i*)), so the two agree to
 //! first order in Gamma_c Q_c only where i* = 0 and e_c(t-1) = e_c(0). The rate is positive at every position and
 //! does not read its own last value. Rates are monthly: the policy rates of system 230 are
-//! annual and enter divided by 12; without monetary policy they are 0.
+//! annual and enter less the trend of the currency's prices, divided by 12, since e_c is measured
+//! against the two price trends (RFC 0606); without monetary policy they are 0.
 
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
 
 use crate::currency::Currencies;
-use crate::monetary::Regime;
+use crate::monetary::{Policy, Regime};
 use crate::world::{EconWorld, RESERVES, to_numeraire_wide};
 
 /// Whether `y` can scale P184: finite and positive.
@@ -159,8 +160,10 @@ pub fn step(w: &mut EconWorld) {
     };
     let bank_of = cur.bank_country();
     let numeraire = cur.numeraire as usize;
-    let annual = |w: &EconWorld, c: usize| w.monetary.as_ref().map_or(0.0, |p| p.rates[bank_of[c]]);
-    let i_star = annual(w, numeraire) / 12.0;
+    let monthly = |m: &Option<Policy>, bank: usize| {
+        (m.as_ref()).map_or(0.0, |p| (p.rates[bank] - p.trend(bank)) / 12.0)
+    };
+    let i_star = monthly(&w.monetary, bank_of[numeraire]);
     let y = nominal_output(w);
     let cur = w.currencies.as_mut().expect("checked");
     let parity_of = |regime: Regime, of_country: &[u32], e: &[f64]| match regime {
@@ -212,7 +215,7 @@ pub fn step(w: &mut EconWorld) {
             );
             let gamma_c = fx.gamma / y[c];
             let q = to_numeraire_wide(w.ledger.money_wide(cur.financier[c]));
-            let i_c = w.monetary.as_ref().map_or(0.0, |p| p.rates[bank] / 12.0);
+            let i_c = monthly(&w.monetary, bank);
             let e = rate(cur.m[c], i_star, i_c, gamma_c, q);
             // the rule is positive at every position; what is left to refuse is a rate outside
             // f64: a premium that carries the rate itself past about 1e308 or below about

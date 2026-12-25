@@ -6298,3 +6298,15 @@ rows = "1057"
 topic = "[Entrants are not charged the cost of starting: their capital is already in the cell's orders and what is left would cost a sector about 0.1% of its output a year in the largest entry seen; P52 is not used (#535)](../rfcs/0605-interest-rates-and-entry.md)"
 sections = "7.4"
 status = "accepted"
+
+[[entry]]
+rows = "1058"
+topic = "[Prices are measured against a trend at the inflation target of the bank that sets the country's rate, so inflation is pi* plus the model's own price change over twelve months and an economy at rest keeps its neutral rate; prices before the run were level; amends ADRs 0882 and 1038 (#1818)](../rfcs/0606-prices-on-the-target-trend.md)"
+sections = "9.2, 9.3"
+status = "accepted"
+
+[[entry]]
+rows = "1059"
+topic = "[The trend enters every rule that sets a nominal rate against prices: expected inflation in the real cost of capital of investment and entry (none taken off without a central bank), and each currency's rate less its own trend in the exchange-rate rule (#1818)](../rfcs/0606-prices-on-the-target-trend.md)"
+sections = "7.4, 9.2, 9.3"
+status = "accepted"

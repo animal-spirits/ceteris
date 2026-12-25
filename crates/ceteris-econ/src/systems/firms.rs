@@ -55,13 +55,7 @@ pub fn firms(w: &mut EconWorld, tick: u32) {
         let book = w.banks.as_ref().and_then(|b| b.books[c].as_ref());
         forbearance[e] = book.map_or(0.0, |b| b.zombie_share());
     }
-    // without a central bank no nominal rate answers inflation, so the real rate is the spread alone
-    let mut cost = policy::cost_of_capital(w);
-    if let Some(m) = &w.monetary {
-        for (c, r) in cost.iter_mut().enumerate() {
-            *r = (*r - m.inflation(c)).max(0.0);
-        }
-    }
+    let cost = real_cost_of_capital(w);
     let country: Vec<usize> = (inp.enterprises.province.iter())
         .map(|&i| inp.country_of(i as usize))
         .collect();

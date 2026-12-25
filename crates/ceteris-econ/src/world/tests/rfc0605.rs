@@ -1,4 +1,5 @@
-//! The tests of RFC 0605: interest rates discount what a new firm is worth.
+//! The tests of RFC 0605, interest rates discount what a new firm is worth, and RFC 0606, prices at rest are inflation at the
+//! target.
 
 use super::*;
 use crate::sections::switch;
@@ -64,5 +65,37 @@ fn entrants_rates_survive_a_snapshot() {
         let w = run(w.clone(), ticks);
         let (_, back) = round_trip(&w);
         assert_eq!(back.firms, w.firms);
+    }
+}
+
+/// Two currencies at rest whose banks have targets of 2% and 6%: each keeps its opening rate, the real cost of capital is
+/// the same in both, and neither currency falls against the other (RFC 0606).
+#[test]
+fn an_economy_at_rest_keeps_its_rates_and_its_currency() {
+    let mut w = floating(world()).with_currencies(vec![0, 1, 2, 3]);
+    if let crate::monetary::Regime::Float(rule) = &mut w.monetary.as_mut().unwrap().banks[1].regime
+    {
+        rule.pi_star = 0.06;
+    }
+    w = w.with_fx(0.1, 12.0);
+    let opening = [0.04, 0.08];
+    // prices held at the level the first month sees, so only the rules move the rates
+    let level = vec![1.0; w.inputs().n_countries()];
+    let m = w.monetary.as_mut().unwrap();
+    for _ in 0..24 {
+        m.step(&level, &level, &level);
+        for (c, want) in opening.iter().enumerate() {
+            assert!(
+                (m.rates[c] - want).abs() < 1e-12 || m.months == 0,
+                "{:?}",
+                m.rates
+            );
+        }
+    }
+    let real = |c: usize| crate::systems::real_cost_of_capital(&w)[c];
+    assert!((real(0) - real(1)).abs() < 1e-12);
+    crate::fx::step(&mut w);
+    for (c, e) in w.currencies.as_ref().unwrap().e.iter().enumerate() {
+        assert!((e - 1.0).abs() < 1e-9, "currency {c}: {e}");
     }
 }

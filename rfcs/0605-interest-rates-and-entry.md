@@ -17,7 +17,7 @@ A firm's surplus lasts until the firm dies, a share `d = 1 - (1 - P219)^4 = 9.6%
 
 Options:
 
-- A. `v = v0 (r^e / J) (R0 + d) / (R^L + d)`, `R^L` the real rate entrants discount at (D2) and `R0` its value in the first quarter. `R` is the cost of capital of the 7.4 order rule (policy rate, credit spread, equity premium, corporate tax and the premium of banks short of capital) less the inflation of the last twelve months, as the central bank measures it (RFC 0595) and as Holston, Laubach and Williams measure their real rate, not below 0. The model's expected inflation would not do: it starts at 0, while the opening policy rate has the target inflation in it. Without a central bank no nominal rate answers inflation, and `R` is the spread alone.
+- A. `v = v0 (r^e / J) (R0 + d) / (R^L + d)`, `R^L` the real rate entrants discount at (D2) and `R0` its value in the first quarter. `R` is the real cost of capital that the 7.4 order rule uses: policy rate, credit spread, equity premium, corporate tax and the premium of banks short of capital, less the inflation the country expects, not below 0 (RFC 0606).
 - B. Leave it out. Tight money and thin banks then slow investment but never the birth of firms.
 
 Recommendation: A. It adds no parameter, uses the rate that investment already uses, and is exactly 1 where no rate moves.
@@ -58,14 +58,12 @@ CI pack, `section.monetary` and `section.entry_exit` on, a one-point rise of the
 
 | Month | Short rise (half-life 3 months): rate, points | Entrants | Size of the firms | Lasting rise: rate, points | Entrants | Size of the firms |
 |---|---|---|---|---|---|---|
-| 15 | +0.63 | -2.6% | -0.1% | +1.0 | -3.2% | -0.1% |
-| 18 | +0.31 | -3.3% | -0.2% | +1.0 | -5.6% | -0.3% |
-| 24 | +0.08 | -2.6% | -0.3% | +1.0 | -8.6% | -0.7% |
-| 36 | -0.01 | -0.9% | -0.4% | +1.0 | -11.1% | -1.8% |
+| 15 | +0.63 | -2.8% | -0.1% | +1.0 | -3.4% | -0.1% |
+| 18 | +0.32 | -3.4% | -0.2% | +1.0 | -6.0% | -0.2% |
+| 24 | +0.08 | -2.8% | -0.3% | +1.0 | -9.2% | -0.7% |
+| 36 | 0.00 | -0.8% | -0.4% | +1.0 | -11.2% | -1.7% |
 
-The short rise stays between Read's insignificant 0.9% on entrants and Gamber's 2.6% on all establishments.
-
-The run without a rise is not at rest: entrants are worth 12% more after three years. The central banks of the model see no inflation where their target is 2%, and hold real rates 1.7 points under neutral for good. That is not this rule's doing, and the 7.4 order rule has it too. #1818 fixes it for both.
+Without a rise nothing moves: rates, entry and firms stay at the base. The short rise stays between Read's insignificant 0.9% on entrants and Gamber's 2.6% on all establishments.
 
 ## Tests
 
