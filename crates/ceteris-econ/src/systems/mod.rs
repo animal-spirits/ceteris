@@ -317,28 +317,46 @@ pub(crate) fn split(
     out: &mut Vec<i64>,
 ) {
     let total: i128 = total.into();
-    out.clear();
     let n = weights.len();
     let sum: f64 = weights.clone().sum();
-    let (mut cum, mut paid) = (0.0, 0i128);
-    for (j, w) in weights.enumerate() {
-        // Cumulative rounding: each `upto` is monotone in `cum`, so with weights >= 0 every part
-        // is >= 0 and the parts sum to `total` exactly, at any size (#1451).
+    // Cumulative rounding: each `upto` is monotone in `cum`, so with weights >= 0 every part
+    // is >= 0 and the parts sum to `total` exactly, at any size (#1451).
+    let shares = weights.scan(0.0, |cum, w| {
         assert!(w >= 0.0, "split: weight {w} is not a non-negative number");
-        cum += w;
+        *cum += w;
+        Some(if sum > 0.0 { *cum / sum } else { 0.0 })
+    });
+    out.clear();
+    // an f64 holds a total to 2^53 and its parts exactly, and `i64` their sums
+    if let Some(total) = i64::try_from(total)
+        .ok()
+        .filter(|t| t.unsigned_abs() <= 1 << 53)
+    {
+        let (whole, mut paid) = (total as f64, 0);
+        for (j, share) in shares.enumerate() {
+            let upto = if j + 1 == n {
+                total
+            } else {
+                (whole * share).round_ties_even() as i64
+            };
+            out.push(upto - paid);
+            paid = upto;
+        }
+        return;
+    }
+    let mut paid = 0i128;
+    for (j, share) in shares.enumerate() {
         let upto = if j + 1 == n {
             total
-        } else if sum > 0.0 {
+        } else {
             // Above 2^53 `total as f64` can round past `total`; the clamp keeps each part's
             // sign that of `total` and changes nothing below 2^53.
-            let upto = (total as f64 * (cum / sum)).round_ties_even() as i128;
+            let upto = (total as f64 * share).round_ties_even() as i128;
             if total >= 0 {
                 upto.min(total)
             } else {
                 upto.max(total)
             }
-        } else {
-            0
         };
         out.push(
             i64::try_from(upto - paid)
