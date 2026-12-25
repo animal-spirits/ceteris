@@ -6479,3 +6479,15 @@ rows = "1087"
 topic = "[section.local_refill joins the configuration of the rate-shock gate, whose shock, windows and criteria do not change, and goes on by default when the goldens are next approved (#1188)](../rfcs/0618-slow-refill-of-local-goods-by-default.md)"
 sections = "8.2, 14"
 status = "accepted"
+
+[[entry]]
+rows = "1088"
+topic = "[On top of the orders of ADR 0689, enterprises order the change of the capital they want, P211 times the log fall of the user cost and P254 = 0.20 times the log rise of expected output, P253 = 58% of the way a year, over the investment rate P255 = 0.173 of the study behind them: P211 is the elasticity of capital and had been put on each quarter's orders (Chirinko, Fazzari and Meyer 1999); extends ADRs 0689 and 0690 (#1837)](../rfcs/0619-capital-that-follows-its-cost.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1089"
+topic = "[That part reads a real cost of capital that closes P231 of its gap to the current one each quarter, as long yields do, plus the premium that lenders ask, at once (#1837)](../rfcs/0619-capital-that-follows-its-cost.md)"
+sections = "7.4"
+status = "accepted"
