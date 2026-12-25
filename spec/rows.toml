@@ -6442,3 +6442,15 @@ rows = "1081"
 topic = "[The P5b gate reports crisis starts per country and year over twenty years from 2000 without a scenario, all of finance on, beside those of the same countries and of all 165 in the database (#217)](../rfcs/0614-crisis-frequencies.md)"
 sections = "9.13, 9.14, 15.7"
 status = "accepted"
+
+[[entry]]
+rows = "1082"
+topic = "[The debt that an enterprise aims for falls by P249 = 15% per point that its banks add to their loan rate for want of capital, from the loans and rates of the Macroeconomic Assessment Group's models (2010); extends ADR 1040 (#575)](../rfcs/0615-dear-credit.md)"
+sections = "9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1083"
+topic = "[An enterprise takes P250 = 0.33 of the credit that its banks withhold in a quarter off its next orders, by a higher rate, for want of capital or after a run, and puts it back as the credit returns (Greenwald, Krainer and Paul 2024) (#575)](../rfcs/0615-dear-credit.md)"
+sections = "7.4, 9.11, 17.1"
+status = "accepted"

@@ -343,17 +343,18 @@ an enterprise's negative balance; archetypes share a country's loans, overdrafts
 4. What a bank then lacks sets `q_a = P222 max(c_a - E_a / W_a, beta)` (ADRs 1028 and 1068). `sum_a share_a q_a` is added to P212's credit spread in the cost of capital (ADR 1029).
 5. Dividends join the profit pool before corporate tax, outlays after it. ADR 0112's write-off against pops stays for countries without a book.
 6. With capital on, at the end of system 234 (ADRs 1040 to 1042): `V_e` is the value of enterprise e's capital at its buyer prices, `lambda_e = L_e / V_e` of the first month, and e asks for or
-   repays `(1 - (1 - P225)^(1/12)) (lambda_e V_e - L_e)`. Archetype a lends the demand times its 2000 share, at most `E_a / m - W_a` after repayments, and enterprises get what is lent in proportion to what they
+   repays `g (exp(-P249 q) lambda_e V_e - L_e)`, `g = 1 - (1 - P225)^(1/12)` and `q = sum_a share_a q_a` (ADR 1082). Archetype a lends the demand times its 2000 share, at most `E_a / m - W_a` after repayments, and enterprises get what is lent in proportion to what they
    asked. Deposits `T_a` move with the loans, then fall by the archetype's idle money `max(E_a + T_a - L_a, 0)` (ADR 1053). Pops pay in the net rise of the deposits, by money held, and get back a net fall, by population. Flows LOAN and DEPOSIT, no row of the transactions-flow matrix.
 7. Each month `min(max(-B_e, 0), I_e)` is investment not covered, `B_e` the balance before payouts and `I_e` the value of the work put in place. From the order rule's fifth refresh the quarter's sum over the
-   quarter's work is taken off the next orders (ADR 1043).
+   quarter's work is taken off the next orders (ADR 1043). `S_e`, 0 at the start, is the credit withheld: with `F = L_e + S_e` before step 6, `S_e = max(F + max(g (lambda_e V_e - F), -F) - L_e, 0)` after it, and `D_e` its rise over the quarter.
+   What comes off is the larger of the uncovered sum and `P250 D_e`, or `P250 D_e` alone, either sign, where nothing is uncovered; orders stay within 0 and twice the rule's (ADR 1083).
 
 8. Runs, at the start of system 234. A bank with `(E_a - X_a + R_a) / (W_a - X_a) < (1 - P232) (c_a - beta)` after step 3 (`W_a` net of its write-offs) and `F_a = 0` is run when a uniform on stream (kind 0x5202, entity c), one for all banks of the country, is below `1 - (1 - P233)^(1/12)`; then
    `F_a = P234 T_a` and the event `(234, 1)` is logged, subject c, value a. `F_a` is the part of `T_a` that households hold on the central bank and it lends to the bank: rows LOANS and DEPOSITS of the central bank carry it and no account moves. While `F_a > 0`
    the bank lends nothing new in step 6 and takes back `min(L_a / P235, F_a)` a month from the enterprises of its country, by what they owe, paid out like any repayment; `F_a` falls by every fall of `T_a` (ADRs 1061 to 1064). Without capital on nothing repays it.
 
 A scale of money, a union entry and a redenomination restate the book with the ledger, the rounding on the largest archetype. Tests: `world/tests/rfc0589.rs`,
-`world/tests/rfc0591.rs`, `world/tests/rfc0597.rs`, `world/tests/rfc0599.rs`, `world/tests/rfc0600.rs`, `world/tests/rfc0603.rs`, `world/tests/rfc0608.rs`, `world/tests/rfc0610.rs`, `banks_switch_on`.
+`world/tests/rfc0591.rs`, `world/tests/rfc0597.rs`, `world/tests/rfc0599.rs`, `world/tests/rfc0600.rs`, `world/tests/rfc0603.rs`, `world/tests/rfc0608.rs`, `world/tests/rfc0610.rs`, `world/tests/rfc0615.rs`, `banks_switch_on`.
 
 **Contagion (9.11, not built).** Up to five archetypes per state with risk-weighted capital,
 leverage and liquidity ratios; lending tightens as buffers shrink and eligibility terms push
@@ -517,6 +518,7 @@ none changes after seeing results without an RFC (development laws).
 | P247, P248 | Mortgage limit: fall of a new mortgage and of what people would pay per point | 1.33, 0.9 (ADRs 1078, 1079) | literature |
 | P173, P174, P217 | Public capital elasticity 0.106; efficiency, constant; yearly speed 0.07 | ADRs 0042, 0977 to 0979 | literature, data, literature |
 | P218, P222 | Yearly share of the gap to its capital target a bank closes; loan premium per unit of the gap | 0.345 (ADR 1022); 0.161 (ADR 1028) | literature |
+| P249, P250 | Fall of an enterprise's debt target per unit of its banks' premium; investment given up per unit of credit withheld | 15 (ADR 1082); 0.33 (ADR 1083) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
 | P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |
 | P175, P176 | Restructuring options and CAC holdout reduction; reputation period | ADR 0043 | free, calibrated |
