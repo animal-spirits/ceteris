@@ -1280,7 +1280,8 @@ fn government_budget_equals_its_ledger_postings_every_tick() {
             let from_mines = received(&[TAX], &mines, gov);
             assert!(from_mines >= b.revenue[ROYALTIES]);
             assert_eq!(b.revenue[SEIGNIORAGE], 0);
-            assert_eq!(b.interest, (debt[c] as f64 * 0.004).round() as i128);
+            let rate = w.fiscal.as_ref().unwrap().interest_rate[c];
+            assert_eq!(b.interest, (debt[c] as f64 * rate).round() as i128);
             interest += b.interest;
             for (s, r) in seen.iter_mut().zip(&b.revenue) {
                 *s += r;
@@ -4231,4 +4232,5 @@ mod rfc0602;
 mod rfc0603;
 mod rfc0605;
 mod rfc0608;
+mod rfc0609;
 mod rfc0610;

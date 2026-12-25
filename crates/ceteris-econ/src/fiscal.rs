@@ -9,9 +9,9 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the fiscal section of a snapshot, which follows the monetary one. The third version
 /// holds each country's spending shares and interest rate, the extractive goods (RFC 0545, ADR
-/// 0970), the reference rates, the monthly transfers (RFC 0575) and public capital (RFC
-/// 0577); earlier ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F13;
+/// 0970), the reference rates, the monthly transfers (RFC 0575), public capital (RFC
+/// 0577) and the rates that interest on the debt started from (RFC 0609); earlier ones are refused.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F16;
 
 /// Personal income, payroll and social contributions, VAT and sales, corporate, taxes on
 /// international trade, excises other than system 233's wedges, resource royalties, seigniorage.
@@ -119,8 +119,11 @@ pub struct Government {
     pub public_elasticity: f64,
     /// Capacity spending per instrument as a share of GDP, held for the run.
     pub capacity_spend: [f64; N_REVENUE],
-    /// Per country, interest per tick on the debt (ADR 0889, #546).
+    /// Per country, interest per tick on the debt (ADR 0889). With monetary policy on it follows the policy rate
+    /// ([`Government::renew_debt`]).
     pub interest_rate: Vec<f64>,
+    /// Per country, `interest_rate` and the annual policy rate in the first month with monetary policy on; empty before.
+    pub opening_rates: Vec<[f64; 2]>,
     /// The goods whose producers pay royalties, in ascending order (ADR 0970).
     pub extractive: Vec<usize>,
     /// Per country, what E4 has collected this tick for system 232's budget: corporate tax,
@@ -206,6 +209,7 @@ impl Government {
             public_elasticity: PUBLIC_CAPITAL_ELASTICITY,
             capacity_spend,
             interest_rate: vec![interest_rate; n_countries],
+            opening_rates: Vec::new(),
             extractive: Vec::new(),
             collected: vec![[0; N_REVENUE]; n_countries],
             one_off: vec![0; n_countries],
@@ -282,6 +286,24 @@ impl Government {
         }
     }
 
+    /// A month of new debt in place of old (RFC 0609): the interest on each country's debt closes [`DEBT_RENEWAL`] a year of its gap to
+    /// the rate it started from plus the change of the policy rate since, `policy` annual, never below 0.
+    pub fn renew_debt(&mut self, policy: &[f64]) {
+        if self.opening_rates.is_empty() {
+            self.opening_rates = (self.interest_rate.iter().zip(policy))
+                .map(|(&r, &p)| [r, p])
+                .collect();
+        }
+        let renewed = 1.0 - libm::pow(1.0 - DEBT_RENEWAL, 1.0 / 12.0);
+        for ((rate, [r0, p0]), p) in (self.interest_rate.iter_mut())
+            .zip(&self.opening_rates)
+            .zip(policy)
+        {
+            let new = (r0 + (p - p0) / 12.0).max(0.0);
+            *rate += renewed * (new - *rate);
+        }
+    }
+
     /// One tick: set the bases the tick measured (`None` leaves an instrument's base as it is),
     /// collect, add what E4 collected, spend, pay interest on `debt` (each country's at the
     /// start of the tick, ADR 0871), set next month's purchases aside with what this month's left ([`Government::keep_unspent`]), then update capacity. Returns each country's budget for the
@@ -354,6 +376,7 @@ impl Government {
         e.count(self.fiscal.len());
         e.f64s(self.spending_share.as_flattened());
         e.f64s(&self.interest_rate);
+        e.f64s(self.opening_rates.as_flattened());
         e.f64s(self.reference_rate.as_flattened());
         e.i64s(&self.transfer);
         e.f64(self.public_elasticity);
@@ -397,6 +420,8 @@ impl Government {
         let shares = d.f64s()?;
         let (spending_share, rest) = shares.as_chunks::<N_SPENDING>();
         let interest_rate = d.f64s()?;
+        let opening = d.f64s()?;
+        let (opening_rates, half) = opening.as_chunks::<2>();
         let rates = d.f64s()?;
         let (reference_rate, odd) = rates.as_chunks::<N_REVENUE>();
         let transfer = d.i64s()?;
@@ -406,7 +431,10 @@ impl Government {
             reference_rate.len(),
             transfer.len(),
         ];
-        if lengths != [n; 4] || !rest.is_empty() || !odd.is_empty() {
+        if lengths != [n; 4]
+            || ![0, n].contains(&opening_rates.len())
+            || ![rest, odd, half].iter().all(|x| x.is_empty())
+        {
             return Err(DecodeError("fiscal columns by country".into()));
         }
         let public_elasticity = d.f64()?;
@@ -487,10 +515,15 @@ impl Government {
             public_elasticity,
             capacity_spend,
             interest_rate,
+            opening_rates: opening_rates.to_vec(),
             extractive,
         })
     }
 }
+
+/// P236, the part of its debt that a government renews in a year at the going rate: 34.8% of the marketable debt of the United
+/// States in private hands was due within a year in 2000 (Economic Report of the President 2007, Table B-88; ADR 1066).
+pub const DEBT_RENEWAL: f64 = 0.35;
 
 /// P173, the elasticity of output to public capital with labour and private capital held: the mean
 /// of 578 estimates in 68 studies (Bom and Ligthart 2014; ADR 0978).
