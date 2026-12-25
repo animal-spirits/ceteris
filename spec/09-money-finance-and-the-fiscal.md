@@ -119,7 +119,9 @@ Each asset class supplies the demand system with a fundamental anchor and a prem
 | Exchange rates | Cleared jointly in 9.9; pegs and bands defended per 9.2 | Limited risk-bearing capacity of financiers; dollar convenience yield | Gabaix and Maggiori (2015); Jiang, Krishnamurthy and Lustig (2021) |
 | Commodities | Physical balance and competitive storage (15.7) | Small financial-investor demand | Deaton and Laroque (1992) |
 
-Housing is the one market cleared outside the demand system: each province clears owner and landlord demand against a slowly adjusting stock, and mortgages link it back to bank balance sheets.
+Housing is the one market priced outside the demand system, and mortgages link it back to bank balance sheets.
+
+With `section.housing` on, over the order rule of 7.4, each province has a house price relative to consumer prices and to the base. What its people would pay rises with real income a head at P237, falls with homes a head at P238 and by P239 per unit of the real mortgage rate (ADR 1069). The price carries P241 of a month's change into the next and closes P242 of the gap to what people would pay, so it overshoots as prices do in the data (ADR 1070). Building relative to the base is the price to the power P171, and the homes follow at P240 a year (ADR 1071). Of the structures that the enterprises of the good Services order, the part that is homes, P243 of GDP at the base, follows the building of homes in place of the order rule (ADR 1072). Mortgages, their losses and what they add to spending are not built yet.
 
 ### 9.11 Banks, contagion and the safety net
 

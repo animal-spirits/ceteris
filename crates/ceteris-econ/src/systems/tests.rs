@@ -14,7 +14,8 @@ fn the_schedule_runs_quarterly_and_annual_systems_on_their_months() {
     let at = |id: u16| ids.iter().position(|&x| x == id).expect("system scheduled");
     let def = |id: u16| &s.systems()[at(id)];
     assert_eq!(def(243).cadence, Cadence::Quarterly);
-    assert_eq!(at(243), at(234) + 1);
+    assert_eq!(at(236), at(234) + 1);
+    assert_eq!(at(243), at(236) + 1);
     assert_eq!(def(223).cadence, Cadence::Annual { month: 0 });
     assert_eq!(at(223) + 1, at(220));
     assert_eq!(at(223), at(209) + 1);

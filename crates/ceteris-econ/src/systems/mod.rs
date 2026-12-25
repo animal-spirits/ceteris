@@ -63,6 +63,7 @@ mod e2_produce;
 mod e3_demand;
 mod e4_distribute;
 mod firms;
+mod housing;
 mod policy;
 mod population;
 mod reprice;
@@ -77,6 +78,7 @@ pub use e2_produce::*;
 pub use e3_demand::*;
 pub use e4_distribute::*;
 pub use firms::*;
+pub use housing::*;
 pub use policy::*;
 pub use population::*;
 pub use reprice::*;
@@ -149,6 +151,7 @@ pub fn schedule() -> Schedule<EconWorld> {
             banking::bank_runs(w, ctx);
             investment(w)
         }),
+        def(236, "housing", |w, _| housing(w)),
         at(243, "investment_order", Cadence::Quarterly, |w, _| {
             investment_order(w)
         }),

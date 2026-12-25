@@ -343,6 +343,8 @@ pub struct EconWorld<T: Real = f64> {
     /// Firm entry and exit of system 244 (RFC 0590); `None` is off. Its section is tagged and after
     /// the banks one.
     pub firms: Option<crate::entry_exit::Firms>,
+    /// House prices and homes by province (system 236, RFC 0611); `None` with `section.housing` off.
+    pub housing: Option<crate::housing::Housing>,
     /// Whether enterprises refill their stock of local goods over months, not in one (RFC 0602,
     /// `section.local_refill`).
     pub gradual_refill: bool,

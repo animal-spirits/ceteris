@@ -361,10 +361,14 @@ risky sales. Four channels resolved inside the monthly fixed-point loop: direct 
 sales on common holdings, funding runs (built: step 8 above), the sovereign-bank loop. Margin-constrained leverage per ADR 0233. Safety-net
 levers per 9.11 and ADR 0229 state-triggered rules.
 
-**Housing (ADR 0040).** Supply elasticity per province from land unavailability and regulation
-(P171); mortgage demand per wealth bracket capped by the binding of LTV, LTI and DSTI limits
-(macroprudential levers, binding share reported); investor demand responds to expected gains
-under extrapolative expectations (9.13), share of purchases P172.
+**Housing (9.10; ADRs 0040, 1069 to 1072; `housing.rs`, `systems/housing.rs`).** `section.housing` opens, over the order rule, for each province r a log price `q_r = 0`, its last change `d_r = 0` and homes `H_r = 1`,
+all relative to the base, which the first month sets: real value added `Y_r`, people `N_r` and the real mortgage rate `i + q - pi`, the policy rate with the banks' premium less expected inflation. Each month, system 236:
+
+1. `f_r = P237 ln(y_r / n_r) - P238 ln(H_r / n_r) - P239 (rate - rate_0)`, `y_r` and `n_r` over the base, `y_r / n_r` at least 0.01.
+2. `d_r = P241 d_r + P242 (f_r - q_r)`, `H_r += P240 / 12 (exp(P171 q_r) - H_r)` at the price before the change, `q_r += d_r`. A province with no value added or people at the base, or no people now, keeps its price.
+3. At system 243, for the enterprise of the good Services in r, the order for structures becomes `(1 - s_r) O + s_r O_0 exp(P171 q_r)` before what it could not pay for comes off, `O` the order rule's, `O_0` its reference and `s_r = min(P243 VA_c / sum O_0, 1)` over the country's Services.
+
+Mortgages, their limits and their losses are not built. Tests: `housing.rs`, `world/tests/rfc0611.rs`.
 
 **Sovereign debt (9.4; ADR 0043).** Spread `s = f(debt / revenue, deficit, foreign-currency
 share, reserves, institutions, default history, lender of last resort)` tied to the default
@@ -429,9 +433,9 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | 232 | fiscal collection and spending | monthly | Base (wages, employment, pop spending), kappa, rules, the government account's balance (debt) | government ledger account, pop accounts, kappa, K_g (corporate tax: E4 writes the profit pools and the government account); with population's education progression on, the tick's education spending and students added to its drivers (`specs/pop/SPEC.md` A3, #1647) | after 230 |
 | 233 | energy policy (C3, ADR 0278) | monthly | units bought (T2b orders, E2 draws, T3 local purchases), wedges | government account, pop and enterprise accounts | after 232 |
 | 234 | investment (D1, capital pipeline; draws the stages' goods from the enterprise's stock, ADR 0615) | monthly | orders, enterprise goods | pipeline, K | after 233 |
-| 243 | investment order (the 7.4 order rule's refresh, RFC 0477; ADR 0790) | quarterly (`tick % 3 == 2`) | the quarter's sums of 234, area expected inflation | orders for the next three ticks, the rule's expectations and references | right after 234 |
+| 243 | investment order (the 7.4 order rule's refresh, RFC 0477; ADR 0790) | quarterly (`tick % 3 == 2`) | the quarter's sums of 234, area expected inflation | orders for the next three ticks, the rule's expectations and references | after 236 |
 | 235 | contagion (the books themselves are stepped inside E4, ADR 1019) | monthly, inside 242's loop | B, P | bank books, runs | with 242 |
-| 236 | housing | monthly | income, credit | prices, mortgages | after 242 |
+| 236 | housing (prices and homes; mortgages not built) | monthly | real value added and people by province, policy rate, banks' premium, expected inflation | house prices, homes; 243 reads the homes started | right after 234 |
 | 237 | sovereign debt | monthly | fiscal, spreads | debt, default, restructuring | after 242 |
 | 238 | flows and risk appetite | monthly | all | positions, risk state | after 237 |
 | 239 | services trade | monthly | incomes | traded services | after 238 |
@@ -495,7 +499,9 @@ none changes after seeing results without an RFC (development laws).
 | P10 | Depreciation by asset class (range widened to 1 to 35%, ADR 0204) | PWT rates | data |
 | P50, P52 | sigma_g by theta class (range 2 to 11, ADR 0202); entry cost f_e | Zipf 1.05; OECD SDBS, Eurostat SBS | literature, data |
 | P03a, P03b, P177, P178 | kappa_r, kappa2, kappa_m, kappa_b (ADRs 0090, 0338) | 0.25 traded and 0.05 local (trade SPEC), set in region, 0.2, 0.3 (derived) | free, calibrated |
-| P171, P172 | Housing supply elasticity map; investor purchase share | ADR 0040 | data, free |
+| P171, P240, P243 | Elasticity of home building to prices; homes completed a year over all homes; home building over GDP | 0.9, 0.0143, 0.048 (ADRs 1071 and 1072) | literature |
+| P237 to P239 | House price: elasticities to income and homes a head; fall per unit of the real mortgage rate | 1.6, 1.1, 2.3 (ADR 1069) | literature |
+| P241, P242 | House price: part of a month's change that carries on; part of the gap that closes in a month | 0.985, 0.0016 (ADR 1070) | literature |
 | P173, P174, P217 | Public capital elasticity 0.106; efficiency, constant; yearly speed 0.07 | ADRs 0042, 0977 to 0979 | literature, data, literature |
 | P218, P222 | Yearly share of the gap to its capital target a bank closes; loan premium per unit of the gap | 0.345 (ADR 1022); 0.161 (ADR 1028) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |

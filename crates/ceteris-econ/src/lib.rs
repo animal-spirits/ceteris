@@ -24,6 +24,7 @@ pub mod fixture;
 pub mod flows;
 pub mod fx;
 pub mod hlw;
+pub mod housing;
 pub mod inputs;
 pub mod investment;
 pub mod investment_rule;

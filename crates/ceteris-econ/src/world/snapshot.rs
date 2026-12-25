@@ -526,6 +526,9 @@ impl Encode for EconWorld {
         if let Some(f) = &self.firms {
             f.encode(e);
         }
+        if let Some(h) = &self.housing {
+            h.encode(e);
+        }
         if self.markets.markdowns {
             e.u32(MARKDOWNS_TAG);
         }

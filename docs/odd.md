@@ -99,11 +99,12 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
     government purchases, transfers and interest; deficits are debt on the government account.
 18. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278).
 19. `investment` (234): advances the capital pipelines.
-20. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order
+20. `housing` (236): each province's stock of homes and their price (RFC 0611).
+21. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order
     rule's refresh of the next quarter's orders.
-21. `firms` (244): firms' return and failures each month, and each quarter the entry and exit of
+22. `firms` (244): firms' return and failures each month, and each quarter the entry and exit of
     firms in every enterprise.
-22. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
+23. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
     where it arose.
 
 Interventions and replay tapes are applied before the systems of their tick (spec 4.4, step 1;

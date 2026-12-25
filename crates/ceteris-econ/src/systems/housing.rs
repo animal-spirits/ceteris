@@ -1,0 +1,23 @@
+//! System 236, house prices and home building (DESIGN 9.10, RFC 0611).
+
+use super::*;
+
+/// System 236 (`specs/money/SPEC.md`, Housing): a month of every province's house price and homes, on its real
+/// value added a head and the mortgage rate less expected inflation ([`crate::housing::Housing::step`]). The order
+/// rule reads the homes started at the quarter's end ([`investment_order`]). A no-op with the section off.
+pub fn housing(w: &mut EconWorld) {
+    if w.housing.is_none() {
+        return;
+    }
+    let (inp, rate) = (&*w.inputs, real_mortgage_rate(w));
+    let n = inp.n_provinces();
+    let own: Vec<u32> = (0..n as u32).collect();
+    let income = output_and_potential_by(w, &own, n).0;
+    let mut persons = vec![0.0; n];
+    for (k, &i) in inp.pops.province.iter().enumerate() {
+        persons[i as usize] += w.people.population[k];
+    }
+    let rate: Vec<f64> = (0..n).map(|i| rate[inp.country_of(i)]).collect();
+    let housing = w.housing.as_mut().expect("checked");
+    housing.step(&income, &persons, &rate);
+}

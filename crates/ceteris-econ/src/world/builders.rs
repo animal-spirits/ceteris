@@ -128,6 +128,7 @@ impl EconWorld {
             consumption: None,
             banks: None,
             firms: None,
+            housing: None,
             gradual_refill: false,
             disease: None,
             demand_base: None,
@@ -579,6 +580,37 @@ impl EconWorld {
             gain,
             inp.n_countries(),
         ));
+    }
+
+    /// Switches house prices and home building (system 236) on over the order rule, every province at its base
+    /// (`section.housing`, RFC 0611). `services` is the good whose enterprises own the homes: the part of a
+    /// country's orders for their structures that is homes makes home building [`DWELLINGS`] of its GDP, at most all of them.
+    ///
+    /// [`DWELLINGS`]: crate::housing::DWELLINGS
+    pub fn open_housing(&mut self, services: usize) {
+        let inp = &*self.inputs;
+        let c = self.capital.as_ref().expect("capital on");
+        let rule = c.rule.as_ref().expect("the order rule on");
+        let nc = inp.n_countries();
+        let (mut gdp, mut orders) = (vec![0.0; nc], vec![0.0; nc]);
+        for (e, &i) in inp.enterprises.province.iter().enumerate() {
+            let k = inp.country_of(i as usize);
+            gdp[k] += inp.enterprises.va0[e];
+            if usize::from(inp.enterprises.good[e]) == services {
+                orders[k] += rule.reference[e * c.classes];
+            }
+        }
+        let share = (0..inp.n_provinces())
+            .map(|i| {
+                let k = inp.country_of(i);
+                if orders[k] > 0.0 {
+                    (crate::housing::DWELLINGS * gdp[k] / orders[k]).min(1.0)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        self.housing = Some(crate::housing::Housing::new(services, share));
     }
 
     /// Opens the banks of every country `start` has 2000 balance sheets for (RFC 0589, `section.banks`).
@@ -1435,6 +1467,7 @@ impl EconWorld<f64> {
             ("consumption", self.consumption.is_some()),
             ("banks", self.banks.is_some()),
             ("firm entry and exit", self.firms.is_some()),
+            ("housing", self.housing.is_some()),
             ("disease", self.disease.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
@@ -1495,6 +1528,7 @@ impl EconWorld<f64> {
             consumption: None,
             banks: None,
             firms: None,
+            housing: None,
             gradual_refill: false,
             disease: None,
             demand_base: self.demand_base.clone(),

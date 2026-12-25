@@ -28,6 +28,7 @@ found at each phase gate by channel shutdown and by reading the systems (ADR 008
 | demography | 220 demography, 227 migration, 229 settlement | `with_population`, `with_migration`, `with_settlement` |
 | health | disease prevalence, stepped inside 220 | `with_disease` (needs population) |
 | finance | 230 monetary, 231 fx, currencies, expected inflation (updated in 208), 232 fiscal | `section.monetary`, `section.currencies`, `section.fx`, `section.fiscal`; expected inflation always on |
+| housing | 236 housing | `section.housing` (needs `section.investment_rule`) |
 | energy | 233 energy policy; state energy cells inside 209 | `section.energy_policy` (opens fiscal), `with_state_cells` (needs fiscal) |
 | infrastructure | the trade kernel built from the network, distances and wedges (advanced in 201) | always on; `Channel::TradeShares` holds it |
 
@@ -62,6 +63,8 @@ no coupling here.
 | 22 | demography (220, 227) → economy | feedback, with 14 and 23 | the cohorts, as each pop's labour force and heads (ADRs 1004, 1005) | `People::read` (E0), then `labour`, `demand`, `distribute`, `systems::fiscal` | `section.population` | `the_workforce_follows_the_cohorts`, `more_people_make_more_at_a_lower_wage` (world.rs) |
 | 23 | economy → demography (223) | feedback, with 22 | income (E4) and education spending (232) per head set the progression response (#1647) | `pop::Drivers::measure` | `section.population`, spending with `section.fiscal` | `education_drivers_take_the_first_year_as_reference_and_spending_needs_fiscal` (world.rs) |
 | 24 | demography (220, 227) → finance | domino | each country's money grows with the output its workforce adds (ADR 1011) | `systems::labour_growth`, `EconWorld::grow_money` (E0) | `section.population` | `growing_countries_stay_within_one_percent_of_the_moving_reference` (ceteris-cli/tests/moving_reference.rs), `money_grows_with_each_countrys_output` (world/tests/rfc0553.rs) |
+| 25 | economy, demography and finance (230, banks) → housing (236) | feedback, with 26 | real value added and people by province; policy rate, banks' premium and expected inflation | `systems::housing` | `section.housing` | `people_and_rates_move_prices` (housing.rs), `dear_homes_are_built` (world/tests/rfc0611.rs) |
+| 26 | housing (236) → economy | feedback, with 25 | homes started over the base | `systems::investment_order` (243) | `section.housing` | `dear_homes_are_built` (world/tests/rfc0611.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by

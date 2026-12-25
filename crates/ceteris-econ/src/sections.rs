@@ -41,6 +41,10 @@
 //! `section.entry_exit` switches on firm entry and exit ([`crate::entry_exit`], RFC 0590), which
 //! reads the banks' bad loans where `section.banks` is on.
 //!
+//! `section.housing` switches on house prices and home building ([`crate::housing`], RFC 0611) over
+//! `section.investment_rule`. It is refused by name on a world without a `Services` good, whose
+//! enterprises own the homes.
+//!
 //! `section.markdowns` lets sellers with far more stock than they need cut its price until it clears
 //! ([`ceteris_trade::market::MARKDOWN`], RFC 0592).
 //!
@@ -301,6 +305,25 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             if on && w.firms.is_none() {
                 w.open_entry_exit();
             }
+            Ok(())
+        }
+        "housing" => {
+            if !on || w.housing.is_some() {
+                return Ok(());
+            }
+            if !w.capital.as_ref().is_some_and(|c| c.rule.is_some()) {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.investment_rule".into(),
+                });
+            }
+            let services = (w.inputs().goods.name.iter())
+                .position(|g| g == "Services")
+                .ok_or_else(|| EditError::NoInvestment {
+                    target: target.to_string(),
+                    missing: "`Services` good".into(),
+                })?;
+            w.open_housing(services);
             Ok(())
         }
         "markdowns" => {
