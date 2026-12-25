@@ -424,7 +424,11 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
         profit: w.profit.clone(),
         unit_price: capital_prices(w),
         output: output_and_potential(w).0,
-        cost: cost_of_capital(w),
+        cost: cost_of_capital(w, bank_premium),
+        premium: (cost_of_capital(w, bank_premium).iter())
+            .zip(cost_of_capital(w, |_, _| 0.0))
+            .map(|(r, calm)| r - calm)
+            .collect(),
     }
 }
 
@@ -462,21 +466,22 @@ fn bank_premium(w: &EconWorld, k: usize) -> f64 {
 
 /// Each country's cost of capital less the inflation it expects, annual, at least 0.
 pub fn real_cost_of_capital(w: &EconWorld) -> Vec<f64> {
-    (cost_of_capital(w).iter().zip(expected_inflation(w)))
+    (cost_of_capital(w, bank_premium).iter())
+        .zip(expected_inflation(w))
         .map(|(r, pi)| (r - pi).max(0.0))
         .collect()
 }
 
-/// Each country's cost of capital, annual, at its policy rate, corporate tax rate and banks' premium
+/// Each country's cost of capital, annual, at its policy rate, corporate tax rate and `premium` on loans
 /// ([`crate::investment_rule::cost_of_capital`]; 0 for a system that is off).
-fn cost_of_capital(w: &EconWorld) -> Vec<f64> {
+fn cost_of_capital(w: &EconWorld, premium: impl Fn(&EconWorld, usize) -> f64) -> Vec<f64> {
     (0..w.inputs.n_countries())
         .map(|k| {
             let i = w.monetary.as_ref().map_or(0.0, |m| m.rates[k]);
             let tau = w.fiscal.as_ref().map_or(0.0, |g| {
                 g.fiscal[k].instruments[crate::fiscal::CORPORATE].rate
             });
-            crate::investment_rule::cost_of_capital(i, tau, bank_premium(w, k))
+            crate::investment_rule::cost_of_capital(i, tau, premium(w, k))
         })
         .collect()
 }

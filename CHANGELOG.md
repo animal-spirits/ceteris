@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: investment answers its cost within years (RFC 0619, #1837)
+
+- With `section.investment_rule` on, enterprises order the change in the capital they want over about two years, as the study behind the rule measures it, where they left it to follow as capital wears out. A dearer loan or a fall in sales now cuts investment more at first and as much as before in the end. Loan rates follow the policy rate in part, as long yields do. Snapshots of runs with the rule on from earlier builds are refused.
+
 ### Changed: the rate-shock gate refills stocks of local services over months (RFC 0618, #1188)
 
 - `policy_shock_ci`, `crisis_report`, `member_report` and `spending_multiplier` run with `section.local_refill` on. Refilled at once, building and services in Malta swing up and down until the ledger overflows in one of four 20-year runs. The switch stays off by default until the goldens are next approved.

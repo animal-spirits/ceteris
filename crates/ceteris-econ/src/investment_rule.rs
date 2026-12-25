@@ -3,7 +3,7 @@
 //! Fazzari and Meyer 1999), and an anchored logit splits it over the country's pipelines of the
 //! class by expected gross return less the user cost (Wurgler 2000). Every factor is a ratio to
 //! its own stored reference, so at the reference state each order is its switch-on order O0 bit
-//! for bit. Off by default; the tick-0 edit `section.investment_rule` switches it on over capital.
+//! for bit. On top come the orders that bring capital to what firms want within years (ADRs 1088, 1089). Off by default; the tick-0 edit `section.investment_rule` switches it on over capital.
 //!
 //! Marked P5a shortcuts (ADR 0696; #1328, #1329): funding stays enterprise cash; the risk-free
 //! rate is the policy rate and the spreads are United States 2000 values for every country
@@ -13,10 +13,21 @@
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Tags the rule's part of the capital section, present only when the rule is on.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F05;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F26;
 
 /// P211, the user-cost elasticity of the country total (Chirinko, Fazzari and Meyer 1999).
 pub const SIGMA: f64 = 0.25;
+
+/// P253, the part of the way to the capital they want that firms go in a year: the first of the two yearly lags of the user cost that
+/// the same study keeps, 0.145 of 0.249 (Table 7; RFC 0619).
+pub const CLOSING: f64 = 0.58;
+
+/// P254, the elasticity of capital to output within those years, the same estimate's sum over sales growth. The rest of a
+/// change in output reaches capital as it wears out (RFC 0619).
+pub const SALES: f64 = 0.20;
+
+/// P255, a year's investment over capital in the study's firms, which turns its changes in capital into investment (RFC 0619).
+pub const INVESTMENT_RATE: f64 = 0.173;
 
 /// P212, the credit spread over the policy rate: Moody's Baa less federal funds, 2000 means.
 pub const SPREAD: f64 = 0.0212;
@@ -58,6 +69,8 @@ pub struct Observation {
     pub output: Vec<f64>,
     /// Per country, the cost of capital r, annual ([`cost_of_capital`]).
     pub cost: Vec<f64>,
+    /// Per country, the part of r that lenders ask for risk on top of the policy rate, 0 in calm years.
+    pub premium: Vec<f64>,
 }
 
 /// The rule's state: references, expectations and the quarter's sums.
@@ -93,6 +106,15 @@ pub struct OrderRule {
     base_output: Vec<f64>,
     base_cost: Vec<f64>,
     base_x: Vec<f64>,
+    /// Per country: the quarter's sum of the premium in the cost of capital.
+    premium: Vec<f64>,
+    /// Per country, the real cost of capital that long loans carry, without the premium: it closes P231 of its gap to the
+    /// current one each quarter (RFC 0619); empty before the first refresh, as the next two are.
+    long: Vec<f64>,
+    /// Per country, that cost with the premium at the first refresh.
+    base_long: Vec<f64>,
+    /// Per country, the log change of wanted capital that orders have made so far.
+    made: Vec<f64>,
 }
 
 impl OrderRule {
@@ -123,6 +145,10 @@ impl OrderRule {
             base_output: Vec::new(),
             base_cost: Vec::new(),
             base_x: Vec::new(),
+            premium: vec![0.0; n_countries],
+            long: Vec::new(),
+            base_long: Vec::new(),
+            made: Vec::new(),
         }
     }
 
@@ -165,6 +191,7 @@ impl OrderRule {
         for (c, (&v, &r)) in obs.output.iter().zip(&obs.cost).enumerate() {
             self.output[c] += v;
             self.cost[c] += r;
+            self.premium[c] += obs.premium[c];
         }
         self.months += 1;
     }
@@ -198,12 +225,21 @@ impl OrderRule {
                 (self.cost[c] / q - inflation[c]).max(0.0) + self.delta[a]
             })
             .collect();
+        let current: Vec<f64> = (0..output.len())
+            .map(|c| (((self.cost[c] - self.premium[c]) / q) - inflation[c]).max(0.0))
+            .collect();
         if self.refreshes == 0 {
+            self.base_long = (current.iter().zip(&self.premium))
+                .map(|(r, p)| r + p / q)
+                .collect();
+            self.long = current;
+            self.made = vec![0.0; output.len()];
             self.expected_output = output;
             self.expected_return = returns;
             self.base_output = self.expected_output.clone();
             self.base_cost = user_cost.clone();
         } else {
+            adapt(&mut self.long, &current, crate::entry_exit::PASS_THROUGH);
             adapt(&mut self.expected_output, &output, self.gain);
             adapt(&mut self.expected_return, &returns, self.gain);
         }
@@ -234,13 +270,33 @@ impl OrderRule {
             num[ca] += o * zj;
             den[ca] += o;
         }
+        let output_change: Vec<f64> = (self.expected_output.iter().zip(&self.base_output))
+            .map(|(v, v0)| v / v0)
+            .collect();
+        // what the change in wanted capital adds to orders, over O0
+        let closing = 1.0 - libm::pow(1.0 - CLOSING, q / 12.0);
+        let change: Vec<f64> = (0..output_change.len())
+            .map(|c| {
+                let o0: f64 = den[c * n..][..n].iter().sum();
+                if o0 <= 0.0 || output_change[c] <= 0.0 {
+                    return 0.0;
+                }
+                let worn = (0..n).map(|a| den[c * n + a] * self.delta[a]).sum::<f64>() / o0;
+                let user_cost = self.long[c] + self.premium[c] / q + worn;
+                let wanted = SALES * libm::log(output_change[c])
+                    - self.sigma * libm::log(user_cost / (self.base_long[c] + worn));
+                let step = closing * (wanted - self.made[c]);
+                self.made[c] += step;
+                12.0 / q * step / INVESTMENT_RATE
+            })
+            .collect();
         for (j, (out, &o)) in order.iter_mut().zip(&self.reference).enumerate() {
             let c = self.country[j / n] as usize;
             let ca = c * n + j % n;
             if den[ca] > 0.0 {
-                let m = self.expected_output[c] / self.base_output[c]
-                    * libm::pow(user_cost[ca] / self.base_cost[ca], -self.sigma);
-                *out = o * m * z[j] / (num[ca] / den[ca]);
+                let level =
+                    output_change[c] * libm::pow(user_cost[ca] / self.base_cost[ca], -self.sigma);
+                *out = o * (level + change[c]).max(0.0) * z[j] / (num[ca] / den[ca]);
             }
         }
         self.profit.fill(0.0);
@@ -248,6 +304,7 @@ impl OrderRule {
         self.capital.fill(0.0);
         self.output.fill(0.0);
         self.cost.fill(0.0);
+        self.premium.fill(0.0);
     }
 
     pub fn encode(&self, e: &mut Encoder) {
@@ -271,6 +328,10 @@ impl OrderRule {
             &self.base_output,
             &self.base_cost,
             &self.base_x,
+            &self.premium,
+            &self.long,
+            &self.base_long,
+            &self.made,
         ] {
             e.f64s(v);
         }
@@ -291,7 +352,7 @@ impl OrderRule {
         let delta = d.f64s()?;
         let (gain, sigma) = (d.f64()?, d.f64()?);
         let (months, refreshes) = (d.u32()?, d.u32()?);
-        let mut v = (0..10).map(|_| d.f64s()).collect::<Result<Vec<_>, _>>()?;
+        let mut v = (0..14).map(|_| d.f64s()).collect::<Result<Vec<_>, _>>()?;
         let (ne, nc, n) = (country.len(), beta.len(), delta.len());
         let (seen, warm) = (refreshes > 0, refreshes >= WARM_UP);
         let lens = [
@@ -305,6 +366,10 @@ impl OrderRule {
             if seen { nc } else { 0 },
             if seen { nc * n } else { 0 },
             if warm { ne * n } else { 0 },
+            nc,
+            if seen { nc } else { 0 },
+            if seen { nc } else { 0 },
+            if seen { nc } else { 0 },
         ];
         if n == 0
             || reference.len() != ne * n
@@ -334,6 +399,10 @@ impl OrderRule {
             base_output: take(),
             base_cost: take(),
             base_x: take(),
+            premium: take(),
+            long: take(),
+            base_long: take(),
+            made: take(),
         })
     }
 }
@@ -370,6 +439,7 @@ mod tests {
             unit_price: vec![1.0, 1.1, 0.9, 1.0, 1.2, 0.8],
             output: vec![100.0, 50.0],
             cost: cost.to_vec(),
+            premium: vec![0.0; 2],
         }
     }
 
@@ -525,24 +595,42 @@ mod tests {
         }
     }
 
-    /// RFC 0477 test 6: the log change of a class total over the log change of its user cost
-    /// is -sigma.
+    /// A lasting rise of the cost of capital: the orders of its class settle at -sigma of the user cost's (RFC 0477 test 6), and
+    /// on the way firms cut what the study finds: 58% of it in a year once long rates have moved, all of it in the end
+    /// (RFC 0619). A premium moves them without that delay.
     #[test]
-    fn user_cost_elasticity_is_sigma() {
-        let mut r = rule(1.0);
-        let flat = |c: f64| move |_| obs([1.0, 0.5, 2.0], [c, 0.05]);
-        run(&mut r, 12, flat(0.07));
-        let order = run(&mut r, 3, flat(0.08));
+    fn orders_close_on_the_user_cost_within_years() {
+        let at = |cost: f64, premium: f64| {
+            move |_| {
+                let mut o = obs([1.0, 0.5, 2.0], [cost + premium, 0.05]);
+                o.premium[0] = premium;
+                o
+            }
+        };
+        let mut held = rule(1.0);
+        run(&mut held, 12, at(0.07, 0.0));
+        let worn = (5.0 * held.delta[0] + 1.5 * held.delta[1]) / 6.5;
+        let whole = -SIGMA * libm::log((0.06 + worn) / (0.05 + worn));
+        let part = |cost, premium, years: u32| {
+            let mut r = held.clone();
+            let order = run(&mut r, 12 * years, at(cost, premium));
+            (r.made[0] / whole, order, r)
+        };
+        let year = part(0.07, 0.01, 1).0;
+        assert!((year - CLOSING).abs() < 1e-9, "{year}");
+        assert!(part(0.08, 0.0, 1).0 < 0.5 * CLOSING);
+        let (end, order, r) = part(0.08, 0.0, 30);
+        assert!((end - 1.0).abs() < 1e-3, "{end}");
         for a in 0..2 {
             let k = |c: f64| c - 0.02 + r.delta[a];
             let e = libm::log(total(&order, 0, a) / total(&r.reference, 0, a))
                 / libm::log(k(0.08) / k(0.07));
-            assert!((e + SIGMA).abs() < 1e-12, "class {a}: {e}");
+            assert!((e + SIGMA).abs() < 1e-3, "class {a}: {e}");
         }
     }
 
-    /// Expected output carries the country total one for one (constant returns), and the
-    /// floor keeps the user cost positive when expected inflation passes the cost of capital.
+    /// Expected output carries the country total one for one (constant returns), with the part of the way to more capital that a
+    /// quarter makes on top (RFC 0619), and the floor keeps the user cost positive when expected inflation passes the cost of capital.
     #[test]
     fn output_scales_the_total_and_the_floor_holds() {
         let mut r = rule(0.0);
@@ -557,16 +645,22 @@ mod tests {
             },
             &[INFLATION[0], 0.5],
         );
+        let closing = 4.0 * (1.0 - libm::pow(1.0 - CLOSING, 0.25)) / INVESTMENT_RATE;
         let m = 1.0 + r.gain * 0.1;
-        assert!((total(&order, 0, 0) / total(&r.reference, 0, 0) - m).abs() < 1e-12);
+        let want = m + closing * SALES * libm::log(m);
+        assert!((total(&order, 0, 0) / total(&r.reference, 0, 0) - want).abs() < 1e-12);
         let k = |c: f64, pi: f64| (c - pi).max(0.0) + r.delta[0];
-        let want = libm::pow(k(0.05, 0.5) / k(0.05, 0.03), -SIGMA);
+        let worn = (4.0 * r.delta[0] + 1.5 * r.delta[1]) / 5.5;
+        let long = 0.02 * (1.0 - crate::entry_exit::PASS_THROUGH);
+        let want = libm::pow(k(0.05, 0.5) / k(0.05, 0.03), -SIGMA)
+            - closing * SIGMA * libm::log((long + worn) / (0.02 + worn));
         assert!((total(&order, 1, 0) / total(&r.reference, 1, 0) - want).abs() < 1e-12);
     }
 
-    /// Orders have made the fall of a lasting drop in output after four quarters, up to 3% of it (RFC 0598).
+    /// A lasting drop of output by a tenth takes more than a tenth off orders in its first year, while firms run down what they
+    /// no longer want, and a tenth in the end (RFCs 0598 and 0619).
     #[test]
-    fn orders_follow_output_within_a_year() {
+    fn orders_overshoot_a_drop_of_output_and_settle_on_it() {
         let at = |y: f64| {
             let mut o = obs([1.0, 0.5, 2.0], [0.07, 0.05]);
             o.output[0] = y;
@@ -574,9 +668,12 @@ mod tests {
         };
         let mut r = rule(0.0);
         run(&mut r, 3, |_| at(100.0));
-        let order = run(&mut r, 12, |_| at(90.0));
-        let fall = 1.0 - total(&order, 0, 0) / total(&r.reference, 0, 0);
-        assert!((0.097..0.1).contains(&fall), "{fall}");
+        let mut fall = |months: u32| {
+            let order = run(&mut r, months, |_| at(90.0));
+            1.0 - total(&order, 0, 0) / total(&r.reference, 0, 0)
+        };
+        let (first, last) = (fall(12), fall(120));
+        assert!(first > 0.12 && (last - 0.1).abs() < 1e-3, "{first} {last}");
     }
 
     /// The rule's part of a snapshot reads back to the same state, mid-quarter.
