@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: currencies answer policy rates as strongly as in the data (RFC 0624, #1843)
+
+- With `section.fx` and `section.monetary` on, a surprise rise of a policy rate by a point strengthens the currency by 2.45% at once; it was 0.08%. The currency follows how tight the bank is, the rate less inflation less the neutral rate, so a rate that only makes up for inflation moves nothing.
+
 ### Added: households that save part of what governments borrow (RFC 0623, #1657)
 
 - With `section.fiscal` and `section.consumption` on, households save 19% of a lasting deficit within a year and 41% in the end, as in the euro area, and keep that money out of their spending. Deficits raise prices less, and government spending keeps nearly all of its effect on output.

@@ -313,10 +313,10 @@ impl Policy {
         }
     }
 
-    /// The part of `country`'s last rate that is a shock to its own rule, 0 without one.
+    /// The part of `country`'s last rate that is a shock to the rule that sets it, 0 without one.
     pub fn surprise(&self, country: usize) -> f64 {
         self.shock
-            .filter(|s| s.country == country && self.months > s.start)
+            .filter(|s| s.country == root(&self.banks, country) && self.months > s.start)
             .map_or(0.0, |s| s.term(self.months - 1))
     }
 
@@ -434,6 +434,23 @@ impl Policy {
     /// The yearly trend that country `c`'s prices are measured against ([`trend`]).
     pub fn trend(&self, c: usize) -> f64 {
         trend(&self.banks, c)
+    }
+
+    /// Inflation in country `c`'s currency area over the twelve months to the last step, as its bank reads it: the trend its
+    /// prices are measured against plus the change of its price level. The trend before the first step.
+    pub fn inflation(&self, c: usize) -> f64 {
+        let past = self.months.checked_sub(1).map(|m| m as usize % 12);
+        let change = past.map_or(0.0, |m| libm::log(self.level[c] / self.past[c][m]));
+        self.trend(c) + change
+    }
+
+    /// How far country `c`'s policy rate, less inflation, stands from the neutral rate of the bank that sets it, a year
+    /// (RFC 0624); 0 where followers only follow each other.
+    pub fn stance(&self, c: usize) -> f64 {
+        match self.banks[root(&self.banks, c)].regime {
+            Regime::Float(rule) => self.rates[c] - self.inflation(c) - rule.r_star,
+            _ => 0.0,
+        }
     }
 
     /// Whether country `c`'s bank sets the rate it applies: a peg or a follower takes its
@@ -1005,6 +1022,28 @@ mod tests {
                 p.rates[0]
             );
         }
+    }
+
+    /// RFC 0624: a bank's stance is what its rule adds for inflation off target and for the gap, whatever the target and the neutral
+    /// rate are, and the inflation read after a step is the one that the step read. A peg has its anchor's rule.
+    #[test]
+    fn the_stance_is_what_the_rule_adds_to_inflation_and_the_neutral_rate() {
+        let peg = Regime::HardPeg {
+            anchor: 0,
+            fallback: rule(),
+        };
+        let mut p = Policy::floating(2, rule());
+        p.banks[1].regime = peg;
+        assert_eq!(p.inflation(0), 0.02);
+        for month in 0..30 {
+            let level = libm::exp(0.005 * f64::from(month));
+            p.step(&[level, 1.0], &[1.01, 1.0], &[1.0, 1.0]);
+        }
+        let pi = 0.02 + 12.0 * 0.005;
+        assert!((p.inflation(0) - pi).abs() < 1e-12, "{}", p.inflation(0));
+        let want = 0.5 * (pi - 0.02) + 0.5 * libm::log(1.01);
+        assert!((p.stance(0) - want).abs() < 1e-12, "{}", p.stance(0));
+        assert!((p.stance(1) - (p.rates[0] - 0.02 - 0.02)).abs() < 1e-12);
     }
 
     /// A float that pegs freezes its filter, so a later break restarts it (#1308).

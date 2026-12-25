@@ -2,9 +2,9 @@
 //! report-only: the response split by the terms of system 231, on the pack's largest floating
 //! economy.
 //!
-//! The rule sets `ln e_j(t) = ln m_j(t-1) + ln((1 + i_j) / (1 + i*)) - Gamma_j Q_j(t)`, so with
+//! The rule sets `ln e_j(t) = ln m_j(t-1) + g_j - g* - Gamma_j Q_j(t)` with `g` what the banks' stances are expected to earn (RFC 0624), so with
 //! `neer = sum_j w_j (ln e_c - ln e_j)` the shock's response is the sum of three responses: the
-//! expectation's, the rate differential's and the financier's premium's. A held peg takes its
+//! expectation's, the stances' and the financier's premium's. A held peg takes its
 //! anchor's rate, so its gap to the rule is reported apart.
 //!
 //! Needs `CETERIS_PACK` set to a calibrated pack; skips without it. `POLICY_SHOCK_SEEDS=0,1`
@@ -48,7 +48,7 @@ fn read(w: &EconWorld, country: usize) -> Terms {
     let y = fx::nominal_output(w);
     let gamma = cur.fx.as_ref().map_or(0.0, |f| f.gamma);
     let bank = cur.bank_country();
-    let i_star = p.rates[bank[cur.numeraire as usize]] / 12.0;
+    let pull_star = fx::pull(p, bank[cur.numeraire as usize]);
     let of = |f: &dyn Fn(usize) -> f64| -> Vec<f64> {
         (0..nc).map(|c| f(cur.of_country[c] as usize)).collect()
     };
@@ -65,7 +65,7 @@ fn read(w: &EconWorld, country: usize) -> Terms {
     Terms {
         e: of(&|x| libm::log(cur.e[x])),
         m: of(&|x| libm::log(cur.m[x])),
-        rate: of(&|x| libm::log((1.0 + p.rates[bank[x]] / 12.0) / (1.0 + i_star))),
+        rate: of(&|x| fx::pull(p, bank[x]) - pull_star),
         premium: of(&|x| {
             if x == cur.numeraire as usize {
                 0.0
