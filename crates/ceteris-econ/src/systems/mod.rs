@@ -86,6 +86,10 @@ pub use trade::*;
 /// decision, 2026-10-24; a constant, outside the static digest: calibration stage 5 uses it).
 pub const COVER: f64 = 1.0;
 
+/// P229 the part of the gap between an enterprise's stock of a local good and its target that a month's order
+/// closes with `section.local_refill` on: a gap lasts 2.5 months on average (Schuh 1996; ADR 1049).
+pub const LOCAL_REFILL: f64 = 0.4;
+
 /// P192 the value of non-employment as a share of the base wage, the frictionless wage's floor
 /// at base consumer prices (ADR 0567, RFC 0428 D4; a constant, outside the static digest, as in
 /// `ceteris_reference::io::NON_EMPLOYMENT_VALUE`).

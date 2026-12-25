@@ -126,6 +126,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (short, notional, drift, kfac) = (&sc.short, &sc.notional, &sc.drift, &sc.cap);
     let employment = &w.employment;
     let capital = w.capital.as_ref();
+    let gradual = w.gradual_refill;
     sc.ent_order
         .par_chunks_mut(ng)
         .zip(sc.ent_spend.par_chunks_mut(ng))
@@ -160,14 +161,19 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     } else {
                         capacity
                     };
-                    let wanted = if n > 0.0 {
-                        // a local good cannot be stocked for the work of later months
-                        let months = if k < nt { target } else { T::cst(1.0) };
-                        target * a * plan + months * T::cst(n)
+                    let gap = target * a * plan - held - on_order;
+                    let refill = if gradual && k >= nt && gap.value() > 0.0 {
+                        gap * T::cst(LOCAL_REFILL)
                     } else {
-                        target * a * plan
+                        gap
                     };
-                    (wanted - held - on_order).max(zero)
+                    let work = if n > 0.0 {
+                        // a local good cannot be stocked for the work of later months
+                        T::cst(n) * if k < nt { target } else { T::cst(1.0) }
+                    } else {
+                        zero
+                    };
+                    (refill + work).max(zero)
                 } else {
                     zero
                 };

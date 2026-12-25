@@ -122,7 +122,7 @@ fn report(
 }
 
 /// Members `MEMBERS` (`1,27`) for `TICKS` (61) months: the gate's sections, the same without the investment rule, and
-/// with markdowns, banks and both. Months from `FROM` (45), and each year's end before.
+/// with gradual refills, markdowns, banks and the last two. Months from `FROM` (45), and each year's end before.
 #[test]
 #[ignore = "minutes on the full pack; owner-side (#1188)"]
 fn members_that_stop_with_parts_switched() {
@@ -145,6 +145,7 @@ fn members_that_stop_with_parts_switched() {
     let variants = [
         ("gate", with(&[])),
         ("fixed", SECTIONS[..4].to_vec()),
+        ("refill", with(&["section.local_refill"])),
         ("markdowns", with(&["section.markdowns"])),
         ("banks", with(&["section.banks"])),
         ("both", with(&["section.markdowns", "section.banks"])),
