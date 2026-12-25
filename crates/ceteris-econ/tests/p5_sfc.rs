@@ -124,6 +124,7 @@ fn full() -> EconWorld {
     let mut w = w
         .with_monetary(policy)
         .with_fiscal(government(nc))
+        .with_debt(&vec![5_000_000; nc])
         .with_currencies(vec![0, 0, 1, 2])
         .with_fx(1.0, 12.0)
         .with_reserves(3, i64::MAX);

@@ -268,6 +268,8 @@ fn read_monetary(
     let [r_star, g, pi_star, a_pi, a_y] =
         ["r_star", "g", "pi_star", "a_pi", "a_y"].map(|c| f64s(&t, c));
     let (r_star, g, pi_star, a_pi, a_y) = (r_star?, g?, pi_star?, a_pi?, a_y?);
+    // a pack from before RFC 0622 has none
+    let inflation = f64s(&t, "inflation").unwrap_or_else(|_| pi_star.clone());
     let index = |code: &str| map.codes.iter().position(|c| c == code);
     map.codes
         .iter()
@@ -290,6 +292,7 @@ fn read_monetary(
                 r_star: r_star[r],
                 g: g[r],
                 pi_star: pi_star[r],
+                inflation: inflation[r],
                 a_pi: a_pi[r],
                 a_y: a_y[r],
             })

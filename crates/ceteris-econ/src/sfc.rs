@@ -12,9 +12,9 @@
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
 
 use crate::world::{
-    DEPOSIT, DIVIDEND, EXPORT_TAX, EconWorld, FINAL_DEMAND, FOREIGN_DIVIDEND, GOV_INTEREST,
-    GOV_TRANSFER, INTEREST as LOAN_INTEREST, LOAN, MINT, MONEY_SCALE, ONE_OFF, PURCHASE, REBATE,
-    RESCUE, RESERVES, SALE, TARIFF, TAX, TRADE, TRANSFER, WAGE, WRITE_OFF,
+    DEPOSIT, DIVIDEND, EXPORT_TAX, EconWorld, FINAL_DEMAND, FOREIGN_DIVIDEND, GOV_DEBT,
+    GOV_INTEREST, GOV_TRANSFER, INTEREST as LOAN_INTEREST, LOAN, MINT, MONEY_SCALE, ONE_OFF,
+    PURCHASE, REBATE, RESCUE, RESERVES, SALE, TARIFF, TAX, TRADE, TRANSFER, WAGE, WRITE_OFF,
 };
 
 /// Households, enterprises, banks, government, central bank, rest of world.
@@ -145,7 +145,7 @@ pub fn closes(
 }
 
 /// The row of a journal entry's flow, or `None` for an exchange of money against reserves
-/// ([`MINT`], [`RESERVES`]) or a claim on or of the banks ([`LOAN`], [`DEPOSIT`]), a financial transaction with no current flow, and for the scale of
+/// ([`MINT`], [`RESERVES`]) or a claim on or of the banks ([`LOAN`], [`DEPOSIT`]) or the opening of the debt ([`GOV_DEBT`], ADR 0869), a financial transaction with no current flow, and for the scale of
 /// a money stock ([`MONEY_SCALE`], ADR 0909), an other change in volume. Every flow the ledger
 /// posts has one; an unknown flow is a bug (law 13).
 pub fn row(flow: Flow) -> Option<usize> {
@@ -158,7 +158,7 @@ pub fn row(flow: Flow) -> Option<usize> {
         REBATE | TRANSFER | GOV_TRANSFER | ONE_OFF => TRANSFERS,
         GOV_INTEREST | LOAN_INTEREST => INTEREST,
         WRITE_OFF | RESCUE => CAPITAL_TRANSFERS,
-        MINT | RESERVES | MONEY_SCALE | LOAN | DEPOSIT => return None,
+        MINT | RESERVES | MONEY_SCALE | LOAN | DEPOSIT | GOV_DEBT => return None,
         _ => panic!("flow {} has no row of the transactions-flow matrix", flow.0),
     })
 }
@@ -221,6 +221,9 @@ impl Sectors {
         }
         for (c, &a) in w.banks.iter().flat_map(|b| &b.account).enumerate() {
             set(a, c, BANKS);
+        }
+        for (c, &a) in w.fiscal.iter().flat_map(|g| &g.debt_holders).enumerate() {
+            set(a, c, HOUSEHOLDS);
         }
         let n_states = inp.n_countries();
         let (currency, of_state, mints, reserve, numeraire) = match &w.currencies {
@@ -636,8 +639,9 @@ mod tests {
 
     #[test]
     fn every_flow_the_ledger_posts_has_a_row() {
-        for f in 1..=23u16 {
-            let exchange = [MINT, RESERVES, MONEY_SCALE, LOAN, DEPOSIT].contains(&Flow(f));
+        for f in 1..=24u16 {
+            let exchange =
+                [MINT, RESERVES, MONEY_SCALE, LOAN, DEPOSIT, GOV_DEBT].contains(&Flow(f));
             assert_eq!(row(Flow(f)).is_none(), exchange, "flow {f}");
         }
         assert_eq!(row(EXPORT_TAX), Some(TAXES));
@@ -645,9 +649,9 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "flow 24 has no row")]
+    #[should_panic(expected = "flow 25 has no row")]
     fn an_unknown_flow_is_refused() {
-        row(Flow(24));
+        row(Flow(25));
     }
 
     #[test]

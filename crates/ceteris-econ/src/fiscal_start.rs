@@ -1,7 +1,7 @@
 //! The fiscal system at the start of a run (`section.fiscal`; `specs/money/SPEC.md`, Fiscal start;
 //! ADRs 0883 to 0894, 0904, 0905 and 0974 to 0976): each country's rates and collection
 //! efficiency inverted from its 2000 revenue on the bases the run itself has at tick 0, its
-//! spending shares and interest rate. The opening debt waits for its holders' account (#1657).
+//! spending shares and interest rate. The debt of 2000 opens against its holders' account (ADR 0869).
 
 use std::sync::Arc;
 
@@ -166,6 +166,13 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
     government.rule = (start.iter().zip(&gdp).zip(&people))
         .map(|((s, y), n)| BudgetRule::new(levied(s), 12.0 * y / MINOR_PER_UNIT / n))
         .collect();
+    if let (Some(map), Some(banks)) = (&w.inputs().currencies, &w.inputs().monetary) {
+        let left_out = |c: &u32| {
+            let bank = banks[*c as usize];
+            (bank.inflation + bank.g) / 12.0
+        };
+        government.trend = map.of_country.iter().map(left_out).collect();
+    }
     let (rates, mut notes) = invert(&start, &gdp, &people, &bases).map_err(refuse)?;
     notes.append(&mut energy_notes);
     notes.append(&mut held);
@@ -194,12 +201,11 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
             ));
         }
     }
-    // the accounts that hold a government's opening debt move every world golden, so they land
-    // apart (marked shortcut, #1657); a government starts at zero and borrows from there
-    if start.iter().any(|s| s.debt > 0.0) {
-        notes.push("the debt of 2000 is left out until its holders have an account (#1657)".into());
-    }
+    let debt: Vec<i64> = (start.iter().zip(&gdp))
+        .map(|(s, y)| to_minor(s.debt * 12.0 * y / MINOR_PER_UNIT))
+        .collect();
     w.open_fiscal(government);
+    w.open_debt(&debt);
     w.scratch.fiscal.on_bases = true;
     Ok(notes)
 }

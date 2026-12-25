@@ -307,6 +307,8 @@ pub struct BankStart {
     /// Trend growth g0, the HLW filter's start (ADR 0681).
     pub g: f64,
     pub pi_star: f64,
+    /// Consumer price inflation over the year before the run, the target where it is not known.
+    pub inflation: f64,
     pub a_pi: f64,
     pub a_y: f64,
 }

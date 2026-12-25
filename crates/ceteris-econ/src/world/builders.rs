@@ -529,9 +529,43 @@ impl EconWorld {
             assert_eq!(p.per_head.len(), self.inputs.n_provinces());
         }
         let buys = government.buys();
+        // with the section, as the banks' accounts are, so a world without it keeps its ledger (ADR 1095)
+        government.debt_holders = open_wide_n(&mut self.ledger, government.fiscal.len());
+        if let Some(cur) = &mut self.currencies {
+            cur.of_account.extend(&cur.of_country);
+        }
         self.fiscal = Some(government);
         if buys {
             self.open_government_buyers();
+        }
+    }
+
+    /// Opens each country's `debt` in minor units, at least 0, on its government account against its debt holders' (ADR
+    /// 0869), before the first tick with the fiscal system on.
+    pub fn with_debt(mut self, debt: &[i64]) -> EconWorld {
+        self.open_debt(debt);
+        self
+    }
+
+    /// [`EconWorld::with_debt`] in place.
+    pub(crate) fn open_debt(&mut self, debt: &[i64]) {
+        let holders = &(self.fiscal.as_ref())
+            .expect("a debt needs the fiscal system on first")
+            .debt_holders;
+        assert!(
+            self.scratch.fiscal.opening.is_empty(),
+            "the debt opens before the first tick"
+        );
+        assert_eq!(debt.len(), holders.len(), "one debt per country");
+        for ((&d, &gov), &to) in debt
+            .iter()
+            .zip(&self.layout.accounts.government)
+            .zip(holders)
+        {
+            assert!(d >= 0, "a debt below 0");
+            if d > 0 {
+                self.ledger.transfer(GOV_DEBT, gov, to, d);
+            }
         }
     }
 
@@ -733,6 +767,9 @@ impl EconWorld {
                 .banks
                 .as_ref()
                 .map_or(Vec::new(), |b| b.account.clone()),
+            debt_holders: (self.fiscal.iter())
+                .flat_map(|g| g.debt_holders.iter().copied())
+                .collect(),
         }
     }
 

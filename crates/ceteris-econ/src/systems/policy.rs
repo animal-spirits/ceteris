@@ -243,7 +243,20 @@ pub fn fiscal(w: &mut EconWorld) {
     if let Some(policy) = &w.monetary {
         government.renew_debt(&policy.rates);
     }
-    let budgets = government.step(&bases, &debt, &gap);
+    // the workforce's growth is the run's own (ADR 1011)
+    let left_out: Vec<f64> = (0..bases.len())
+        .map(|c| match government.trend.get(c) {
+            Some(x) => {
+                x - w
+                    .scratch
+                    .workforce_growth
+                    .get(c)
+                    .map_or(0.0, |g| libm::log(*g))
+            }
+            None => 0.0,
+        })
+        .collect();
+    let budgets = government.step(&bases, &debt, &gap, &left_out);
     let education: Vec<i128> = budgets.iter().map(|b| b.education).collect();
 
     let acc = &lay.accounts;
@@ -276,9 +289,14 @@ pub fn fiscal(w: &mut EconWorld) {
         for (&k, &part) in pops.iter().zip(&parts) {
             pay(&mut w.ledger, GOV_TRANSFER, gov, acc.pop[k as usize], part);
         }
-        split(b.interest, wealth, &mut parts);
+        split(b.interest.abs(), wealth, &mut parts);
         for (&k, &part) in pops.iter().zip(&parts) {
-            pay(&mut w.ledger, GOV_INTEREST, gov, acc.pop[k as usize], part);
+            let pop = acc.pop[k as usize];
+            if b.interest >= 0 {
+                pay(&mut w.ledger, GOV_INTEREST, gov, pop, part);
+            } else {
+                pay(&mut w.ledger, GOV_INTEREST, pop, gov, part);
+            }
         }
     }
     w.scratch.fiscal.budgets = budgets;

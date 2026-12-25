@@ -1494,38 +1494,42 @@ fn monetary(input: &Table, currencies: &Table, year: i64) -> Result<Table, Strin
     let (pi_star, pi_src) = Curated::default().pi_star(year);
     let (a_pi, a_y, slope_src) = Curated::default().slopes();
     let s = |v: &str| Col::S(vec![Some(v.to_owned())]);
-    out.append(&one_row(
-        &[
-            "currency",
-            "regime",
-            "anchor",
-            "irr_class",
-            "regime_source",
-            "r_star",
-            "g",
-            "r_star_source",
-            "pi_star",
-            "pi_star_source",
-            "a_pi",
-            "a_y",
-            "slopes_source",
-        ],
-        vec![
-            s(row_currency),
-            s(Regime::Float.name()),
-            Col::S(vec![None]),
-            Col::U8(vec![Regime::Float.irr_class()]),
-            s("rest of world of the subset: floats"),
-            Col::F(vec![num("r_star")?]),
-            Col::F(vec![num("g")?]),
-            s(&text("r_star_source")?),
-            Col::F(vec![pi_star]),
-            s(&pi_src),
-            Col::F(vec![a_pi]),
-            Col::F(vec![a_y]),
-            s(&slope_src),
-        ],
-    ))?;
+    let mut names = vec![
+        "currency",
+        "regime",
+        "anchor",
+        "irr_class",
+        "regime_source",
+        "r_star",
+        "g",
+        "r_star_source",
+        "pi_star",
+        "pi_star_source",
+        "a_pi",
+        "a_y",
+        "slopes_source",
+    ];
+    let mut row = vec![
+        s(row_currency),
+        s(Regime::Float.name()),
+        Col::S(vec![None]),
+        Col::U8(vec![Regime::Float.irr_class()]),
+        s("rest of world of the subset: floats"),
+        Col::F(vec![num("r_star")?]),
+        Col::F(vec![num("g")?]),
+        s(&text("r_star_source")?),
+        Col::F(vec![pi_star]),
+        s(&pi_src),
+        Col::F(vec![a_pi]),
+        Col::F(vec![a_y]),
+        s(&slope_src),
+    ];
+    // a pack from before RFC 0622 has no inflation of the year before
+    if input.col("inflation").is_ok() {
+        names.push("inflation");
+        row.push(Col::F(vec![pi_star]));
+    }
+    out.append(&one_row(&names, row))?;
     Ok(out)
 }
 

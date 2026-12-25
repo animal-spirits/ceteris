@@ -4152,6 +4152,10 @@ fn end_tick_catches_planted_accounting_violations() {
         w.ledger.transfer(flow, w.layout.accounts.pop[0], gov, 1);
         assert_eq!(w.end_tick(2).unwrap_err().invariant, "budget");
     }
+    let mut w = ran.clone();
+    let holders = w.fiscal.as_ref().unwrap().debt_holders[0];
+    w.ledger.transfer(GOV_DEBT, gov, holders, 1);
+    assert_eq!(w.end_tick(2).unwrap_err().invariant, "budget");
     let mut w = ran;
     w.scratch.fiscal.budgets.clear();
     assert_eq!(w.end_tick(2).unwrap_err().invariant, "budget");
@@ -4246,3 +4250,4 @@ mod rfc0615;
 mod rfc0617;
 mod rfc0620;
 mod rfc0621;
+mod rfc0622;

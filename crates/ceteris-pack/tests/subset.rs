@@ -446,6 +446,7 @@ fn monetary(dir: &Path, aaa_anchor: Option<&str>) {
             ("a_pi", f(&[0.9, 0.5, 0.5, 0.5])),
             ("a_y", f(&[0.3, 0.5, 0.5, 0.5])),
             ("slopes_source", s(&["e", "e", "e", "e"])),
+            ("inflation", f(&[0.05, 0.017, 0.027, 0.4])),
         ],
     );
 }
