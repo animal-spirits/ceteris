@@ -1,5 +1,5 @@
 //! P5b gate: how often banking, currency and housing crises start in the model against the data (RFC 0614, spec 9.13),
-//! reported. On the full pack this is the gate run.
+//! and the cycles of credit and house prices (RFC 0616, spec 9.14), reported. On the full pack this is the gate run.
 
 #[path = "common/data.rs"]
 mod data;
@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use ceteris_calibrate::benchmark;
 use ceteris_calibrate::crises::{self, Crisis, Watch};
+use ceteris_calibrate::cycles::{self, Paths};
 use ceteris_calibrate::policy_shock::SECTIONS;
 use ceteris_econ::ensemble::member_sim;
 use ceteris_econ::fixture::united_states_banks;
@@ -45,17 +46,18 @@ fn crises_start_as_often_as_in_the_data() {
         for s in SECTIONS.iter().chain(&more) {
             switch(sim.world_mut(), s, 1.0).unwrap();
         }
-        let mut watch = Watch::default();
+        let (mut watch, mut paths) = (Watch::default(), Paths::default());
         for month in 0..12 * years {
             if let Err(stop) = sim.step() {
                 println!("member {member} stops in month {month}: {stop}");
                 break;
             }
             watch.month(sim.world());
+            paths.month(sim.world());
         }
-        watch
+        (watch, paths)
     };
-    let watches: Vec<Watch> = std::thread::scope(|s| {
+    let (watches, paths): (Vec<Watch>, Vec<Paths>) = std::thread::scope(|s| {
         let runs: Vec<_> = (0..members).map(|m| s.spawn(move || run(m))).collect();
         runs.into_iter().map(|r| r.join().unwrap()).collect()
     });
@@ -82,5 +84,17 @@ fn crises_start_as_often_as_in_the_data() {
                 .collect();
             println!("  member {m}: {}", of.join(", "));
         }
+    }
+    println!("downturns: part of the time, mean quarters, median fall; model by member, then data");
+    type Series = fn(&Paths) -> &Vec<Vec<f64>>;
+    let series: [(&str, Series, _); 2] = [
+        ("credit", |p| &p.credit, cycles::CREDIT),
+        ("homes", |p| &p.homes, cycles::HOMES),
+    ];
+    for (name, of, data) in series {
+        for p in &paths {
+            println!("{name}: {:.3?}", cycles::downturns(of(p)));
+        }
+        println!("{name} in the data: {data:.3?}");
     }
 }

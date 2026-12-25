@@ -255,7 +255,7 @@ impl Watch {
 
 /// Per country, what its banks have in loans, minor units; those of enterprises still overdrawn beyond what their owners
 /// answer for; and what the banks lost this month.
-fn loans(w: &EconWorld) -> Vec<[f64; 3]> {
+pub(crate) fn loans(w: &EconWorld) -> Vec<[f64; 3]> {
     let inp = w.inputs();
     let mut out = vec![[0.0; 3]; inp.n_countries()];
     let Some(banks) = &w.banks else { return out };
@@ -285,7 +285,7 @@ fn loans(w: &EconWorld) -> Vec<[f64; 3]> {
 }
 
 /// Real house prices by country, means over provinces by base value added; 1 with housing off.
-fn house_prices(w: &EconWorld) -> Vec<f64> {
+pub(crate) fn house_prices(w: &EconWorld) -> Vec<f64> {
     let inp = w.inputs();
     let mut sums = vec![[0.0; 2]; inp.n_countries()];
     for (&i, &va) in inp.enterprises.province.iter().zip(&inp.enterprises.va0) {
