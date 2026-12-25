@@ -140,10 +140,12 @@ impl<'a> ProvinceLedger<'a> {
             amount,
         });
         if tracks(self.tracked, flow) {
-            let to = &mut self.parts[tr].tally[to_o];
-            *to = credit(*to, amount);
-            let from = &mut self.parts[fr].tally[fo];
-            *from = debit(*from, amount);
+            if let Some(to) = self.parts[tr].tally.get_mut(to_o) {
+                *to = credit(*to, amount);
+            }
+            if let Some(from) = self.parts[fr].tally.get_mut(fo) {
+                *from = debit(*from, amount);
+            }
         }
     }
 
@@ -153,6 +155,77 @@ impl<'a> ProvinceLedger<'a> {
             journal: self.journal,
             created: self.created,
             destroyed: self.destroyed,
+        }
+    }
+}
+
+/// [`Ledger::transfer`]s of many accounts into `N` accounts: the same balances, tallies and
+/// journal. A receiver's balance moves by the integer sum of what it was paid, so an overflow
+/// is caught at that sum, as in [`Ledger::post`].
+pub struct Collection<'a, const N: usize> {
+    ledger: &'a mut Ledger,
+    to: [AccountId; N],
+    received: [i128; N],
+    /// What of `received` was paid in tracked flows.
+    tallied: [i128; N],
+}
+
+impl<const N: usize> Collection<'_, N> {
+    /// The money of `a`, which is none of the receivers.
+    #[inline]
+    pub fn money(&self, a: AccountId) -> i64 {
+        debug_assert!(!self.to.contains(&a));
+        self.ledger.money(a)
+    }
+
+    /// Pays `amount` from `from`, which is none of the receivers, to receiver `k`; nothing for 0.
+    #[inline]
+    pub fn pay(&mut self, flow: Flow, from: AccountId, k: usize, amount: i64) {
+        if amount == 0 {
+            return;
+        }
+        let (l, to, f) = (&mut *self.ledger, self.to[k], from.0 as usize);
+        debug_assert!(l.is_open(from) && l.is_open(to) && !self.to.contains(&from));
+        l.money[f] = l.moved(f, -i128::from(amount));
+        l.journal.tail().push(Entry {
+            flow,
+            from,
+            to,
+            amount,
+        });
+        self.received[k] += i128::from(amount);
+        if tracks(l.tracked, flow) {
+            self.tallied[k] += i128::from(amount);
+            if let Some(from) = l.tally.get_mut(f) {
+                *from = debit(*from, amount);
+            }
+        }
+    }
+
+    /// The ledger, with every payment so far received.
+    pub fn ledger(&mut self) -> &mut Ledger {
+        self.receive();
+        self.ledger
+    }
+
+    fn receive(&mut self) {
+        let l = &mut *self.ledger;
+        for (k, to) in self.to.iter().enumerate() {
+            let t = to.0 as usize;
+            l.money[t] = l.moved(t, std::mem::take(&mut self.received[k]));
+            let paid = std::mem::take(&mut self.tallied[k]);
+            if let Some(tally) = l.tally.get_mut(t) {
+                *tally =
+                    (tally.checked_add(paid)).unwrap_or_else(|| overflow("tally overflow".into()));
+            }
+        }
+    }
+}
+
+impl<const N: usize> Drop for Collection<'_, N> {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            self.receive();
         }
     }
 }
@@ -180,6 +253,17 @@ fn credit(tally: i128, amount: i64) -> i128 {
     tally
         .checked_add(i128::from(amount))
         .unwrap_or_else(|| overflow("tally overflow".into()))
+}
+
+/// Adds a tracked payment of `amount` from account `f` to account `t` to the tallies kept.
+#[inline]
+fn tally_payment(tally: &mut [i128], f: usize, t: usize, amount: i64) {
+    if let Some(to) = tally.get_mut(t) {
+        *to = credit(*to, amount);
+    }
+    if let Some(from) = tally.get_mut(f) {
+        *from = debit(*from, amount);
+    }
 }
 
 /// A tally less a tracked amount, checked as [`credit`] is.
@@ -308,6 +392,8 @@ pub struct Ledger {
     /// `i128` on every account, as balances are held: a pool's gross flows in a tick can pass
     /// `i64` while its balance and every pop's tally stay small (#1446).
     tally: Vec<i128>,
+    /// How many accounts, the first ones opened, have a tally.
+    tallied: usize,
     created: Vec<f64>,
     destroyed: Vec<f64>,
     opening: Vec<f64>,
@@ -324,6 +410,7 @@ impl Ledger {
             journal: Journal::default(),
             tracked: 0,
             tally: Vec::new(),
+            tallied: usize::MAX,
             created: vec![0.0; n_goods],
             destroyed: vec![0.0; n_goods],
             opening: vec![0.0; n_goods],
@@ -343,7 +430,9 @@ impl Ledger {
     fn open_as(&mut self, wide: bool) -> AccountId {
         let id = AccountId(u32::try_from(self.money.len()).expect("account space exhausted"));
         self.money.push(0);
-        self.tally.push(0);
+        if self.tally.len() < self.tallied {
+            self.tally.push(0);
+        }
         self.wide.push(wide);
         self.goods.extend(std::iter::repeat_n(0.0, self.n_goods));
         self.open.push(true);
@@ -405,6 +494,17 @@ impl Ledger {
         &mut self.goods[a.0 as usize * self.n_goods + good]
     }
 
+    /// Payments of many accounts into the accounts `to`, whose own balances move when the
+    /// [`Collection`] is dropped or gives the ledger back.
+    pub fn collect<const N: usize>(&mut self, to: [AccountId; N]) -> Collection<'_, N> {
+        Collection {
+            ledger: self,
+            to,
+            received: [0; N],
+            tallied: [0; N],
+        }
+    }
+
     /// Makes room in the journal for `n` more single transfers.
     pub fn reserve(&mut self, n: usize) {
         self.journal.tail().reserve(n);
@@ -424,16 +524,17 @@ impl Ledger {
             amount,
         });
         if tracks(self.tracked, flow) {
-            self.tally[t] = credit(self.tally[t], amount);
-            self.tally[f] = debit(self.tally[f], amount);
+            tally_payment(&mut self.tally, f, t, amount);
         }
     }
 
-    /// Keeps, from the next [`Ledger::begin_tick`] on, each account's net amount this tick over
-    /// the entries of `flows`: the sum the journal gives, without reading it
-    /// ([`Ledger::tally`]).
+    /// Keeps, from the next [`Ledger::begin_tick`] on, the net amount this tick over the entries
+    /// of `flows` of each of the first `accounts` accounts opened: the sum the journal gives,
+    /// without reading it ([`Ledger::tally`]).
     /// Flow ids below 64 only.
-    pub fn track(&mut self, flows: &[Flow]) {
+    pub fn track(&mut self, flows: &[Flow], accounts: usize) {
+        self.tallied = accounts;
+        self.tally.resize(accounts.min(self.money.len()), 0);
         self.tracked = flows.iter().fold(0, |mask, f| {
             assert!(f.0 < 64, "tracked flow {} is 64 or more", f.0);
             mask | 1 << f.0
@@ -441,7 +542,7 @@ impl Ledger {
     }
 
     /// Account `a`'s credits less debits this tick in the tracked flows, exact for an account
-    /// of either kind.
+    /// of either kind. Panics on an account that has no tally ([`Ledger::track`]).
     pub fn tally(&self, a: AccountId) -> i128 {
         self.tally[a.0 as usize]
     }
@@ -520,8 +621,7 @@ impl Ledger {
             });
         for e in scratch.tallied[..lanes].iter().flatten() {
             let (t, f) = (e.to.0 as usize, e.from.0 as usize);
-            self.tally[t] = credit(self.tally[t], e.amount);
-            self.tally[f] = debit(self.tally[f], e.amount);
+            tally_payment(&mut self.tally, f, t, e.amount);
         }
         // each account adds its lane sums in lane order; accounts are independent, so they
         // run in parallel
@@ -591,8 +691,12 @@ impl Ledger {
             let (_, rest) = std::mem::take(&mut money).split_at_mut(skip);
             let (m, rest) = rest.split_at_mut(len);
             money = rest;
-            let (_, rest) = std::mem::take(&mut tally).split_at_mut(skip);
-            let (t, rest) = rest.split_at_mut(len);
+            // the accounts past the last tally have none
+            let (_, rest) = std::mem::take(&mut tally)
+                .split_at_mut_checked(skip)
+                .unwrap_or_default();
+            let kept = len.min(rest.len());
+            let (t, rest) = rest.split_at_mut(kept);
             tally = rest;
             let (_, rest) = std::mem::take(&mut goods).split_at_mut(skip * ng);
             let (g, rest) = rest.split_at_mut(len * ng);
@@ -720,8 +824,7 @@ impl Ledger {
         for e in kept {
             if tracked {
                 let (t, f) = (e.to.0 as usize, e.from.0 as usize);
-                self.tally[t] = credit(self.tally[t], e.amount);
-                self.tally[f] = debit(self.tally[f], e.amount);
+                tally_payment(&mut self.tally, f, t, e.amount);
             }
             self.journal.tail().push(e);
         }
@@ -877,6 +980,7 @@ impl Ledger {
             journal: Journal::default(),
             tracked: 0,
             tally: decode_scratch(n)?,
+            tallied: usize::MAX,
             created: decode_scratch(n_goods)?,
             destroyed: decode_scratch(n_goods)?,
             opening: decode_scratch(n_goods)?,
@@ -910,7 +1014,7 @@ mod tests {
     fn tally_is_the_journal_sum_of_tracked_flows() {
         let mut l = Ledger::new(1);
         let ids: Vec<AccountId> = (0..4).map(|_| l.open()).collect();
-        l.track(&[Flow(1), Flow(3)]);
+        l.track(&[Flow(1), Flow(3)], usize::MAX);
         l.begin_tick();
         let entry = |flow, f: usize, t: usize, amount| Entry {
             flow: Flow(flow),
@@ -975,7 +1079,7 @@ mod tests {
         let flow = Flow(1);
         for l in [&mut a, &mut b] {
             l.begin_tick();
-            l.track(&[flow]);
+            l.track(&[flow], usize::MAX);
             l.transfer(Flow(0), ids[0], ids[1], 7);
         }
         // province p: pop p, enterprise 2 + p, market 4 + p; quantities are dyadic, so the
@@ -1220,13 +1324,89 @@ mod tests {
         assert_eq!((l.money(a), l.money(b)), (-6, 6));
     }
 
+    /// With the first accounts tallied only, their tallies are those of a full tally, in serial,
+    /// posted and province transfers.
+    #[test]
+    fn a_tally_of_the_first_accounts_is_the_full_tally_there() {
+        let run = |kept: usize| {
+            let mut l = Ledger::new(1);
+            let ids: Vec<AccountId> = (0..6).map(|_| l.open()).collect();
+            l.track(&[Flow(1)], kept);
+            l.begin_tick();
+            l.transfer(Flow(1), ids[4], ids[0], 7);
+            l.transfer(Flow(1), ids[1], ids[5], 3);
+            l.transfer(Flow(2), ids[4], ids[1], 9);
+            let entries = [(5, 1, 11), (3, 4, 2), (0, 2, 4)].map(|(f, t, amount)| Entry {
+                flow: Flow(1),
+                from: ids[f],
+                to: ids[t],
+                amount,
+            });
+            l.post(&entries, &mut PostScratch::default());
+            let ranges = [[0..1, 2..4, 5..6], [1..2, 4..5, 0..0]];
+            let mut slices = l.province_slices(&ranges);
+            slices[0].transfer(Flow(1), ids[5], ids[0], 20);
+            slices[1].transfer(Flow(1), ids[4], ids[1], 30);
+            let done = slices.into_iter().map(ProvinceLedger::finish).collect();
+            l.put_province_slices(done);
+            let tallies: Vec<i128> = ids[..kept.min(6)].iter().map(|&a| l.tally(a)).collect();
+            (tallies, l.money)
+        };
+        let (all, money) = run(usize::MAX);
+        assert_eq!(all.iter().sum::<i128>(), 0);
+        for kept in 0..6 {
+            let (first, same) = run(kept);
+            assert_eq!(first, all[..kept]);
+            assert_eq!(same, money);
+        }
+    }
+
+    /// A collection is its transfers in turn, whether the ledger is taken back in between or not.
+    #[test]
+    fn a_collection_is_transfer_in_turn() {
+        let world = || {
+            let mut l = Ledger::new(1);
+            let ids: Vec<AccountId> = (0..5)
+                .map(|i| if i < 2 { l.open_wide() } else { l.open() })
+                .collect();
+            l.track(&[Flow(1)], 4);
+            l.begin_tick();
+            (l, ids)
+        };
+        let payments = [
+            (1, 2, 0, 5),
+            (2, 3, 1, 7),
+            (1, 4, 1, 0),
+            (1, 4, 0, -3),
+            (2, 2, 0, 9),
+        ];
+        let (mut one, ids) = world();
+        for (flow, from, k, amount) in payments {
+            if amount != 0 {
+                one.transfer(Flow(flow), ids[from], ids[k], amount);
+            }
+        }
+        for stop in 0..=payments.len() {
+            let (mut l, ids) = world();
+            let mut into = l.collect([ids[0], ids[1]]);
+            for (j, (flow, from, k, amount)) in payments.into_iter().enumerate() {
+                if j == stop {
+                    into.ledger();
+                }
+                into.pay(Flow(flow), ids[from], k, amount);
+            }
+            drop(into);
+            assert!(l == one, "ledger taken back before payment {stop}");
+        }
+    }
+
     /// A carried entry of a tracked flow is in the new tick's tally, as the journal is, with
     /// the money it moved not moved again.
     #[test]
     fn begin_tick_carrying_keeps_the_tally_of_a_tracked_flow() {
         let mut l = Ledger::new(1);
         let (a, b) = (l.open(), l.open());
-        l.track(&[Flow(1)]);
+        l.track(&[Flow(1)], usize::MAX);
         l.transfer(Flow(1), a, b, 5);
         l.transfer(Flow(2), b, a, 3);
         l.begin_tick_carrying(Flow(1), 0);
@@ -1351,7 +1531,7 @@ mod tests {
         let pops: Vec<AccountId> = (0..2).map(|_| l.open()).collect();
         let (firm, pool, mint) = (l.open_wide(), l.open_wide(), l.open_wide());
         let paid = Flow(1);
-        l.track(&[paid]);
+        l.track(&[paid], usize::MAX);
         l.begin_tick();
         let big = i64::MAX;
         // the firm pays the pool `big` four times (serially, then in one posted block), the
@@ -1442,7 +1622,7 @@ mod verification {
         let mut l = Ledger::new(0);
         let ids: [AccountId; N] =
             std::array::from_fn(|_| if kani::any() { l.open_wide() } else { l.open() });
-        l.track(&[Flow(1)]);
+        l.track(&[Flow(1)], usize::MAX);
         let (mut net, mut tracked) = ([0i128; N], [0i128; N]);
         for _ in 0..STEPS {
             let (f, t, amount): (usize, usize, i64) = (kani::any(), kani::any(), kani::any());
@@ -1472,7 +1652,7 @@ mod verification {
         let (x, y): (i64, i64) = (kani::any(), kani::any());
         let mut l = Ledger::new(0);
         let (a, b) = (l.open_wide(), l.open_wide());
-        l.track(&[Flow(0)]);
+        l.track(&[Flow(0)], usize::MAX);
         l.transfer(Flow(0), a, b, x);
         l.transfer(Flow(0), a, b, y);
         assert_eq!(l.tally(a), -i128::from(x) - i128::from(y));

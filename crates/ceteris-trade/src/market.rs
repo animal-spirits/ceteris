@@ -303,9 +303,10 @@ impl<T: Real> Markets<T> {
     pub fn store(&mut self, p: &TradeParams, spoiled: &mut [T]) {
         assert_eq!(spoiled.len(), self.price.len());
         spoiled.fill(T::cst(0.0));
-        for (i, spoil) in spoiled.iter_mut().enumerate() {
-            let g = i % self.n_goods;
-            if !self.active[i] || !p.stores(g) {
+        let stored: Vec<usize> = (0..self.n_goods).filter(|&g| p.stores(g)).collect();
+        let cells = (0..self.price.len()).step_by(self.n_goods);
+        for (i, g) in cells.flat_map(|row| stored.iter().map(move |&g| (row + g, g))) {
+            if !self.active[i] {
                 continue;
             }
             let s = self.inventory[i];
@@ -336,7 +337,7 @@ impl<T: Real> Markets<T> {
                 None => p.storage_target(g, d, self.expectation[i]),
             };
             let order = loss + T::cst(p.storage_adjustment(g)) * (target - s);
-            *spoil = loss;
+            spoiled[i] = loss;
             self.inventory[i] = s - loss;
             self.storage[i] = order.max(-self.inventory[i]);
         }
@@ -349,30 +350,41 @@ impl<T: Real> Markets<T> {
     /// cells of `fill` are untouched.
     pub fn clear(&mut self, rationing: Rationing, fill: &mut [[T; 2]]) {
         assert_eq!(fill.len(), self.price.len());
-        for (i, fill) in fill.iter_mut().enumerate() {
-            if !self.active[i] || !self.is_traded(i) {
-                continue;
-            }
-            let (s, q) = (self.inventory[i], self.supply[i]);
-            let (d_int, d_hh) = (self.demand_int[i], self.demand_hh[i]);
-            let d = d_int + d_hh;
-            self.demand[i] = d;
-            let avail = s + q;
-            if let (Some(tau), Rationing::Priority | Rationing::Mixed) = (self.smooth, rationing) {
-                *fill = rationing.fill_soft(avail, d_int, d_hh, tau);
-                let sold = d_int * fill[0] + d_hh * fill[1];
-                self.sales[i] = sold;
-                self.inventory[i] = (avail - sold).max(T::cst(0.0));
-                continue;
-            }
-            *fill = rationing.fill(avail, d_int, d_hh);
-            if d.value() <= avail.value() {
-                self.sales[i] = d;
-                // S + (Q - D) rather than (S + Q) - D keeps S bit for bit when D = Q
-                self.inventory[i] = (s + (q - d)).max(T::cst(0.0));
-            } else {
-                self.sales[i] = avail;
-                self.inventory[i] = T::cst(0.0);
+        let (ng, nt) = (self.n_goods, self.n_traded);
+        let smooth = match rationing {
+            Rationing::Priority | Rationing::Mixed => self.smooth,
+            Rationing::Proportional => None,
+        };
+        for (o, fill) in fill.chunks_exact_mut(ng).enumerate() {
+            let row = o * ng..o * ng + nt;
+            let (active, supply) = (&self.active[row.clone()], &self.supply[row.clone()]);
+            let (d_int, d_hh) = (&self.demand_int[row.clone()], &self.demand_hh[row.clone()]);
+            let (demand, sales) = (&mut self.demand[row.clone()], &mut self.sales[row.clone()]);
+            let inventory = &mut self.inventory[row];
+            for (g, fill) in fill[..nt].iter_mut().enumerate() {
+                if !active[g] {
+                    continue;
+                }
+                let (s, q) = (inventory[g], supply[g]);
+                let d = d_int[g] + d_hh[g];
+                demand[g] = d;
+                let avail = s + q;
+                if let Some(tau) = smooth {
+                    *fill = rationing.fill_soft(avail, d_int[g], d_hh[g], tau);
+                    let sold = d_int[g] * fill[0] + d_hh[g] * fill[1];
+                    sales[g] = sold;
+                    inventory[g] = (avail - sold).max(T::cst(0.0));
+                    continue;
+                }
+                *fill = rationing.fill(avail, d_int[g], d_hh[g]);
+                if d.value() <= avail.value() {
+                    sales[g] = d;
+                    // S + (Q - D) rather than (S + Q) - D keeps S bit for bit when D = Q
+                    inventory[g] = (s + (q - d)).max(T::cst(0.0));
+                } else {
+                    sales[g] = avail;
+                    inventory[g] = T::cst(0.0);
+                }
             }
         }
     }
@@ -383,14 +395,16 @@ impl<T: Real> Markets<T> {
     pub fn clear_local(&mut self, spoiled: &mut [T]) {
         assert_eq!(spoiled.len(), self.price.len());
         spoiled.fill(T::cst(0.0));
-        for (i, spoiled) in spoiled.iter_mut().enumerate() {
-            if !self.active[i] || self.is_traded(i) {
+        let (ng, nt) = (self.n_goods, self.n_traded);
+        let cells = (0..self.price.len()).step_by(ng);
+        for i in cells.flat_map(|row| row + nt..row + ng) {
+            if !self.active[i] {
                 continue;
             }
             let (q, d) = (self.supply[i], self.demand[i]);
             let sold = d.min(q);
             self.sales[i] = sold;
-            *spoiled = q - sold;
+            spoiled[i] = q - sold;
             self.inventory[i] = T::cst(0.0);
         }
     }

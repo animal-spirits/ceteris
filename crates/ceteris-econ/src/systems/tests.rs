@@ -263,6 +263,7 @@ fn mul_div_is_exact() {
         (7u64, 5u128, 9u128),
         (u64::MAX, u128::MAX / 3, u128::MAX / 2),
         (u64::MAX, u128::MAX, u128::MAX),
+        (u64::MAX, u128::from(u64::MAX), u128::from(u64::MAX) + 5),
         (12_345, 0, 1),
     ] {
         let (q, r) = mul_div(x, t, s);

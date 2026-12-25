@@ -210,7 +210,10 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
     w.markets.store(&w.trade, &mut w.scratch.spoiled);
-    for (cell, &loss) in w.scratch.spoiled.iter().enumerate() {
+    // only a stored good spoils
+    let stores = (0..ng).any(|g| w.trade.stores(g));
+    let spoiled = &w.scratch.spoiled[..if stores { w.scratch.spoiled.len() } else { 0 }];
+    for (cell, &loss) in spoiled.iter().enumerate() {
         if loss.value() > 0.0 {
             let market = acc.market[cell / ng];
             w.ledger.destroy(market, cell % ng, loss.value());
@@ -265,10 +268,13 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     // the market's holding with its tangents as this province's moves change it
                     let mut held = GoodsTangents::held(goods_t, market, g, stock.goods(market));
                     buyers.clear();
+                    let (mut orders, mut households) = (zero, zero);
                     for k in lay.pops(i) {
+                        households += pop_demand[k * ng + g];
                         buyers.push((acc.pop[k], pop_demand[k * ng + g], true));
                     }
                     for e in lay.enterprises(i) {
+                        orders += ent_order[e * ng + g];
                         buyers.push((acc.enterprise[e], ent_order[e * ng + g], false));
                     }
                     // the government's purchase, consumed as households consume (ADR 0910)
@@ -276,20 +282,10 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     if let Some(&v) = gov_spend.get(cell)
                         && v.value() > 0.0
                     {
-                        buyers.push((
-                            government,
-                            super::e3_demand::government_units(v, price),
-                            true,
-                        ));
+                        let units = super::e3_demand::government_units(v, price);
+                        households += units;
+                        buyers.push((government, units, true));
                     }
-                    let total = |households: bool| -> T {
-                        buyers
-                            .iter()
-                            .filter(|b| b.2 == households)
-                            .map(|b| b.1)
-                            .sum()
-                    };
-                    let (orders, households) = (total(false), total(true));
                     let [fill_orders, fill_households] = rationing.fill(rest, orders, households);
                     for b in buyers.iter_mut() {
                         b.1 = b.1 * if b.2 { fill_households } else { fill_orders };

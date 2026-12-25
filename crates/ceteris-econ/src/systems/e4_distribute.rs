@@ -63,6 +63,9 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
         let pool = acc.dividend[c];
         // each good's foreign-owned share here, 0 without any ([`EconInputs::ent_foreign`])
         let owned: &[f64] = if foreign.is_empty() { &[] } else { &foreign[c] };
+        // the pool, and the world dividend account; the pool again without foreign owners, whose
+        // share is then never paid
+        let mut into = w.ledger.collect([pool, acc.foreign.unwrap_or(pool)]);
         for e in lay.enterprises(i) {
             let ent = acc.enterprise[e];
             if let Some(g) = &w.fiscal
@@ -72,11 +75,11 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                 // rent on the tick's sales (ADR 0870), a cost of the enterprise
                 let sales = i128::from(to_minor(w.sales[e].value()));
                 let due = g.fiscal[c].levy(ROYALTIES, sales);
-                pay(&mut w.ledger, TAX, ent, acc.government[c], narrow(due));
+                pay(into.ledger(), TAX, ent, acc.government[c], narrow(due));
                 royalties[c][0] += sales;
                 royalties[c][1] += due;
             }
-            let cash = w.ledger.money(ent);
+            let cash = into.money(ent);
             let cash_t = held_t(bt, ent, i128::from(cash));
             w.profit[e] = cash_t;
             let mut paid = cash.max(0);
@@ -87,7 +90,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                     "state cells carry no tangents (lift rejects them)"
                 );
                 let state = cells.state_part(e, paid);
-                pay(&mut w.ledger, DIVIDEND, ent, acc.government[c], state);
+                pay(into.ledger(), DIVIDEND, ent, acc.government[c], state);
                 paid -= state;
             }
             let f = owned
@@ -96,15 +99,14 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             match acc.foreign {
                 Some(account) if paid > 0 && f > 0.0 => {
                     let [home, away] = split_two(paid, [1.0 - f, f]);
-                    pay(&mut w.ledger, DIVIDEND, ent, pool, home);
-                    let received = pay_across(
-                        &mut w.ledger,
-                        w.currencies.as_ref(),
-                        FOREIGN_DIVIDEND,
-                        ent,
-                        account,
-                        away,
-                    );
+                    into.pay(DIVIDEND, ent, 0, home);
+                    let received = match &w.currencies {
+                        Some(cur) => cur.cross(into.ledger(), FOREIGN_DIVIDEND, ent, account, away),
+                        None => {
+                            into.pay(FOREIGN_DIVIDEND, ent, 1, away);
+                            away
+                        }
+                    };
                     abroad[c] += i128::from(received);
                     if T::TANGENTS {
                         split_t(paid_t, &[T::cst(1.0 - f), T::cst(f)], &mut parts_t);
@@ -114,17 +116,17 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                     }
                 }
                 _ => {
-                    pay(&mut w.ledger, DIVIDEND, ent, pool, paid);
+                    into.pay(DIVIDEND, ent, 0, paid);
                     post_t(bt, ent, pool, paid_t);
                 }
             }
         }
         let market = acc.market[i];
-        let wide = w.ledger.money_wide(market);
+        let wide = into.ledger().money_wide(market);
         let cash = i64::try_from(wide).unwrap_or_else(|_| {
             overflow("ledger overflow: a market's cash beyond one payment".into())
         });
-        pay(&mut w.ledger, DIVIDEND, market, pool, cash);
+        into.pay(DIVIDEND, market, 0, cash);
         let cash_t = held_t(bt, market, wide);
         post_t(bt, market, pool, cash_t);
     }
@@ -512,6 +514,10 @@ pub fn write_off<T: Real>(w: &mut EconWorld<T>) {
         for e in lay.enterprises(i) {
             let ent = acc.enterprise[e];
             let cash = w.ledger.money(ent);
+            // a cap is not negative, so only a loss can pass it
+            if cash >= 0 {
+                continue;
+            }
             let cap = loss_cap(lay.ent_loss_cap[e], u);
             let excess = (-cash).saturating_sub(cap);
             if excess > 0 {
@@ -616,11 +622,16 @@ pub(crate) fn largest_remainder(total: i128, weights: &[i64], out: &mut Vec<i64>
     }
 }
 
-/// x t / s as (floor, remainder), exactly, for t <= s: binary long division over the bits of x,
-/// the remainder kept below s, since x t can exceed `u128`.
+/// x t / s as (floor, remainder), exactly, for t <= s: by binary long division over the bits of
+/// x, the remainder kept below s, where x t exceeds `u128`.
 pub(super) fn mul_div(x: u64, t: u128, s: u128) -> (u64, u128) {
-    if t == 0 {
-        return (0, 0);
+    if let Some(xt) = u128::from(x).checked_mul(t) {
+        // at most x, since t <= s; no units at all are shared out over a zero sum
+        return if t == 0 {
+            (0, 0)
+        } else {
+            ((xt / s) as u64, xt % s)
+        };
     }
     let (mut q, mut r) = (0u64, 0u128);
     for bit in (0..64).rev() {
