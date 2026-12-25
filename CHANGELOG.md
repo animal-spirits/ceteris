@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: companies refill their reserve of local services over months (RFC 0602, #1188)
+
+- With `section.local_refill` on, a company that drew on its two-month reserve of utilities, construction or services orders 40% of the gap each month. Before, it ordered all of it at once, and local prices could jump by 30% a month for years. After a large border shock it moves price jumps from the first year to the second.
+- Off by default; no golden moves.
+
 ### Fixed: local prices no longer swing when companies invest (RFC 0601, #1188)
 
 - With `section.capital` on, companies kept a two-month stock of construction and services for their building projects and reordered all of it after any shortage, so local prices rose and fell every eight months. They now buy what the month's work uses.

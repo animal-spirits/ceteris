@@ -44,6 +44,9 @@
 //! `section.markdowns` lets sellers with far more stock than they need cut its price until it clears
 //! ([`ceteris_trade::market::MARKDOWN`], RFC 0592).
 //!
+//! `section.local_refill` has enterprises refill their stock of local goods over months, not in one
+//! ([`crate::systems::LOCAL_REFILL`], RFC 0602).
+//!
 //! `section.consumption` switches on the buffer-stock consumption rule of 8.6 at the literature
 //! start of P37 (RFC 0480, [`crate::consumption::LITERATURE`]); off, each pop spends its whole
 //! balance. Parameter edits `econ.consume.<a1|lambda|g|wstar>` set P37 under it.
@@ -303,6 +306,10 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "markdowns" => {
             w.markets.markdowns |= on;
+            Ok(())
+        }
+        "local_refill" => {
+            w.gradual_refill |= on;
             Ok(())
         }
         "consumption" => {

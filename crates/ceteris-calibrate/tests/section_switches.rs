@@ -783,6 +783,37 @@ fn markdowns_switch_on() {
     assert!(on.1 < off.1 / 2, "{off:?} {on:?}");
 }
 
+/// Gradual refills of local goods (RFC 0602) need no pack table. In the first year of doubled border costs, fewer local
+/// prices jump by more than 10% in a month; the second year has more, as shortages last longer (RFC 0602, Results).
+#[test]
+fn local_refill_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let codes = benchmark::codes(&pack).unwrap();
+    let shocks = shock::parse("border 2\n", &codes, benchmark::n_goods(&pack).unwrap()).unwrap();
+    let off = benchmark::world(&pack, &shocks, None).unwrap();
+    let mut on = off.clone();
+    apply_edit(&mut on, &switch("section.local_refill")).unwrap();
+    let jumps = |w: EconWorld| {
+        let mut sim = Sim::new(w, schedule(), SEED);
+        let mut jumps = 0;
+        for _ in 0..12 {
+            let before = sim.world().markets.price.clone();
+            sim.step().expect("invariants hold");
+            let w = sim.world();
+            let (ng, nt) = (w.inputs().n_goods(), w.inputs().goods.traded);
+            jumps += (before.iter().zip(&w.markets.price).enumerate())
+                .filter(|(c, (a, b))| c % ng >= nt && libm::log(*b / *a).abs() > 0.1)
+                .count();
+        }
+        jumps
+    };
+    let (off, on) = (jumps(off), jumps(on));
+    eprintln!("jumps of local prices {off} and {on}");
+    assert!(on < off, "{off} {on}");
+}
+
 /// The energy wedges (system 233) from `econ_energy_wedges` (RFC 0582), with the fiscal system. The
 /// CI pack has no table yet (#949), so without one the switch is refused by name and the run starts
 /// from a made-up one: fuel taxes of 1.5% of GDP, but in the first country 5%, more than all its

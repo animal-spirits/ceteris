@@ -6243,3 +6243,15 @@ rows = "1048"
 topic = "[With section.capital on, enterprises order one month's need of the local goods their investment uses and keep no stock of them, as services and building work cannot be stored; traded goods keep the order-up-to stock (#1188)](../rfcs/0601-no-stock-of-local-goods-for-investment.md)"
 sections = "7.4"
 status = "accepted"
+
+[[entry]]
+rows = "1049"
+topic = "[Enterprises close P229 = 40% of the gap between their stock of a local good and its target with a month's order, not all of it, as firm data show a stock gap lasting 2.5 months (Schuh 1996); traded goods and investment needs are ordered in full (#1188)](../rfcs/0602-gradual-refill-of-local-goods.md)"
+sections = "8.2, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1050"
+topic = "[The gradual refill is the tick-0 switch section.local_refill, off by default; full-pack runs of the overflowing members and the border shocks, with it and without it, decide the default (#1188, #985)](../rfcs/0602-gradual-refill-of-local-goods.md)"
+sections = "8.2, 14"
+status = "accepted"

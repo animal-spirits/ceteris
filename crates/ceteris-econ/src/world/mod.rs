@@ -343,6 +343,9 @@ pub struct EconWorld<T: Real = f64> {
     /// Firm entry and exit of system 244 (RFC 0590); `None` is off. Its section is tagged and after
     /// the banks one.
     pub firms: Option<crate::entry_exit::Firms>,
+    /// Whether enterprises refill their stock of local goods over months, not in one (RFC 0602,
+    /// `section.local_refill`).
+    pub gradual_refill: bool,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

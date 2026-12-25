@@ -529,6 +529,9 @@ impl Encode for EconWorld {
         if self.markets.markdowns {
             e.u32(MARKDOWNS_TAG);
         }
+        if self.gradual_refill {
+            e.u32(REFILL_TAG);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {
@@ -551,6 +554,8 @@ impl Encode for EconWorld {
 pub(super) const DEMAND_TAG: u32 = 0x3A6E_6F06;
 /// Marks a world whose sellers mark down excess stock (RFC 0592).
 pub(super) const MARKDOWNS_TAG: u32 = 0x3A6E_6F0C;
+/// Marks gradual refills of local goods on (RFC 0602).
+pub(super) const REFILL_TAG: u32 = 0x3A6E_6F0D;
 
 pub(super) fn expect_len(what: &str, got: usize, want: usize) -> Result<(), DecodeError> {
     if got == want {
