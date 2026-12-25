@@ -1062,7 +1062,9 @@ spending (ADRs 0710, 0711); `a1`, `lambda`, `g` and `w*` are register P37. The r
 which spends exactly `B` as P2 does, and the three deviations are written from the whole balance
 so that the rule switched on at those values spends exactly `B` too. With capital on the pop keeps
 its investment share `s` of what it is given, so the rule gives it `C / (1 - s)`
-(`Layout::spend_in_full`) and it spends `C` in full. C is spent at buyer prices (q_d for traded goods, the
+(`Layout::spend_in_full`) and it spends `C` in full. With `section.fiscal` on as well, `C` is all household
+demand (`the_consumption_rule_covers_households_alone`), except where a government buys less than the share of final demand it has in
+the data, whose rest its pops still buy (RFC 0587). C is spent at buyer prices (q_d for traded goods, the
 province price for local goods; a good with no reachable origin has q_d infinite and gets
 nothing): PIGL across three categories, a CES over goods within each. A pop's energy excise or
 subsidy (System 233) is part of what its purchases cost, so it moves the carried balance `A` and
