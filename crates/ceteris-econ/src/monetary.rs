@@ -8,7 +8,7 @@ use crate::hlw::{Estimate, NeutralRateFilter, Observation};
 use crate::regime_hazard::{Covariates, RegimeClass, TransitionHazards};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D13;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D14;
 const HAZARD_TAG: u32 = 0x3A6E_6D02;
 const SHOCK_TAG: u32 = 0x3A6E_6D03;
 /// P210: half-life in months of a policy-rate shock (ADR 0619).
@@ -44,11 +44,10 @@ impl Rule {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Regime {
     Float(Rule),
-    /// Rate defends the anchor's parity from reserves while cover lasts, then the rule floats.
+    /// Takes the anchor's rate and defends its parity from reserves while cover lasts, then the rule floats.
     HardPeg {
         anchor: usize,
         fallback: Rule,
-        defence_premium: f64,
     },
     /// Members of a union or dollarized economy take the anchor's rate.
     Follower {
@@ -85,16 +84,10 @@ impl CentralBank {
     }
 }
 
-/// Policy rates of all banks for one tick. `pressure[i]` is bank i's currency outflow as a share of
-/// its short-term external debt, which raises a defended peg's rate above the anchor's. A peg or
+/// Policy rates of all banks for one tick. A peg or
 /// follower takes its anchor's rate, whatever the anchor's regime, so a chain of pegs and
 /// followers reaches its floating root; a bank on a chain with no floating root (a cycle) gets 0.
-pub fn policy_rates(
-    banks: &[CentralBank],
-    pi: &[f64],
-    y_gap: &[f64],
-    pressure: &[f64],
-) -> Vec<f64> {
+pub fn policy_rates(banks: &[CentralBank], pi: &[f64], y_gap: &[f64]) -> Vec<f64> {
     let mut rate: Vec<Option<f64>> = (0..banks.len())
         .map(|i| match banks[i].regime {
             Regime::Float(rule) => Some(rule.rate(pi[i], y_gap[i])),
@@ -108,12 +101,7 @@ pub fn policy_rates(
                 continue;
             }
             rate[i] = match banks[i].regime {
-                Regime::HardPeg {
-                    anchor,
-                    defence_premium,
-                    ..
-                } => rate[anchor].map(|r| r + defence_premium * pressure[i]),
-                Regime::Follower { anchor } => rate[anchor],
+                Regime::HardPeg { anchor, .. } | Regime::Follower { anchor } => rate[anchor],
                 Regime::Float(_) => unreachable!("floats are set"),
             };
             resolved |= rate[i].is_some();
@@ -151,8 +139,8 @@ fn trend(banks: &[CentralBank], i: usize) -> f64 {
 /// Per-country policy state of system 230: one bank per country and the rate it set last month.
 /// Inflation is the trend its prices are measured against plus the log change over a year of its currency
 /// area's consumption-weighted buyer price level; the output gap is the log of real value added over potential, value added at
-/// natural-rate employment (ADR 0686). The rate carries no premium for FX pressure on a peg
-/// (#543); pegs are defended from reserves (`fx.rs`).
+/// natural-rate employment (ADR 0686). A peg takes its anchor's rate and
+/// is defended from reserves (`fx.rs`, ADR 1060).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Policy {
     pub banks: Vec<CentralBank>,
@@ -286,7 +274,6 @@ impl RateShock {
 pub struct RegimeHazards {
     pub model: TransitionHazards,
     pub anchor: usize,
-    pub defence_premium: f64,
 }
 
 impl Policy {
@@ -309,12 +296,7 @@ impl Policy {
                 _ => 0.0,
             })
             .collect();
-        let rates = policy_rates(
-            &banks,
-            &pi,
-            &vec![0.0; n_countries],
-            &vec![0.0; n_countries],
-        );
+        let rates = policy_rates(&banks, &pi, &vec![0.0; n_countries]);
         Self {
             banks,
             rates,
@@ -395,7 +377,6 @@ impl Policy {
                         self.banks[c].regime = Regime::HardPeg {
                             anchor: h.anchor,
                             fallback: rule,
-                            defence_premium: h.defence_premium,
                         };
                         if let Some(f) = self.hlw.get_mut(c) {
                             *f = f.clone().freeze();
@@ -505,7 +486,7 @@ impl Policy {
         let y_gap: Vec<f64> = (0..n)
             .map(|c| libm::log(output[c] / potential[c]))
             .collect();
-        self.rates = policy_rates(&self.banks, &pi, &y_gap, &vec![0.0; n]);
+        self.rates = policy_rates(&self.banks, &pi, &y_gap);
         if let Some(shock) = self.shock {
             let term = shock.term(self.months);
             // the shock moves the source's rule, so it stays at or above that rule's lower bound
@@ -573,16 +554,12 @@ impl Policy {
         let rule = |r: &Rule| [r.r_star, r.a_pi, r.a_y, r.pi_star, r.lower_bound];
         let mut bank = Vec::new();
         for b in &self.banks {
-            let (kind, anchor, premium, active, fallback) = match b.regime {
-                Regime::Float(r) => (0.0, 0, 0.0, rule(&r), [0.0; 5]),
-                Regime::HardPeg {
-                    anchor,
-                    fallback,
-                    defence_premium,
-                } => (1.0, anchor, defence_premium, [0.0; 5], rule(&fallback)),
-                Regime::Follower { anchor } => (2.0, anchor, 0.0, [0.0; 5], [0.0; 5]),
+            let (kind, anchor, active, fallback) = match b.regime {
+                Regime::Float(r) => (0.0, 0, rule(&r), [0.0; 5]),
+                Regime::HardPeg { anchor, fallback } => (1.0, anchor, [0.0; 5], rule(&fallback)),
+                Regime::Follower { anchor } => (2.0, anchor, [0.0; 5], [0.0; 5]),
             };
-            bank.extend([kind, anchor as f64, premium]);
+            bank.extend([kind, anchor as f64]);
             bank.extend(active);
             bank.extend(fallback);
             bank.push(b.short_term_external_debt);
@@ -604,7 +581,7 @@ impl Policy {
         }
         if let Some(h) = &self.hazards {
             e.u32(HAZARD_TAG);
-            let mut v = vec![h.model.scale, h.anchor as f64, h.defence_premium];
+            let mut v = vec![h.model.scale, h.anchor as f64];
             v.extend(h.model.beta.iter().flatten());
             e.f64s(&v);
             e.u32s(&self.peg_break_month);
@@ -629,22 +606,21 @@ impl Policy {
             lower_bound: s[4],
         };
         let banks = bank
-            .as_chunks::<14>()
+            .as_chunks::<13>()
             .0
             .iter()
             .map(|b| CentralBank {
                 regime: match b[0] as u8 {
-                    0 => Regime::Float(rule(&b[3..8])),
+                    0 => Regime::Float(rule(&b[2..7])),
                     1 => Regime::HardPeg {
                         anchor: b[1] as usize,
-                        fallback: rule(&b[8..13]),
-                        defence_premium: b[2],
+                        fallback: rule(&b[7..12]),
                     },
                     _ => Regime::Follower {
                         anchor: b[1] as usize,
                     },
                 },
-                short_term_external_debt: b[13],
+                short_term_external_debt: b[12],
             })
             .collect();
         let rates = d.f64s()?;
@@ -682,13 +658,12 @@ impl Policy {
             }
             let v = d.f64s()?;
             let mut beta = [[0.0; 6]; 4];
-            for (row, c) in beta.iter_mut().zip(v[3..].chunks(6)) {
+            for (row, c) in beta.iter_mut().zip(v[2..].chunks(6)) {
                 row.copy_from_slice(c);
             }
             let h = RegimeHazards {
                 model: TransitionHazards { scale: v[0], beta },
                 anchor: v[1] as usize,
-                defence_premium: v[2],
             };
             (Some(h), d.u32s()?)
         };
@@ -763,7 +738,6 @@ mod tests {
             regime: Regime::HardPeg {
                 anchor: 0,
                 fallback: rule(),
-                defence_premium: 0.5,
             },
             short_term_external_debt: 80.0,
         };
@@ -773,24 +747,6 @@ mod tests {
         assert!(matches!(peg.regime, Regime::HardPeg { .. }));
         assert!(!peg.defend(30.0, 20.0));
         assert_eq!(peg.regime, Regime::Float(rule()));
-    }
-
-    #[test]
-    fn defended_peg_pays_a_premium_over_the_anchor() {
-        let anchor = CentralBank {
-            regime: Regime::Float(rule()),
-            short_term_external_debt: 1.0,
-        };
-        let peg = CentralBank {
-            regime: Regime::HardPeg {
-                anchor: 0,
-                fallback: rule(),
-                defence_premium: 0.5,
-            },
-            short_term_external_debt: 5.0,
-        };
-        let i = policy_rates(&[anchor, peg], &[0.02, 0.0], &[0.0, 0.0], &[0.0, 0.1]);
-        assert!((i[1] - i[0] - 0.05).abs() < 1e-15);
     }
 
     #[test]
@@ -807,7 +763,6 @@ mod tests {
             &[ecb, member, member],
             &[0.03, -0.05, 0.10],
             &[0.01, -0.04, 0.05],
-            &[0.0; 3],
         );
         assert_eq!(i[0], i[1]);
         assert_eq!(i[0], i[2]);
@@ -826,23 +781,15 @@ mod tests {
             bank(Regime::HardPeg {
                 anchor: 0,
                 fallback: rule(),
-                defence_premium: 0.5,
             }),
             bank(Regime::Follower { anchor: 1 }),
             bank(Regime::Follower { anchor: 2 }),
             bank(Regime::Follower { anchor: 5 }),
             bank(Regime::Follower { anchor: 4 }),
         ];
-        let i = policy_rates(
-            &banks,
-            &[0.03; 6],
-            &[0.01; 6],
-            &[0.0, 0.1, 0.0, 0.0, 0.0, 0.0],
-        );
+        let i = policy_rates(&banks, &[0.03; 6], &[0.01; 6]);
         assert!(i[0] > 0.0);
-        assert_eq!(i[1], i[0] + 0.05);
-        assert_eq!(i[2], i[1]);
-        assert_eq!(i[3], i[1]);
+        assert_eq!(i[1..4], [i[0]; 3]);
         assert_eq!((i[4], i[5]), (0.0, 0.0));
     }
 
@@ -910,7 +857,6 @@ mod tests {
         p.banks[1].regime = Regime::HardPeg {
             anchor: 0,
             fallback: rule(),
-            defence_premium: 0.0,
         };
         let mut p = p.with_hlw(&[estimate(0.02); 2]);
         let r_star = |p: &Policy| match p.banks[1].regime {
@@ -1065,7 +1011,6 @@ mod tests {
             .with_hazards(RegimeHazards {
                 model: TransitionHazards { scale: 1.0, beta },
                 anchor: 0,
-                defence_premium: 0.0,
             });
         p.step(&[1.0; 2], &[1.0; 2], &[1.0; 2]);
         assert_eq!(

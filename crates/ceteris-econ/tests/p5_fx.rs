@@ -399,7 +399,6 @@ fn peg(w: &mut EconWorld, reserves: i64) {
     let regime = Regime::HardPeg {
         anchor: 2,
         fallback: RULE,
-        defence_premium: 0.0,
     };
     let p = w.monetary.as_mut().expect("monetary");
     p.banks[3] = CentralBank {

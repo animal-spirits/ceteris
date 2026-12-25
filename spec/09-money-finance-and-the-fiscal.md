@@ -12,7 +12,7 @@ Each economy has households, non-financial enterprises, banks, government, centr
 | --- | --- | --- |
 | Floating, inflation targeting | United States, United Kingdom, Brazil | Taylor-type rule on inflation and output gap, effective lower bound, asset purchases when at the bound |
 | Managed float / crawling peg | China, many emerging markets | Exchange-rate band defended with reserves and capital controls |
-| Hard peg / currency board | Hong Kong, Gulf states | Rate set to defend the peg; reserves constrain |
+| Hard peg / currency board | Hong Kong, Gulf states | The anchor's rate; reserves defend the peg and constrain it (ADR 1060) |
 | Monetary union | Euro area, CFA franc zones | One central bank for many states, no national devaluation |
 | Dollarization | Ecuador, Panama | No independent monetary policy |
 

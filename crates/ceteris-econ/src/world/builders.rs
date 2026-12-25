@@ -775,14 +775,9 @@ impl EconWorld {
                     Regime::Follower { anchor } if anchor == country => {
                         Regime::Follower { anchor: heir }
                     }
-                    Regime::HardPeg {
-                        anchor,
-                        fallback,
-                        defence_premium,
-                    } if anchor == country => Regime::HardPeg {
+                    Regime::HardPeg { anchor, fallback } if anchor == country => Regime::HardPeg {
                         anchor: heir,
                         fallback,
-                        defence_premium,
                     },
                     r => r,
                 };

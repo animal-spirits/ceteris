@@ -171,8 +171,8 @@ the trend growth it held, z = r* - c g and the start covariance of ADR 0878, wit
 quarterly observations as its lags (output and real rate from the fourth and third quarters, the
 four inflation lags from the fourth, third, second and first, trend output at the fourth, third
 and second at a zero gap) (ADR 0881). Asset purchases at the
-bound enter the demand system as one more investor (9.9). Hard pegs set `i` to defend the parity
-and stop when reserve cover `R / short-term external debt` is exhausted; dollarized and union
+bound enter the demand system as one more investor (9.9). Hard pegs take the anchor's rate, defend the
+parity from reserves and stop when they do not cover what is offered; no premium is added to the rate under pressure (ADR 1060). Dollarized and union
 members take the anchor's rate, whatever the anchor's regime, so a chain of pegs and followers
 reaches its floating root and one with none gets 0 (#1305). Regime transition hazards on inflation,
 reserve cover and recent peg breaks come from the hazards register (ADR 0242, Branch I); at zero rates regimes stay fixed.

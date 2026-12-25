@@ -62,8 +62,8 @@ use crate::world::EconWorld;
 /// One bank per country from the pack's `econ_monetary` (RFC 0473, ADRs 0677 to 0682), `None`
 /// without it or without `econ_currencies`. The largest country of each currency by base nominal
 /// GDP sets its rate, as the currency layer's bank, and the currency's other countries follow it.
-/// A pegged currency's bank defends its anchor currency's bank with its own rule as fallback and
-/// a zero defence premium (FX pressure on pegs is zero, system 230); any other bank, freely
+/// A pegged currency's bank defends its anchor currency's bank with its own rule as fallback;
+/// any other bank, freely
 /// falling included, floats on its rule. The annual HLW update stays off (ADR 0681, #1314).
 pub fn central_banks(inputs: &EconInputs) -> Option<Policy> {
     let (map, starts) = (inputs.currencies.as_ref()?, inputs.monetary.as_ref()?);
@@ -91,7 +91,6 @@ pub fn central_banks(inputs: &EconInputs) -> Option<Policy> {
                 Some(a) => Regime::HardPeg {
                     anchor: bank[a as usize],
                     fallback: rule,
-                    defence_premium: 0.0,
                 },
                 None => Regime::Float(rule),
             };
@@ -488,7 +487,6 @@ mod tests {
                 Regime::HardPeg {
                     anchor: 2,
                     fallback: rule(&peg),
-                    defence_premium: 0.0,
                 },
             ]
         );
