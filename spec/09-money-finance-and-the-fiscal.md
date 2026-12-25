@@ -149,7 +149,7 @@ One global risk-appetite state, an analogue of the VIX, correlates every market,
 - **Dollar centrality.** Dollar invoicing, dollar debt of emerging-market sovereigns and firms, and reserve-manager demand for Treasuries give the dollar a convenience yield, so it appreciates in stress. Fed swap lines are a lever that relieves dollar funding of foreign banks.
 - **Capital flows.** Gross flows emerge from portfolio rebalancing in 9.9; nothing is scripted. Sudden stops (Calvo 1998) and flow surges and retrenchments (Forbes and Warnock 2012) are validation targets, not mechanisms.
 - **Capital controls and sanctions.** Controls are taxes or caps on foreign classes' weights in a state's assets, initialized from the capital-control measures of Fernandez et al. (2016). Sanctions, reserve freezes and payment-system exclusion (11.8) set eligibility to zero.
-- **Pegs under attack.** A peg is defended with reserves and rates (9.2). As reserves fall relative to short-term external debt, investor demand for the currency weakens and the state AI weighs abandoning the peg; the Argentine and Turkish crises of 2001 are test cases.
+- **Pegs under attack.** A peg is defended with reserves (9.2). As reserves fall relative to short-term external debt, investor demand for the currency weakens and the state AI weighs abandoning the peg; the Argentine and Turkish crises of 2001 are test cases.
 
 ### 9.13 Expectations and endogenous crises
 
