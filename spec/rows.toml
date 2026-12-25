@@ -6430,3 +6430,15 @@ rows = "1079"
 topic = "[What people would pay for a home falls by P248 = 0.9% a point of a mortgage limit (Lyons 2018); extends ADR 1069 (#217)](../rfcs/0613-limits-on-mortgages.md)"
 sections = "9.10, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1080"
+topic = "[A crisis in a run is what the database of Laeven and Valencia counts: a run on banks, bad loans and losses above 20% of loans or support above 5% of GDP; a currency 30% down in a year; real house prices 14% below their peak of four years; a new one starts five years after the last mark (#217)](../rfcs/0614-crisis-frequencies.md)"
+sections = "9.13, 9.14"
+status = "accepted"
+
+[[entry]]
+rows = "1081"
+topic = "[The P5b gate reports crisis starts per country and year over twenty years from 2000 without a scenario, all of finance on, beside those of the same countries and of all 165 in the database (#217)](../rfcs/0614-crisis-frequencies.md)"
+sections = "9.13, 9.14, 15.7"
+status = "accepted"

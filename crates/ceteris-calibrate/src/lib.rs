@@ -11,6 +11,7 @@ pub mod benchmark;
 pub mod block;
 pub mod border;
 pub mod costs;
+pub mod crises;
 pub mod dta;
 pub mod elasticity;
 pub mod epsilon;
