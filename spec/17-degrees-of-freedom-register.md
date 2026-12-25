@@ -246,6 +246,11 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P253 | Part of the way to the capital they want that enterprises order in a year (7.4, ADR 1088) | Investment | 0.58; 0.54 to 0.78 over the four estimators | Chirinko, Fazzari and Meyer (1999), working paper Table 7: user-cost lags of one and two years, 0.145 and 0.104 | Literature | literature | 0 | 1.0 |
 | P254 | Elasticity of capital to output within those years (7.4, ADR 1088) | Investment | 0.20; 0.03 to 0.20 over the four estimators | As P253, the sum over sales growth, standard error 0.07 | Literature | literature | 0 | 1.0 |
 | P255 | A year's investment over capital that turns changes of capital into orders (7.4, ADR 1088) | Investment | 0.173, the mean; median 0.125 | As P253, Table 1 | Literature | literature | 0 | 1.0 |
+| P256 | Part of the world's risk premium that a month carries into the next (9.12, ADR 1090) | Finance | 0.90; 0.80 on the months before 2000 | Excess bond premium of Gilchrist and Zakrajsek, Federal Reserve Board, 647 months from 1973 | Estimated | data | 0 | 1.0 |
+| P257 | Standard deviation of its monthly surprise in an ordinary month (9.12, ADR 1090) | Finance | 0.17 points a year | As P256 | Estimated | data | 0 | 1.0 |
+| P258 | Part of the log size of its surprises that a month carries into the next (9.12, ADR 1090) | Finance | 0.93 | As P256: log squared surprises 1 to 24 months apart | Estimated | data | 0 | 1.0 |
+| P259 | Standard deviation of the monthly surprise of that log size (9.12, ADR 1090) | Finance | 0.21 | As P258 | Estimated | data | 0 | 1.0 |
+| P260 | Rise of the premium per unit of a surprise rise of the policy rate at the centre (9.12, ADR 1091) | Finance | 0.52 | Gertler and Karadi (2015): 13 basis points per 25; 25 per 25 in IMF WP/20/267 | Literature | literature | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 

@@ -21,6 +21,9 @@ pub const REGIME_SWITCH: EventKind = EventKind(1);
 /// System 234: depositors ran on a bank (RFC 0608). The subject is the country; the value is the archetype.
 pub const BANK_RUN: EventKind = EventKind(1);
 
+/// System 238: the month's surprise in what lenders ask (RFC 0620). The subject is the centre; the value is a yearly rate.
+pub const RISK_SURPRISE: EventKind = EventKind(1);
+
 /// Writes the tagged section.
 pub fn encode(log: &EventLog, e: &mut Encoder) {
     e.u32(SNAPSHOT_TAG);

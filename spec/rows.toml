@@ -6491,3 +6491,21 @@ rows = "1089"
 topic = "[That part reads a real cost of capital that closes P231 of its gap to the current one each quarter, as long yields do, plus the premium that lenders ask, at once (#1837)](../rfcs/0619-capital-that-follows-its-cost.md)"
 sections = "7.4"
 status = "accepted"
+
+[[entry]]
+rows = "1090"
+topic = "[The world has one premium that lenders ask over the losses they expect, off by default, with monthly surprises of changing size drawn from the run's streams: P256 = 0.90, P257 = 0.17 points, P258 = 0.93 and P259 = 0.21, fitted to the excess bond premium of 1973 to 2026 (#217)](../rfcs/0620-risk-appetite.md)"
+sections = "9.12, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1091"
+topic = "[It rises by P260 = 0.52 of a policy surprise at the centre, the country with the largest value added, and in every other country by the premium that the centre's banks ask for want of capital (#217)](../rfcs/0620-risk-appetite.md)"
+sections = "9.12, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1092"
+topic = "[It reaches every country one for one, in the cost of capital, mortgage rates and the debt that enterprises aim for, until the holdings of 9.9 are built (#217)](../rfcs/0620-risk-appetite.md)"
+sections = "9.12"
+status = "accepted"

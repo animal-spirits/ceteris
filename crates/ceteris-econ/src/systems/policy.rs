@@ -424,8 +424,8 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
         profit: w.profit.clone(),
         unit_price: capital_prices(w),
         output: output_and_potential(w).0,
-        cost: cost_of_capital(w, bank_premium),
-        premium: (cost_of_capital(w, bank_premium).iter())
+        cost: cost_of_capital(w, loan_premium),
+        premium: (cost_of_capital(w, loan_premium).iter())
             .zip(cost_of_capital(w, |_, _| 0.0))
             .map(|(r, calm)| r - calm)
             .collect(),
@@ -453,20 +453,25 @@ pub(super) fn real_mortgage_rate(w: &EconWorld) -> Vec<f64> {
     (expected_inflation(w).iter().enumerate())
         .map(|(k, pi)| {
             let i = w.monetary.as_ref().map_or(0.0, |m| m.rates[k]);
-            i + bank_premium(w, k) - pi
+            i + loan_premium(w, k) - pi
         })
         .collect()
 }
 
 /// The premium that country `k`'s banks add to their loan rates, 0 without a book.
-fn bank_premium(w: &EconWorld, k: usize) -> f64 {
+pub(super) fn bank_premium(w: &EconWorld, k: usize) -> f64 {
     let book = w.banks.as_ref().and_then(|b| b.books[k].as_ref());
     book.map_or(0.0, |b| b.loan_premium())
 }
 
+/// The premium on a new loan in country `k`: its banks' and what risk appetite adds (RFC 0620).
+fn loan_premium(w: &EconWorld, k: usize) -> f64 {
+    bank_premium(w, k) + w.risk.as_ref().map_or(0.0, |r| r.premium(k))
+}
+
 /// Each country's cost of capital less the inflation it expects, annual, at least 0.
 pub fn real_cost_of_capital(w: &EconWorld) -> Vec<f64> {
-    (cost_of_capital(w, bank_premium).iter())
+    (cost_of_capital(w, loan_premium).iter())
         .zip(expected_inflation(w))
         .map(|(r, pi)| (r - pi).max(0.0))
         .collect()

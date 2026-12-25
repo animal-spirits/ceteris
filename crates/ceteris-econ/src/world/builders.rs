@@ -129,6 +129,7 @@ impl EconWorld {
             banks: None,
             firms: None,
             housing: None,
+            risk: None,
             gradual_refill: false,
             disease: None,
             demand_base: None,
@@ -273,9 +274,11 @@ impl EconWorld {
     }
 
     /// Whether a section that writes the event log is on (RFC 0509): today the monetary
-    /// section with its regime hazards and the banks, for the runs on them (RFC 0608). The snapshot carries the log while this holds.
+    /// section with its regime hazards, the banks, for the runs on them (RFC 0608), and risk appetite (RFC 0620). The snapshot carries the log while this holds.
     pub fn logging(&self) -> bool {
-        self.banks.is_some() || self.monetary.as_ref().is_some_and(|m| m.hazards.is_some())
+        self.banks.is_some()
+            || self.risk.is_some()
+            || self.monetary.as_ref().is_some_and(|m| m.hazards.is_some())
     }
 
     /// The event log (spec 4.1): every discrete decision of the run so far, in the order taken.
@@ -612,6 +615,21 @@ impl EconWorld {
             .collect();
         self.housing = Some(crate::housing::Housing::new(services, share));
         self.open_mortgages();
+    }
+
+    /// Switches risk appetite (system 238) on at its average (`section.risk_appetite`, RFC 0620). Its centre is the country
+    /// with the largest value added at the base.
+    pub fn open_risk_appetite(&mut self) {
+        let inp = &*self.inputs;
+        let mut gdp = vec![0.0; inp.n_countries()];
+        for (e, &i) in inp.enterprises.province.iter().enumerate() {
+            gdp[inp.country_of(i as usize)] += inp.enterprises.va0[e];
+        }
+        let centre = (0..gdp.len())
+            .rev()
+            .max_by(|&a, &b| gdp[a].total_cmp(&gdp[b]))
+            .expect("a country");
+        self.risk = Some(crate::risk::Risk::new(centre));
     }
 
     /// Opens the mortgages of 2000 in the books of the banks once housing is on too (RFC 0612): a country's go to its
@@ -1510,6 +1528,7 @@ impl EconWorld<f64> {
             ("banks", self.banks.is_some()),
             ("firm entry and exit", self.firms.is_some()),
             ("housing", self.housing.is_some()),
+            ("risk appetite", self.risk.is_some()),
             ("disease", self.disease.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
@@ -1571,6 +1590,7 @@ impl EconWorld<f64> {
             banks: None,
             firms: None,
             housing: None,
+            risk: None,
             gradual_refill: false,
             disease: None,
             demand_base: self.demand_base.clone(),

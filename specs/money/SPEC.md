@@ -43,7 +43,7 @@ imbalances stay exogenous transfers (9.5, ADR 0100) and profits are owned nation
 | Default and restructuring state | state | enum, `f64` | n/a | Default history (Cruces and Trebesch; Horn, Reinhart and Trebesch) |
 | Province housing stock, price | province | `f64` | dwellings, price index | Residential price series, land availability (ADR 0040) |
 | Capital pipeline | (cell, asset class, stage) | `f64` | work in progress, money | 2000 steady state of ADR 0089 (ADR 0204) |
-| Risk-appetite state | world | `f64` | log scale | Stationary draw from the run's streams (9.12) |
+| Risk-appetite state | world | 4 `f64` | premium a year, log size of surprises | 0, its average (9.12, RFC 0620) |
 | Event log | world | core `EventLog`, 20 bytes an event | events | Empty at t0; a tagged section closing the snapshot while a logging section is on or it holds an event (ADRs 0786, 0788) |
 
 Money amounts are exact integers; `i128` where flows can exceed `i64` (aggregates, world and
@@ -394,10 +394,17 @@ multilaterals senior with no haircut, market exclusion until agreement plus a re
 rising with the haircut (P176), IMF lending into arrears under conditionality.
 
 **Flows (9.5, 9.12; ADR 0168).** Gross flows emerge from portfolio rebalancing in the demand
-system; global risk appetite follows a stochastic-volatility process drawn from the run's
-streams and written to the event log (ADR 0241); capital controls and sanctions are weights and
+system; global risk appetite is the state below; capital controls and sanctions are weights and
 eligibility in the demand system. Services trade is a country-pair gravity kernel without routes
 (PPML on BaTiS), tourism a logit over destinations buying the destination's local services.
+
+**Risk appetite (9.12; ADRs 1090 to 1092).** With `section.risk_appetite` on, the world has one premium that lenders ask over the losses they expect, a yearly rate, 0 on average. The centre is the country with the largest value added at the base.
+
+1. Each month, on the stream (kind 0x5203, entity 0): `h = P258 h + P259 z_1`, `u = P257 exp(h) z_2`, `m = P256 m + u`, both `z` standard normal, `h = m = 0` at the start. The event `(238, 1)` is logged, subject the centre, value `u`.
+2. In country c the premium is `m + P260 s + q`: `s` the policy shock in force at the centre and `q`, 0 at the centre itself, the premium its banks asked last month for want of capital (ADR 1028).
+3. It is added to P212's credit spread in the cost of capital (7.4), to the mortgage rate (9.10) and to the `q` of the banks' step 6, so that enterprises aim for less debt.
+
+Tests: `risk.rs`, `world/tests/rfc0620.rs`.
 
 **Investment and entry (7.4; ADRs 0202, 0204).** Specified in `specs/econ/SPEC.md`; this SPEC
 owns the cash-call and credit side: orders with a schedule draw finance over the stages, and the
@@ -453,7 +460,7 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | 235 | contagion (the books themselves are stepped inside E4, ADR 1019) | monthly, inside 242's loop | B, P | bank books, runs | with 242 |
 | 236 | housing (prices and homes, then mortgages) | monthly | real value added and people by province, policy rate, banks' premium, expected inflation | house prices, homes; 243 reads the homes started | right after 234 |
 | 237 | sovereign debt | monthly | fiscal, spreads | debt, default, restructuring | after 242 |
-| 238 | flows and risk appetite | monthly | all | positions, risk state | after 237 |
+| 238 | risk appetite; the flows of 9.5 when built | monthly | the centre's policy surprise and its banks' premium of last month | risk state | right after 230 |
 | 239 | services trade | monthly | incomes | traded services | after 238 |
 | 240 | SFC assert (not built: the ledger view's checks run in tests, `p5_sfc.rs`, `sfc_ci.rs`) | monthly | all | | last |
 | 241 | investment financing | monthly | orders, credit | pipeline, loans | after 234 |

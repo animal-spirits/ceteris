@@ -345,6 +345,8 @@ pub struct EconWorld<T: Real = f64> {
     pub firms: Option<crate::entry_exit::Firms>,
     /// House prices and homes by province (system 236, RFC 0611); `None` with `section.housing` off.
     pub housing: Option<crate::housing::Housing>,
+    /// What lenders everywhere ask on top of expected losses (system 238, RFC 0620); `None` with `section.risk_appetite` off.
+    pub risk: Option<crate::risk::Risk>,
     /// Whether enterprises refill their stock of local goods over months, not in one (RFC 0602,
     /// `section.local_refill`).
     pub gradual_refill: bool,

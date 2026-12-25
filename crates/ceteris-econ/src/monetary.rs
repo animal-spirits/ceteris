@@ -313,6 +313,13 @@ impl Policy {
         }
     }
 
+    /// The part of `country`'s last rate that is a shock to its own rule, 0 without one.
+    pub fn surprise(&self, country: usize) -> f64 {
+        self.shock
+            .filter(|s| s.country == country && self.months > s.start)
+            .map_or(0.0, |s| s.term(self.months - 1))
+    }
+
     /// Adds a policy-rate shock of `size` to `country`'s rate from the next step on, replacing
     /// any shock in force.
     pub fn shock(&mut self, country: usize, size: f64) {

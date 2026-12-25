@@ -28,6 +28,7 @@ found at each phase gate by channel shutdown and by reading the systems (ADR 008
 | demography | 220 demography, 227 migration, 229 settlement | `with_population`, `with_migration`, `with_settlement` |
 | health | disease prevalence, stepped inside 220 | `with_disease` (needs population) |
 | finance | 230 monetary, 231 fx, currencies, expected inflation (updated in 208), 232 fiscal | `section.monetary`, `section.currencies`, `section.fx`, `section.fiscal`; expected inflation always on |
+| risk | 238 risk appetite | `section.risk_appetite` (needs `section.investment_rule`) |
 | housing | 236 housing | `section.housing` (needs `section.investment_rule`) |
 | energy | 233 energy policy; state energy cells inside 209 | `section.energy_policy` (opens fiscal), `with_state_cells` (needs fiscal) |
 | infrastructure | the trade kernel built from the network, distances and wedges (advanced in 201) | always on; `Channel::TradeShares` holds it |
@@ -67,6 +68,8 @@ no coupling here.
 | 26 | housing (236) → economy | feedback, with 25 | homes started over the base | `systems::investment_order` (243) | `section.housing` | `dear_homes_are_built` (world/tests/rfc0611.rs) |
 | 27 | housing (236) → households (E3) | feedback, with 28 | what households borrow or repay as homes change value | `systems::housing`, `banking::lend_for_homes` | `section.housing` with `section.banks` | `dearer_homes_are_borrowed_against` (world/tests/rfc0612.rs) |
 | 28 | housing (236) → banks (E4) | feedback, with 27 | how far homes are below the value at which their loans were made; mortgages lost | `banking::settle_banks` | `section.housing` with `section.banks` | `banks_lose_on_homes_worth_less_than_their_loans` (world/tests/rfc0612.rs) |
+| 29 | finance (230, banks) → risk (238) | feedback, with 30 | the centre's policy shock; the premium its banks ask | `systems::risk_appetite` | `section.risk_appetite` | `policy_surprises_at_the_centre_raise_it`, `the_premium_reaches_every_country` (world/tests/rfc0620.rs) |
+| 30 | risk (238) → economy (243), housing (236) and banks (E4) | feedback, with 29 | the month's premium in the cost of capital, mortgage rates and the debt enterprises aim for | `systems::investment_order`, `systems::housing`, `banking::lend_for_investment` | `section.risk_appetite` | `the_premium_reaches_every_country`, `dearer_risk_means_less_debt` (world/tests/rfc0620.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by

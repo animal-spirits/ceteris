@@ -266,7 +266,7 @@ pub(super) fn bank_runs(w: &mut EconWorld, ctx: &Ctx) {
 /// Lending for investment (RFC 0597), at the end of system 234 with capital and banks on; `worth` is the value of
 /// each enterprise's capital and `spent` of the work it put in place this month, numeraire. An enterprise borrows or repays
 /// [`DEBT_ADJUSTMENT`] a year of the gap between its term loan and its leverage of the first month times `worth`, less
-/// what its banks' premium takes off ([`DEBT_PRICE`], RFC 0615). New
+/// what its banks' premium takes off, with risk appetite's on top ([`DEBT_PRICE`], RFCs 0615 and 0620). New
 /// loans stop where the banks' capital does ([`crate::banks::Book::lend`]), in proportion to what each asked for. The country's
 /// pops deposit what the loans grow by beyond the money the banks hold idle, out of their own money and in proportion to it, and
 /// get back what the loans shrink by and what the banks hold idle, by population, so lending makes no money. What an enterprise is overdrawn by after its month, up to `spent`, is investment nobody covered
@@ -295,6 +295,8 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
     };
     let kept: Vec<f64> = (banks.books.iter())
         .map(|b| b.as_ref().map_or(0.0, |b| b.loan_premium()))
+        .enumerate()
+        .map(|(c, premium)| premium + w.risk.as_ref().map_or(0.0, |r| r.premium(c)))
         .map(|premium| libm::exp(-DEBT_PRICE * premium))
         .collect();
     let gain = 1.0 - libm::pow(1.0 - DEBT_ADJUSTMENT, 1.0 / 12.0);
