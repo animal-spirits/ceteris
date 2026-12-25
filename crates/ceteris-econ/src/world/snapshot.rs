@@ -535,6 +535,9 @@ impl Encode for EconWorld {
         if let Some(f) = &self.forecasts {
             f.encode(e);
         }
+        if let Some(x) = &self.export_prices {
+            x.encode(e);
+        }
         if self.markets.markdowns {
             e.u32(MARKDOWNS_TAG);
         }

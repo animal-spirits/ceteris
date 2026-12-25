@@ -85,7 +85,8 @@ pub struct Sourced<T: Real = f64> {
     pub paid: Vec<T>,
     /// `paid` by buyer class: with full fills this is the spending passed to `source`.
     pub paid_by_class: Vec<[T; 2]>,
-    /// What each origin market receives, `p_o` times `shipped`, net of tariffs. Per province.
+    /// What each origin market receives, `p_o` times `shipped` with the export markup on what goes abroad, net of tariffs. Per
+    /// province.
     pub received: Vec<T>,
     /// Tariff each destination pays its country's rebate account, t / (1 + t) of what it pays
     /// for imports, t of the crossing column. Per province.
@@ -114,6 +115,9 @@ pub struct Sourced<T: Real = f64> {
     /// Delivered units less the shipped units that survive the losses, all routes (ADR 0200):
     /// what selection adds, negative where it takes away.
     pub selected: T,
+    /// Per country, its export price of the good over its price at home (ADR 1103): buyers abroad order and pay at the
+    /// origin's price times this, and the origin receives it. Empty where the two are the same; set before [`source`].
+    pub export_markup: Vec<T>,
     scratch: Scratch<T>,
 }
 
@@ -127,6 +131,9 @@ struct Scratch<T: Real> {
     /// tangents may differ.
     prepared: Option<(u64, Option<u64>, usize)>,
     price: Vec<f64>,
+    /// The export markups they were last computed for, and each one's `-theta ln`.
+    markup: Vec<f64>,
+    export: Vec<T>,
     /// The prices the shares were last computed for, `price` unless sourcing is sticky.
     weight_price: Vec<f64>,
     active: Vec<bool>,
@@ -351,11 +358,16 @@ fn prepare<T: Real + Send + Sync>(
         || s.active != active
         || !same(&s.price, price)
         || !same(&s.weight_price, wp)
+        || !same(&s.markup, &out.export_markup)
     {
+        let theta = k.theta(g);
+        s.export.clear();
+        s.export
+            .extend(out.export_markup.iter().map(|x| x.ln() * -theta));
         let p_min = origin_weights(k, g, wp, active, &mut s.ln_w, &mut s.shift);
         s.weight.clear();
         s.weight.extend(s.ln_w.iter().map(|&x| x.exp()));
-        k.origin_access_into(g, &s.weight, &s.shift, &mut s.access);
+        k.export_access_into(g, &s.weight, &s.shift, &s.export, &mut s.access);
         let mut index_p_min = p_min;
         if let Some(st) = sticky {
             debug_assert!(k.same_legs(st.target));
@@ -363,7 +375,7 @@ fn prepare<T: Real + Send + Sync>(
             index_p_min = origin_weights(t, g, price, active, &mut s.ln_w2, &mut s.shift2);
             s.weight2.clear();
             s.weight2.extend(s.ln_w2.iter().map(|&x| x.exp()));
-            t.origin_access_into(g, &s.weight2, &s.shift2, &mut s.access2);
+            t.export_access_into(g, &s.weight2, &s.shift2, &s.export, &mut s.access2);
         }
         let acc = if sticky.is_some() {
             &s.access2
@@ -379,6 +391,8 @@ fn prepare<T: Real + Send + Sync>(
         );
         s.price.clear();
         s.price.extend(price.iter().map(|p| p.value()));
+        s.markup.clear();
+        s.markup.extend(out.export_markup.iter().map(|x| x.value()));
         s.weight_price.clear();
         s.weight_price.extend(wp.iter().map(|p| p.value()));
         s.active.clear();
@@ -499,6 +513,7 @@ pub fn source_weighted<T: Real + Send + Sync>(
             }
         });
     let at_a = &s.at_origin_gateway;
+    let (markup, country) = (&out.export_markup, k.province_country());
     // origin gateways to origins, then value to units
     (orders.par_iter_mut(), rounding.par_iter_mut())
         .into_par_iter()
@@ -506,9 +521,14 @@ pub fn source_weighted<T: Real + Send + Sync>(
         .with_min_len(ROWS)
         .filter(|(o, _)| w[*o].value() > 0.0)
         .for_each(|(o, (order, round))| {
+            // an order from abroad buys fewer units the dearer the export price is
+            let per_unit = markup.get(usize::from(country[o]));
             for e in gk.access.row(o) {
                 let a = e.col as usize;
-                let t = at_a[a];
+                let t = match per_unit {
+                    Some(&x) => at_a[a].map(|t| t / x),
+                    None => at_a[a],
+                };
                 if none(t) {
                     continue;
                 }
@@ -630,6 +650,7 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
         access_out_value,
         lost,
         selected,
+        export_markup,
         scratch: s,
         ..
     } = out;
@@ -651,7 +672,7 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
 
     let (w, reach, reach_abroad, inv_q) = (&s.weight, &s.reach, &s.reach_abroad, &s.inv_q);
     let (gc, nc, carry) = (k.gateway_country(), k.n_countries(), &s.access.carry);
-    let cr = &gk.crossings;
+    let (cr, country) = (&gk.crossings, k.province_country());
     for c in 0..2 {
         // a class that spends nothing anywhere ships nothing: its pass would add only zeros
         if reach
@@ -695,16 +716,16 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
             let (m, inv_p) = (times_two_to(f * w[o], s.up), T::cst(1.0) / price[o]);
             // the rounding of m, then of each route's products below the normal range, times
             // the factors after them, in units (`Sourced::shipped_rounding`)
-            let (m_v, inv_p_v) = (m.value(), inv_p.value());
+            let m_v = m.value();
             let dm = times_two_to(below_normal((f * w[o]).value()), s.up) + below_normal(m_v);
-            let units_of = |value: f64, err: f64| {
-                (err + below_normal(value)) * inv_p_v + below_normal(value * inv_p_v)
+            let units_of = |value: f64, err: f64, inv_p: f64| {
+                (err + below_normal(value)) * inv_p + below_normal(value * inv_p)
             };
             // where m is exact, a route whose products are all normal rounds nothing below the
             // normal range: its bound is exactly 0 and is not evaluated
-            let exact = dm == 0.0 && inv_p_v.is_finite();
+            let exact = dm == 0.0 && inv_p.is_finite();
             let x = m * reach[o][c];
-            shipped_rounding[o] += units_of(x.value(), dm * reach[o][c].value());
+            shipped_rounding[o] += units_of(x.value(), dm * reach[o][c].value(), inv_p.value());
             if x.value() > 0.0 {
                 let units = x * inv_p;
                 let got = x * inv_q[o];
@@ -729,7 +750,7 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
                 let units = x * inv_p;
                 if !(exact && normal(sent) && normal(x) && normal(units)) {
                     let mk = (dm * e.k + below_normal(sent.value())) * reach[d][c].value();
-                    shipped_rounding[o] += units_of(x.value(), mk);
+                    shipped_rounding[o] += units_of(x.value(), mk, inv_p.value());
                 }
                 if x.value() == 0.0 {
                     continue;
@@ -747,6 +768,11 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
                 at.paid_by_class[c] += x;
                 received[o] += x;
             }
+            // abroad at the export price
+            let inv_p = match export_markup.get(usize::from(country[o])) {
+                Some(&x) => inv_p / x,
+                None => inv_p,
+            };
             let row = gk.access.offsets[o] as usize..gk.access.offsets[o + 1] as usize;
             for (e, value) in gk.access.entries[row.clone()]
                 .iter()
@@ -762,7 +788,7 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
                     let mk = ((dm * e.k + below_normal(sent.value())) * z.value()
                         + below_normal(x.value()))
                         * net_ratio.value();
-                    shipped_rounding[o] += units_of(net.value(), mk);
+                    shipped_rounding[o] += units_of(net.value(), mk, inv_p.value());
                 }
                 if x.value() == 0.0 {
                     continue;
@@ -2006,6 +2032,80 @@ mod tests {
                 total(&out.received) + tariff + total(&out.export_tax),
                 1e-12
             ));
+        }
+    }
+
+    /// A markup of x on a country's exports (ADR 1103) sends the same units along the same routes at the same prices as an
+    /// export tax of `x - 1`, and pays the exporter what the tax would take.
+    #[test]
+    fn an_export_markup_is_an_export_tax_that_the_exporter_keeps() {
+        for seed in 1..=10u64 {
+            let (net, wedges) = random_world(seed * 104_729);
+            let (n, nc) = (
+                net.n_provinces(),
+                1 + usize::from(*net.province_country.iter().max().unwrap()),
+            );
+            let mut rng = rng(seed);
+            // eighths, exact in the table's f32
+            let markup: Vec<f64> = (0..nc)
+                .map(|_| 0.75 + 0.125 * rng.below(5) as f64)
+                .collect();
+            let mut taxed = wedges.clone();
+            taxed.export_tax = (0..wedges.tariff.len())
+                .map(|i| (markup[i / 2 % nc] - 1.0) as f32)
+                .collect();
+            let (free, taxed) = (kernel(&net, &wedges), kernel(&net, &taxed));
+            let g = [0, 4, 5, 6][seed as usize % 4];
+            let price = draw(&mut rng, n, 0.3, 3.0);
+            let spend = draw2(&mut rng, n, 0.0, 100.0);
+            let fill = draw2(&mut rng, n, 0.0, 1.0);
+            let tax = run(&taxed, g, &price, &vec![true; n], &spend, &fill);
+            let mut out = Sourced {
+                export_markup: markup.clone(),
+                ..Sourced::new()
+            };
+            source(
+                &free,
+                g,
+                &price,
+                &vec![true; n],
+                &gammas(n),
+                &spend,
+                &mut out,
+            );
+            dispatch(&free, g, &price, &fill, &mut out);
+            assert_close("price", &out.price_index, &tax.price_index, 1e-12);
+            assert_close("shipped", &out.shipped, &tax.shipped, 1e-12);
+            assert_close("paid", &out.paid, &tax.paid, 1e-12);
+            assert_close("crossing", &out.crossing_value, &tax.crossing_value, 1e-12);
+            assert_close("units", &out.crossing_units, &tax.crossing_units, 1e-12);
+            for (a, b) in out.arrive.iter().zip(&tax.arrive) {
+                for (a, b) in a.iter().flatten().zip(b.iter().flatten()) {
+                    assert!(close(*a, *b, 1e-12), "{a} against {b}");
+                }
+            }
+            assert!(close(out.lost, tax.lost, 1e-12));
+            let total = |v: &[f64]| v.iter().sum::<f64>();
+            let kept = total(&tax.received) + total(&tax.export_tax);
+            assert!(close(total(&out.received), kept, 1e-12));
+            assert!(out.export_tax.iter().all(|&x| x == 0.0));
+            // no markup is the kernel as it was, bit for bit
+            out.export_markup = vec![1.0; nc];
+            source(
+                &free,
+                g,
+                &price,
+                &vec![true; n],
+                &gammas(n),
+                &spend,
+                &mut out,
+            );
+            dispatch(&free, g, &price, &fill, &mut out);
+            let plain = run(&free, g, &price, &vec![true; n], &spend, &fill);
+            assert_eq!(
+                (out.orders, out.shipped, out.received),
+                (plain.orders, plain.shipped, plain.received)
+            );
         }
     }
 

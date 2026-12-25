@@ -287,7 +287,7 @@ pub struct Kernel {
 /// for `x e^s` with a shift s of its country. Origins, their gateways and each destination's
 /// home part (its home and domestic routes) use the origin shift of their country, the log
 /// weight of its best origin. Destination gateways and each destination's abroad part use the
-/// destination shift of their country, the largest origin shift among the foreign countries
+/// destination shift of their country, the largest origin shift, with its export prices, among the foreign countries
 /// with a gateway that has access and a crossing with `k > 0` into it. Each destination
 /// combines its two parts in log space, so neither part is measured in the other's scale, and
 /// a term lost to underflow is below about 1e-308 of its part's scale, kernel factors aside.
@@ -300,7 +300,7 @@ pub struct Access<T: Real = f64> {
     pub shift: Vec<T>,
     /// Destination shift per country, 0 for a country that no foreign country supplies.
     pub dest_shift: Vec<T>,
-    /// `exp(shift_A - dest_shift_B)` at `A * n_countries + B`, at most 1: moves a crossing's
+    /// `exp(shift_A - dest_shift_B)` at `A * n_countries + B`, at most 1, `shift_A` with what A's export prices add to it: moves a crossing's
     /// terms from the origin scale of A into the destination scale of B; 0 unless a gateway of
     /// A has access and a crossing with `k > 0` into B.
     pub carry: Vec<T>,
@@ -547,8 +547,23 @@ impl Kernel {
         shift: &[T],
         out: &mut Access<T>,
     ) {
+        self.export_access_into(g, weight, shift, &[], out);
+    }
+
+    /// [`Kernel::origin_access_into`] where country A sells abroad at `exp(-export[A] / theta)` times its prices at home: its
+    /// weight across the border is `exp(export[A])` times that at home. Empty for the same price in both.
+    pub fn export_access_into<T: Real + Send + Sync>(
+        &self,
+        g: usize,
+        weight: &[T],
+        shift: &[T],
+        export: &[T],
+        out: &mut Access<T>,
+    ) {
         assert_eq!(weight.len(), self.n_provinces);
         assert_eq!(shift.len(), self.n_countries);
+        assert!(export.is_empty() || export.len() == self.n_countries);
+        let abroad = |c: usize| export.get(c).map_or(shift[c], |&x| shift[c] + x);
         let gk = self.good(g);
         let (gc, nc) = (&self.gateway_country, self.n_countries);
 
@@ -574,7 +589,7 @@ impl Kernel {
             let links = &gk.links[a * nc..][..nc];
             for (cb, _) in links.iter().enumerate().filter(|(_, l)| **l) {
                 out.linked[ca * nc + cb] = true;
-                dest[cb] = dest[cb].max(shift[ca]);
+                dest[cb] = dest[cb].max(abroad(ca));
             }
         }
         for s in dest.iter_mut().filter(|s| s.value() == f64::NEG_INFINITY) {
@@ -588,8 +603,9 @@ impl Kernel {
             .zip(linked.par_chunks(nc.max(1)))
             .enumerate()
             .for_each(|(ca, (row, linked))| {
+                let from = abroad(ca);
                 for ((x, &d), _) in row.iter_mut().zip(dest).zip(linked).filter(|(_, l)| **l) {
-                    *x = (shift[ca] - d).exp();
+                    *x = (from - d).exp();
                 }
             });
         let carry = &out.carry;

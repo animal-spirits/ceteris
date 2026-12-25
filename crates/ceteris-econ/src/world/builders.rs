@@ -131,6 +131,7 @@ impl EconWorld {
             housing: None,
             risk: None,
             forecasts: None,
+            export_prices: None,
             gradual_refill: false,
             disease: None,
             demand_base: None,
@@ -882,6 +883,9 @@ impl EconWorld {
             host,
         );
         let u = cur.of_country[country] as usize;
+        if let Some(p) = &mut self.export_prices {
+            p.enter(country, [from, to], |k| cur.e[k as usize] / eu, retired);
+        }
         let bank_u = cur.bank[u] as usize;
         let heir = if retired {
             bank_u
@@ -1568,6 +1572,7 @@ impl EconWorld<f64> {
             ("housing", self.housing.is_some()),
             ("risk appetite", self.risk.is_some()),
             ("output target", self.forecasts.is_some()),
+            ("export prices", self.export_prices.is_some()),
             ("disease", self.disease.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
@@ -1631,6 +1636,7 @@ impl EconWorld<f64> {
             housing: None,
             risk: None,
             forecasts: None,
+            export_prices: None,
             gradual_refill: false,
             disease: None,
             demand_base: self.demand_base.clone(),

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: export prices that stay put in dollars or euros (RFC 0625, #1847)
+
+- `section.export_prices`, off by default: countries price their exports in dollars or in euros and change 9% of the prices a month, as in United States data. Import prices then follow a currency over a year and not at once, and the exporter keeps or bears the difference.
+
 ### BEHAVIOUR: currencies answer policy rates as strongly as in the data (RFC 0624, #1843)
 
 - With `section.fx` and `section.monetary` on, a surprise rise of a policy rate by a point strengthens the currency by 2.45% at once; it was 0.08%. The currency follows how tight the bank is, the rate less inflation less the neutral rate, so a rate that only makes up for inflation moves nothing.

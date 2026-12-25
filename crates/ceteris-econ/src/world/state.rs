@@ -28,6 +28,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || housing_next(d)
         || risk_next(d)
         || forecasts_next(d)
+        || export_prices_next(d)
         || markdowns_next(d)
         || refill_next(d)
         || demand_next(d)
@@ -45,6 +46,10 @@ fn firms_next(d: &Decoder) -> bool {
 
 fn housing_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::housing::SNAPSHOT_TAG as usize)
+}
+
+fn export_prices_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::export_prices::SNAPSHOT_TAG as usize)
 }
 
 fn forecasts_next(d: &Decoder) -> bool {
@@ -601,6 +606,16 @@ impl State for EconWorld {
         } else {
             None
         };
+        let export_prices = if export_prices_next(d) {
+            let sizes = [
+                self.inputs.n_countries(),
+                self.inputs.goods.traded,
+                currencies.as_ref().map_or(0, |c| c.e.len()),
+            ];
+            Some(crate::export_prices::ExportPrices::decode(d, sizes)?)
+        } else {
+            None
+        };
         if markdowns_next(d) {
             d.u32()?;
             markets.markdowns = true;
@@ -793,6 +808,7 @@ impl State for EconWorld {
             housing,
             risk,
             forecasts,
+            export_prices,
             gradual_refill,
             disease,
             demand_base: None,
