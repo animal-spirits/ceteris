@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: interest rates move how many companies start (RFC 0605, #535)
+
+- With `section.entry_exit` on, a higher real cost of capital lowers what a new company is worth, so fewer start. A short rise passes on in part, a lasting one in full.
+- Off by default; no golden moves.
+
 ### Added: banks lose part of their loans in ordinary years (RFC 0603, #575)
 
 - With `section.banks` on, banks lose 0.75% of their loans a year, as United States banks do on average, and more when more companies close (`section.entry_exit`). Before, they lost nothing until a company collapsed.

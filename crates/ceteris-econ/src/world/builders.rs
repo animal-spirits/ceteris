@@ -574,7 +574,11 @@ impl EconWorld {
             })
             .collect();
         let gain = self.trade.expectation_gain;
-        self.firms = Some(crate::entry_exit::Firms::new(scale, gain));
+        self.firms = Some(crate::entry_exit::Firms::new(
+            scale,
+            gain,
+            inp.n_countries(),
+        ));
     }
 
     /// Opens the banks of every country `start` has 2000 balance sheets for (RFC 0589, `section.banks`).

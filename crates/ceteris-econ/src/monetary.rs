@@ -448,6 +448,16 @@ impl Policy {
         self
     }
 
+    /// The inflation over the last twelve months that country `c`'s bank set its last rate on; its target before
+    /// it has seen a month.
+    pub fn inflation(&self, c: usize) -> f64 {
+        if self.months == 0 {
+            return target(&self.banks, c);
+        }
+        let year_ago = self.past[c][(self.months as usize - 1) % 12];
+        libm::log(self.level[c] / year_ago)
+    }
+
     /// Whether country `c`'s bank sets the rate it applies: a peg or a follower takes its
     /// anchor's.
     pub fn sets_its_rate(&self, c: usize) -> bool {
@@ -1058,6 +1068,8 @@ mod tests {
                 "{t}: {}",
                 p.rates[0]
             );
+            // the inflation the rule read, which the real rate takes off (RFC 0605)
+            assert!((p.rates[0] - rule().rate(p.inflation(0), 0.0)).abs() < 1e-12);
         }
     }
 
