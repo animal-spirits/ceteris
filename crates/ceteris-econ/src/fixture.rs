@@ -21,6 +21,8 @@ use ceteris_trade::goods::p2::N as N_GOODS;
 use ceteris_trade::{BulkLegs, Goods, Leg, Network, TradeParams, Wedges, equal_gateway_mass};
 
 use crate::banks::{CountryBanks, Terms};
+use crate::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
+use crate::fiscal_start::{CountryStart, Revenue};
 use crate::inputs::{
     BankStart, Countries, CurrencyMap, EconInputs, EntData, N_EDU, PopData, ProvinceData,
     TRANSFER_YEARS,
@@ -118,6 +120,34 @@ pub const TAYLOR_1993: BankStart = BankStart {
     a_pi: 0.5,
     a_y: 0.5,
 };
+
+/// One made-up government, shares of GDP near the OECD averages of 2000, rounded; VAT at a
+/// published 17.5%.
+pub fn made_up_government() -> CountryStart {
+    let mut c = CountryStart {
+        other_revenue: 0.03,
+        spending: [0.07, 0.05, 0.05, 0.07, 0.02, 0.03, 0.0, 0.06],
+        debt: 0.6,
+        interest_rate: 0.05,
+        ..CountryStart::default()
+    };
+    for (i, revenue) in [
+        (PERSONAL_INCOME, 0.08),
+        (PAYROLL, 0.08),
+        (VAT, 0.05),
+        (CORPORATE, 0.03),
+        (EXCISES, 0.03),
+    ] {
+        c.revenue[i] = Revenue {
+            revenue,
+            informality: 0.15,
+            ..Revenue::default()
+        };
+    }
+    c.revenue[VAT].statutory_rate = 0.175;
+    c.revenue[VAT].rate_published = true;
+    c
+}
 
 /// The United States at the start of 2000 (RFC 0589, Data): banks above and below 10 billion dollars of
 /// assets, those below 1 billion with thrifts, and finance companies. Its mortgages are the mean of 2001 to 2005

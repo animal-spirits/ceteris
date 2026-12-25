@@ -10,8 +10,8 @@ use ceteris_core::sim::Sim;
 use crate::edit::EditError;
 use crate::energy_policy::{EnergyPolicy, EnergyWedges, N_ENERGY_GOODS};
 use crate::fiscal::{
-    BUYING, CORPORATE, EXCISES, Fiscal, Government, Instrument, N_REVENUE, N_SPENDING, Purchases,
-    ROYALTIES, SEIGNIORAGE, TARIFFS, VAT,
+    BUYING, BudgetRule, CORPORATE, EXCISES, Fiscal, Government, Instrument, N_REVENUE, N_SPENDING,
+    Purchases, ROYALTIES, SEIGNIORAGE, TARIFFS, VAT,
 };
 use crate::systems::{largest_remainder, pay};
 use crate::world::{EconWorld, MINOR_PER_UNIT, TAX, to_minor};
@@ -162,6 +162,10 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
     for (&c, n) in provinces.country.iter().zip(&provinces.population) {
         people[c as usize] += n;
     }
+    let levied = |s: &CountryStart| s.revenue.iter().map(|r| r.revenue).sum();
+    government.rule = (start.iter().zip(&gdp).zip(&people))
+        .map(|((s, y), n)| BudgetRule::new(levied(s), 12.0 * y / MINOR_PER_UNIT / n))
+        .collect();
     let (rates, mut notes) = invert(&start, &gdp, &people, &bases).map_err(refuse)?;
     notes.append(&mut energy_notes);
     notes.append(&mut held);

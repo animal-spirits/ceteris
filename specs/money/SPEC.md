@@ -278,6 +278,10 @@ run's receipts, which the table's `revenue` checks with the gap logged, and seig
 (ADRs 0887, 0888), and its interest rate per tick `r_c = (1 + r)^(1/12) - 1` (ADR 0889); both are per
 country. With monetary policy on, each month before interest is charged `r_c += (1 - (1 - P236)^(1/12)) (max(r_c0 + (i_c - i_c0) / 12, 0) - r_c)`,
 `i_c` the annual policy rate and `r_c0`, `i_c0` the rates of the first such month (ADRs 1065 and 1066; `world/tests/rfc0609.rs`). P22 starts at zero with zero capacity spending (ADR 0890).
+Spending is `S_c = s_c R_c max(1 - (P251 x_c + P252 (d_c - d_c0)) / (rho_c s_c), 0)`, `s_c` the sum of the shares, `R_c` the month's
+revenue at the reference rates, `rho_c` the instruments' revenue over GDP in 2000, `x_c` the log of the country's output over its
+potential (ADR 0686) and `d_c = D_c rho_c / (12 R_c)` its debt over GDP, `d_c0` that of the first month; every category takes the same
+factor. P251 and P252 are those of high-income countries where GDP a head in 2000 reaches the floor of ADR 0700 (ADR 1085; `world/tests/rfc0617.rs`).
 
 **Asset-price clearing (9.9).** `w_{i,a} = exp(delta_{i,a}) / (1 + sum_b exp(delta_{i,b}))`,
 `delta_{i,a} = gamma_i E_i[r_a] + beta_i' x_a + eta_{i,a}`; prices solve

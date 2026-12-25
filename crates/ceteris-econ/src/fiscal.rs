@@ -4,14 +4,15 @@
 //! runs in the tick as system 232 through [`Government`], off by default. The debt is minus the
 //! government ledger account (ADR 0363), held nowhere else (RFC 0454).
 
+use crate::settlement::HIGH_INCOME;
 use ceteris_core::invariant::overflow;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the fiscal section of a snapshot, which follows the monetary one. The third version
 /// holds each country's spending shares and interest rate, the extractive goods (RFC 0545, ADR
 /// 0970), the reference rates, the monthly transfers (RFC 0575), public capital (RFC
-/// 0577) and the rates that interest on the debt started from (RFC 0609); earlier ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F16;
+/// 0577), the rates that interest on the debt started from (RFC 0609) and the budget rules (RFC 0617); earlier ones are refused.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F24;
 
 /// Personal income, payroll and social contributions, VAT and sales, corporate, taxes on
 /// international trade, excises other than system 233's wedges, resource royalties, seigniorage.
@@ -117,6 +118,8 @@ pub struct Government {
     pub public_capital: Vec<PublicCapital>,
     /// P173; zero leaves productivity as it is.
     pub public_elasticity: f64,
+    /// Per country, how its spending answers the output gap and the debt (RFC 0617); empty where spending keeps its share of revenue.
+    pub rule: Vec<BudgetRule>,
     /// Capacity spending per instrument as a share of GDP, held for the run.
     pub capacity_spend: [f64; N_REVENUE],
     /// Per country, interest per tick on the debt (ADR 0889). With monetary policy on it follows the policy rate
@@ -207,6 +210,7 @@ impl Government {
             spending_share: vec![spending_share; n_countries],
             public_capital: vec![PublicCapital::new(spending_share[INFRASTRUCTURE]); n_countries],
             public_elasticity: PUBLIC_CAPITAL_ELASTICITY,
+            rule: Vec::new(),
             capacity_spend,
             interest_rate: vec![interest_rate; n_countries],
             opening_rates: Vec::new(),
@@ -306,10 +310,18 @@ impl Government {
 
     /// One tick: set the bases the tick measured (`None` leaves an instrument's base as it is),
     /// collect, add what E4 collected, spend, pay interest on `debt` (each country's at the
-    /// start of the tick, ADR 0871), set next month's purchases aside with what this month's left ([`Government::keep_unspent`]), then update capacity. Returns each country's budget for the
+    /// start of the tick, ADR 0871), spending by its [`BudgetRule`] at each country's output gap `gap`, a log, set next month's purchases aside with what this month's left ([`Government::keep_unspent`]), then update capacity. Returns each country's budget for the
     /// ledger, whose deficit the account then carries.
-    pub fn step(&mut self, bases: &[[Option<i128>; N_REVENUE]], debt: &[i128]) -> Vec<Budget> {
-        assert_eq!(debt.len(), self.fiscal.len());
+    pub fn step(
+        &mut self,
+        bases: &[[Option<i128>; N_REVENUE]],
+        debt: &[i128],
+        gap: &[f64],
+    ) -> Vec<Budget> {
+        assert_eq!(
+            (debt.len(), gap.len()),
+            (self.fiscal.len(), self.fiscal.len())
+        );
         let mut budgets = Vec::with_capacity(self.fiscal.len());
         for (c, f) in self.fiscal.iter_mut().enumerate() {
             for (x, b) in f.instruments.iter_mut().zip(&bases[c]) {
@@ -331,7 +343,11 @@ impl Government {
                 }
             };
             let total = (0..N_REVENUE).map(at_reference).sum::<i128>() as f64;
-            let spending = self.spending_share[c].map(|s| minor(s * total));
+            let shares = &self.spending_share[c];
+            let factor = self.rule.get_mut(c).map_or(1.0, |r| {
+                r.factor(shares.iter().sum(), total, debt[c] as f64, gap[c])
+            });
+            let spending = shares.map(|s| minor(s * total * factor));
             let interest = minor((debt[c] as f64) * self.interest_rate[c]);
             f.update_capacity(&self.capacity_spend);
             self.public_capital[c].step(self.spending_share[c][INFRASTRUCTURE]);
@@ -391,6 +407,8 @@ impl Government {
             }
             e.f64s(&[f.compliance, f.depreciation, f.build_rate]);
         }
+        let rule: Vec<f64> = (self.rule.iter()).flat_map(BudgetRule::state).collect();
+        e.f64s(&rule);
         if self.standing() {
             e.u32(FINAL_DEMAND_TAG);
             e.i64s(&self.final_demand);
@@ -471,6 +489,12 @@ impl Government {
                 build_rate,
             });
         }
+        let state = d.f64s()?;
+        let (rule, rest) = state.as_chunks();
+        if ![0, n].contains(&rule.len()) || !rest.is_empty() {
+            return Err(DecodeError("fiscal budget rule by country".into()));
+        }
+        let rule = rule.iter().map(BudgetRule::from_state).collect();
         let final_demand = if d.peek_count() == Ok(FINAL_DEMAND_TAG as usize) {
             d.u32()?;
             let v = d.i64s()?;
@@ -513,6 +537,7 @@ impl Government {
             spending_share: spending_share.to_vec(),
             public_capital,
             public_elasticity,
+            rule,
             capacity_spend,
             interest_rate,
             opening_rates: opening_rates.to_vec(),
@@ -520,6 +545,63 @@ impl Government {
         })
     }
 }
+
+/// How a government's primary balance over GDP moves (RFC 0617, ADR 1085): up with the output gap and with its debt over
+/// GDP, as Mendoza and Ostry (2008) estimate. Its tax rates are held, so its spending makes the move.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BudgetRule {
+    /// Revenue over GDP in 2000, which turns the month's revenue at the reference rates into its GDP.
+    pub revenue: f64,
+    /// Primary balance over GDP per unit of the output gap, a log.
+    pub gap: f64,
+    /// Primary balance over GDP in a year per unit of debt over GDP.
+    pub debt: f64,
+    /// Debt over GDP in the first month, at which the rule asks nothing; NaN before it.
+    pub opening_debt: f64,
+}
+
+impl BudgetRule {
+    /// The rule of a country of `income` a head (USD of 2000) that takes `revenue` of its GDP.
+    pub fn new(revenue: f64, income: f64) -> Self {
+        let [gap, debt] = BUDGET_RULE[usize::from(income >= HIGH_INCOME)];
+        Self {
+            revenue,
+            gap,
+            debt,
+            opening_debt: f64::NAN,
+        }
+    }
+
+    /// What multiplies spending of `share` of `revenue`, the month's revenue, at `debt` and at the output gap `gap`.
+    fn factor(&mut self, share: f64, revenue: f64, debt: f64, gap: f64) -> f64 {
+        let owed = debt * self.revenue / (12.0 * revenue);
+        if !owed.is_finite() || share <= 0.0 {
+            return 1.0;
+        }
+        if self.opening_debt.is_nan() {
+            self.opening_debt = owed;
+        }
+        let balance = self.gap * gap + self.debt * (owed - self.opening_debt);
+        (1.0 - balance / (self.revenue * share)).max(0.0)
+    }
+
+    fn state(&self) -> [f64; 4] {
+        [self.revenue, self.gap, self.debt, self.opening_debt]
+    }
+
+    fn from_state(&[revenue, gap, debt, opening_debt]: &[f64; 4]) -> Self {
+        Self {
+            revenue,
+            gap,
+            debt,
+            opening_debt,
+        }
+    }
+}
+
+/// P251 and P252, [`BudgetRule::gap`] and [`BudgetRule::debt`] below [`HIGH_INCOME`] and from it (Mendoza and Ostry 2008,
+/// Tables 3 and 1).
+pub const BUDGET_RULE: [[f64; 2]; 2] = [[0.090, 0.036], [0.309, 0.020]];
 
 /// P236, the part of its debt that a government renews in a year at the going rate: 34.8% of the marketable debt of the United
 /// States in private hands was due within a year in 2000 (Economic Report of the President 2007, Table B-88; ADR 1066).
@@ -644,7 +726,7 @@ mod tests {
         assert_eq!(tax, f.levy(CORPORATE, 1_000_000));
         g.collect(1, TARIFFS, 500, 500);
         g.collect(1, ROYALTIES, 9_000, 90);
-        let budgets = g.step(&[[None; N_REVENUE]; 2], &[7_000_000, 7_000_000]);
+        let budgets = g.step(&[[None; N_REVENUE]; 2], &[7_000_000, 7_000_000], &[0.0; 2]);
         assert_eq!(
             (budgets[0].interest, budgets[1].interest),
             (70_000, 140_000)
