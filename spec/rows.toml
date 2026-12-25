@@ -6509,3 +6509,15 @@ rows = "1092"
 topic = "[It reaches every country one for one, in the cost of capital, mortgage rates and the debt that enterprises aim for, until the holdings of 9.9 are built (#217)](../rfcs/0620-risk-appetite.md)"
 sections = "9.12"
 status = "accepted"
+
+[[entry]]
+rows = "1093"
+topic = "[With `section.output_target` on, an enterprise hires for the lesser of what pays best at the posted price and what it expects to sell: orders with the forecast gain P226 and P261 = 0.35 of the gap between its market's stock and its target a quarter (Becker and Stanley 1992); off by default (#1839)](../rfcs/0621-output-target.md)"
+sections = "7.3, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1094"
+topic = "[With it on, the price rule reads for the supply what the enterprises would make in the month if they could sell it, so idle capacity lowers prices and slumps end (#1839)](../rfcs/0621-output-target.md)"
+sections = "8.2"
+status = "accepted"

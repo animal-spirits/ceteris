@@ -766,6 +766,14 @@ L* = 0 if p_VA <= 0. When the bracket is not positive the target is a corner: ze
 the province's labour supply if rho > 0. Cobb-Douglas: L* = L0 q^(1/(s_L - 1)). A unit test
 checks the closed form against numerical maximization.
 
+**Output target (7.3; ADRs 1093 and 1094; `section.output_target`, off by default).** `output_target::Forecasts` holds each origin
+market's expected orders `o`, set to the first month's orders D and then `o += (1 - (1 - P226)^(1/3)) (D - o)` at the start of E1. The output
+the market can use is `y = max(o + (1 - (1 - P261)^(1/3)) (s_g o - S), 0)`, S its stock and s_g its coverage; for a local good and a good with
+competitive storage, which hold no target stock, `y = o`. Each enterprise's target L* is at most the labour that makes its share of y by base
+output, before the input and chain caps below. The wage rule reads the capped targets. `Scratch::spare` keeps, per market, the output of the
+labour that the uncapped targets would give this month, by the same allocation, over the output of the labour hired, at least 1; T4 reads Q
+times it (trade SPEC). The frictionless wage and fixed prices (ADR 0911) do not read it. Tests: `world/tests/rfc0621.rs`.
+
 **Input cap (ADR 0266).** An enterprise does not hire labour it cannot equip: production is
 fixed-coefficient (Leontief), so labour demand is bounded by the scarcest input (quantity
 rationing: Clower 1965; Barro and Grossman 1971; Malinvaud 1977). At E1, after T1:

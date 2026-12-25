@@ -316,6 +316,9 @@ kappa1_cell is kappa1 (P03a) capped per market at the share m (P03d) of its stab
 (ADR 0267; Stability region, Block gain): kappa1 itself in every market of inputs without a
 calibration.
 
+With `section.output_target` on, Q in this step is the output times `Scratch::spare` (econ SPEC, Output target; ADR 1094); the stock and the
+sales are those of the output made.
+
 **Markdowns (RFC 0592, ADRs 1030 and 1031; `section.markdowns`, off by default).** With `Markets::markdowns` on, a market
 of a good without competitive storage that has orders and holds more than M = P224 (2) times its target stock takes the lower of the step above and
 

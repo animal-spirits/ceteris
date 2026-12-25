@@ -251,6 +251,7 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P258 | Part of the log size of its surprises that a month carries into the next (9.12, ADR 1090) | Finance | 0.93 | As P256: log squared surprises 1 to 24 months apart | Estimated | data | 0 | 1.0 |
 | P259 | Standard deviation of the monthly surprise of that log size (9.12, ADR 1090) | Finance | 0.21 | As P258 | Estimated | data | 0 | 1.0 |
 | P260 | Rise of the premium per unit of a surprise rise of the policy rate at the centre (9.12, ADR 1091) | Finance | 0.52 | Gertler and Karadi (2015): 13 basis points per 25; 25 per 25 in IMF WP/20/267 | Literature | literature | 0 | 1.0 |
+| P261 | Part of the gap between a market's stock and its target that enterprises plan to close in a quarter (7.3, ADR 1093) | Enterprises | 0.35; 0.20 to 0.47 over factories, wholesalers and shops, 0.09 to 0.28 before 1981 | Becker and Stanley (1992), Tables 1 and 2, United States, 1981 to 1991 | Literature | literature | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 

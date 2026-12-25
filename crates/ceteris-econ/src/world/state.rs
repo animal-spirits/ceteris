@@ -27,6 +27,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || firms_next(d)
         || housing_next(d)
         || risk_next(d)
+        || forecasts_next(d)
         || markdowns_next(d)
         || refill_next(d)
         || demand_next(d)
@@ -44,6 +45,10 @@ fn firms_next(d: &Decoder) -> bool {
 
 fn housing_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::housing::SNAPSHOT_TAG as usize)
+}
+
+fn forecasts_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::output_target::SNAPSHOT_TAG as usize)
 }
 
 fn risk_next(d: &Decoder) -> bool {
@@ -590,6 +595,12 @@ impl State for EconWorld {
         } else {
             None
         };
+        let forecasts = if forecasts_next(d) {
+            let markets = self.markets.demand.len();
+            Some(crate::output_target::Forecasts::decode(d, markets)?)
+        } else {
+            None
+        };
         if markdowns_next(d) {
             d.u32()?;
             markets.markdowns = true;
@@ -773,6 +784,7 @@ impl State for EconWorld {
             firms,
             housing,
             risk,
+            forecasts,
             gradual_refill,
             disease,
             demand_base: None,
