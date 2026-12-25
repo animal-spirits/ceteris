@@ -20,6 +20,7 @@ use ceteris_core::rows::Rows;
 use ceteris_trade::goods::p2::N as N_GOODS;
 use ceteris_trade::{BulkLegs, Goods, Leg, Network, TradeParams, Wedges, equal_gateway_mass};
 
+use crate::banks::{CountryBanks, Terms};
 use crate::inputs::{
     BankStart, Countries, CurrencyMap, EconInputs, EntData, N_EDU, PopData, ProvinceData,
     TRANSFER_YEARS,
@@ -117,6 +118,28 @@ pub const TAYLOR_1993: BankStart = BankStart {
     a_pi: 0.5,
     a_y: 0.5,
 };
+
+/// The United States at the start of 2000 (RFC 0589, Data): banks above and below 10 billion dollars of
+/// assets, those below 1 billion with thrifts, and finance companies.
+pub fn united_states_banks() -> CountryBanks {
+    let row = |share, capital, loan_rate, funding_rate, cost_rate| Terms {
+        share,
+        capital,
+        loan_rate,
+        funding_rate,
+        cost_rate,
+    };
+    CountryBanks {
+        loans: 0.16,
+        archetypes: [
+            row(0.52, 0.1148, 0.082, 0.0446, 0.0091),
+            row(0.10, 0.1281, 0.0848, 0.042, 0.014),
+            row(0.13, 0.1488, 0.0849, 0.0397, 0.0228),
+            Terms::default(),
+            row(0.25, 0.1281, 0.0848, 0.042, 0.014),
+        ],
+    }
+}
 
 /// `inputs` with the pack's monetary tables: each country its own currency where `inputs`
 /// has no currency map, and every currency's bank `bank`.

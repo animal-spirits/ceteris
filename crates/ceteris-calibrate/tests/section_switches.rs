@@ -14,10 +14,11 @@ use std::sync::Arc;
 
 use ceteris_calibrate::{benchmark, shock};
 use ceteris_core::sim::Sim;
-use ceteris_econ::banks::{CountryBanks, MINIMUM, Terms};
+use ceteris_econ::banks::MINIMUM;
 use ceteris_econ::edit::{EditError, apply_edit};
 use ceteris_econ::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
 use ceteris_econ::fiscal_start::{CountryStart, Revenue};
+use ceteris_econ::fixture::united_states_banks;
 use ceteris_econ::migration_start::{Migrants, Pair};
 use ceteris_econ::params::EconParams;
 use ceteris_econ::pop::{Cohorts, WORKING_BANDS};
@@ -687,25 +688,11 @@ fn banks_switch_on() {
             Err(EditError::NoTable { .. })
         ));
     }
-    let row = |share, capital, loan_rate, funding_rate, cost_rate| Terms {
-        share,
-        capital,
-        loan_rate,
-        funding_rate,
-        cost_rate,
-    };
-    let start = CountryBanks {
-        loans: 0.16,
-        archetypes: [
-            row(0.52, 0.1148, 0.082, 0.0446, 0.0091),
-            row(0.10, 0.1281, 0.0848, 0.042, 0.014),
-            row(0.13, 0.1488, 0.0849, 0.0397, 0.0228),
-            Terms::default(),
-            row(0.25, 0.1281, 0.0848, 0.042, 0.014),
-        ],
-    };
     let mut inputs = off.inputs().clone();
-    inputs.banks = Some(Arc::new(vec![Some(start); inputs.n_countries()]));
+    inputs.banks = Some(Arc::new(vec![
+        Some(united_states_banks());
+        inputs.n_countries()
+    ]));
     let mut on = EconWorld::new(Arc::new(inputs), off.params().clone(), off.trade().clone());
     apply_edit(&mut on, &switch("section.banks")).unwrap();
     let mut sim = Sim::new(on.clone(), schedule(), SEED);

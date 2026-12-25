@@ -1,34 +1,13 @@
 //! The tests of RFC 0589: banks that lend to enterprises and bear what those cannot repay.
 
 use super::*;
-use crate::banks::{CountryBanks, MINIMUM, N_ARCHETYPE, Terms};
+use crate::banks::{CountryBanks, MINIMUM, N_ARCHETYPE};
 use crate::edit::EditError;
+pub(crate) use crate::fixture::united_states_banks as united_states;
 use crate::inputs::CurrencyMap;
 use crate::sections::switch;
 use crate::sfc::{BANKS, LOANS, LedgerView};
 use crate::world::{INTEREST, WRITE_OFF};
-
-/// The United States at the start of 2000 (RFC 0589, Data): banks above and below 10 billion dollars of
-/// assets, those below 1 billion with thrifts, and finance companies.
-pub(crate) fn united_states() -> CountryBanks {
-    let row = |share, capital, loan_rate, funding_rate, cost_rate| Terms {
-        share,
-        capital,
-        loan_rate,
-        funding_rate,
-        cost_rate,
-    };
-    CountryBanks {
-        loans: 0.16,
-        archetypes: [
-            row(0.52, 0.1148, 0.082, 0.0446, 0.0091),
-            row(0.10, 0.1281, 0.0848, 0.042, 0.014),
-            row(0.13, 0.1488, 0.0849, 0.0397, 0.0228),
-            Terms::default(),
-            row(0.25, 0.1281, 0.0848, 0.042, 0.014),
-        ],
-    }
-}
 
 /// The fixture with banks in every country but the last.
 fn off(start: CountryBanks) -> EconWorld {
