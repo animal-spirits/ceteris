@@ -75,7 +75,7 @@ Banking, currency and housing crises start as seldom as before: 1, 1 and 6 in th
 
 A rise of government spending by 1% of GDP adds 0.18% to output when labour is short, 0.55% in a steady economy and 1.49% in a slump with rates at zero (0.2%, 0.4% to 0.5% and 1.6% before).
 
-SCORE
+The rate-shock score (P5a, 32 members, a surprise rise of 1 point in the United States) still meets every criterion, with more room: output is 0.23% lower at the trough, in month 11 (0.15% and month 10 before), and prices are 0.12% lower after four years (0.11%).
 
 ## Tests
 
