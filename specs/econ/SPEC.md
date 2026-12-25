@@ -1062,7 +1062,9 @@ spending (ADRs 0710, 0711); `a1`, `lambda`, `g` and `w*` are register P37. The r
 which spends exactly `B` as P2 does, and the three deviations are written from the whole balance
 so that the rule switched on at those values spends exactly `B` too. With capital on the pop keeps
 its investment share `s` of what it is given, so the rule gives it `C / (1 - s)`
-(`Layout::spend_in_full`) and it spends `C` in full. C is spent at buyer prices (q_d for traded goods, the
+(`Layout::spend_in_full`) and it spends `C` in full. With `section.fiscal` on as well, `C` is all household
+demand (`the_consumption_rule_covers_households_alone`), except where a government buys less than the share of final demand it has in
+the data, whose rest its pops still buy (RFC 0587). C is spent at buyer prices (q_d for traded goods, the
 province price for local goods; a good with no reachable origin has q_d infinite and gets
 nothing): PIGL across three categories, a CES over goods within each. A pop's energy excise or
 subsidy (System 233) is part of what its purchases cost, so it moves the carried balance `A` and
@@ -1673,7 +1675,7 @@ New register IDs (Section 17 extension, applied to the design doc with the next 
 | P41 | Employment adjustment speed eta | 0.1 to 1 per month, start 0.3 | Free |
 | P42 | Education efficiency e_k | below secondary 1; secondary 1.4 to 1.6; tertiary 2.0 to 2.6 (Mincer returns about 8 to 12% per year) | Literature |
 | P149 | Input stock cover (COVER, `systems::COVER`): months of use an enterprise keeps beyond replacement and transit, the `cover` of the order rule and of calibration stage 5 | 1 (owner decision, 2026-10-24; not tuned) | Free |
-| P148 | Loss write-off threshold M (ADR 0112): retained losses an enterprise keeps, in months of its base sales | 3 (controller ruling, 2026-10-26; not tuned) | Free |
+| P148 | Loss write-off threshold M (ADR 0112): retained losses an enterprise keeps, in months of its base sales | 3 (literature, band 1.7 to 3.8; ADR 1054) | Literature |
 | P153 | Half-life h of the initial drift (`EconParams::drift_half_life`, ADR 0103), years | 3 to 15, start 7 (not tuned; fitted with the 2000-2010 holdout) | Free |
 | S23 | Initial drift (`EconParams::drift`, ADR 0103): on (default) or off (steady-state tests, P2 gate, benchmark) | on | Switch |
 | S22 | Trade-imbalance transfers (`EconParams::transfers`, ADR 0100): `Off`, `FixedShares` (default) or `ObservedPath` (lab profile; after 2024 a 10-year half-life, ADR 0100's value, not tuned) | `FixedShares` | Switch |

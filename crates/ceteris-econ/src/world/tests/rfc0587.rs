@@ -266,3 +266,63 @@ fn without_a_government_share_nothing_is_bought() {
     assert!(w.fiscal.as_ref().unwrap().purchases.is_none());
     assert_eq!(bought(&run(w, 2)), [0; 4]);
 }
+
+/// Where the government buys its own goods and enterprises buy their investment goods, what a pop buys is its
+/// households' demand for the whole of what the consumption rule lets it spend, and nothing at fixed shares (RFC 0480 D4,
+/// #1348). A government that buys less than its share leaves the rest to its pops.
+#[test]
+fn the_consumption_rule_covers_households_alone() {
+    let mut w = off();
+    for s in [
+        "section.currencies",
+        "section.consumption",
+        "section.capital",
+        "section.fiscal",
+    ] {
+        switch(&mut w, s, 1.0).unwrap();
+    }
+    let mut w = run(w, 6);
+    let (balance, before): (Vec<i64>, _) = (
+        (w.layout.accounts.pop.iter())
+            .map(|&a| w.ledger.money(a))
+            .collect(),
+        w.consumption.clone().unwrap(),
+    );
+    crate::systems::demand(&mut w);
+    let (inp, ng) = (w.inputs().clone(), w.inputs().n_goods());
+    let price = |i: usize| &w.price_index[i * ng..(i + 1) * ng];
+    let mut households = 0;
+    for (k, &held) in balance.iter().enumerate() {
+        let i = inp.pops.province[k] as usize;
+        let allowed = before.clone().step(k, held, 0);
+        let bought = &w.scratch.pop_demand[k * ng..(k + 1) * ng];
+        let spent: f64 = bought.iter().zip(price(i)).map(|(x, p)| x * p).sum();
+        assert!(
+            (spent - allowed).abs() <= 1e-9 * allowed,
+            "pop {k}: {spent} of {allowed}"
+        );
+        if purchases(&w).taken[inp.country_of(i)][0] < 1.0 {
+            continue;
+        }
+        households += usize::from(allowed > 0.0);
+        let people = w.people.population[k];
+        let c = inp.country_of(i);
+        let mut alone = vec![0.0; ng];
+        let at = w.layout.pigl_at(&inp, &w.params, i, price(i));
+        at.demand(
+            &w.layout.pigl[c],
+            price(i),
+            allowed / people,
+            w.layout.sigma_income[c],
+            &mut alone,
+        );
+        for (g, (x, y)) in bought.iter().zip(&alone).enumerate() {
+            assert!(
+                (x - y * people).abs() <= 1e-9 * x.abs(),
+                "pop {k}, good {g}: {x} and {}",
+                y * people
+            );
+        }
+    }
+    assert!(households > 0 && households < inp.n_pops());
+}

@@ -3009,7 +3009,8 @@ status = "accepted"
 rows = "0509"
 topic = "[P148 is held at the 3 months of ADR 0112's ruling: no P2 moment identifies it, and its target, time from persistent losses to default, waits for firm exit and credit (#906)](../rfcs/0407-write-off-threshold-identification.md)"
 sections = "17.1"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0604 D1"
 
 [[entry]]
 rows = "0510"
@@ -6272,4 +6273,10 @@ status = "accepted"
 rows = "1053"
 topic = "[Banks pay deposits back with the money they hold beyond their loans, such as dividends kept back after a loss, so losses do not drain money from households; amends ADR 1041 (#575)](../rfcs/0603-ordinary-loan-losses.md)"
 sections = "9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1054"
+topic = "[P148 is 3 months of base sales by the literature, not a free parameter: failed European firms carried losses of 2.8 to 3.8 months of sales at the mean firm (Laitinen, Lukason and Suvas 2014); replaces ADR 0509 (#909)](../rfcs/0604-write-off-threshold-from-failed-firms.md)"
+sections = "17.1"
 status = "accepted"
