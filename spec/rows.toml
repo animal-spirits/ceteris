@@ -6342,6 +6342,18 @@ sections = "7.4, 9.11, 17.1"
 status = "accepted"
 
 [[entry]]
+rows = "1065"
+topic = "[With monetary policy on, new public debt pays the rate that the country's debt paid in 2000 plus the change of its policy rate since the first month, at least 0; amends ADR 0889 (#546)](../rfcs/0609-interest-on-public-debt.md)"
+sections = "9.4, 9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1066"
+topic = "[The rate on a government's debt closes P236 = 0.35 of its gap to the rate of new debt a year: 34.8% of the marketable debt of the United States in private hands was due within a year in 2000, and 0.349 fits the average rate it paid in fiscal 2001 to 2004 best (#546)](../rfcs/0609-interest-on-public-debt.md)"
+sections = "9.6, 17.1"
+status = "accepted"
+
+[[entry]]
 rows = "1067"
 topic = "[A scenario sets a country's capital buffer with the Policy edit capital_buffer.<country>: points added to the capital ratio its banks aim for, standing until set again and releasable to 0; the 8% minimum stays (#575)](../rfcs/0610-capital-buffer.md)"
 sections = "9.11, 14.2"

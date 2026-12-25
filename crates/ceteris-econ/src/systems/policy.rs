@@ -139,7 +139,7 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
 /// VAT and excise base their spending; corporate tax, taxes on trade and royalties were
 /// collected at E4 ([`distribute`], ADR 0870). Each tax taken here comes from the pops of its
 /// base by [`largest_remainder`] over their minor-unit amounts. Spending is paid to pops by
-/// population, but for what the government sets aside to buy goods itself (RFC 0587), and interest, on the debt at the start of the tick (ADR 0871), by dividend share
+/// population, but for what the government sets aside to buy goods itself (RFC 0587), and interest, on the debt at the start of the tick (ADR 0871) at a rate that follows the policy rate (RFC 0609), by dividend share
 /// ([`split`], as the E4 payouts). The deficit leaves the account negative. A country without
 /// pops has no base and no budget. Then each country's education spending of the tick goes to
 /// the education drivers ([`super::population::education_spending`], #1647). A no-op when the
@@ -221,6 +221,9 @@ pub fn fiscal(w: &mut EconWorld) {
         Vec::new()
     };
     government.keep_unspent(&paid);
+    if let Some(policy) = &w.monetary {
+        government.renew_debt(&policy.rates);
+    }
     let budgets = government.step(&bases, &debt);
     let education: Vec<i128> = budgets.iter().map(|b| b.education).collect();
 

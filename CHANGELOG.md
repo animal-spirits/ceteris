@@ -6,6 +6,11 @@
 
 - The scenario edit `capital_buffer.<country>` raises the capital that a country's banks must build, until it is released. Loans cost 0.16 points more for each point of buffer. It needs `section.banks`.
 
+### Added: interest on public debt follows the central bank's rate (RFC 0609, #546)
+
+- With `section.fiscal` and `section.monetary` on, the rate a government pays on its debt moves with its central bank's rate as old debt is replaced, 35% of the gap a year. Before, every government paid the rate of 2000 for the whole run.
+- Off by default; no golden moves. Snapshots of runs with the fiscal system on from earlier builds are refused.
+
 ### Added: depositors run on weak banks (RFC 0608, #575)
 
 - With `section.banks` on, a bank that has lost much of its capital may lose a fifth of its deposits. The central bank fills the gap, and with `section.capital` on the bank stops lending and renewing loans until its loans have shrunk by as much. Sound banks are not run.

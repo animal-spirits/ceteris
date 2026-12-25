@@ -275,8 +275,9 @@ refuses it. Each inverted instrument then meets its 2000 revenue exactly; tariff
 run's receipts, which the table's `revenue` checks with the gap logged, and seigniorage is 0 (ADR
 0870). The opening debt is `debt x GDP` (ADR 0869). Each country's `spending_share[k]` is its
 `spending` over total revenue (the eight instruments, less what fuel wedges take, plus `other_revenue`), eight categories
-(ADRs 0887, 0888), and its interest rate per tick `(1 + r)^(1/12) - 1` (ADR 0889); both are per
-country. P22 starts at zero with zero capacity spending (ADR 0890).
+(ADRs 0887, 0888), and its interest rate per tick `r_c = (1 + r)^(1/12) - 1` (ADR 0889); both are per
+country. With monetary policy on, each month before interest is charged `r_c += (1 - (1 - P236)^(1/12)) (max(r_c0 + (i_c - i_c0) / 12, 0) - r_c)`,
+`i_c` the annual policy rate and `r_c0`, `i_c0` the rates of the first such month (ADRs 1065 and 1066; `world/tests/rfc0609.rs`). P22 starts at zero with zero capacity spending (ADR 0890).
 
 **Asset-price clearing (9.9).** `w_{i,a} = exp(delta_{i,a}) / (1 + sum_b exp(delta_{i,b}))`,
 `delta_{i,a} = gamma_i E_i[r_a] + beta_i' x_a + eta_{i,a}`; prices solve
