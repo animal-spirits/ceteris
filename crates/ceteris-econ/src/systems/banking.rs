@@ -161,7 +161,7 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
             (capital, assets) = (capital - loss, assets - loss);
             losses[a] = loss;
             let opening = months[c].opening[a];
-            let target = t.capital * assets as f64;
+            let target = book.target(a) * assets as f64;
             let kept = opening + (gain * (target - opening as f64)).round_ties_even() as i128;
             let paid = (capital - kept).min(book.room(capital, assets)).max(0);
             dividend += paid;
@@ -200,7 +200,7 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
 }
 
 /// Runs on banks (RFC 0608), before the month's lending: of the banks that E4 found weak ([`crate::banks::Book::is_weak`]), each
-/// is run with the monthly part of [`RUN_CHANCE`], one draw per bank. Its depositors take out [`RUN_SIZE`] of their
+/// is run with the monthly part of [`RUN_CHANCE`], one draw a country. Its depositors take out [`RUN_SIZE`] of their
 /// deposits and keep the central bank's money instead, which the central bank lends to the bank. No ledger account moves: the
 /// households' claim is on the central bank and the central bank's on the bank, as [`crate::sfc`] shows.
 pub(super) fn bank_runs(w: &mut EconWorld, ctx: &Ctx) {

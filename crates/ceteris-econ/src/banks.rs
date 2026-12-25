@@ -13,9 +13,9 @@ use ceteris_core::entity::Kind;
 use ceteris_core::ledger::AccountId;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-/// Opens the banks section of a snapshot, which follows the consumption one. RFC 0608 gave it a new tag, so earlier
+/// Opens the banks section of a snapshot, which follows the consumption one. RFC 0610 gave it a new tag, so earlier
 /// ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F1C;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F1D;
 
 /// Global systemic, domestic universal, regional savings and cooperative, state-owned, nonbank
 /// lenders (DESIGN 9.11, ADR 0367).
@@ -49,7 +49,7 @@ pub const LOSS_GIVEN_DEFAULT: f64 = 0.24;
 /// business loans of United States banks, 0.76% on average from 1985 to 2025 and 0.74% in 2000 (Federal Reserve, ADR 1051).
 pub const CHARGE_OFFS: f64 = 0.0075;
 
-/// RNG stream kind of the monthly draw of runs on banks (RFC 0608), one entity per country and archetype.
+/// RNG stream kind of the monthly draw of runs on banks (RFC 0608), one entity a country.
 pub const RUN_KIND: Kind = Kind(0x5202);
 
 /// P232, how far a bank's capital ratio, net of the bad loans it has not written off, is below its target when
@@ -131,6 +131,8 @@ pub struct Book {
     pub rolling: [u32; N_ARCHETYPE],
     /// What each adds to its loan rate next month for the capital it lacks (RFC 0591).
     pub premium: [f64; N_ARCHETYPE],
+    /// What the country's regulator adds to the capital ratio that its banks aim for (`capital_buffer.<country>`, RFC 0610).
+    pub buffer: f64,
     /// The policy rate of the book's first month, which `terms` go with.
     pub base_rate: Option<f64>,
 }
@@ -152,6 +154,7 @@ impl Book {
             zombie: [0.0; N_ARCHETYPE],
             rolling: [0; N_ARCHETYPE],
             premium: [0.0; N_ARCHETYPE],
+            buffer: 0.0,
             base_rate: None,
         }
     }
@@ -254,11 +257,17 @@ impl Book {
         (needed.ceil() as i128 + 1 - capital).max(0)
     }
 
-    /// What archetype `a` adds to its loan rate for the capital it lacks, `lent` its overdrafts.
+    /// The capital ratio archetype `a` aims for: its own of 2000 and the regulator's buffer.
+    pub fn target(&self, a: usize) -> f64 {
+        self.terms[a].capital + self.buffer
+    }
+
+    /// What archetype `a` adds to its loan rate for the capital it lacks, `lent` its overdrafts, and at least for the buffer:
+    /// a higher requirement goes on costing borrowers once it is met (RFC 0610).
     pub fn shortfall_premium(&self, a: usize, lent: i128) -> f64 {
         let assets = (self.loans[a] + lent) as f64;
         if assets > 0.0 {
-            PREMIUM * (self.terms[a].capital - self.equity[a] as f64 / assets).max(0.0)
+            PREMIUM * (self.target(a) - self.equity[a] as f64 / assets).max(self.buffer)
         } else {
             0.0
         }
@@ -384,6 +393,7 @@ impl Banks {
             for &x in &b.rolling {
                 e.u32(x);
             }
+            e.f64(b.buffer);
             e.u32(u32::from(b.base_rate.is_some()));
             if let Some(r) = b.base_rate {
                 e.f64(r);
@@ -441,6 +451,7 @@ impl Banks {
             for x in &mut rolling {
                 *x = d.u32()?;
             }
+            let buffer = d.f64()?;
             let base_rate = if flag(d)? { Some(d.f64()?) } else { None };
             let [loans, deposits, equity, withdrawn] = amounts;
             books.push(Some(Book {
@@ -452,6 +463,7 @@ impl Banks {
                 zombie,
                 rolling,
                 premium,
+                buffer,
                 base_rate,
             }));
         }

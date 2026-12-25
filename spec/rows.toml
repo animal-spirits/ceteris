@@ -6340,3 +6340,15 @@ rows = "1064"
 topic = "[Until its loans have shrunk by what its central bank lent, a bank that was run makes no new loan and renews none that matures, one part in P235 = 12.8 a month, the 389 days to maturity of United States business loans in 2000; the enterprises pay in proportion to what they owe (#575)](../rfcs/0608-runs-on-weak-banks.md)"
 sections = "7.4, 9.11, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1067"
+topic = "[A scenario sets a country's capital buffer with the Policy edit capital_buffer.<country>: points added to the capital ratio its banks aim for, standing until set again and releasable to 0; the 8% minimum stays (#575)](../rfcs/0610-capital-buffer.md)"
+sections = "9.11, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1068"
+topic = "[A bank's loan premium is P222 times the larger of the capital it lacks and its country's buffer, so a higher requirement goes on costing borrowers once it is met, as in P222's source; extends ADR 1028 (#575)](../rfcs/0610-capital-buffer.md)"
+sections = "9.11"
+status = "accepted"

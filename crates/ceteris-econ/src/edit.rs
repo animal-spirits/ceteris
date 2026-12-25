@@ -4,7 +4,7 @@
 //! within-category weights per country and good, tariffs, non-tariff barriers, wages per
 //! province, merchant stocks per traded market, currency-union entries (RFC 0472), export taxes,
 //! money-stock scales and government purchases (RFC 0553), tax rates, spending shares and monthly
-//! transfers (RFC 0575), the frictionless switch, the S09 and
+//! transfers (RFC 0575), bank capital buffers (RFC 0610), the frictionless switch, the S09 and
 //! S11 alternatives, fixed prices and the section switches ([`crate::sections`]). Event injection, decision override and replay entries have no targets
 //! until later phases and are rejected by name.
 
@@ -185,6 +185,7 @@ fn sets_tariff(e: &Edit) -> bool {
         && !e.target.starts_with("spending.")
         && !e.target.starts_with("transfer.")
         && !e.target.starts_with("energy_tax.")
+        && !e.target.starts_with("capital_buffer.")
 }
 
 /// The tariff or export-tax edit `e` on `wedges`.
@@ -258,6 +259,9 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         EditKind::Policy if target.starts_with("transfer.") => set_transfer(w, target, e.value),
         EditKind::Policy if target.starts_with("energy_tax.") => {
             set_energy_tax(w, target, e.op, e.value)
+        }
+        EditKind::Policy if target.starts_with("capital_buffer.") => {
+            set_capital_buffer(w, target, e.value)
         }
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
@@ -675,6 +679,25 @@ fn set_spending(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError
     }
     g.spending_share[c][k] = v;
     Ok(())
+}
+
+/// `capital_buffer.<country>` (ADR 1067): `v` added to the capital ratio that the country's banks aim for, from this tick until
+/// set again; 0 releases it. Refused with banks off, for a country without them and for a value below 0 or one that takes a
+/// target to 1.
+fn set_capital_buffer(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [c] = indices::<1>(target, "capital_buffer")?;
+    let banks = w.banks.as_mut().ok_or_else(|| EditError::NeedsSection {
+        target: target.into(),
+        needs: "section.banks".into(),
+    })?;
+    let book = banks.books.get_mut(c).and_then(Option::as_mut);
+    match book {
+        Some(b) if v >= 0.0 && b.terms.iter().all(|t| t.capital + v < 1.0) => {
+            b.buffer = v;
+            Ok(())
+        }
+        _ => Err(EditError::OutOfRange(target.to_string())),
+    }
 }
 
 /// `transfer.<country>` (ADR 0973): `v` model money per person a month from the country's

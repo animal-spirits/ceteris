@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: a capital buffer for a country's banks (RFC 0610, #575)
+
+- The scenario edit `capital_buffer.<country>` raises the capital that a country's banks must build, until it is released. Loans cost 0.16 points more for each point of buffer. It needs `section.banks`.
+
 ### Added: depositors run on weak banks (RFC 0608, #575)
 
 - With `section.banks` on, a bank that has lost much of its capital may lose a fifth of its deposits. The central bank fills the gap, and with `section.capital` on the bank stops lending and renewing loans until its loans have shrunk by as much. Sound banks are not run.
