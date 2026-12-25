@@ -6237,3 +6237,9 @@ rows = "1047"
 topic = "[The firms that a write-off closes held the same part of their enterprise's term loan, of which the bank loses P228 = 24% (Global Credit Data 2019) under the same capital minimum while the buyers of their assets take over the rest; no money moves (#535)](../rfcs/0600-loss-given-default.md)"
 sections = "9.11, 17"
 status = "accepted"
+
+[[entry]]
+rows = "1048"
+topic = "[With section.capital on, enterprises order one month's need of the local goods their investment uses and keep no stock of them, as services and building work cannot be stored; traded goods keep the order-up-to stock (#1188)](../rfcs/0601-no-stock-of-local-goods-for-investment.md)"
+sections = "7.4"
+status = "accepted"

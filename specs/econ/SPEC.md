@@ -704,6 +704,8 @@ buyer price q_k (ADR 0200), spend = order_k q_k, so the units ordered are the un
 a steady state inputs do not bind, Y_cap = Y, local stocks stay at their target and their orders are
 zero, so the steady state (and the GE reference) is that of the lagged rule.
 
+With `section.capital` on, the order adds the goods `n_k` that the enterprise's pipeline needs this month at full progress: `(1 + cover + L_k) n_k` of a traded good and `n_k` of a local one, which cannot be stocked (ADR 1048).
+
 **Effective demand for inputs (ADR 0266; owner decision 2026-10-30T22:43Z).** Once E1 caps labour
 at what traded inputs allow (Labour, Input cap), Y_cap is itself cut by the scarcest input, and
 planning every order on it brings back the ratchet the 2026-10-24 decision ruled out: the short
