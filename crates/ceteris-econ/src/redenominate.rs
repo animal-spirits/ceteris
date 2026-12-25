@@ -55,6 +55,7 @@ impl EconWorld {
         self.banks.as_ref()?.scaled(
             |c| c == country,
             |e| inp.country_of(inp.enterprises.province[e] as usize),
+            |i| inp.country_of(i),
             |x| scale(x, ex, eu),
             |a| scale(self.ledger.money_wide(a), ex, eu),
         )

@@ -200,6 +200,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     transfer(w, tick);
     let income: Vec<T> = (0..w.income.len()).map(|k| w.income_paid(k)).collect();
     w.income = income;
+    banking::pay_mortgages(w);
     write_off(w);
 }
 

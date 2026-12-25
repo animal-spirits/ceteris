@@ -13,9 +13,9 @@ use ceteris_core::entity::Kind;
 use ceteris_core::ledger::AccountId;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-/// Opens the banks section of a snapshot, which follows the consumption one. RFC 0610 gave it a new tag, so earlier
+/// Opens the banks section of a snapshot, which follows the consumption one. RFC 0612 gave it a new tag, so earlier
 /// ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F1D;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F21;
 
 /// Global systemic, domestic universal, regional savings and cooperative, state-owned, nonbank
 /// lenders (DESIGN 9.11, ADR 0367).
@@ -68,6 +68,21 @@ pub const RUN_SIZE: f64 = 0.192;
 /// P235, the months to maturity of a new business loan: 389 days, United States banks in 2000 (Federal Reserve).
 pub const LOAN_MONTHS: f64 = 389.0 / 365.25 * 12.0;
 
+/// The weight of a mortgage in a bank's risk-weighted assets, 50% in the 1988 Basel Accord (annex 2).
+pub const HOME_WEIGHT: f64 = 0.5;
+
+/// P244, the yearly share of the gap that households close between their mortgages and the debt their homes carry at the
+/// base: a dollar of home value adds 3.3 cents a year to spending (Guren, McKay, Nakamura and Steinsson 2021), which
+/// is this share of the half of its value that a home is mortgaged for.
+pub const HOME_BORROWING: f64 = 0.066;
+
+/// P245, what banks lose in a year on mortgages per unit that homes are worth less than when the loans on them were made, and
+/// P246, the share of the loans that is made anew in a year. They fit the charge-off rate on home mortgages of United
+/// States commercial banks from 2000 to 2013 best (Federal Reserve; S&P Case-Shiller index).
+pub const HOME_LOSSES: f64 = 0.178;
+/// P246, see [`HOME_LOSSES`].
+pub const HOME_RENEWAL: f64 = 0.35;
+
 /// One archetype of a country at the start of 2000: a row of `econ_banks`. Rates are annual.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Terms {
@@ -88,6 +103,8 @@ pub struct Terms {
 pub struct CountryBanks {
     /// Loans to enterprises at the end of 1999 over a year's GDP.
     pub loans: f64,
+    /// Mortgages of its households over a year's GDP, 0 where there are no data.
+    pub mortgages: f64,
     /// Its rows, in the order of DESIGN 9.11.
     pub archetypes: [Terms; N_ARCHETYPE],
 }
@@ -106,6 +123,8 @@ impl CountryBanks {
         let sum: f64 = self.archetypes.iter().map(|t| t.share).sum();
         self.loans > 0.0
             && self.loans.is_finite()
+            && self.mortgages >= 0.0
+            && self.mortgages.is_finite()
             && (sum - 1.0).abs() < 1e-9
             && self.archetypes.iter().all(|t| t.share == 0.0 || lends(t))
     }
@@ -118,9 +137,13 @@ pub struct Book {
     pub terms: [Terms; N_ARCHETYPE],
     /// Term loans to enterprises, at par.
     pub loans: [i128; N_ARCHETYPE],
-    /// Deposits that fund them.
+    /// Mortgages of households, at par; 0 until `section.housing` is on too (RFC 0612).
+    pub mortgages: [i128; N_ARCHETYPE],
+    /// The country's mortgages of 2000 over a year's GDP, which the book opens with then.
+    pub mortgage_share: f64,
+    /// Deposits that fund them all.
     pub deposits: [i128; N_ARCHETYPE],
-    /// Capital: loans and overdrafts less what the bank owes.
+    /// Capital: loans, mortgages and overdrafts less what the bank owes.
     pub equity: [i128; N_ARCHETYPE],
     /// The part of its deposits that depositors took out in a run and its central bank has lent it since (RFC 0608).
     pub withdrawn: [i128; N_ARCHETYPE],
@@ -148,6 +171,8 @@ impl Book {
         Self {
             terms,
             loans,
+            mortgages: [0; N_ARCHETYPE],
+            mortgage_share: 0.0,
             deposits: std::array::from_fn(|a| loans[a] - equity[a]),
             equity,
             withdrawn: [0; N_ARCHETYPE],
@@ -159,10 +184,31 @@ impl Book {
         }
     }
 
+    /// Adds the mortgages that the country's households owe, `total` in all: each archetype holds its share of 2000, with
+    /// its capital ratio of them as weighted and deposits for the rest.
+    pub fn open_mortgages(&mut self, total: i128) {
+        let mut parts = Vec::new();
+        crate::systems::split(total, self.terms.iter().map(|t| t.share), &mut parts);
+        for (a, &part) in parts.iter().enumerate() {
+            let part = i128::from(part);
+            let capital = part as f64 * HOME_WEIGHT * self.terms[a].capital;
+            let capital = capital.round_ties_even() as i128;
+            self.mortgages[a] += part;
+            self.equity[a] += capital;
+            self.deposits[a] += part - capital;
+        }
+    }
+
     /// What the country's bank account must hold.
     pub fn account(&self) -> i128 {
         let sum = |x: &[i128; N_ARCHETYPE]| x.iter().sum::<i128>();
-        sum(&self.equity) + sum(&self.deposits) - sum(&self.loans)
+        sum(&self.equity) + sum(&self.deposits) - sum(&self.loans) - sum(&self.mortgages)
+    }
+
+    /// Archetype `a`'s risk-weighted assets, `lent` its overdrafts.
+    pub fn assets(&self, a: usize, lent: i128) -> i128 {
+        let homes = (self.mortgages[a] as f64 * HOME_WEIGHT).round_ties_even() as i128;
+        self.loans[a] + lent + homes
     }
 
     /// Each archetype's part of the country's loans.
@@ -224,7 +270,7 @@ impl Book {
         let (mut total, mut back) = (0, 0);
         for a in 0..N_ARCHETYPE {
             let most = (self.equity[a] as f64 / MINIMUM).floor() as i128;
-            let room = (most - self.loans[a] - i128::from(lent[a])).max(0);
+            let room = (most - self.assets(a, i128::from(lent[a]))).max(0);
             let new = if self.withdrawn[a] > 0 {
                 0
             } else {
@@ -233,7 +279,7 @@ impl Book {
             self.loans[a] += new;
             self.deposits[a] += new;
             total += new;
-            let idle = (self.equity[a] + self.deposits[a] - self.loans[a])
+            let idle = (self.equity[a] + self.deposits[a] - self.loans[a] - self.mortgages[a])
                 .min(self.deposits[a])
                 .max(0);
             self.pay_back(a, idle);
@@ -242,18 +288,51 @@ impl Book {
         (total, back)
     }
 
-    /// The largest loss archetype `a` can write off and stay at the minimum: with capital `E` and
-    /// risk-weighted assets `W`, `(E - R) / (W - R) >= m`.
-    pub fn room(&self, capital: i128, assets: i128) -> i128 {
-        ((capital as f64 - MINIMUM * assets as f64) / (1.0 - MINIMUM))
+    /// Lends households `wanted` in all for their homes, `overdrafts` already lent, and returns what is lent: each archetype its
+    /// share of 2000, as far as its capital stays at [`MINIMUM`] and not while its central bank funds it. Deposits move
+    /// with the mortgages.
+    pub fn lend_homes(&mut self, wanted: i128, overdrafts: i128) -> i128 {
+        let (mut parts, mut lent) = (Vec::new(), Vec::new());
+        crate::systems::split(overdrafts, self.shares().into_iter(), &mut lent);
+        crate::systems::split(wanted, self.terms.iter().map(|t| t.share), &mut parts);
+        let mut total = 0;
+        for a in 0..N_ARCHETYPE {
+            let most = self.equity[a] as f64 / MINIMUM;
+            let assets = self.assets(a, i128::from(lent[a])) as f64;
+            let room = ((most - assets) / HOME_WEIGHT).max(0.0).floor() as i128;
+            if self.withdrawn[a] == 0 {
+                let new = i128::from(parts[a]).min(room);
+                self.mortgages[a] += new;
+                self.deposits[a] += new;
+                total += new;
+            }
+        }
+        total
+    }
+
+    /// Takes back `repaid` of the country's mortgages, from each archetype by what it holds. Deposits fall as much.
+    pub fn repay_homes(&mut self, repaid: i128) {
+        let mut parts = Vec::new();
+        let held = self.mortgages.map(|x| x as f64);
+        crate::systems::split(repaid, held.into_iter(), &mut parts);
+        for (a, &part) in parts.iter().enumerate() {
+            self.mortgages[a] -= i128::from(part);
+            self.pay_back(a, i128::from(part));
+        }
+    }
+
+    /// The largest loss archetype `a` can write off and stay at the minimum: with capital `E`, risk-weighted
+    /// assets `W` and the lost loans' weight `k` in them, `(E - R) / (W - k R) >= m`.
+    pub fn room(&self, capital: i128, assets: i128, weight: f64) -> i128 {
+        ((capital as f64 - MINIMUM * assets as f64) / (1.0 - MINIMUM * weight))
             .max(0.0)
             .floor() as i128
     }
 
     /// The capital that a bank with capital `capital` and risk-weighted assets `assets` needs from outside to write
-    /// off `bad` and stay at the minimum, 0 where it has it.
-    pub fn rescue(capital: i128, assets: i128, bad: i128) -> i128 {
-        let needed = MINIMUM * assets as f64 + (1.0 - MINIMUM) * bad as f64;
+    /// off `bad`, of weight `weight` in them, and stay at the minimum, 0 where it has it.
+    pub fn rescue(capital: i128, assets: i128, bad: i128, weight: f64) -> i128 {
+        let needed = MINIMUM * assets as f64 + (1.0 - MINIMUM * weight) * bad as f64;
         (needed.ceil() as i128 + 1 - capital).max(0)
     }
 
@@ -265,7 +344,7 @@ impl Book {
     /// What archetype `a` adds to its loan rate for the capital it lacks, `lent` its overdrafts, and at least for the buffer:
     /// a higher requirement goes on costing borrowers once it is met (RFC 0610).
     pub fn shortfall_premium(&self, a: usize, lent: i128) -> f64 {
-        let assets = (self.loans[a] + lent) as f64;
+        let assets = self.assets(a, lent) as f64;
         if assets > 0.0 {
             PREMIUM * (self.target(a) - self.equity[a] as f64 / assets).max(self.buffer)
         } else {
@@ -287,18 +366,19 @@ impl Book {
             .sum()
     }
 
-    /// Every amount through `scale`, where the country's enterprises then owe `loans` and its ledger
-    /// account holds `account`; `None` where one does not fit. The rounding goes to the loans and
+    /// Every amount through `scale`, where the country's enterprises then owe `loans`, its households `mortgages` and its ledger
+    /// account holds `account`; `None` where one does not fit. The rounding goes to the loans, the mortgages and
     /// the deposits of the largest archetype.
     fn scaled(
         &self,
         scale: impl Fn(i128) -> Option<i128>,
-        loans: i128,
+        [loans, mortgages]: [i128; 2],
         account: i128,
     ) -> Option<Self> {
         let mut book = self.clone();
         for x in [
             &mut book.loans,
+            &mut book.mortgages,
             &mut book.deposits,
             &mut book.equity,
             &mut book.withdrawn,
@@ -311,9 +391,23 @@ impl Book {
             .max_by_key(|&a| (book.loans[a], N_ARCHETYPE - a))
             .expect("five archetypes");
         book.loans[largest] += loans - book.loans.iter().sum::<i128>();
+        book.mortgages[largest] += mortgages - book.mortgages.iter().sum::<i128>();
         book.deposits[largest] += account - book.account();
         Some(book)
     }
+}
+
+/// The mortgages of each province's households, empty until banks and housing are both on (RFC 0612).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Mortgages {
+    /// What they owe, minor units.
+    pub debt: Vec<i64>,
+    /// What the homes there are would carry at the prices of when the loans were made, minor units a home of the base.
+    pub pledged: Vec<i64>,
+    /// How much less homes are worth than then, as a share.
+    pub fall: Vec<f64>,
+    /// What the homes of the base carry at the base's house price, over consumer prices, numeraire; empty before the first month.
+    pub ratio: Vec<f64>,
 }
 
 /// The banks of every country (`EconWorld::banks`).
@@ -331,26 +425,39 @@ pub struct Banks {
     /// Per enterprise: the investment of the quarter so far that neither its cash flow nor its loans
     /// covered, minor units; empty as `leverage` is.
     pub uncovered: Vec<i64>,
+    /// What households owe on their homes.
+    pub homes: Mortgages,
 }
 
 impl Banks {
     /// The books of the countries `mine` picks with every amount through `scale`; `account` gives the
-    /// balance of a ledger account after it, `country` each enterprise's country. `None` where an
+    /// balance of a ledger account after it, `country` each enterprise's country and `home` each province's. `None` where an
     /// amount does not fit.
     pub(crate) fn scaled(
         &self,
         mine: impl Fn(usize) -> bool,
         country: impl Fn(usize) -> usize,
+        home: impl Fn(usize) -> usize,
         scale: impl Fn(i128) -> Option<i128>,
         account: impl Fn(AccountId) -> Option<i128>,
     ) -> Option<Self> {
         let mut out = self.clone();
-        let mut owed = vec![0i128; self.books.len()];
+        let mut owed = vec![[0i128; 2]; self.books.len()];
+        for (r, (debt, pledged)) in
+            (out.homes.debt.iter_mut().zip(&mut out.homes.pledged)).enumerate()
+        {
+            let c = home(r);
+            if mine(c) {
+                *debt = i64::try_from(scale(i128::from(*debt))?).ok()?;
+                *pledged = i64::try_from(scale(i128::from(*pledged))?).ok()?;
+                owed[c][1] += i128::from(*debt);
+            }
+        }
         for (e, x) in out.loans.iter_mut().enumerate() {
             let c = country(e);
             if mine(c) {
                 *x = i64::try_from(scale(i128::from(*x))?).ok()?;
-                owed[c] += i128::from(*x);
+                owed[c][0] += i128::from(*x);
                 if let Some(u) = out.uncovered.get_mut(e) {
                     *u = i64::try_from(scale(i128::from(*u))?).ok()?;
                 }
@@ -371,6 +478,10 @@ impl Banks {
         e.i64s(&self.loans);
         e.f64s(&self.leverage);
         e.i64s(&self.uncovered);
+        e.i64s(&self.homes.debt);
+        e.i64s(&self.homes.pledged);
+        e.f64s(&self.homes.fall);
+        e.f64s(&self.homes.ratio);
         for book in &self.books {
             let Some(b) = book else {
                 e.u32(0);
@@ -382,7 +493,8 @@ impl Banks {
                     e.f64(x);
                 }
             }
-            for x in [&b.loans, &b.deposits, &b.equity, &b.withdrawn] {
+            e.f64(b.mortgage_share);
+            for x in [&b.loans, &b.mortgages, &b.deposits, &b.equity, &b.withdrawn] {
                 for &v in x {
                     e.i128(v);
                 }
@@ -418,6 +530,17 @@ impl Banks {
         {
             return Err(DecodeError("banks: enterprises' funding".into()));
         }
+        let homes = Mortgages {
+            debt: d.i64s()?,
+            pledged: d.i64s()?,
+            fall: d.f64s()?,
+            ratio: d.f64s()?,
+        };
+        let n = homes.debt.len();
+        if [homes.pledged.len(), homes.fall.len()] != [n; 2] || ![0, n].contains(&homes.ratio.len())
+        {
+            return Err(DecodeError("banks: mortgages".into()));
+        }
         let flag = |d: &mut Decoder| match d.u32()? {
             0 => Ok(false),
             1 => Ok(true),
@@ -439,7 +562,8 @@ impl Banks {
                     cost_rate: d.f64()?,
                 };
             }
-            let mut amounts = [[0i128; N_ARCHETYPE]; 4];
+            let mortgage_share = d.f64()?;
+            let mut amounts = [[0i128; N_ARCHETYPE]; 5];
             for v in amounts.iter_mut().flatten() {
                 *v = d.i128()?;
             }
@@ -453,10 +577,12 @@ impl Banks {
             }
             let buffer = d.f64()?;
             let base_rate = if flag(d)? { Some(d.f64()?) } else { None };
-            let [loans, deposits, equity, withdrawn] = amounts;
+            let [loans, mortgages, deposits, equity, withdrawn] = amounts;
             books.push(Some(Book {
                 terms,
                 loans,
+                mortgages,
+                mortgage_share,
                 deposits,
                 equity,
                 withdrawn,
@@ -473,6 +599,7 @@ impl Banks {
             loans,
             leverage,
             uncovered,
+            homes,
         })
     }
 }

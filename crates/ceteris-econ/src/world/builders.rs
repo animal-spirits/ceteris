@@ -611,6 +611,42 @@ impl EconWorld {
             })
             .collect();
         self.housing = Some(crate::housing::Housing::new(services, share));
+        self.open_mortgages();
+    }
+
+    /// Opens the mortgages of 2000 in the books of the banks once housing is on too (RFC 0612): a country's go to its
+    /// provinces with pops by base value added. They are the debt that the homes there are carry at the base, and no balance moves.
+    fn open_mortgages(&mut self) {
+        let (Some(banks), Some(_)) = (&mut self.banks, &self.housing) else {
+            return;
+        };
+        let inp = &*self.inputs;
+        let n = inp.n_provinces();
+        let gdp = inp.base_gdp();
+        let mut value = vec![0.0; n];
+        for (&i, &va) in (inp.enterprises.province.iter()).zip(&inp.enterprises.va0) {
+            if !self.layout.pops(i as usize).is_empty() {
+                value[i as usize] += va;
+            }
+        }
+        let mut debt = vec![0i64; n];
+        let mut parts = Vec::new();
+        for (c, book) in banks.books.iter_mut().enumerate() {
+            let Some(book) = book else { continue };
+            let mine: Vec<usize> = (0..n).filter(|&i| inp.country_of(i) == c).collect();
+            let total = i128::from(to_minor(book.mortgage_share * 12.0 * gdp[c]));
+            crate::systems::split(total, mine.iter().map(|&i| value[i]), &mut parts);
+            for (&i, &part) in mine.iter().zip(&parts) {
+                debt[i] = part;
+            }
+            book.open_mortgages(total);
+        }
+        banks.homes = crate::banks::Mortgages {
+            pledged: debt.clone(),
+            debt,
+            fall: vec![0.0; n],
+            ratio: Vec::new(),
+        };
     }
 
     /// Opens the banks of every country `start` has 2000 balance sheets for (RFC 0589, `section.banks`).
@@ -641,7 +677,9 @@ impl EconWorld {
                 for (&e, &part) in borrowers.iter().zip(&parts) {
                     loans[e] = part;
                 }
-                Some(Book::open(start.archetypes, total))
+                let mut book = Book::open(start.archetypes, total);
+                book.mortgage_share = start.mortgages;
+                Some(book)
             })
             .collect();
         let account = open_wide_n(&mut self.ledger, nc);
@@ -654,7 +692,9 @@ impl EconWorld {
             loans,
             leverage: Vec::new(),
             uncovered: Vec::new(),
+            homes: crate::banks::Mortgages::default(),
         });
+        self.open_mortgages();
     }
 
     /// The country of each pop, enterprise and province.

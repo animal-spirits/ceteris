@@ -234,6 +234,9 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P241 | Part of a month's change of the log house price that carries into the next (9.10, ADR 1070) | Housing | 0.985 | With P242, the correlations of price changes over 1, 3 and 5 years in 115 metropolitan areas of the United States, 1980 to 2005: 0.71, 0.27, -0.32 (Glaeser and Gyourko 2006) | Literature | literature | 0 | 1.0 |
 | P242 | Part of the gap to what people would pay that closes in a month (9.10, ADR 1070) | Housing | 0.0016 | As P241 | Literature | literature | 0 | 1.0 |
 | P243 | Home building over GDP at the base (9.10, ADR 1072) | Housing | 0.048; range 0.019 to 0.083 | Mean of 12 countries in 2000, OECD national accounts in the UK Housing Review 2005/2006, Table 8 | Literature | literature | 0 | 1.0 |
+| P244 | Share of the gap between households' mortgages and what their homes carry that closes in a year (9.10, ADR 1074) | Housing | 0.066 | 3.3 cents of spending a year per dollar of home value, United States, 1990 to 2017 (Guren, McKay, Nakamura and Steinsson 2021), over a mortgage of half the value | Literature | literature | 0 | 1.0 |
+| P245 | Mortgages lost in a year per unit that homes are worth less than when the loans were made (9.10, ADR 1076) | Finance | 0.178 | With P246, the charge-off rate on home mortgages of United States commercial banks, 2000 to 2013 (Federal Reserve), on the Case-Shiller national index, R2 0.87 | Data | data | 0 | 1.0 |
+| P246 | Mortgages made anew in a year (9.10, ADR 1076) | Finance | 0.35 | As P245 | Data | data | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 

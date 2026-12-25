@@ -65,6 +65,8 @@ no coupling here.
 | 24 | demography (220, 227) → finance | domino | each country's money grows with the output its workforce adds (ADR 1011) | `systems::labour_growth`, `EconWorld::grow_money` (E0) | `section.population` | `growing_countries_stay_within_one_percent_of_the_moving_reference` (ceteris-cli/tests/moving_reference.rs), `money_grows_with_each_countrys_output` (world/tests/rfc0553.rs) |
 | 25 | economy, demography and finance (230, banks) → housing (236) | feedback, with 26 | real value added and people by province; policy rate, banks' premium and expected inflation | `systems::housing` | `section.housing` | `people_and_rates_move_prices` (housing.rs), `dear_homes_are_built` (world/tests/rfc0611.rs) |
 | 26 | housing (236) → economy | feedback, with 25 | homes started over the base | `systems::investment_order` (243) | `section.housing` | `dear_homes_are_built` (world/tests/rfc0611.rs) |
+| 27 | housing (236) → households (E3) | feedback, with 28 | what households borrow or repay as homes change value | `systems::housing`, `banking::lend_for_homes` | `section.housing` with `section.banks` | `dearer_homes_are_borrowed_against` (world/tests/rfc0612.rs) |
+| 28 | housing (236) → banks (E4) | feedback, with 27 | how far homes are below the value at which their loans were made; mortgages lost | `banking::settle_banks` | `section.housing` with `section.banks` | `banks_lose_on_homes_worth_less_than_their_loans` (world/tests/rfc0612.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by

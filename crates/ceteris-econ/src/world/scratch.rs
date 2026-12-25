@@ -122,6 +122,8 @@ pub struct Scratch<T: Real = f64> {
     pub drift: Vec<[f64; 2]>,
     /// Per enterprise: what its country's banks lost on its term loan this tick, minor units (RFC 0600); empty with banks off.
     pub lost_loans: Vec<i64>,
+    /// Per province: the interest its households owe on their mortgages this tick, minor units (RFC 0612); empty with banks off.
+    pub mortgage_due: Vec<i64>,
     /// Each country and bank that depositors may run this tick (RFC 0608); empty with banks off.
     pub weak_banks: Vec<(usize, usize)>,
     /// Per enterprise, this tick's capital factor on A (`Capital::factor`, set at E0); empty
@@ -199,6 +201,7 @@ impl Scratch {
             notional: vec![0.0; n_ent],
             drift: vec![[1.0; 2]; nc],
             lost_loans: Vec::new(),
+            mortgage_due: Vec::new(),
             weak_banks: Vec::new(),
             cap: Vec::new(),
         }
@@ -266,6 +269,7 @@ impl Scratch<f64> {
             notional: c(&self.notional),
             drift: self.drift.clone(),
             lost_loans: self.lost_loans.clone(),
+            mortgage_due: self.mortgage_due.clone(),
             weak_banks: self.weak_banks.clone(),
             cap: self.cap.clone(),
         }

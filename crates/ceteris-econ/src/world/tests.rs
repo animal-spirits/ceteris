@@ -4235,3 +4235,4 @@ mod rfc0608;
 mod rfc0609;
 mod rfc0610;
 mod rfc0611;
+mod rfc0612;
