@@ -352,6 +352,8 @@ pub struct EconWorld<T: Real = f64> {
     pub risk: Option<crate::risk::Risk>,
     /// What each market expects to sell, while `section.output_target` is on (RFC 0621).
     pub forecasts: Option<crate::output_target::Forecasts>,
+    /// The prices that exporters post abroad, while `section.export_prices` is on (RFC 0625).
+    pub export_prices: Option<crate::export_prices::ExportPrices>,
     /// Whether enterprises refill their stock of local goods over months, not in one (RFC 0602,
     /// `section.local_refill`).
     pub gradual_refill: bool,

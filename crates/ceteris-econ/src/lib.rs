@@ -18,6 +18,7 @@ pub mod entry_exit;
 pub mod equilibrium;
 pub mod events;
 mod exact;
+pub mod export_prices;
 pub mod fiscal;
 pub mod fiscal_start;
 pub mod fixture;

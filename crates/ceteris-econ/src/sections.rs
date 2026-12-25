@@ -45,6 +45,8 @@
 //! `section.investment_rule`. It is refused by name on a world without a `Services` good, whose
 //! enterprises own the homes.
 //!
+//! `section.export_prices` has exporters post prices in dollars or euros and seldom change them ([`crate::export_prices`], RFC 0625).
+//!
 //! `section.output_target` keeps enterprises from making more than they expect to sell ([`crate::output_target`], RFC 0621).
 //!
 //! `section.risk_appetite` switches on the premium that lenders everywhere ask ([`crate::risk`], RFC 0620) over
@@ -329,6 +331,22 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     missing: "`Services` good".into(),
                 })?;
             w.open_housing(services);
+            Ok(())
+        }
+        "export_prices" => {
+            // the shares abroad would follow a posted price and those at home a smoothed one
+            if on && w.trade().rho.iter().any(|&r| r < 1.0) {
+                return Err(EditError::Excludes {
+                    target: target.to_string(),
+                    other: "trade.rho".into(),
+                });
+            }
+            if on && w.export_prices.is_none() && !w.open_export_prices() {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.currencies".into(),
+                });
+            }
             Ok(())
         }
         "output_target" => {

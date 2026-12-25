@@ -6569,3 +6569,21 @@ rows = "1102"
 topic = "[The anchoring expectation of the exchange rate learns from the rate less what the stances add to it, so a stance that lasts moves the currency once and not every month; amends ADR 0405 (#1843)](../rfcs/0624-currencies-answer-the-stance.md)"
 sections = "9.2"
 status = "accepted"
+
+[[entry]]
+rows = "1103"
+topic = "[A country posts a mean export price per traded good, a share P266 = 0.09 of which goes to its price at home at the day's rate each month, the mean of exporters with a constant hazard; pass-through by invoicing currency is report-only (#1847)](../rfcs/0625-exporters-post-prices-in-dollars-or-euros.md)"
+sections = "8.8, 15.7, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1104"
+topic = "[The posted price over the price at home is a markup at the border that buyers abroad choose and pay with and the exporter's market is paid, an export tax that the exporter keeps; section.export_prices, off by default, excludes sourcing that adjusts slowly (S12) (#1847)](../rfcs/0625-exporters-post-prices-in-dollars-or-euros.md)"
+sections = "8.8"
+status = "accepted"
+
+[[entry]]
+rows = "1105"
+topic = "[Exports are priced in the numeraire or the currency with the next largest base output: a country's own if it is one of them, else the one whose countries buy more from it by the kernel at the opening prices; an entrant to one of them prices in it (#1847)](../rfcs/0625-exporters-post-prices-in-dollars-or-euros.md)"
+sections = "8.8"
+status = "accepted"

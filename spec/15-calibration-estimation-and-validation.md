@@ -117,12 +117,12 @@ Many independent, well-identified moments constrain the model better than a few 
 
 | Moment | Kind | Basis |
 | --- | --- | --- |
-| Price-change frequency | target | P03a kappa1 on consumer and producer prices (PREREGISTRATION.md section 3); the frequency of posted export prices needs the posted-price layer of 8.2, not built |
+| Price-change frequency | target | P03a kappa1 on consumer and producer prices (PREREGISTRATION.md section 3); the frequency of posted export prices is the input P266 (ADR 1103) |
 | Intertemporal marginal propensities to consume out of transfers | target | The HANK reference block (ADR 0025, #218; PREREGISTRATION.md section 6) |
 | Job-finding and separation rates | not computable | No matching in 1.0 (ADR 0177 in 1.x, RFC 0207) and no source registered |
 | Firm entry and exit rates | not computable | Until the BDS and Eurostat tables are in the pack: the kernel runs (RFC 0590) and the target is then of P219 and P220, a year's entrants and closures over the mean of its opening and closing firm counts, the BDS denominator; sources registered: Census BDS, Eurostat business demography, OECD SDBS business demography as complement (ADR 0495) |
 | Survey inflation expectations | held-out test | The Coibion-Gorodnichenko coefficient of area expectations, 2011 to 2018, inside the Philadelphia Fed and ECB SPF coefficient's 90% interval (ADR 0487); the gain is fitted to the surveys over 2000 to 2010 only (ADR 0486); report-only until P9 (ADR 0496) |
-| Exchange-rate pass-through by invoicing currency | not computable | Needs the posted-price layer of 8.2, which already drops it without the layer |
+| Exchange-rate pass-through by invoicing currency | report-only | The posted prices of 8.8 (ADR 1103), on the CI pack by `ceteris-calibrate`'s `pass_through` test, beside Gopinath (2015); a pass band waits for variable markups (P59) |
 
 **Targeted additions**
 

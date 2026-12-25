@@ -364,6 +364,20 @@ GE reference is unchanged. Every tick the clip binds on the gap terms at a cell 
 
 **Money-anchored rule per currency (ADR 0404).** With the ADR 0228 closure on, each currency anchors on its own money stock and its own index in local currency; the world index is reported in the numeraire at e_c.
 
+**Posted export prices (ADRs 1103 to 1105, `section.export_prices`).** Off, a buyer abroad pays p_o e_A, the origin's price at
+its currency's rate. On, country A posts X_Ag for good g in its invoicing currency x and T1 first moves it,
+
+```
+X_Ag <- X_Ag + h ( pbar_Ag / e_x - X_Ag )      (h = P266)
+mu_Ag = X_Ag e_x / pbar_Ag
+```
+
+with pbar_Ag the mean of its provinces' p_o e_A by their base value added in g. Every sourcing of the month then prices what
+crosses the border at mu_Ag p_o e_A: a crossing's weight takes the factor mu_Ag^-theta, its orders buy 1 / mu_Ag times the
+units, its value crosses and pays tariffs at the posted price, and the origin's market receives it. Home and domestic routes
+read p_o. At mu = 1 every amount is bit for bit that of the section off
+(`an_export_markup_is_an_export_tax_that_the_exporter_keeps`).
+
 **Money-anchored rule (ADR 0338; built as `TradeParams::anchor`, off by default).** P5 Branch E1 replaces the aggregate
 term of ADR 0090 with a money anchor and a good-level term. With l_o = 2 (D_o + b_o - Q_o) / (D_o + b_o + Q_o), 0 where both are 0 (ADR 0340: bounded in [-2, 2] at zero output, first order equal to (D - Q) / Q at the steady state, no Q floor),
 lbar_g the mean of l_o over the active origins of good g weighted by e_o p_o (Q_o + D_o) / 2, e_o
