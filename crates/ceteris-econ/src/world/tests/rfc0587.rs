@@ -292,9 +292,9 @@ fn the_consumption_rule_covers_households_alone() {
     let (inp, ng) = (w.inputs().clone(), w.inputs().n_goods());
     let price = |i: usize| &w.price_index[i * ng..(i + 1) * ng];
     let mut households = 0;
-    for k in 0..inp.n_pops() {
+    for (k, &held) in balance.iter().enumerate() {
         let i = inp.pops.province[k] as usize;
-        let allowed = before.clone().step(k, balance[k], 0);
+        let allowed = before.clone().step(k, held, 0);
         let bought = &w.scratch.pop_demand[k * ng..(k + 1) * ng];
         let spent: f64 = bought.iter().zip(price(i)).map(|(x, p)| x * p).sum();
         assert!(
