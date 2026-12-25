@@ -7,10 +7,10 @@
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-use crate::world::{to_numeraire, to_numeraire_wide};
+use crate::world::{to_minor, to_numeraire, to_numeraire_wide};
 
 /// Opens the consumption section of a snapshot, which follows the currencies one.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F07;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F29;
 
 /// P37 (Section 17): the impact propensity, the wealth correction per month, the speed of expected
 /// income per month and the target balance in months of expected income.
@@ -49,12 +49,14 @@ impl Rule {
     /// expected income `ye`, all numeraire: the balance less its three deviations from the
     /// spend-all point, so that point gives `b` bit for bit.
     pub fn spend(&self, b: f64, y: f64, a: f64, ye: f64) -> f64 {
+        self.wants(b, y, a, ye).clamp(0.0, b.max(0.0))
+    }
+
+    /// [`Rule::spend`] before the bounds.
+    fn wants(&self, b: f64, y: f64, a: f64, ye: f64) -> f64 {
         let short =
             (1.0 - self.a1) * (y - ye) + (1.0 - self.lambda) * a + self.lambda * self.wstar * ye;
-        if short == 0.0 {
-            return b;
-        }
-        (b - short).clamp(0.0, b.max(0.0))
+        b - short
     }
 
     /// Whether `a1`, `lambda` and `g` lie in [0, 1] and `w*` is finite and not negative.
@@ -68,6 +70,13 @@ impl Rule {
     }
 }
 
+/// P262, the part of what its government borrows that a country's households save in the end, and P263, the part of the gap
+/// to it that they close in a month, so that they save 19% within the year: the medians of 41% and 19% in the euro area from
+/// 1999 to 2019 (Checherita-Westphal and Stechert 2021; RFC 0623).
+pub const DEBT_SAVING: f64 = 0.41;
+/// See [`DEBT_SAVING`].
+pub const DEBT_SAVING_SPEED: f64 = 0.11;
+
 /// The rule and each pop's state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Consumption {
@@ -78,6 +87,11 @@ pub struct Consumption {
     pub after: Vec<i64>,
     /// Each pop's expected income `ye`, numeraire per month; set from its first receipts.
     pub expected: Vec<f64>,
+    /// What each pop saves a month for the debt its government takes on, numeraire; below 0 as the debt is repaid (RFC 0623).
+    pub saving: Vec<f64>,
+    /// The part of each pop's balance that it saved so and does not spend, minor units: money that stands for the debt it
+    /// holds, for as long as nobody else buys the debt.
+    pub saved: Vec<i64>,
     /// Whether `expected` has been set.
     pub started: bool,
 }
@@ -89,6 +103,8 @@ impl Consumption {
             rule,
             after: vec![0; n_pops],
             expected: vec![0.0; n_pops],
+            saving: vec![0.0; n_pops],
+            saved: vec![0; n_pops],
             started: false,
         }
     }
@@ -106,7 +122,24 @@ impl Consumption {
             regular
         };
         self.expected[k] = ye;
-        self.rule.spend(b, y, to_numeraire(self.after[k]), ye)
+        let after = to_numeraire(self.after[k]);
+        if self.saving[k] == 0.0 && self.saved[k] == 0 {
+            return self.rule.spend(b, y, after, ye);
+        }
+        let held = to_numeraire(self.saved[k]);
+        let spend = self.rule.wants(b - held, y, after - held, ye);
+        let (without, with) = (
+            spend.clamp(0.0, b.max(0.0)),
+            (spend - self.saving[k]).clamp(0.0, b.max(0.0)),
+        );
+        self.saved[k] += to_minor(without - with);
+        with
+    }
+
+    /// A month of `borrowed` by the government of pop `k`, its share, numeraire: what the pop saves of it closes
+    /// [`DEBT_SAVING_SPEED`] of its gap to [`DEBT_SAVING`] of it.
+    pub fn save_for_debt(&mut self, k: usize, borrowed: f64) {
+        self.saving[k] += DEBT_SAVING_SPEED * (DEBT_SAVING * borrowed - self.saving[k]);
     }
 
     /// Writes the snapshot section: tag, rule, carried balances, expected incomes, started flag.
@@ -121,6 +154,8 @@ impl Consumption {
         e.f64s(&[a1, lambda, g, wstar]);
         e.i64s(&self.after);
         e.f64s(&self.expected);
+        e.f64s(&self.saving);
+        e.i64s(&self.saved);
         e.bools(&[self.started]);
     }
 
@@ -149,21 +184,25 @@ impl Consumption {
         }
         let after = d.i64s()?;
         let expected = d.f64s()?;
+        let saving = d.f64s()?;
+        let saved = d.i64s()?;
         let started = match d.bools()?[..] {
             [s] => s,
             _ => return Err(DecodeError("consumption started flag".into())),
         };
-        if after.len() != expected.len() {
+        let lengths = [expected.len(), saving.len(), saved.len()];
+        if lengths != [after.len(); 3] {
             return Err(DecodeError(format!(
-                "consumption pops: {} balances, {} expectations",
-                after.len(),
-                expected.len()
+                "consumption pops: {} balances, {lengths:?} expectations and savings",
+                after.len()
             )));
         }
         Ok(Consumption {
             rule,
             after,
             expected,
+            saving,
+            saved,
             started,
         })
     }
@@ -291,11 +330,43 @@ mod tests {
         assert!((regular - base - want).abs() < 1e-12, "{}", regular - base);
     }
 
+    /// RFC 0623: of a deficit that starts and stays, households save 19% in the first year and 41% in the end. A surplus
+    /// of the same size takes what they saved back out.
+    #[test]
+    fn households_save_the_estimated_part_of_a_deficit() {
+        let (income, deficit) = (1_000_000_000i64, 10_000_000i64);
+        let mut c = Consumption::new(LITERATURE, 1);
+        let mut balance = 0i64;
+        let mut month = |c: &mut Consumption, deficit: i64| {
+            let before = c.saved[0];
+            c.save_for_debt(0, to_numeraire(deficit));
+            // what the deficit pays goes to others, so this pop's income stands
+            balance += income;
+            balance -= to_minor(c.step(0, balance, 0));
+            c.after[0] = balance;
+            c.started = true;
+            (c.saved[0] - before) as f64 / 10_000_000.0
+        };
+        let saved: Vec<f64> = (0..120).map(|_| month(&mut c, deficit)).collect();
+        let year = saved[..12].iter().sum::<f64>() / 12.0;
+        assert!((year - 0.19).abs() < 0.02, "{year}");
+        assert!((saved[119] - DEBT_SAVING).abs() < 1e-3, "{}", saved[119]);
+        let most = c.saved[0];
+        assert!(most > 0);
+        for _ in 0..240 {
+            month(&mut c, -deficit);
+        }
+        // a pop with nothing left to draw on cannot spend more than it is paid
+        assert!(c.saved[0].abs() < most / 50, "{} of {most}", c.saved[0]);
+    }
+
     #[test]
     fn a_section_round_trips() {
         let mut c = Consumption::new(LITERATURE, 3);
         c.after = vec![1, -2, 3];
         c.expected = vec![0.5, 0.25, 0.125];
+        c.saving = vec![0.0, -1.5, 2.5];
+        c.saved = vec![4, -5, 6];
         c.started = true;
         let mut e = Encoder::default();
         c.encode(&mut e);

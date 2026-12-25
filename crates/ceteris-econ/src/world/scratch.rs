@@ -143,6 +143,8 @@ pub struct FiscalTick {
     /// Each government account's balance at the start of the tick, minus the debt that interest
     /// is charged on.
     pub opening: Vec<i128>,
+    /// Each country's debt at the start of the tick, from system 232.
+    pub owed: Vec<i128>,
     /// Each country's budget, from system 232.
     pub budgets: Vec<crate::fiscal::Budget>,
     /// Per country, the energy wedges system 233 paid in and the subsidies it paid out; empty

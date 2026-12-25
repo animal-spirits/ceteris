@@ -6533,3 +6533,21 @@ rows = "1096"
 topic = "[Interest on public debt is charged at its rate less the growth of prices and output that the run leaves out: consumer price inflation in the year before the run (new column `inflation` of `econ_monetary`, the target where unknown) and the trend growth of the currency's neutral-rate filter, less the workforce's growth that the run makes itself; negative interest is paid to the government (#1657)](../rfcs/0622-opening-debt.md)"
 sections = "9.6"
 status = "accepted"
+
+[[entry]]
+rows = "1097"
+topic = "[With the fiscal system and the consumption rule on, each pop saves part of what its government borrows: its saving moves by P263 = 0.11 a month toward P262 = 0.41 of its share, by dividends, of the month's borrowing, 19% of a lasting deficit within the year and 41% in the end; a surplus is spent in the same part (#1657)](../rfcs/0623-saving-for-the-debt.md)"
+sections = "8.6, 9.6, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1098"
+topic = "[What a pop has saved for the debt stays in its account, stands for the bonds it holds, and is left out of the balance its spending is read from; the overdraft, the debt and its interest keep their size; amends ADR 0705 (#1657)](../rfcs/0623-saving-for-the-debt.md)"
+sections = "8.6"
+status = "accepted"
+
+[[entry]]
+rows = "1099"
+topic = "[The households of Z19 save nothing for the debt, as those of Godley and Lavoie's SIM, whose closed form it tests; with the saving of ADR 1097 an economy of fixed prices and no central bank keeps a cycle of 0.06% of output, so it has no state of rest to read; the criterion of rest and the bounds of ADR 0927 are unchanged (#1657)](../rfcs/0623-saving-for-the-debt.md)"
+sections = "8.2"
+status = "accepted"

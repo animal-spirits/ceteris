@@ -256,6 +256,7 @@ pub fn fiscal(w: &mut EconWorld) {
             None => 0.0,
         })
         .collect();
+    w.scratch.fiscal.owed.clone_from(&debt);
     let budgets = government.step(&bases, &debt, &gap, &left_out);
     let education: Vec<i128> = budgets.iter().map(|b| b.education).collect();
 
@@ -301,6 +302,37 @@ pub fn fiscal(w: &mut EconWorld) {
     }
     w.scratch.fiscal.budgets = budgets;
     super::population::education_spending(w, &education);
+}
+
+/// Each country's households save part of what its government borrowed this month, a pop by its share of dividends, as interest
+/// is paid (RFC 0623); of a surplus they spend that part instead. Nothing without the fiscal system and the consumption rule.
+pub(super) fn save_for_debt(w: &mut EconWorld) {
+    let (Some(government), Some(rule)) = (&w.fiscal, &mut w.consumption) else {
+        return;
+    };
+    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let balances: Vec<i128> = (lay.accounts.government.iter())
+        .map(|&a| w.ledger.money_wide(a))
+        .collect();
+    let debt = government.debt(&balances);
+    for ((owes, owed), pops) in debt
+        .iter()
+        .zip(&w.scratch.fiscal.owed)
+        .zip(&lay.country_pops)
+    {
+        let wealth = |k: &u32| {
+            let k = *k as usize;
+            *inp.pops.dividend.get(k).unwrap_or(&inp.pops.population[k])
+        };
+        let total: f64 = pops.iter().map(wealth).sum();
+        if total <= 0.0 {
+            continue;
+        }
+        let borrowed = to_numeraire_wide(owes - owed);
+        for k in pops {
+            rule.save_for_debt(*k as usize, borrowed * wealth(k) / total);
+        }
+    }
 }
 
 /// What each account of `government` paid for goods this tick.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: households that save part of what governments borrow (RFC 0623, #1657)
+
+- With `section.fiscal` and `section.consumption` on, households save 19% of a lasting deficit within a year and 41% in the end, as in the euro area, and keep that money out of their spending. Deficits raise prices less, and government spending keeps nearly all of its effect on output.
+- Snapshots of runs with the consumption rule on from earlier builds are refused.
+
 ### Added: the public debt of 2000 (RFC 0622, #1657)
 
 - With `section.fiscal` on, each country starts with the debt it had at the end of 1999 and pays interest on it. Its account and the account of those who hold the debt open with the section, so runs without it do not change.

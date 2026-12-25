@@ -31,7 +31,7 @@ impl EconWorld {
             && self.consumption.as_ref().is_none_or(|c| {
                 (0..inp.n_pops())
                     .filter(|&k| inp.country_of(inp.pops.province[k] as usize) == country)
-                    .all(|k| fits64(c.after[k]))
+                    .all(|k| fits64(c.after[k]) && fits64(c.saved[k]))
             })
             && self.fiscal.as_ref().is_none_or(|g| {
                 let ng = inp.n_goods();
@@ -109,6 +109,8 @@ impl EconWorld {
             if let Some(c) = &mut self.consumption {
                 c.after[k] = minor64(c.after[k], ex, eu);
                 c.expected[k] *= r;
+                c.saved[k] = minor64(c.saved[k], ex, eu);
+                c.saving[k] *= r;
             }
         }
         for &e in &enterprises {

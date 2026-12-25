@@ -637,6 +637,10 @@ fn run_settled(w: EconWorld, edits: &[Edit], ticks: u32, what: &str) -> EconWorl
         if t + LAST == ticks {
             before = sim.world().output.clone();
         }
+        // the households of SIM hold their government's debt as money and save nothing for it (ADR 1099)
+        if let Some(c) = &mut sim.world_mut().consumption {
+            c.saving.fill(0.0);
+        }
         sim.step().unwrap_or_else(|v| panic!("{v}"));
     }
     let w = sim.world().clone();
@@ -703,7 +707,8 @@ fn output_and_final(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
 /// without purchase or tax gives each good's final demand f0 and price p and the wage income
 /// W0 at tick 20; the base run buys `G0_g = 0.05 f0_g p_g` from tick 0 under the income tax
 /// `theta = G0 / W0` with `section.consumption` at its literature start, and the shocked run
-/// sets each purchase to `(1 + s) G0_g` at tick 1. Both are read at tick 1,200 when settled
+/// sets each purchase to `(1 + s) G0_g` at tick 1. Households save nothing for the debt, as in SIM
+/// (RFC 0623 D3). Both are read at tick 1,200 when settled
 /// ([`run_settled`]). RFC 0553's setup, with no tax, revenue paid back and spend-all pops, had
 /// no stationary state and failed (#1711).
 #[test]
