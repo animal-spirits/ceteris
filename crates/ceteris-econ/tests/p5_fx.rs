@@ -34,8 +34,13 @@ fn world(gamma: f64) -> EconWorld {
     w
 }
 
+/// `w` with policy rates `annual`, every target 0: no currency has a price trend to take off them (RFC 0606).
 fn with_rates(mut w: EconWorld, annual: [f64; 4]) -> EconWorld {
-    let mut p = Policy::floating(4, RULE);
+    let rule = Rule {
+        pi_star: 0.0,
+        ..RULE
+    };
+    let mut p = Policy::floating(4, rule);
     p.rates = annual.to_vec();
     w.monetary = Some(p);
     w
@@ -63,6 +68,20 @@ fn uip_holds_exactly_without_risk_bearing_cost() {
     assert_eq!(e(&w)[1], want);
     assert_eq!(e(&w)[0], 1.0);
     assert_eq!(e(&w)[2], 1.0 / 1.002);
+}
+
+/// A currency whose prices have a trend 6 points a year above the numeraire's, and a rate as much higher, trades at its
+/// expectation: the trend is not a gain on holding it (RFC 0606).
+#[test]
+fn a_higher_target_alone_moves_no_rate() {
+    let mut w = with_rates(world(0.0), [0.0625, 0.0, 0.0, 0.0]);
+    let banks = &mut w.monetary.as_mut().expect("monetary").banks;
+    banks[0].regime = Regime::Float(Rule {
+        pi_star: 0.0625,
+        ..RULE
+    });
+    fx::step(&mut w);
+    assert_eq!(e(&w), [1.0; 3]);
 }
 
 #[test]

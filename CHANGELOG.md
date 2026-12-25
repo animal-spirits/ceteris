@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Fixed: central banks no longer loosen in a calm run (RFC 0606, #1818)
+
+- With `section.monetary` on, constant prices now count as inflation at the target. Before, every central bank saw inflation about 2 points under its target after a year and cut its rate for good, which made companies invest more without any shock.
+- Off by default; no golden moves. Snapshots of runs with monetary policy on from earlier builds are refused.
+
+### Added: interest rates move how many companies start (RFC 0605, #535)
+
+- With `section.entry_exit` on, a higher real cost of capital lowers what a new company is worth, so fewer start. A short rise passes on in part, a lasting one in full.
+- Off by default; no golden moves.
+
 ### Added: banks lose part of their loans in ordinary years (RFC 0603, #575)
 
 - With `section.banks` on, banks lose 0.75% of their loans a year, as United States banks do on average, and more when more companies close (`section.entry_exit`). Before, they lost nothing until a company collapsed.

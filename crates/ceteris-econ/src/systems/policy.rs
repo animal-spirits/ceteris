@@ -368,11 +368,7 @@ pub fn investment_order(w: &mut EconWorld) {
     if !w.capital.as_ref().is_some_and(|c| c.rule.is_some()) {
         return;
     }
-    let inp = &*w.inputs;
-    let mut inflation = vec![0.0; inp.n_countries()];
-    for i in 0..inp.n_provinces() {
-        inflation[inp.country_of(i)] = 12.0 * w.expected_inflation_at(i);
-    }
+    let inflation = expected_inflation(w);
     let c = w.capital.as_ref().expect("checked");
     let spent = c.rule.as_ref().expect("checked").work().to_vec();
     let warm = c.rule.as_ref().expect("checked").refreshes >= crate::investment_rule::WARM_UP;
@@ -391,12 +387,43 @@ pub fn investment_order(w: &mut EconWorld) {
 /// What the 7.4 order rule reads at system 234 (RFC 0477): each enterprise's profit in
 /// numeraire, each pipeline's cost of a unit of capital at its province's buyer prices through
 /// its mix (goods without a finite price left out), each country's real value added
-/// ([`output_and_potential`]), its cost of capital at its policy rate, corporate tax rate and banks' premium
-/// ([`crate::investment_rule::cost_of_capital`]; 0 for a system that is off).
+/// ([`output_and_potential`]) and its cost of capital ([`cost_of_capital`]).
 pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
+    crate::investment_rule::Observation {
+        profit: w.profit.clone(),
+        unit_price: capital_prices(w),
+        output: output_and_potential(w).0,
+        cost: cost_of_capital(w),
+    }
+}
+
+/// The inflation each country expects over a year: its area's expected inflation on top of the trend its prices
+/// are measured against ([`crate::monetary::Policy::trend`]); 0 without a central bank, whose missing rate answers no
+/// inflation, so that the real cost of capital stays put.
+fn expected_inflation(w: &EconWorld) -> Vec<f64> {
     let inp = &*w.inputs;
-    let nc = inp.n_countries();
-    let cost = (0..nc)
+    let mut inflation = vec![0.0; inp.n_countries()];
+    let Some(m) = &w.monetary else {
+        return inflation;
+    };
+    for i in 0..inp.n_provinces() {
+        let c = inp.country_of(i);
+        inflation[c] = m.trend(c) + 12.0 * w.expected_inflation_at(i);
+    }
+    inflation
+}
+
+/// Each country's cost of capital less the inflation it expects, annual, at least 0.
+pub fn real_cost_of_capital(w: &EconWorld) -> Vec<f64> {
+    (cost_of_capital(w).iter().zip(expected_inflation(w)))
+        .map(|(r, pi)| (r - pi).max(0.0))
+        .collect()
+}
+
+/// Each country's cost of capital, annual, at its policy rate, corporate tax rate and banks' premium
+/// ([`crate::investment_rule::cost_of_capital`]; 0 for a system that is off).
+fn cost_of_capital(w: &EconWorld) -> Vec<f64> {
+    (0..w.inputs.n_countries())
         .map(|k| {
             let i = w.monetary.as_ref().map_or(0.0, |m| m.rates[k]);
             let tau = w.fiscal.as_ref().map_or(0.0, |g| {
@@ -406,13 +433,7 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
             let premium = book.map_or(0.0, |b| b.loan_premium());
             crate::investment_rule::cost_of_capital(i, tau, premium)
         })
-        .collect();
-    crate::investment_rule::Observation {
-        profit: w.profit.clone(),
-        unit_price: capital_prices(w),
-        output: output_and_potential(w).0,
-        cost,
-    }
+        .collect()
 }
 
 /// System 233 (`specs/money/SPEC.md`, P5 C3; ADRs 0278, 0640 to 0642): the energy wedges held at

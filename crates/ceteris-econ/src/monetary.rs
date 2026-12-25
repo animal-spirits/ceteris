@@ -8,7 +8,7 @@ use crate::hlw::{Estimate, NeutralRateFilter, Observation};
 use crate::regime_hazard::{Covariates, RegimeClass, TransitionHazards};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D12;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D13;
 const HAZARD_TAG: u32 = 0x3A6E_6D02;
 const SHOCK_TAG: u32 = 0x3A6E_6D03;
 /// P210: half-life in months of a policy-rate shock (ADR 0619).
@@ -138,23 +138,19 @@ fn root(banks: &[CentralBank], i: usize) -> usize {
     i
 }
 
-/// The inflation target bank `i` works under: its own rule's, a peg's fallback rule's, a
-/// follower's anchor's; 0 where followers only follow each other.
-fn target(banks: &[CentralBank], i: usize) -> f64 {
-    let mut r = i;
-    for _ in 0..banks.len() {
-        match banks[r].regime {
-            Regime::Float(rule) => return rule.pi_star,
-            Regime::HardPeg { fallback, .. } => return fallback.pi_star,
-            Regime::Follower { anchor } => r = anchor,
-        }
+/// The trend of bank `i`'s price level, a year: the target of the rule that sets its rate, 0 where followers
+/// only follow each other. The model's prices are measured against it (ADR 0243, RFC 0606), so prices at rest
+/// are inflation at the target.
+fn trend(banks: &[CentralBank], i: usize) -> f64 {
+    match banks[root(banks, i)].regime {
+        Regime::Float(rule) => rule.pi_star,
+        _ => 0.0,
     }
-    0.0
 }
 
 /// Per-country policy state of system 230: one bank per country and the rate it set last month.
-/// Inflation is the annualised log change of its currency area's consumption-weighted buyer price
-/// level; the output gap is the log of real value added over potential, value added at
+/// Inflation is the trend its prices are measured against plus the log change over a year of its currency
+/// area's consumption-weighted buyer price level; the output gap is the log of real value added over potential, value added at
 /// natural-rate employment (ADR 0686). The rate carries no premium for FX pressure on a peg
 /// (#543); pegs are defended from reserves (`fx.rs`).
 #[derive(Clone, Debug, PartialEq)]
@@ -177,8 +173,8 @@ pub struct Policy {
     /// before the first step.
     pub quarters: Vec<Quarters>,
     /// Each bank's price levels of the twelve months before `level`, as a ring: after a step,
-    /// slot `(months - 1) % 12` holds the level a year before `level`. Before the run prices rose
-    /// at the bank's target (RFC 0595). Empty before the first step.
+    /// slot `(months - 1) % 12` holds the level a year before `level`. Before the run prices were
+    /// on their trend (RFCs 0595, 0606), so at the first level. Empty before the first step.
     pub past: Vec<[f64; 12]>,
     /// Regime transition hazards (P5 B2), `None` when off.
     pub hazards: Option<RegimeHazards>,
@@ -204,19 +200,18 @@ pub struct Quarters {
 impl Quarters {
     const ENCODED_LEN: usize = 19;
 
-    /// Before the first month, whose price level is `level`: 1999's inflation at the target
-    /// `pi_star` and its last quarter's mean two months of it below `level` (ADR 0882).
-    fn new(level: f64, pi_star: f64) -> Self {
+    /// Before the first month, whose price level is `level`: 1999's prices on their `trend` (ADR 0882).
+    fn new(level: f64, trend: f64) -> Self {
         Self {
-            last_price: level * libm::exp(-pi_star / 6.0),
-            pi: [pi_star; 3],
+            last_price: level,
+            pi: [trend; 3],
             ..Self::default()
         }
     }
 
     /// Adds month `month` of the year (0 to 11); the third of a quarter closes it, its output
-    /// against `base`.
-    fn record(&mut self, month: usize, output: f64, price: f64, rate: f64, base: f64) {
+    /// against `base` and its inflation on top of `trend`.
+    fn record(&mut self, month: usize, [output, price, rate]: [f64; 3], base: f64, trend: f64) {
         self.output += output;
         self.price += price;
         self.rate += rate;
@@ -224,7 +219,7 @@ impl Quarters {
             return;
         }
         let price = self.price / 3.0;
-        let pi = 4.0 * libm::log(price / self.last_price);
+        let pi = trend + 4.0 * libm::log(price / self.last_price);
         let expected = (pi + self.pi.iter().sum::<f64>()) / 4.0;
         self.year[month / 3] = Observation {
             y: libm::log(self.output / 3.0 / base),
@@ -379,7 +374,7 @@ impl Policy {
             let broke = self.peg_break_month[c];
             let year_ago = self.past[c][(self.months as usize + 11) % 12];
             let cov = Covariates {
-                inflation_24m: libm::log(self.level[c] / year_ago),
+                inflation_24m: self.trend(c) + libm::log(self.level[c] / year_ago),
                 reserve_cover: bank.cover(reserves[c]),
                 recent_peg_break: f64::from(broke != NO_BREAK && self.months - broke < 24),
                 log_income: 0.0,
@@ -448,6 +443,11 @@ impl Policy {
         self
     }
 
+    /// The yearly trend that country `c`'s prices are measured against ([`trend`]).
+    pub fn trend(&self, c: usize) -> f64 {
+        trend(&self.banks, c)
+    }
+
     /// Whether country `c`'s bank sets the rate it applies: a peg or a follower takes its
     /// anchor's.
     pub fn sets_its_rate(&self, c: usize) -> bool {
@@ -483,15 +483,10 @@ impl Policy {
         if self.level.is_empty() {
             self.level = price_level.to_vec();
             self.base_output = output.to_vec();
-            self.past = (0..n)
-                .map(|c| {
-                    let monthly = target(&self.banks, c) / 12.0;
-                    std::array::from_fn(|k| price_level[c] * libm::exp(-monthly * (11 - k) as f64))
-                })
-                .collect();
+            self.past = price_level.iter().map(|&p| [p; 12]).collect();
             if !self.hlw.is_empty() {
                 self.quarters = (0..n)
-                    .map(|c| Quarters::new(price_level[c], target(&self.banks, c)))
+                    .map(|c| Quarters::new(price_level[c], trend(&self.banks, c)))
                     .collect();
                 self.record_month(price_level, output);
             }
@@ -505,7 +500,7 @@ impl Policy {
         }
         // inflation over the last twelve months, as the estimated rules read it (RFC 0595)
         let pi: Vec<f64> = (0..n)
-            .map(|c| libm::log(price_level[c] / self.past[c][month % 12]))
+            .map(|c| trend(&self.banks, c) + libm::log(price_level[c] / self.past[c][month % 12]))
             .collect();
         let y_gap: Vec<f64> = (0..n)
             .map(|c| libm::log(output[c] / potential[c]))
@@ -568,8 +563,8 @@ impl Policy {
     fn record_month(&mut self, price_level: &[f64], output: &[f64]) {
         let month = self.months as usize % 12;
         for (c, q) in self.quarters.iter_mut().enumerate() {
-            let (rate, base) = (self.rates[c], self.base_output[c]);
-            q.record(month, output[c], price_level[c], rate, base);
+            let now = [output[c], price_level[c], self.rates[c]];
+            q.record(month, now, self.base_output[c], trend(&self.banks, c));
         }
     }
 
@@ -937,7 +932,7 @@ mod tests {
         assert_ne!(year().0, rule().r_star);
     }
 
-    /// Prices at the target's pace, output at the trend the filter starts from and the rate at
+    /// Prices at rest, so at the target's pace (RFC 0606), output at the trend the filter starts from and the rate at
     /// r* + pi*: every quarter, the first included, reads pi*, r* and trend output (to the 0.0004
     /// points between the mean of three months and the middle one), so nothing is learnt
     /// (ADRs 0876, 0882 and 0969).
@@ -947,9 +942,8 @@ mod tests {
         let mut p = Policy::floating(1, rule()).with_hlw(&[estimate(g)]);
         for t in 0..=240 {
             let years = f64::from(t) / 12.0;
-            let level = libm::exp(rule().pi_star * years);
             let output = libm::exp(g * years);
-            p.step(&[level], &[output], &[output]);
+            p.step(&[1.0], &[output], &[output]);
             if t == 11 {
                 for (q, o) in p.quarters[0].year.iter().enumerate() {
                     assert!((o.pi - rule().pi_star).abs() < 5e-6, "{o:?}");
@@ -977,10 +971,10 @@ mod tests {
         let mean =
             |f: &dyn Fn(usize) -> f64, q: usize| (0..3).map(|m| f(3 * q + m)).sum::<f64>() / 3.0;
         let mut pi = vec![rule().pi_star; 3];
-        let mut last = level(0) * libm::exp(-rule().pi_star / 6.0);
+        let mut last = level(0);
         for (q, got) in p.quarters[0].year.iter().enumerate() {
             let price = mean(&level, q);
-            pi.push(4.0 * libm::log(price / last));
+            pi.push(rule().pi_star + 4.0 * libm::log(price / last));
             last = price;
             let expected = pi[pi.len() - 4..].iter().sum::<f64>() / 4.0;
             assert!((got.pi - pi[q + 3]).abs() < 1e-12);
@@ -1034,16 +1028,15 @@ mod tests {
         assert_eq!(back, p);
     }
 
-    /// RFC 0595: the rule reads twelve months of inflation. Prices rising at the target keep the
+    /// RFC 0595: the rule reads twelve months of inflation. Prices at rest, on their trend (RFC 0606), keep the
     /// neutral rate from the first step, and one month's jump raises the rate by the rule's
     /// response to that jump, not to twelve of them, until a year has passed.
     #[test]
     fn the_rule_reads_twelve_months_of_inflation() {
         let mut p = Policy::floating(1, rule());
-        let (Rule { pi_star, .. }, neutral) = (rule(), rule().rate(rule().pi_star, 0.0));
+        let neutral = rule().rate(rule().pi_star, 0.0);
         let mut level = 1.0;
         for t in 0..40 {
-            level *= libm::exp(pi_star / 12.0);
             if t == 20 {
                 level *= libm::exp(0.01);
             }

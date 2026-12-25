@@ -4,13 +4,12 @@
 //! sell. A cell's productivity moves with its size at an estimated scale elasticity. Off by default;
 //! `section.entry_exit` switches it on.
 //!
-//! Marked shortcuts (#535): entrants' costs are not paid in goods or labour, and the interest rate does not
-//! discount an entrant's value.
+//! Interest rates discount an entrant's value (RFC 0605).
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the entry and exit section of a snapshot, which follows the banks one.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F0E;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F0F;
 
 /// P219, the share of firms that die in a quarter whatever their profit (Bilbiie, Ghironi and Melitz 2012).
 pub const DEATH: f64 = 0.025;
@@ -30,6 +29,11 @@ pub const ZIPF: f64 = 1.05;
 /// Bartelme, Costinot, Donaldson and Rodriguez-Clare (2025, Table 1). Below 1, so the equilibrium is
 /// unique (Kucheryavyy, Lyn and Rodriguez-Clare 2024).
 pub const SCALE: f64 = 0.89;
+
+/// P231, how much of a change in the country's real cost of capital reaches the rate that entrants discount at, a
+/// quarter. An entrant's value lasts about seven years, and Treasury yields of five and ten years move by 0.28 and 0.13 of a
+/// surprise in the policy rate (Gurkaynak, Sack and Swanson 2005, Table 5).
+pub const PASS_THROUGH: f64 = 0.2;
 
 /// The largest rise of the cutoff in a quarter: a cell without surplus keeps its largest firms.
 const MAX_RISE: f64 = 1e3;
@@ -53,6 +57,8 @@ pub struct Cell {
     /// Share of the size that closed in the last quarter, but for the firms whose debt was written off,
     /// over the share that dies whatever its profit ([`DEATH`]).
     pub closures: f64,
+    /// Value of a unit of expected surplus to an entrant, at its country's discount rate over the base's.
+    pub worth: f64,
 }
 
 impl Cell {
@@ -64,13 +70,14 @@ impl Cell {
         zombies: 0.0,
         expected: 1.0,
         closures: 1.0,
+        worth: 1.0,
     };
 
     /// Entrants in a quarter: `ENTRY v0 ln v` of the size, `v` the value of an entrant over its cost, none
     /// below 1. It grows with `v` at the estimated rate [`ENTRY`] at the base and more slowly far above it, which
     /// the estimates' industries do not reach.
     pub fn entrants(&self) -> f64 {
-        let value = BASE_VALUE * (self.expected / self.size).max(0.0);
+        let value = BASE_VALUE * self.worth * (self.expected / self.size).max(0.0);
         ENTRY * BASE_VALUE * self.size * libm::log(value.max(1.0))
     }
 
@@ -102,6 +109,7 @@ impl Cell {
             zombies: rolled + (1.0 - rolled) * closing * forbearance,
             expected: self.expected,
             closures: (1.0 - (1.0 - DEATH) * (1.0 - shrinking * (1.0 - forbearance))) / DEATH,
+            worth: self.worth,
         }
     }
 }
@@ -121,11 +129,17 @@ pub struct Firms {
     returns: Vec<f64>,
     /// Per enterprise: the share of firms no month's write-offs closed.
     solvent: Vec<f64>,
+    /// Per country: the months' real cost of capital, annual, summed.
+    cost: Vec<f64>,
+    /// Per country: the rate entrants discount at, now and at the first step, which sets it.
+    rate: Vec<f64>,
+    base_rate: Vec<f64>,
 }
 
 impl Firms {
-    /// Every cell at its base, with scale elasticities `scale` and monthly expectation gain `gain` (P45).
-    pub fn new(scale: Vec<f64>, gain: f64) -> Self {
+    /// Every cell at its base, with scale elasticities `scale` and monthly expectation gain `gain` (P45),
+    /// in `countries` countries.
+    pub fn new(scale: Vec<f64>, gain: f64, countries: usize) -> Self {
         let n = scale.len();
         Self {
             cells: vec![Cell::BASE; n],
@@ -134,6 +148,9 @@ impl Firms {
             months: 0,
             returns: vec![0.0; n],
             solvent: vec![1.0; n],
+            cost: vec![0.0; countries],
+            rate: Vec::new(),
+            base_rate: Vec::new(),
         }
     }
 
@@ -147,8 +164,8 @@ impl Firms {
     }
 
     /// Adds a month: per enterprise, its surplus over the wage relative to the base and the share of its
-    /// firms whose debt was written off.
-    pub fn observe(&mut self, returns: &[f64], failed: &[f64]) {
+    /// firms whose debt was written off; per country, its real cost of capital, annual.
+    pub fn observe(&mut self, returns: &[f64], failed: &[f64], cost: &[f64]) {
         self.months += 1;
         for (sum, x) in self.returns.iter_mut().zip(returns) {
             *sum += x;
@@ -156,22 +173,39 @@ impl Firms {
         for (s, f) in self.solvent.iter_mut().zip(failed) {
             *s *= 1.0 - f;
         }
+        for (sum, r) in self.cost.iter_mut().zip(cost) {
+            *sum += r;
+        }
     }
 
     /// The quarterly step on the months observed: `rolled` and `forbearance` per enterprise as
-    /// [`Cell::step`] reads them.
-    pub fn step(&mut self, rolled: &[f64], forbearance: &[f64]) {
+    /// [`Cell::step`] reads them, and its country in `country`.
+    pub fn step(&mut self, rolled: &[f64], forbearance: &[f64], country: &[usize]) {
         if self.months == 0 {
             return;
         }
+        let months = f64::from(self.months);
+        let now: Vec<f64> = self.cost.iter().map(|sum| sum / months).collect();
+        if self.rate.is_empty() {
+            (self.rate, self.base_rate) = (now.clone(), now);
+        } else {
+            for (rate, x) in self.rate.iter_mut().zip(now) {
+                *rate += PASS_THROUGH * (x - *rate);
+            }
+        }
+        let death = 1.0 - libm::pow(1.0 - DEATH, 4.0);
         for (e, cell) in self.cells.iter_mut().enumerate() {
-            let mean = self.returns[e] / f64::from(self.months);
+            let mean = self.returns[e] / months;
             cell.expected += self.gain * (mean - cell.expected);
+            // a firm's surplus lasts until it dies: worth 1 / (rate + death) of a year's
+            let c = country[e];
+            cell.worth = (self.base_rate[c] + death) / (self.rate[c] + death);
             *cell = cell.step(1.0 - self.solvent[e], rolled[e], forbearance[e]);
         }
         self.months = 0;
         self.returns.fill(0.0);
         self.solvent.fill(1.0);
+        self.cost.fill(0.0);
     }
 
     /// Writes the snapshot section, [`SNAPSHOT_TAG`] first.
@@ -185,12 +219,16 @@ impl Firms {
             column(|c| c.zombies),
             column(|c| c.expected),
             column(|c| c.closures),
+            column(|c| c.worth),
         ] {
             e.f64s(&v);
         }
         e.f64s(&self.scale);
         e.f64s(&self.returns);
         e.f64s(&self.solvent);
+        for v in [&self.cost, &self.rate, &self.base_rate] {
+            e.f64s(v);
+        }
         e.f64(self.gain);
         e.u32(self.months);
     }
@@ -204,12 +242,16 @@ impl Firms {
         if d.u32()? != SNAPSHOT_TAG {
             return Err(DecodeError("entry and exit section tag".into()));
         }
-        let columns: Vec<Vec<f64>> = (0..9).map(|_| d.f64s()).collect::<Result<_, _>>()?;
+        let columns: Vec<Vec<f64>> = (0..10).map(|_| d.f64s()).collect::<Result<_, _>>()?;
         let n = columns[0].len();
         if columns.iter().any(|c| c.len() != n) {
             return Err(DecodeError(
                 "entry and exit columns of unequal length".into(),
             ));
+        }
+        let [cost, rate, base_rate] = [d.f64s()?, d.f64s()?, d.f64s()?];
+        if rate.len() != base_rate.len() || !(rate.is_empty() || rate.len() == cost.len()) {
+            return Err(DecodeError("entry and exit rates of unequal length".into()));
         }
         let cells = (0..n)
             .map(|e| Cell {
@@ -219,14 +261,18 @@ impl Firms {
                 zombies: columns[3][e],
                 expected: columns[4][e],
                 closures: columns[5][e],
+                worth: columns[6][e],
             })
             .collect();
-        let [scale, returns, solvent] = [6, 7, 8].map(|i| columns[i].clone());
+        let [scale, returns, solvent] = [7, 8, 9].map(|i| columns[i].clone());
         Ok(Self {
             cells,
             scale,
             returns,
             solvent,
+            cost,
+            rate,
+            base_rate,
             gain: d.f64()?,
             months: d.u32()?,
         })
@@ -265,6 +311,34 @@ mod tests {
             assert!((c.count / labour - 1.0).abs() < 1e-6, "{c:?}");
             assert!((c.size / labour - 1.0).abs() < 1e-6, "{c:?}");
         }
+    }
+
+    /// A real rate a point higher takes `1 / (rate + death)` off an entrant's value in the end and P231 of the way in the first
+    /// quarter, and firms settle that much fewer; a rate that does not move changes nothing.
+    #[test]
+    fn a_higher_real_rate_leaves_fewer_firms() {
+        let run = |shift: f64, quarters: usize| {
+            let mut f = Firms::new(vec![0.0; 2], 0.0, 2);
+            for q in 0..=quarters {
+                for _ in 0..QUARTER {
+                    f.observe(
+                        &[1.0; 2],
+                        &[0.0; 2],
+                        &[0.05 + if q > 0 { shift } else { 0.0 }, 0.05],
+                    );
+                }
+                f.step(&[0.0; 2], &[0.0; 2], &[0, 1]);
+            }
+            assert!((f.cells[1].size - 1.0).abs() < 1e-9 && f.cells[1].worth == 1.0);
+            f.cells[0]
+        };
+        let base = 0.05 + 1.0 - libm::pow(1.0 - DEATH, 4.0);
+        let first = run(0.01, 1).worth;
+        assert!((first - base / (base + 0.01 * PASS_THROUGH)).abs() < 1e-12);
+        let long = run(0.01, 4000);
+        assert!((long.worth - base / (base + 0.01)).abs() < 1e-12);
+        assert!((long.size - long.worth).abs() < 1e-6, "{long:?}");
+        assert_eq!(run(0.0, 40).worth, 1.0);
     }
 
     #[test]

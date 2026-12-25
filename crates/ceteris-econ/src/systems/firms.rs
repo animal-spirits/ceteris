@@ -55,9 +55,13 @@ pub fn firms(w: &mut EconWorld, tick: u32) {
         let book = w.banks.as_ref().and_then(|b| b.books[c].as_ref());
         forbearance[e] = book.map_or(0.0, |b| b.zombie_share());
     }
+    let cost = real_cost_of_capital(w);
+    let country: Vec<usize> = (inp.enterprises.province.iter())
+        .map(|&i| inp.country_of(i as usize))
+        .collect();
     let firms = w.firms.as_mut().expect("checked");
-    firms.observe(&returns, &failed);
+    firms.observe(&returns, &failed, &cost);
     if tick % 3 == 2 {
-        firms.step(&rolled, &forbearance);
+        firms.step(&rolled, &forbearance, &country);
     }
 }
