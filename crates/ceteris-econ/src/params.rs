@@ -92,7 +92,7 @@ pub struct EconParams {
     /// S09 input coefficients: `PuttyClay` (default) or `FixedLeontief`.
     pub technology: Technology,
     /// P148 loss write-off threshold M (ADR 0112): an enterprise keeps retained losses up to M
-    /// months of its base sales; the rest is written off. Province markets keep the signed
+    /// months of its base sales, as failed firms did (ADR 1054); the rest is written off. Province markets keep the signed
     /// rule. An infinite M turns the write-off off.
     pub write_off_months: f64,
     /// S22 trade-imbalance transfers (ADR 0100): `FixedShares` (default), `Off` or
