@@ -139,6 +139,9 @@ pub const LOAN: Flow = Flow(21);
 pub const DEPOSIT: Flow = Flow(22);
 /// The capital a government gives a bank to write off its bad loans (RFC 0599), a capital transfer as in SNA 2008.
 pub const RESCUE: Flow = Flow(23);
+/// The debt of 2000, from each government account to its country's debt holders before the first tick (ADR 0869): a
+/// financial transaction with no row of the transactions-flow matrix.
+pub const GOV_DEBT: Flow = Flow(24);
 
 /// A numeraire amount as ledger minor units, rounded half to even. A non-finite amount or one
 /// beyond `i64` halts the tick ([`overflow`], ADR 0214).

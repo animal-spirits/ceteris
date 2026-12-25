@@ -445,6 +445,7 @@ pub fn parse(text: &str) -> Result<BTreeMap<String, Curated>, String> {
 pub fn columns(
     currencies: &[String],
     regimes: &BTreeMap<String, Derived>,
+    data: &BTreeMap<String, Monthly>,
     hlw: &Hlw,
     vintage: &str,
     curated: &BTreeMap<String, Curated>,
@@ -458,6 +459,7 @@ pub fn columns(
     let (mut r, mut g, mut start_src) = (vec![], vec![], vec![]);
     let (mut pi_star, mut pi_src) = (vec![], vec![]);
     let (mut a_pi, mut a_y, mut slope_src) = (vec![], vec![], vec![]);
+    let mut inflation = vec![];
     for c in currencies {
         let d = regimes
             .get(c)
@@ -476,6 +478,7 @@ pub fn columns(
         start_src.push(src);
         let (p, src) = cur.pi_star(year);
         pi_star.push(p);
+        inflation.push(data.get(c).and_then(|m| m.inflation).unwrap_or(p));
         pi_src.push(src);
         let (ap, ay, src) = cur.slopes();
         a_pi.push(ap);
@@ -498,6 +501,7 @@ pub fn columns(
         ("a_pi".into(), f(a_pi)),
         ("a_y".into(), f(a_y)),
         ("slopes_source".into(), s(slope_src)),
+        ("inflation".into(), f(inflation)),
     ])
 }
 
@@ -541,6 +545,7 @@ pub fn build(
     let columns = columns(
         &order,
         &derived,
+        &data,
         &hlw,
         &vintage,
         &parse(&dated_config(&workspace_root(), RULES, year)?)?,
@@ -944,21 +949,25 @@ estimate_source = "Dong (2008), Table 7""#,
             ),
         ]);
         let codes = vec!["USD".to_string(), "HKD".to_string()];
-        let cols = columns(&codes, &regimes, &HLW, "v", &BTreeMap::new(), ORIGIN).unwrap();
-        assert_eq!(cols.len(), 13);
+        let data = BTreeMap::from([("USD".to_string(), monthly(vec![], 1.0, Some(0.027)))]);
+        let cols = columns(&codes, &regimes, &data, &HLW, "v", &BTreeMap::new(), ORIGIN).unwrap();
+        assert_eq!(cols.len(), 14);
         assert!(cols.iter().all(|(_, c)| c.len() == 2));
+        // a currency without a CPI takes its target
+        let inflation = cols[13].1.as_any().downcast_ref::<Float64Array>().unwrap();
+        assert_eq!(inflation.values(), &[0.027, 0.02]);
         let anchor = cols[2].1.as_any().downcast_ref::<StringArray>().unwrap();
         assert!(anchor.is_null(0));
         assert_eq!(anchor.value(1), "USD");
         let more = vec!["USD".to_string(), "JPY".to_string()];
         assert!(
-            columns(&more, &regimes, &HLW, "v", &BTreeMap::new(), ORIGIN)
+            columns(&more, &regimes, &data, &HLW, "v", &BTreeMap::new(), ORIGIN)
                 .unwrap_err()
                 .contains("JPY")
         );
         let stray = BTreeMap::from([("GBP".to_string(), Curated::default())]);
         assert!(
-            columns(&codes, &regimes, &HLW, "v", &stray, ORIGIN)
+            columns(&codes, &regimes, &data, &HLW, "v", &stray, ORIGIN)
                 .unwrap_err()
                 .contains("GBP")
         );

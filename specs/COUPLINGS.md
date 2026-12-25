@@ -70,6 +70,7 @@ no coupling here.
 | 28 | housing (236) → banks (E4) | feedback, with 27 | how far homes are below the value at which their loans were made; mortgages lost | `banking::settle_banks` | `section.housing` with `section.banks` | `banks_lose_on_homes_worth_less_than_their_loans` (world/tests/rfc0612.rs) |
 | 29 | finance (230, banks) → risk (238) | feedback, with 30 | the centre's policy shock; the premium its banks ask | `systems::risk_appetite` | `section.risk_appetite` | `policy_surprises_at_the_centre_raise_it`, `the_premium_reaches_every_country` (world/tests/rfc0620.rs) |
 | 30 | risk (238) → economy (243), housing (236) and banks (E4) | feedback, with 29 | the month's premium in the cost of capital, mortgage rates and the debt enterprises aim for | `systems::investment_order`, `systems::housing`, `banking::lend_for_investment` | `section.risk_appetite` | `the_premium_reaches_every_country`, `dearer_risk_means_less_debt` (world/tests/rfc0620.rs) |
+| 31 | demography (220) → finance (232) | domino | the month's growth of the workforce, which the run makes itself and interest on public debt therefore leaves in (ADR 1096) | `systems::fiscal` | `section.population` with `section.fiscal` | `the_workforces_growth_is_left_in_the_interest` (world/tests/rfc0622.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by

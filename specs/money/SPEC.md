@@ -160,7 +160,7 @@ from its first covered member and its members' summed GDP, a currency wb-gem lac
 for the United States, Canada and the euro area, the mean of the three for every other
 bank (ADRs 0678, 0899, 0900); a_pi and a_y from one cited estimate per bank, Taylor (1993) where none lies in
 P35's range (ADR 0679); pi* the target in force on 2000-01-01, a ceiling taken as stated, 2% with none (ADRs 0680,
-0685). The annual
+0685); `inflation` the December 1999 CPI over December 1998, pi* without it (ADR 1096). The annual
 update is built (`hlw.rs`, `Policy::with_hlw`) and stays off from a run until those parameters are
 in the pack (#1677) and the replication and band tests below pass on them (ADRs 0681, 0880,
 #1314). A peg's filter is held at its
@@ -211,15 +211,15 @@ every tick (RFC 0454, ADR 0627; tests `energy_and_state_cells_move_the_debt_thro
 and `end_tick_catches_planted_accounting_violations`, #630). The account is the general
 government's treasury single account (ADR 0868). The 2000 debt `D_c` (table 11, gross, end of
 1999) opens when the section opens, before the first tick: the government account pays `D_c` to
-the country's debt holders' account under `GOV_DEBT` (Flow 17, no transactions-flow row), an
-inert wide account opened in every world after the government accounts and read as households
-(ADR 0869). Payers by instrument (ADR 0870): income and payroll from pops by wage income, VAT and
+the country's debt holders' account under `GOV_DEBT` (Flow 24, no transactions-flow row), an
+inert wide account opened with the section, after every account there is, and read as households
+(ADRs 0869, 1095). Payers by instrument (ADR 0870): income and payroll from pops by wage income, VAT and
 non-fuel excises from pops by spending, corporate tax from the pool at E4; with fiscal on, E4 moves
 the rebate account's TARIFF and EXPORT_TAX receipts to the government account under TAX before the rebate pays
 out, and those receipts are the tariff instrument's revenue, taxes on international trade (GFSM 1151 and 1152; ADR 0908); royalties
 `tau x sales` of each enterprise of an extractive good (one that holds a division of ISIC section B, goods 1 and 2 of the ten; ADR 0970) at E4 before its payout, under TAX; state-enterprise
 profits only by the state cells' DIVIDEND; seigniorage zero, and a rate on it or on the trade
-taxes refused by `with_fiscal`. Interest is `round(i_g x (-G_start))`, `i_g` the held rate per tick (#546) and `G_start` the account's balance when the tick opens; the spending share reads the revenue of E4 and 232 (ADR 0871)
+taxes refused by `with_fiscal`. Interest is `round((i_g - n_c) x (-G_start))`, `i_g` the rate per tick, `n_c` the growth that the run leaves out (below; negative interest is paid by the pops, ADR 1096) and `G_start` the account's balance when the tick opens; the spending share reads the revenue of E4 and 232 (ADR 0871)
 at each instrument's reference rate, the rate the run started with (ADR 0972). The Policy edits
 `tax_rate.<country>.<instrument>`, `spending.<country>.<category>` and `transfer.<country>` set a
 rate, a share and a transfer of `round_half_even(v x population x MINOR_PER_UNIT)` minor units a
@@ -273,7 +273,7 @@ a published rate of 0 takes the effective path; with `R* > 0` and `(1 - informal
 section refuses, naming country, instrument and term; a `kappa_adm` needed elsewhere with no donor
 refuses it. Each inverted instrument then meets its 2000 revenue exactly; tariffs collect the
 run's receipts, which the table's `revenue` checks with the gap logged, and seigniorage is 0 (ADR
-0870). The opening debt is `debt x GDP` (ADR 0869). Each country's `spending_share[k]` is its
+0870). The opening debt is `debt x GDP` (ADR 0869). `n_c = (inflation + g) / 12 - ln(w_c)`, from the row of the country's currency in `econ_monetary` and `w_c` the month's growth of output by its workforce with population on (ADR 1011), is what prices and output would add to nominal GDP where the run holds them still; savers put that much of their interest back into new debt (ADR 1096; `world/tests/rfc0622.rs`). Without the table it is 0. Each country's `spending_share[k]` is its
 `spending` over total revenue (the eight instruments, less what fuel wedges take, plus `other_revenue`), eight categories
 (ADRs 0887, 0888), and its interest rate per tick `r_c = (1 + r)^(1/12) - 1` (ADR 0889); both are per
 country. With monetary policy on, each month before interest is charged `r_c += (1 - (1 - P236)^(1/12)) (max(r_c0 + (i_c - i_c0) / 12, 0) - r_c)`,
@@ -481,7 +481,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Government account | only fiscal flows (with `GOV_DEBT`, and `MONEY_SCALE` at a `money_scale` edit, ADR 0909) move it; minus its balance is the debt | exact | `EconWorld::end_tick` (`budget`); `end_tick_catches_planted_accounting_violations` |
 | Government budget | per country and tick, the account's change equals its TAX and DIVIDEND receipts less its GOV_TRANSFER, GOV_INTEREST, ONE_OFF and FINAL_DEMAND payments (its own purchases included, ADR 1014), plus its MONEY_SCALE posting, and its TAX at E4 and 232 equals the kernel's revenue (ADRs 0873, 0909, 0910) | exact | `EconWorld::end_tick`; `government_budget_equals_its_ledger_postings_every_tick` |
 | Spending closes the primary balance | per country, `econ_spending`'s eight categories sum to total revenue (the eight instruments' `revenue` plus `other_revenue`) less `primary_balance`, in the full pack and for the CI fixture's rest of world; at section load the spending shares sum to one less the primary balance over total revenue (ADRs 0887, 0888) | 1e-12 absolute (shares of GDP and of revenue), fixed in advance | `spending_categories_sum_to_revenue_less_primary_balance` (pack build), `spending_shares_sum_to_one_less_the_primary_balance_ratio` (section load) |
-| Debt holders' account | only `GOV_DEBT` and `MONEY_SCALE` move it; with fiscal on it holds the opening debt with every `money_scale` factor since applied in order, each rounded half to even, every tick of P5a (ADRs 0873, 0909) | exact | `EconWorld::end_tick`; `debt_holders_account_holds_the_opening_debt` |
+| Debt holders' account | only `GOV_DEBT` and `MONEY_SCALE` move it; with fiscal on it holds the opening debt with every `money_scale` factor since applied in order, each rounded half to even, every tick of P5a (ADRs 0873, 0909) | exact | `EconWorld::end_tick`; `the_debt_holders_keep_the_debt_a_run_opens_with` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |
 | Bank books | each country's bank account equals its book's equity plus deposits less term loans, and its enterprises' term loans sum to the book's | exact | `EconWorld::end_tick` (`banks`); `bank_balance_sheets_close_every_tick` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added: the public debt of 2000 (RFC 0622, #1657)
+
+- With `section.fiscal` on, each country starts with the debt it had at the end of 1999 and pays interest on it. Its account and the account of those who hold the debt open with the section, so runs without it do not change.
+- A government pays its interest rate less last year's inflation and trend growth, which shrink a debt in the data and are left out of a run at rest. A steady debt now stays steady. Packs get a new column, `inflation`, in `econ_monetary`; older packs still load and use the inflation target.
+- Snapshots of runs with the fiscal system on from earlier builds are refused.
+
 ### Added: enterprises that produce what they expect to sell (RFC 0621, #1839)
 
 - `section.output_target` keeps an enterprise from hiring for more than the orders it expects and the stock it wants. Falls in demand now cost output and jobs, not prices alone, and idle capacity lowers prices. Off by default.

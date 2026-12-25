@@ -6521,3 +6521,15 @@ rows = "1094"
 topic = "[With it on, the price rule reads for the supply what the enterprises would make in the month if they could sell it, so idle capacity lowers prices and slumps end (#1839)](../rfcs/0621-output-target.md)"
 sections = "8.2"
 status = "accepted"
+
+[[entry]]
+rows = "1095"
+topic = "[The debt holders' accounts of ADR 0869 open with `section.fiscal`, after every account there is, and take each country's debt of 2000 under Flow GOV_DEBT (24); a world without the section keeps its ledger and no golden moves; amends ADRs 0869 and 0874 (#1657)](../rfcs/0622-opening-debt.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1096"
+topic = "[Interest on public debt is charged at its rate less the growth of prices and output that the run leaves out: consumer price inflation in the year before the run (new column `inflation` of `econ_monetary`, the target where unknown) and the trend growth of the currency's neutral-rate filter, less the workforce's growth that the run makes itself; negative interest is paid to the government (#1657)](../rfcs/0622-opening-debt.md)"
+sections = "9.6"
+status = "accepted"

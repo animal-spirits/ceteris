@@ -64,8 +64,13 @@ fn with_tables(tables: Vec<CountryStart>) -> EconWorld {
 fn the_first_tick_collects_the_tables_revenue() {
     let mut w = with_tables(tables());
     switch(&mut w, "section.fiscal", 1.0).unwrap();
-    assert!(w.start_notes().iter().any(|n| n.contains("#1657")));
     let gdp = w.inputs().base_gdp();
+    // the debt of 2000 opens with the section, against its holders (RFC 0622)
+    for (c, y) in gdp.iter().enumerate() {
+        let holders = w.fiscal.as_ref().unwrap().debt_holders[c];
+        let held = w.ledger.money_wide(holders) as f64;
+        assert!((held - 0.6 * 12.0 * y * MINOR_PER_UNIT).abs() <= 1.0);
+    }
     let mut s = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
     s.run_until(1).unwrap_or_else(|v| panic!("{v}"));
     let w = s.world();

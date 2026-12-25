@@ -117,6 +117,7 @@ pub const TAYLOR_1993: BankStart = BankStart {
     r_star: 0.02,
     g: 0.02,
     pi_star: 0.02,
+    inflation: 0.02,
     a_pi: 0.5,
     a_y: 0.5,
 };

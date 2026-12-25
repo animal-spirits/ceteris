@@ -186,6 +186,7 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
                 w.people.read(&w.inputs, &w.params.edu_eff, cohorts);
                 let growth = labour_growth(w, &before);
                 w.grow_money(&growth);
+                w.scratch.workforce_growth = growth;
             }
             drift(w, ctx.tick);
             deliver(w)

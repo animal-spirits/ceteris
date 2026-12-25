@@ -676,6 +676,14 @@ impl State for EconWorld {
                 a.0
             )));
         }
+        if let Some(a) = (fiscal.iter().flat_map(|g| &g.debt_holders))
+            .find(|a| a.0 as usize >= ledger.n_accounts())
+        {
+            return Err(DecodeError(format!(
+                "debt holders' account {} beyond the ledger",
+                a.0
+            )));
+        }
         expect_len("market provinces", markets.n_provinces(), np)?;
         validate_sourcing_state(&markets, &trade, &smooth_state)?;
         // with government buyers once a purchase was set (ADR 0910)
@@ -900,11 +908,12 @@ impl EconWorld {
     }
 
     /// What breaks the government accounts' books this tick (ADRs 0627 and 0873), if anything:
-    /// a flow that is not fiscal, a balance that is not its opening one plus the tick's postings,
-    /// or taxes, transfers or interest in the journal other than the budgets of system 232 and
-    /// the wedges of system 233.
+    /// a flow that is not fiscal, one that moves the debt holders' accounts once a tick has opened
+    /// (ADR 0869), a balance that is not its opening one plus the tick's postings, or taxes,
+    /// transfers or interest in the journal other than the budgets of system 232 and the wedges
+    /// of system 233.
     fn budget_violation(&self) -> Option<String> {
-        const FISCAL: [Flow; 9] = [
+        const FISCAL: [Flow; 10] = [
             TAX,
             GOV_TRANSFER,
             GOV_INTEREST,
@@ -914,14 +923,27 @@ impl EconWorld {
             DIVIDEND,
             MINT,
             RESCUE,
+            GOV_DEBT,
         ];
         let accounts = &self.layout.accounts.government;
         let mut country = vec![usize::MAX; self.ledger.n_accounts()];
         for (c, a) in accounts.iter().enumerate() {
             country[a.0 as usize] = c;
         }
+        let mut holders = vec![false; self.ledger.n_accounts()];
+        for a in self.fiscal.iter().flat_map(|g| &g.debt_holders) {
+            holders[a.0 as usize] = true;
+        }
+        let opened = !self.scratch.fiscal.opening.is_empty();
         let mut net = vec![[0i128; FISCAL.len()]; accounts.len()];
         for x in self.ledger.journal() {
+            let held = holders[x.from.0 as usize] || holders[x.to.0 as usize];
+            if held && x.flow != MONEY_SCALE && (opened || x.flow != GOV_DEBT) {
+                return Some(format!(
+                    "flow {} moves a debt holders' account by {}",
+                    x.flow.0, x.amount
+                ));
+            }
             let (from, to) = (country[x.from.0 as usize], country[x.to.0 as usize]);
             if from == usize::MAX && to == usize::MAX {
                 continue;

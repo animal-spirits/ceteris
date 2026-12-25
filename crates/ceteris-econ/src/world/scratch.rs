@@ -6,6 +6,8 @@ use super::*;
 /// so it is not part of snapshots; a restored world starts with it zeroed.
 #[derive(Clone, Debug)]
 pub struct Scratch<T: Real = f64> {
+    /// Per country, this tick's output over what last tick's workforce would make; empty with population off.
+    pub workforce_growth: Vec<f64>,
     /// Channel recording and shutdown ([`crate::channels`]); configuration, not state.
     pub channels: crate::channels::Channels,
     /// Output Y of each enterprise at E2.
@@ -157,6 +159,7 @@ impl Scratch {
         let (ng, n_traded) = (goods.n(), goods.traded);
         Self {
             channels: Default::default(),
+            workforce_growth: Vec::new(),
             produced: vec![0.0; n_ent],
             input_before: vec![0.0; n_ent * ng],
             input_used: vec![0.0; n_ent * ng],
@@ -223,6 +226,7 @@ impl Scratch<f64> {
         let c = |v: &[f64]| v.iter().map(|&x| U::cst(x)).collect();
         let c2 = |v: &[[f64; 2]]| v.iter().map(|&[a, b]| [U::cst(a), U::cst(b)]).collect();
         Scratch {
+            workforce_growth: self.workforce_growth.clone(),
             channels: self.channels.clone(),
             produced: c(&self.produced),
             input_before: c(&self.input_before),
