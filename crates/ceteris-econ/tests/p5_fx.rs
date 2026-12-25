@@ -62,12 +62,39 @@ fn uip_holds_exactly_without_risk_bearing_cost() {
     let mut w = with_rates(world(0.0), [0.06, 0.0, 0.024, 0.0]);
     sell(&mut w, 1, 5_000_000_000);
     fx::step(&mut w);
-    // e is numeraire per unit of c: the higher rate on currency 1 (0.5% a month against the
-    // numeraire's 0.2%) is paid for by an expected depreciation, so it trades above its expectation
-    let want = (1.0 + 0.005) / (1.0 + 0.002);
-    assert_eq!(e(&w)[1], want);
+    // e is numeraire per unit of c: a stance 3.6 points tighter than the numeraire's, none of it a surprise
+    let earn = |points: f64| libm::exp(fx::RULE_MONTHS * points / 1200.0);
+    assert!(close(e(&w)[1], earn(3.6)), "{:?}", e(&w));
     assert_eq!(e(&w)[0], 1.0);
-    assert_eq!(e(&w)[2], 1.0 / 1.002);
+    assert!(close(e(&w)[2], earn(-2.4)), "{:?}", e(&w));
+}
+
+/// RFC 0624: a surprise rise of a point strengthens the currency by 2.45% at once, the median of the event studies, and a point
+/// that the rule adds by 0.4%. A rate that only makes up for a higher neutral rate moves nothing.
+#[test]
+fn a_point_of_surprise_moves_the_currency_as_in_the_event_studies() {
+    let rate = |own: f64, r_star: f64, surprise: f64| {
+        let mut w = with_rates(world(0.0), [own, 0.0, 0.02, 0.02]);
+        let p = w.monetary.as_mut().expect("monetary");
+        p.banks[0].regime = Regime::Float(Rule {
+            r_star,
+            pi_star: 0.0,
+            ..RULE
+        });
+        if surprise != 0.0 {
+            p.shock(0, surprise);
+            // the first step takes the base
+            for _ in 0..2 {
+                p.step(&[1.0; 4], &[1.0; 4], &[1.0; 4]);
+            }
+            assert!((p.rates[0] - own).abs() < 1e-15);
+        }
+        fx::step(&mut w);
+        e(&w)[1]
+    };
+    assert!((libm::log(rate(0.03, 0.02, 0.01)) - 0.0245).abs() < 1e-12);
+    assert!((libm::log(rate(0.03, 0.02, 0.0)) - 0.004).abs() < 1e-12);
+    assert_eq!(rate(0.05, 0.05, 0.0), 1.0);
 }
 
 /// A currency whose prices have a trend 6 points a year above the numeraire's, and a rate as much higher, trades at its
@@ -86,7 +113,7 @@ fn a_higher_target_alone_moves_no_rate() {
 
 #[test]
 fn a_policy_rate_rise_moves_the_rate_along_the_differential() {
-    // ADR 0228: a rise appreciates on impact, then the rate depreciates along the differential.
+    // ADR 0228: a rise appreciates on impact, then the rate returns with the stance.
     // `rise` months at the higher own rate, then back to the numeraire's rate.
     let path = |i_c: f64, rise: usize| {
         let mut w = with_rates(world(0.0), [0.024, 0.0, 0.024, 0.0]);
@@ -104,12 +131,8 @@ fn a_policy_rate_rise_moves_the_rate_along_the_differential() {
     };
     let (low, high) = (path(0.03, 1), path(0.06, 1));
     assert!(high[0] > low[0] && low[0] > 1.0, "{low:?} {high:?}");
-    // the expectation sits below the impact rate by the differential, so the rate falls back
-    assert!(high[1] < high[0], "{high:?}");
-    assert!(
-        high[1..].iter().all(|&e| e > 1.0 && e <= high[1]),
-        "{high:?}"
-    );
+    // the expectation leaves out what the stance adds (RFC 0624), so the rate is back once the stance is
+    assert!(high[1..].iter().all(|&e| close(e, 1.0)), "{high:?}");
     // at equal rates nothing moves
     assert!(path(0.024, 6).iter().all(|&e| e == 1.0));
 }
@@ -190,20 +213,20 @@ fn a_rate_outside_f64_is_refused() {
 /// main 939ad4d): currency 84 with e 5.976 and m 1.587 and a short position that ADR 0622's
 /// rule valued at Gamma_c Q_c = -1.396, past its pole at -1.1218 (the numeraire's rate at
 /// 0.1218 a month, as there), and priced at -5.79. The position is 1.396 / 5.976 = 0.2336 of
-/// annual base output: the rate is positive and is the expectation times the premium.
+/// annual base output: at equal stances the rate is positive and is the expectation times the premium.
 #[test]
 fn the_full_packs_position_past_the_old_pole_has_a_positive_rate() {
     let (e_last, m_last, gq_old) = (5.976_266_626_026_367_5, 1.587_233_607_273_316_2, 1.396);
-    let mut w = with_rates(world(1.0), [0.0, 0.0, 12.0 * 0.121_849_730_113_062_8, 0.0]);
+    let mut w = world(1.0);
     short(&mut w, 2, gq_old / e_last);
     let cur = w.currencies.as_mut().expect("on");
     (cur.e[2], cur.m[2]) = (e_last, m_last);
     // ADR 0622's rule on this state
-    let old = fx::rate(m_last, 0.0, 0.0, 1.0, 0.0) / (1.0 + 0.121_849_730_113_062_8 - gq_old);
+    let old = fx::rate(m_last, 0.0, 1.0, 0.0) / (1.0 + 0.121_849_730_113_062_8 - gq_old);
     assert!(old < 0.0, "{old}");
     fx::step(&mut w);
     let e = e(&w)[2];
-    let want = m_last / 1.121_849_730_113_062_8 * libm::exp(gq_old / e_last);
+    let want = m_last * libm::exp(gq_old / e_last);
     assert!(e > 0.0 && close(e, want), "{e} against {want}");
 }
 

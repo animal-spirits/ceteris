@@ -6551,3 +6551,21 @@ rows = "1099"
 topic = "[The households of Z19 save nothing for the debt, as those of Godley and Lavoie's SIM, whose closed form it tests; with the saving of ADR 1097 an economy of fixed prices and no central bank keeps a cycle of 0.06% of output, so it has no state of rest to read; the criterion of rest and the bounds of ADR 0927 are unchanged (#1657)](../rfcs/0623-saving-for-the-debt.md)"
 sections = "8.2"
 status = "accepted"
+
+[[entry]]
+rows = "1100"
+topic = "[A currency moves at once by all that the difference between two banks' stances is expected to earn: P264 = 29.4 months of a surprise by the bank, so a point of it strengthens the currency by 2.45%, the median of the event studies, and P265 = 4.8 months of what its rule adds for inflation and slack, 0.2% a point of inflation; amends ADRs 0622 and 0748 (#1843)](../rfcs/0624-currencies-answer-the-stance.md)"
+sections = "9.2, 9.9, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1101"
+topic = "[The difference is one of stances, each bank's policy rate less inflation over the past year less the neutral rate of its rule, not of rates less price trends: a rate that makes up for inflation or a higher neutral rate moves no currency; amends ADR 1059 for the exchange-rate rule (#1843)](../rfcs/0624-currencies-answer-the-stance.md)"
+sections = "9.2, 9.9"
+status = "accepted"
+
+[[entry]]
+rows = "1102"
+topic = "[The anchoring expectation of the exchange rate learns from the rate less what the stances add to it, so a stance that lasts moves the currency once and not every month; amends ADR 0405 (#1843)](../rfcs/0624-currencies-answer-the-stance.md)"
+sections = "9.2"
+status = "accepted"

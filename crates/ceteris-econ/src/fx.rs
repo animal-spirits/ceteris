@@ -2,24 +2,40 @@
 //! ADRs 0403 to 0407; `specs/money/SPEC.md`, P5a). Off unless `EconWorld::with_fx` set P184 and
 //! P185.
 //!
-//! e_c(t) = m_c(t-1) (1 + i_c) / (1 + i*) exp(-Gamma_c Q_c(t)), with e_c numeraire per unit of c,
+//! e_c(t) = m_c(t-1) exp(g_c - g* - Gamma_c Q_c(t)), with e_c numeraire per unit of c and g_c what the
+//! stance of c's bank is expected to earn, g* the numeraire's ([`pull`], RFC 0624): the stance is the policy rate
+//! less inflation less the neutral rate, a year, and the part of it that is a surprise lasts longer than the
+//! rule's answer to inflation and slack ([`SURPRISE_MONTHS`], [`RULE_MONTHS`]);
 //! Q_c = q_c the financier's balance of c in c's own units, Gamma_c = Gamma / Y_c(t) with Y_c(t)
 //! the area's annual potential output at this tick's posted prices ([`nominal_output`], RFC
 //! 0498), so Gamma_c Q_c is the position as a share of the area's nominal output and a
-//! redenomination leaves it where it is; m_c is the anchoring expectation. The financier's log
-//! excess
-//! return on holding c, ln((1 + i_c) m_c / e_c) - ln(1 + i*), equals Gamma_c Q_c (RFC 0496). ADR
+//! redenomination leaves it where it is; m_c is the anchoring expectation of the rate at equal stances. The financier's expected log
+//! excess return on holding c, g_c - g* + ln(m_c / e_c), equals Gamma_c Q_c (RFCs 0496 and 0624). ADR
 //! 0622's rule has the excess return ln(1 + Gamma_c q_c e_c(t-1) / (1 + i*)), so the two agree to
-//! first order in Gamma_c Q_c only where i* = 0 and e_c(t-1) = e_c(0). The rate is positive at every position and
-//! does not read its own last value. Rates are monthly: the policy rates of system 230 are
-//! annual and enter less the trend of the currency's prices, divided by 12, since e_c is measured
-//! against the two price trends (RFC 0606); without monetary policy they are 0.
+//! first order in Gamma_c Q_c only at equal stances and where i* = 0 and e_c(t-1) = e_c(0). The rate is positive at every
+//! position and does not read its own last value. Without monetary policy every stance is 0.
 
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
 
 use crate::currency::Currencies;
 use crate::monetary::{Policy, Regime};
 use crate::world::{EconWorld, RESERVES, to_numeraire_wide};
+
+/// P264, the months that a surprise by the bank is expected to last: a surprise rise of the policy rate by a point strengthens the
+/// currency by 2.45% within the half hour, the median of the countries of IMF working paper 26/18, and 12 times that over the
+/// point is 29.4 months (RFC 0624).
+pub const SURPRISE_MONTHS: f64 = 29.4;
+
+/// P265, the months that the bank's answer to inflation and slack is expected to last: news of a point more inflation strengthens
+/// the currency by 0.2% (Clarida and Waldman 2008), and Taylor's rule answers it with half a point above inflation, so 0.2 times
+/// 12 over 0.5 is 4.8 months (RFC 0624).
+pub const RULE_MONTHS: f64 = 4.8;
+
+/// What the stance of country `c`'s bank is expected to earn, a log: its surprise for P264 months and the rest for P265 (RFC 0624).
+pub fn pull(p: &Policy, c: usize) -> f64 {
+    let surprise = p.surprise(c);
+    (RULE_MONTHS * (p.stance(c) - surprise) + SURPRISE_MONTHS * surprise) / 12.0
+}
 
 /// Whether `y` can scale P184: finite and positive.
 pub(crate) fn is_scale(y: f64) -> bool {
@@ -52,11 +68,12 @@ pub fn nominal_output(w: &EconWorld) -> Vec<f64> {
 }
 
 /// The rate that clears the financier's position `q` (its balance of c) given the
-/// expectation `expected` of next month's rate: positive for every finite `q`, and
-/// `expected (1 + i_c) / (1 + i_star)` exactly where `gamma_c * q` is zero. Where the premium
+/// expectation `expected` of the rate and what holding c is expected to earn over the numeraire,
+/// `carry`, a log: positive for every finite `q`, and
+/// `expected exp(carry)` exactly where `gamma_c * q` is zero. Where the premium
 /// factor alone over- or underflows but the rate fits f64, the rate is taken in logs.
-pub fn rate(expected: f64, i_star: f64, i_c: f64, gamma_c: f64, q: f64) -> f64 {
-    let parity = expected * (1.0 + i_c) / (1.0 + i_star);
+pub fn rate(expected: f64, carry: f64, gamma_c: f64, q: f64) -> f64 {
+    let parity = expected * libm::exp(carry);
     // a closed position carries no premium even where Gamma_c is past f64 (Y_c subnormal)
     let premium = if q == 0.0 { 0.0 } else { gamma_c * q };
     let e = parity * libm::exp(-premium);
@@ -160,10 +177,8 @@ pub fn step(w: &mut EconWorld) {
     };
     let bank_of = cur.bank_country();
     let numeraire = cur.numeraire as usize;
-    let monthly = |m: &Option<Policy>, bank: usize| {
-        (m.as_ref()).map_or(0.0, |p| (p.rates[bank] - p.trend(bank)) / 12.0)
-    };
-    let i_star = monthly(&w.monetary, bank_of[numeraire]);
+    let pull = |m: &Option<Policy>, bank: usize| m.as_ref().map_or(0.0, |p| pull(p, bank));
+    let pull_star = pull(&w.monetary, bank_of[numeraire]);
     let y = nominal_output(w);
     let cur = w.currencies.as_mut().expect("checked");
     let parity_of = |regime: Regime, of_country: &[u32], e: &[f64]| match regime {
@@ -202,6 +217,7 @@ pub fn step(w: &mut EconWorld) {
             }
             _ => false,
         };
+        let mut carry = 0.0;
         let e = if held {
             pegged.expect("held implies a peg")
         } else {
@@ -215,22 +231,23 @@ pub fn step(w: &mut EconWorld) {
             );
             let gamma_c = fx.gamma / y[c];
             let q = to_numeraire_wide(w.ledger.money_wide(cur.financier[c]));
-            let i_c = monthly(&w.monetary, bank);
-            let e = rate(cur.m[c], i_star, i_c, gamma_c, q);
+            carry = pull(&w.monetary, bank) - pull_star;
+            let e = rate(cur.m[c], carry, gamma_c, q);
             // the rule is positive at every position; what is left to refuse is a rate outside
             // f64: a premium that carries the rate itself past about 1e308 or below about
             // 5e-324 (#1188)
             assert!(
                 e.is_finite() && e > 0.0,
                 "currency {c} has rate {e}, outside the f64 range of the rate rule: Gamma_c Q_c \
-                 = {} (m_c {}, e_c {} last tick, i_c {i_c}, i* {i_star})",
+                 = {} (m_c {}, e_c {} last tick, carry {carry})",
                 gamma_c * q,
                 cur.m[c],
                 cur.e[c],
             );
             e
         };
-        cur.m[c] = anchor(cur.m[c], e, fx.decay);
+        // what the stances add is gone once they are back at 0, so the expectation leaves it out
+        cur.m[c] = anchor(cur.m[c], e * libm::exp(-carry), fx.decay);
         cur.e[c] = e;
     }
 }
@@ -242,23 +259,23 @@ mod tests {
     #[test]
     fn a_premium_past_the_range_of_exp_still_gives_a_rate_that_fits() {
         // exp(-750) underflows to zero, the rate 1e100 exp(-750) is about 1.9e-226 (#1404 review)
-        let e = rate(1e100, 0.0, 0.0, 1.0, 750.0);
+        let e = rate(1e100, 0.0, 1.0, 750.0);
         let want = libm::exp(libm::log(1e100) - 750.0);
         assert!(
             e > 0.0 && (e - want).abs() <= 1e-12 * want,
             "{e} against {want}"
         );
         // and the other way: exp(750) overflows, 1e-100 exp(750) is about 5.3e225
-        let e = rate(1e-100, 0.0, 0.0, 1.0, -750.0);
+        let e = rate(1e-100, 0.0, 1.0, -750.0);
         let want = libm::exp(libm::log(1e-100) + 750.0);
         assert!(
             e.is_finite() && (e - want).abs() <= 1e-12 * want,
             "{e} against {want}"
         );
         // a rate truly outside f64 is still not finite and positive, for `step` to refuse
-        assert_eq!(rate(1.0, 0.0, 0.0, 1.0, 800.0), 0.0);
+        assert_eq!(rate(1.0, 0.0, 1.0, 800.0), 0.0);
         // the plain product is kept where it fits
-        assert_eq!(rate(2.0, 0.01, 0.02, 0.0, 5.0), 2.0 * 1.02 / 1.01);
+        assert_eq!(rate(2.0, 0.01, 0.0, 5.0), 2.0 * libm::exp(0.01));
     }
 
     #[test]
@@ -266,16 +283,16 @@ mod tests {
         // Gamma_c = 1 / 1e-310 is infinite; inf * 0 would be NaN (#1420)
         let gamma_c = 1.0_f64 / 1e-310;
         assert!(gamma_c.is_infinite());
-        assert_eq!(rate(2.0, 0.01, 0.02, gamma_c, 0.0), 2.0 * 1.02 / 1.01);
-        assert_eq!(rate(1.0, 0.0, 0.0, gamma_c, -0.0), 1.0);
+        assert_eq!(rate(2.0, 0.01, gamma_c, 0.0), 2.0 * libm::exp(0.01));
+        assert_eq!(rate(1.0, 0.0, gamma_c, -0.0), 1.0);
         // a nonzero position at that scale is truly outside f64, for `step` to refuse
-        assert_eq!(rate(1.0, 0.0, 0.0, gamma_c, 0.01), 0.0);
+        assert_eq!(rate(1.0, 0.0, gamma_c, 0.01), 0.0);
     }
 
     #[test]
     fn a_positive_rate_leaves_a_positive_expectation_at_full_decay() {
         // m + decay (e - m) cancels to zero here (#1404 review)
-        let e = rate(1.0, 0.0, 0.0, 1.0, 50.0);
+        let e = rate(1.0, 0.0, 1.0, 50.0);
         assert!(e > 0.0);
         assert_eq!(anchor(1.0, e, 1.0), e);
         assert!(anchor(1.0, e, 0.5) > 0.0);
