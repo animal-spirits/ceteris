@@ -95,7 +95,7 @@ fn the_effective_rate_response_by_term() {
     let base = (EconParams::default(), inputs.trade_params());
     let inputs = Arc::new(inputs);
     let mut w = EconWorld::new(Arc::clone(&inputs), base.0.clone(), base.1.clone());
-    for e in &policy_shock::logs(0).0 {
+    for e in &policy_shock::logs(0, policy_shock::Gate::P5a).0 {
         apply_edit(&mut w, e).unwrap();
     }
     let country = policy_shock::largest_floating(&w).expect("a floating economy");
@@ -114,7 +114,7 @@ fn the_effective_rate_response_by_term() {
             .map(|x| x.trim().parse().expect("a seed"))
             .collect()
     });
-    let (baseline, branch) = policy_shock::logs(country);
+    let (baseline, branch) = policy_shock::logs(country, policy_shock::Gate::P5a);
     let first = (SHOCK_MONTH + 1) as usize;
     for seed in seeds {
         let pair = run_pair_path(

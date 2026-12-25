@@ -9,35 +9,14 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use ceteris_calibrate::policy_shock::SECTIONS;
-use ceteris_econ::banks::{CountryBanks, Terms};
 use ceteris_econ::ensemble::member_sim;
+use ceteris_econ::fixture::united_states_banks;
 use ceteris_econ::sections::switch;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_run::ensemble::register_priors;
-
-/// The United States' banks of 2000, as in the tests of RFC 0589.
-fn united_states() -> CountryBanks {
-    let row = |share, capital, loan_rate, funding_rate, cost_rate| Terms {
-        share,
-        capital,
-        loan_rate,
-        funding_rate,
-        cost_rate,
-    };
-    CountryBanks {
-        loans: 0.16,
-        archetypes: [
-            row(0.52, 0.1148, 0.082, 0.0446, 0.0091),
-            row(0.10, 0.1281, 0.0848, 0.042, 0.014),
-            row(0.13, 0.1488, 0.0849, 0.0397, 0.0228),
-            Terms::default(),
-            row(0.25, 0.1281, 0.0848, 0.042, 0.014),
-        ],
-    }
-}
 
 /// The three largest absolute steps from `last` to `now`, where both are positive.
 fn steepest(last: &[f64], now: &[f64]) -> Vec<(usize, f64)> {
@@ -138,7 +117,10 @@ fn members_that_stop_with_parts_switched() {
     let mut inputs = EconInputs::from_pack(&graph, &dir).unwrap();
     if inputs.banks.is_none() {
         println!("no bank data in the pack: every country takes the United States' ratios of 2000");
-        inputs.banks = Some(Arc::new(vec![Some(united_states()); inputs.n_countries()]));
+        inputs.banks = Some(Arc::new(vec![
+            Some(united_states_banks());
+            inputs.n_countries()
+        ]));
     }
     let inputs = Arc::new(inputs);
     let with = |more: &[&'static str]| [&SECTIONS[..], more].concat();

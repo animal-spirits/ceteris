@@ -4,7 +4,9 @@
 //!
 //! Needs `CETERIS_PACK` set to a calibrated pack; skips without it. `POLICY_SHOCK_K` sets the
 //! members per arm ([`MEMBERS`] by default); `POLICY_SHOCK_SEEDS=5,27` runs those members
-//! instead, which scores fewer than 32 and so cannot meet the item. Run with `--release --ignored --nocapture`.
+//! instead, which scores fewer than 32 and so cannot meet the item. `POLICY_SHOCK_GATE=p5b` runs the P5b
+//! gate, with banks and the credit criterion (RFC 0504), and gives every country the United States' bank ratios where the
+//! pack has no `econ_banks`. Run with `--release --ignored --nocapture`.
 
 #[path = "common/data.rs"]
 mod data;
@@ -12,7 +14,7 @@ mod data;
 use std::sync::Arc;
 use std::time::Instant;
 
-use ceteris_calibrate::policy_shock::{self, HORIZON, MEMBERS, Responses};
+use ceteris_calibrate::policy_shock::{self, Gate, HORIZON, MEMBERS, Responses};
 use ceteris_core::rng::Seed;
 use ceteris_econ::edit::apply_edit;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
@@ -26,13 +28,14 @@ fn mean_at(x: &[Vec<f64>], h: usize) -> f64 {
 }
 
 fn print(r: &Responses) {
-    eprintln!("  h   output    prices    neer   (ensemble mean, log difference)");
+    eprintln!("  h   output    prices    neer    credit   (ensemble mean, log difference)");
     for h in (0..=HORIZON).filter(|h| h % 3 == 0 || *h < 3) {
         eprintln!(
-            "  {h:<3} {:>8.5} {:>8.5} {:>8.5}",
+            "  {h:<3} {:>8.5} {:>8.5} {:>8.5} {:>8.5}",
             mean_at(&r.output, h),
             mean_at(&r.prices, h),
-            mean_at(&r.fx, h)
+            mean_at(&r.fx, h),
+            r.credit.as_ref().map_or(f64::NAN, |c| mean_at(c, h))
         );
     }
 }
@@ -44,12 +47,24 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
         return;
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
-    let inputs = EconInputs::from_pack(&graph, &dir).unwrap();
+    let mut inputs = EconInputs::from_pack(&graph, &dir).unwrap();
+    let gate = match std::env::var("POLICY_SHOCK_GATE").as_deref() {
+        Ok("p5b") => Gate::P5b,
+        Ok("p5a") | Err(_) => Gate::P5a,
+        Ok(other) => panic!("POLICY_SHOCK_GATE is p5a or p5b, not {other}"),
+    };
+    if gate == Gate::P5b && inputs.banks.is_none() {
+        eprintln!(
+            "no bank data in the pack: every country takes the United States' ratios of 2000"
+        );
+        let banks = ceteris_econ::fixture::united_states_banks();
+        inputs.banks = Some(Arc::new(vec![Some(banks); inputs.n_countries()]));
+    }
     assert!(inputs.steady.is_some(), "no calibrated steady state");
     let base = (EconParams::default(), inputs.trade_params());
     let inputs = Arc::new(inputs);
     let mut w = EconWorld::new(Arc::clone(&inputs), base.0.clone(), base.1.clone());
-    for e in &policy_shock::logs(0).0 {
+    for e in &policy_shock::logs(0, gate).0 {
         apply_edit(&mut w, e).unwrap();
     }
     let country = policy_shock::largest_floating(&w).expect("a floating economy");
@@ -79,14 +94,15 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
     );
     let k = seeds.len();
     let t = Instant::now();
-    let r = policy_shock::measure(&inputs, &base, &register_priors(), country, &seeds).unwrap();
+    let r =
+        policy_shock::measure(&inputs, &base, &register_priors(), country, gate, &seeds).unwrap();
     eprintln!(
         "country {country} of {}, {k} members per arm, {:.0} s",
         inputs.n_countries(),
         t.elapsed().as_secs_f64()
     );
     print(&r);
-    let checks = policy_shock::score(&r, Seed(0x0451), policy_shock::Gate::P5a);
+    let checks = policy_shock::score(&r, Seed(0x0451), gate);
     for c in &checks {
         eprintln!("  {:?}: {:.5} met {}", c.criterion, c.value, c.met);
     }

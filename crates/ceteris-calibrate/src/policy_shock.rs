@@ -35,6 +35,8 @@ pub const SECTIONS: [&str; 5] = [
     "section.capital",
     "section.investment_rule",
 ];
+/// What the P5b gate switches on besides [`SECTIONS`]: the banks whose loans it reads (RFC 0504).
+pub const BANKS: &str = "section.banks";
 
 /// Months scored after the shock month.
 pub const HORIZON: usize = 48;
@@ -180,12 +182,14 @@ fn edit(tick: u32, kind: EditKind, target: String, value: f64) -> Edit {
     }
 }
 
-/// The baseline and branch logs of the gate: [`SECTIONS`] at tick 0 in both, and in the branch
-/// [`P209`] on `country`'s rate at [`SHOCK_MONTH`].
-pub fn logs(country: usize) -> (Vec<Edit>, Vec<Edit>) {
+/// The baseline and branch logs of `gate`: [`SECTIONS`] at tick 0 in both, and [`BANKS`] at the P5b
+/// gate, and in the branch [`P209`] on `country`'s rate at [`SHOCK_MONTH`].
+pub fn logs(country: usize, gate: Gate) -> (Vec<Edit>, Vec<Edit>) {
+    let banks = (gate == Gate::P5b).then_some(BANKS);
     let baseline: Vec<Edit> = SECTIONS
-        .iter()
-        .map(|s| edit(0, EditKind::Switch, (*s).into(), 1.0))
+        .into_iter()
+        .chain(banks)
+        .map(|s| edit(0, EditKind::Switch, s.into(), 1.0))
         .collect();
     let mut branch = baseline.clone();
     branch.push(edit(
@@ -222,16 +226,18 @@ struct Obs {
     log_e: Vec<f64>,
     /// Trade (exports plus imports, over the flow window) with each partner country.
     trade: Vec<f64>,
+    /// Real private credit: enterprises' term loans and overdrafts over the price level; `None` without banks.
+    credit: Option<f64>,
 }
 
 fn observe(w: &EconWorld, country: usize) -> Obs {
     let inp = w.inputs();
     let nc = inp.n_countries();
     let ents = &inp.enterprises;
-    let va = (0..ents.province.len())
+    let mine: Vec<usize> = (0..ents.province.len())
         .filter(|&e| inp.country_of(ents.province[e] as usize) == country)
-        .map(|e| ents.a_va[e] * w.output[e])
-        .sum();
+        .collect();
+    let va = mine.iter().map(|&e| ents.a_va[e] * w.output[e]).sum();
     let level = ceteris_econ::systems::price_levels(w)[country];
     // read at tick 0 too, before the sections are on
     let log_e = w.currencies.as_ref().map_or_else(Vec::new, |cur| {
@@ -260,6 +266,13 @@ fn observe(w: &EconWorld, country: usize) -> Obs {
         level,
         log_e,
         trade,
+        credit: w.banks.as_ref().map(|b| {
+            let lent = |e: usize| {
+                let overdraft = -w.ledger.money(w.layout().accounts.enterprise[e]).min(0);
+                i128::from(b.loans[e]) + i128::from(overdraft)
+            };
+            mine.iter().map(|&e| lent(e)).sum::<i128>() as f64 / level
+        }),
     }
 }
 
@@ -275,8 +288,8 @@ fn neer(o: &Obs, weights: &[f64], country: usize) -> f64 {
 
 /// The shock of ADR 0619 on `country` over `seeds`, one member at a time under common random
 /// numbers, read as [`Responses`] at months `h = 0..=HORIZON` after it. Effective-rate weights
-/// are each member's baseline trade with its partners over the year before the shock. Credit is
-/// `None`: the model holds no stock of private loans.
+/// are each member's baseline trade with its partners over the year before the shock. `gate` is the
+/// gate the run is for ([`logs`]); credit is read where it has banks.
 ///
 /// # Errors
 ///
@@ -287,9 +300,10 @@ pub fn measure(
     base: &(EconParams, TradeParams),
     priors: &[ParamPrior],
     country: usize,
+    gate: Gate,
     seeds: &[u64],
 ) -> Result<Responses, String> {
-    let (baseline, branch) = logs(country);
+    let (baseline, branch) = logs(country, gate);
     let first = SHOCK_MONTH + 1;
     let ticks = first + HORIZON as u32;
     let mut r = Responses::default();
@@ -318,16 +332,22 @@ pub fn measure(
             return Err(format!("member {seed}: country {country} has no trade"));
         }
         weights.iter_mut().for_each(|w| *w /= total);
-        let (mut y, mut p, mut fx) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut y, mut p, mut fx, mut credit) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for h in 0..=HORIZON as u32 {
             let (ob, os) = (at(b, first + h)?, at(s, first + h)?);
             y.push(os.va.ln() - ob.va.ln());
             p.push(os.level.ln() - ob.level.ln());
             fx.push(neer(&os, &weights, country) - neer(&ob, &weights, country));
+            if let (Some(b), Some(s)) = (ob.credit, os.credit) {
+                credit.push(s.ln() - b.ln());
+            }
         }
         r.output.push(y);
         r.prices.push(p);
         r.fx.push(fx);
+        if !credit.is_empty() {
+            r.credit.get_or_insert_default().push(credit);
+        }
     }
     Ok(r)
 }
@@ -422,11 +442,11 @@ mod tests {
         let inputs = fixture();
         let base = (EconParams::default(), TradeParams::default());
         let mut w = EconWorld::new(Arc::clone(&inputs), base.0.clone(), base.1.clone());
-        for e in &logs(0).0 {
+        for e in &logs(0, Gate::P5a).0 {
             ceteris_econ::edit::apply_edit(&mut w, e).unwrap();
         }
         let c = largest_floating(&w).expect("every bank floats");
-        let r = measure(&inputs, &base, &[], c, &[0, 1]).unwrap();
+        let r = measure(&inputs, &base, &[], c, Gate::P5a, &[0, 1]).unwrap();
         assert_eq!(r.output.len(), 2);
         assert!(
             r.output
@@ -442,6 +462,25 @@ mod tests {
         assert!(!met(&checks));
     }
 
+    /// At the P5b gate the run has banks, and the loans of the shocked country's enterprises answer the shock.
+    #[test]
+    fn the_p5b_gate_reads_private_credit() {
+        let mut inputs = (*fixture()).clone();
+        let banks = ceteris_econ::fixture::united_states_banks();
+        inputs.banks = Some(Arc::new(vec![Some(banks); inputs.n_countries()]));
+        let base = (EconParams::default(), TradeParams::default());
+        let r = measure(&Arc::new(inputs), &base, &[], 0, Gate::P5b, &[0, 1]).unwrap();
+        let credit = r.credit.as_ref().expect("the gate switches banks on");
+        assert_eq!(credit.len(), 2);
+        assert!(credit.iter().all(|m| m.len() == HORIZON + 1));
+        assert!(credit.iter().flatten().all(|x| x.is_finite()));
+        assert!(credit.iter().any(|m| m.iter().any(|&x| x != 0.0)));
+        assert!(
+            (score(&r, Seed(1), Gate::P5b).iter())
+                .any(|c| c.criterion == Criterion::CreditBelow && c.value.is_finite())
+        );
+    }
+
     /// The gate's sections carry the rate to demand and on to production: within the first
     /// year after the shock both the investment rule's orders and the shocked country's real
     /// value added differ from the baseline's (RFC 0502 D1).
@@ -449,7 +488,7 @@ mod tests {
     fn the_shock_moves_investment_orders_and_output_within_a_year() {
         let inputs = fixture();
         let base = (EconParams::default(), TradeParams::default());
-        let (baseline, branch) = logs(0);
+        let (baseline, branch) = logs(0, Gate::P5a);
         let read = |w: &EconWorld| {
             let orders = w.capital.as_ref().map(|c| c.order.iter().sum::<f64>());
             (orders, observe(w, 0).va)
@@ -501,6 +540,7 @@ mod tests {
             level: 1.0,
             log_e,
             trade: Vec::new(),
+            credit: None,
         };
         let shifted: Vec<f64> = log_e.iter().map(|e| e - log_e[2]).collect();
         let (a, b) = (
