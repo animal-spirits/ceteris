@@ -6310,3 +6310,9 @@ rows = "1059"
 topic = "[The trend enters every rule that sets a nominal rate against prices: expected inflation in the real cost of capital of investment and entry (none taken off without a central bank), and each currency's rate less its own trend in the exchange-rate rule (#1818)](../rfcs/0606-prices-on-the-target-trend.md)"
 sections = "7.4, 9.2, 9.3"
 status = "accepted"
+
+[[entry]]
+rows = "1060"
+topic = "[A hard peg takes its anchor's rate and is defended from reserves alone: the unused defence premium is removed, since rate rises show no systematic link with the outcome of attacks (Kraay 2003) and their longer effect is expected depreciation (Drazen and Hubrich 2006) (#1321)](../rfcs/0607-no-defence-premium.md)"
+sections = "9.2"
+status = "accepted"

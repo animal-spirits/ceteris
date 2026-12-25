@@ -118,7 +118,6 @@ fn full() -> EconWorld {
         regime: Regime::HardPeg {
             anchor: 2,
             fallback: RULE,
-            defence_premium: 0.0,
         },
         short_term_external_debt: 1.0,
     };

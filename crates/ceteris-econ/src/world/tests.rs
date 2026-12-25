@@ -1034,7 +1034,6 @@ fn hazard_policy(scale: f64) -> crate::monetary::Policy {
         b.regime = Regime::HardPeg {
             anchor: 0,
             fallback: rule,
-            defence_premium: 0.0,
         };
     }
     // Only the move to a free float has a large intercept: every peg breaks within a few months.
@@ -1043,7 +1042,6 @@ fn hazard_policy(scale: f64) -> crate::monetary::Policy {
     policy.with_hazards(RegimeHazards {
         model: TransitionHazards { scale, beta },
         anchor: 0,
-        defence_premium: 0.0,
     })
 }
 
@@ -2378,7 +2376,6 @@ fn union_entry_passes_the_regime_to_the_heir() {
             Regime::Float(rule) => rule,
             _ => unreachable!("floating"),
         },
-        defence_premium: 0.0,
     };
     let banks = &mut w.monetary.as_mut().unwrap().banks;
     banks[2].regime = Regime::Follower { anchor: 1 };
@@ -2392,7 +2389,7 @@ fn union_entry_passes_the_regime_to_the_heir() {
     assert_eq!(banks[1].regime, Regime::Follower { anchor: 0 });
     assert_eq!(banks[2].regime, prior);
     assert!(matches!(banks[3].regime, Regime::HardPeg { anchor: 2, .. }));
-    let rates = policy_rates(banks, &[0.03; 4], &[0.01; 4], &[0.0; 4]);
+    let rates = policy_rates(banks, &[0.03; 4], &[0.01; 4]);
     assert!(rates.iter().all(|&r| r > 0.0), "{rates:?}");
 }
 
@@ -3014,7 +3011,6 @@ fn area_expectations_follow_their_own_index_and_pegs_their_anchor() {
     policy.banks[2].regime = Regime::HardPeg {
         anchor: 0,
         fallback: rule,
-        defence_premium: 0.0,
     };
     policy.banks[3].regime = Regime::Follower { anchor: 2 };
     let mut w = w.with_currencies(vec![0, 1, 2, 3]).with_monetary(policy);
