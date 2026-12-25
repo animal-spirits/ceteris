@@ -177,7 +177,7 @@ Finance gets at most 12 of the 60 free behavioural parameters (Section 17): run 
 
 - Yield-curve levels and term premia (Adrian, Crump and Moench 2013), sovereign spread distributions.
 - Equity and FX volatility, cross-country return correlations, exchange-rate pass-through.
-- Credit-to-GDP and house-price paths; gross capital flows and net international investment positions.
+- Credit and house-price paths, by how often, how long and how far they fall (ADR 1084); gross capital flows and net international investment positions.
 - Price effects of QE and reserve accumulation; crisis frequencies (9.13).
 
 **Holdings data.** Commercial fund-flow and holdings data is not free, so investor holdings come from IMF CPIS, ECB securities holdings statistics and US Treasury TIC data. The Jorda-Schularick-Taylor Macrohistory database is likely non-commercial; use it for priors only and never bundle it. BIS, IMF and ECB terms for a commercial build are to be confirmed (Steam release plan).

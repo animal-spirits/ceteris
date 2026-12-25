@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: cycles of credit and house prices against the data (RFC 0616, #217)
+
+- `crisis_report` also prints how often, how long and how far real credit and house prices fall, beside the record of 21 rich countries. The model falls about as often and much less far.
+
 ### Added: companies borrow and invest less when banks withhold credit (RFC 0615, #575)
 
 - With `section.banks` and `section.capital` on, enterprises aim for less debt where banks short of capital charge more, and give up a third of the credit they lose in investment. Snapshots of runs with banks on from earlier builds are refused.
