@@ -37,13 +37,24 @@ fn price_levels_by(w: &EconWorld, group: &[u32]) -> Vec<f64> {
 /// productivity and capital. At L = L0 the production function gives A VA0 exactly. With
 /// population on, L0 moves with the province's labour supply (ADR 1006).
 pub fn output_and_potential(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
+    let country: Vec<u32> = (0..w.inputs.n_provinces())
+        .map(|i| w.inputs.country_of(i) as u32)
+        .collect();
+    output_and_potential_by(w, &country, w.inputs.n_countries())
+}
+
+/// [`output_and_potential`] over `n` groups of provinces, `group` giving each province's.
+pub(super) fn output_and_potential_by(
+    w: &EconWorld,
+    group: &[u32],
+    n: usize,
+) -> (Vec<f64>, Vec<f64>) {
     let inp = &*w.inputs;
-    let nc = inp.n_countries();
     let r = rho(w.seeds.param::<f64>("econ.sigma_fl", w.params.sigma_fl));
-    let (mut output, mut potential) = (vec![0.0; nc], vec![0.0; nc]);
+    let (mut output, mut potential) = (vec![0.0; n], vec![0.0; n]);
     for (e, &l) in w.employment.iter().enumerate() {
         let i = inp.enterprises.province[e] as usize;
-        let c = inp.country_of(i);
+        let c = group[i] as usize;
         let (a, l0) = tech(inp, &w.scratch.drift, &w.scratch.cap, e);
         let va0 = inp.enterprises.va0[e];
         let at = |l: f64| value_added(a, va0, l0, inp.ent_s_l(e), r, l);
@@ -382,6 +393,15 @@ pub fn investment_order(w: &mut EconWorld) {
     let c = w.capital.as_mut().expect("checked");
     let rule = c.rule.as_mut().expect("checked");
     rule.refresh(&inflation, &mut c.order);
+    if let Some(h) = &w.housing {
+        for (e, &i) in w.inputs.enterprises.province.iter().enumerate() {
+            if usize::from(w.inputs.enterprises.good[e]) == h.services {
+                let (i, j) = (i as usize, e * c.classes);
+                let homes = rule.reference[j] * h.starts(i);
+                c.order[j] += h.share[i] * (homes - c.order[j]);
+            }
+        }
+    }
     for (orders, share) in c.order.chunks_mut(c.classes).zip(&funded) {
         orders.iter_mut().for_each(|x| *x *= share);
     }
@@ -416,6 +436,22 @@ fn expected_inflation(w: &EconWorld) -> Vec<f64> {
     inflation
 }
 
+/// Each country's mortgage rate less the inflation it expects, annual: the policy rate with its banks' premium.
+pub(super) fn real_mortgage_rate(w: &EconWorld) -> Vec<f64> {
+    (expected_inflation(w).iter().enumerate())
+        .map(|(k, pi)| {
+            let i = w.monetary.as_ref().map_or(0.0, |m| m.rates[k]);
+            i + bank_premium(w, k) - pi
+        })
+        .collect()
+}
+
+/// The premium that country `k`'s banks add to their loan rates, 0 without a book.
+fn bank_premium(w: &EconWorld, k: usize) -> f64 {
+    let book = w.banks.as_ref().and_then(|b| b.books[k].as_ref());
+    book.map_or(0.0, |b| b.loan_premium())
+}
+
 /// Each country's cost of capital less the inflation it expects, annual, at least 0.
 pub fn real_cost_of_capital(w: &EconWorld) -> Vec<f64> {
     (cost_of_capital(w).iter().zip(expected_inflation(w)))
@@ -432,9 +468,7 @@ fn cost_of_capital(w: &EconWorld) -> Vec<f64> {
             let tau = w.fiscal.as_ref().map_or(0.0, |g| {
                 g.fiscal[k].instruments[crate::fiscal::CORPORATE].rate
             });
-            let book = w.banks.as_ref().and_then(|b| b.books[k].as_ref());
-            let premium = book.map_or(0.0, |b| b.loan_premium());
-            crate::investment_rule::cost_of_capital(i, tau, premium)
+            crate::investment_rule::cost_of_capital(i, tau, bank_premium(w, k))
         })
         .collect()
 }

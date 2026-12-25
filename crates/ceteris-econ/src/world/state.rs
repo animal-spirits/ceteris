@@ -25,6 +25,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || consumption_next(d)
         || banks_next(d)
         || firms_next(d)
+        || housing_next(d)
         || markdowns_next(d)
         || refill_next(d)
         || demand_next(d)
@@ -38,6 +39,10 @@ fn consumption_next(d: &Decoder) -> bool {
 
 fn firms_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::entry_exit::SNAPSHOT_TAG as usize)
+}
+
+fn housing_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::housing::SNAPSHOT_TAG as usize)
 }
 
 fn markdowns_next(d: &Decoder) -> bool {
@@ -564,6 +569,13 @@ impl State for EconWorld {
         } else {
             None
         };
+        let housing = if housing_next(d) {
+            let h = crate::housing::Housing::decode(d)?;
+            expect_len("housing", h.price.len(), self.inputs.n_provinces())?;
+            Some(h)
+        } else {
+            None
+        };
         if markdowns_next(d) {
             d.u32()?;
             markets.markdowns = true;
@@ -745,6 +757,7 @@ impl State for EconWorld {
             consumption,
             banks,
             firms,
+            housing,
             gradual_refill,
             disease,
             demand_base: None,

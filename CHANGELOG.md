@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: house prices and home building (RFC 0611, #217)
+
+- `section.housing` gives every province a house price that follows income, homes and mortgage rates, overshoots as prices do in United States cities, and drives how many homes enterprises build. It needs `section.investment_rule`.
+
 ### Added: a capital buffer for a country's banks (RFC 0610, #575)
 
 - The scenario edit `capital_buffer.<country>` raises the capital that a country's banks must build, until it is released. Loans cost 0.16 points more for each point of buffer. It needs `section.banks`.

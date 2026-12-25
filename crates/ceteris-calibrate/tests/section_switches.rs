@@ -738,6 +738,36 @@ fn entry_exit_switches_on() {
     assert_ne!(markets_after(on), markets_after(off));
 }
 
+/// House prices (RFC 0611) need no pack table. In a year of a calm run they stay near their base, and enterprises build
+/// homes by them.
+#[test]
+fn housing_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let codes = benchmark::codes(&pack).unwrap();
+    let shocks = shock::parse("", &codes, benchmark::n_goods(&pack).unwrap()).unwrap();
+    let mut off = benchmark::world(&pack, &shocks, None).unwrap();
+    for s in ["section.capital", "section.investment_rule"] {
+        apply_edit(&mut off, &switch(s)).unwrap();
+    }
+    let mut on = off.clone();
+    apply_edit(&mut on, &switch("section.housing")).unwrap();
+    let after_a_year = |w: EconWorld| {
+        let mut sim = Sim::new(w, schedule(), SEED);
+        for _ in 0..12 {
+            sim.step().expect("invariants hold");
+        }
+        sim.world().clone()
+    };
+    let (on, off) = (after_a_year(on), after_a_year(off));
+    let price = &on.housing.as_ref().expect("section.housing is on").price;
+    assert!(price.iter().all(|q| q.abs() < 0.05), "{price:?}");
+    assert!(price.iter().any(|&q| q != 0.0));
+    let orders = |w: &EconWorld| w.capital.as_ref().unwrap().order.clone();
+    assert_ne!(orders(&on), orders(&off));
+}
+
 /// Markdowns (RFC 0592) need no pack table. Doubled border costs leave exporters with stock they cannot
 /// sell, and marking it down lowers prices and keeps households out of debt.
 #[test]
