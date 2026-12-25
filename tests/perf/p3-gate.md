@@ -1,5 +1,90 @@
 # P3 gate report (specs/p3/PLAN.md, Branch J)
 
+**Passed by Antonio on 25 December 2026** (#171), with two known limits:
+
+1. Payouts to owners (`distribute`) at 45 goods take 2.52 ms on one thread, 1.26 times their baseline
+   against a limit of 1.2 (item 5). The other 26 comparisons and all seven budgets are within. The
+   fix is on #1832.
+2. Ten years after the tariff, China's manufacturing output effect is 27% larger than the
+   reference's (ratio 1.272). It agrees at the graded horizon, 42 years into the run (1.023), and
+   that run reached its 504-month cap without settling (item 6).
+
+The figures behind the verdict are in the next section. Later sections are the earlier runs.
+
+## Full pack, the runs behind the verdict (Mac, 25 December 2026, #171)
+
+Mac (14 cores). Pack: flagship run `run-20261219T150318Z`, calibration `d655fa0b475462fb`. Items 1 to
+3, 6 and the 100 years ran on main b85b0413 (#1810). The speed limits, flatness and the thread check
+ran again on 5dcf87a2, after the speed fixes #1833 and #1835. A default run and the tariff branch
+(seed 0, 60 months) end in the same state hash with the same outcomes at both commits, so the
+b85b0413 results hold at 5dcf87a2.
+
+| Check | Threshold | Result | Verdict |
+|---|---|---|---|
+| Item 1, null intervention | parent's hash at month 48, at 1, 3 and 14 threads | identical, members 0 and 1 | pass |
+| Item 2, year relabel | same run and state hash | identical | pass |
+| Item 3, tariff, K = 32 | CRN interval narrower on every declared outcome | narrower on all four | pass |
+| Item 4, flatness, 1 thread | median CPU per tick, years 96 to 100 within 25% of years 1 to 5 | 160.83 then 161.67 ms, ratio 1.005 (`flatness.md`) | pass |
+| Item 4, decade row counts | within each table's bound | ledger accounts 56,170 every decade, snapshots one a year | pass |
+| Item 5, 100 years | 1,200 ticks, no violation | none, world price index 0.943 | pass |
+| Item 5, budgets (19.2) | below | all seven within | pass |
+| Item 5, 20% gate per system | 1.2 times the baseline | 26 of 27 within, `distribute` at 45 goods 1.26 | passed with a known limit |
+| V0, 1 against 8 threads | same hashes, 120 ticks | 11 of 11 | pass |
+| Item 6, against the reference, K = 32 | ADRs 0584, 0606 | all five outcomes agree at month 504, cap reached unsettled | pass |
+
+Item 3, seeds 0 to 31 (baseline, CRN) and 32 to 63 (independent):
+
+| Outcome | CRN mean | CRN width | Independent mean | Independent width | Ratio |
+|---|---|---|---|---|---|
+| US manufacturing output | 2.850e8 | 2.979e8 | 2.751e8 | 1.144e9 | 0.26 |
+| China manufacturing output | -1.419e8 | 2.120e8 | -3.012e8 | 3.983e8 | 0.53 |
+| China to US manufactured flow | -1.1908e9 | 3.167e6 | -1.1916e9 | 6.890e6 | 0.46 |
+| US manufactured price index | 4.554e-3 | 4.287e-4 | 4.845e-3 | 1.072e-3 | 0.40 |
+
+Item 6, ratio of the simulated mean effect to the reference's, pass range 0.875 to 1.125 at the
+graded horizon (`P3_GATE_K=32`, 4,169 s, #1702):
+
+| Outcome | Month 504, graded | Month 144, ten years, not graded |
+|---|---|---|
+| US manufacturing output | 1.0185 | 1.5838 |
+| China manufacturing output | 1.0227 | 1.2716, does not agree |
+| China to US manufactured flow | 0.9998 | 0.9985 |
+| US manufactured price | 0.9988 | 0.9879 |
+| Mean wage | 0.9770 | 0.8817 |
+
+China's output agrees at every month read from 204 on. The reference solves at all nine months with
+no province at a wage floor, and the frictionless check misses by less than 0.00005 on every outcome.
+
+Item 5, budgets, 14 threads, load 1.8 to 1.9 at each start:
+
+| Line | Budget, ms | b85b0413 | 5dcf87a2 |
+|---|---|---|---|
+| Tick at 45 goods | 160 | 221.16 | 154.56 |
+| Tick on the pack | 35 | 38.51 | 32.35 |
+| consume | 10 | 1.49 | 1.46 |
+| labour and produce | 12 | 6.22 | 4.94 |
+| deliver, source and dispatch | 30 | 23.60 | 20.04 |
+| `source_dispatch_parallel` | 8 | 8.47 | 7.70 |
+| `clear_reprice` | 2 | 0.37 | 0.27 |
+
+Item 5, the 20% gate at 5dcf87a2, one thread, baseline to measured, ms. The baselines are 342847b's
+rows in `history.csv` and labour's of a182def (ADRs 0601 to 0605):
+
+| System | 10 goods | 20 goods | 45 goods |
+|---|---|---|---|
+| deliver | 30.54 to 27.47, 0.90 | 68.09 to 62.73, 0.92 | 203.19 to 180.80, 0.89 |
+| labour | 31.20 to 24.03, 0.77 | 74.50 to 49.22, 0.66 | 307.50 to 118.23, 0.38 |
+| produce | 15.28 to 12.66, 0.83 | 40.84 to 34.17, 0.84 | 191.23 to 130.20, 0.68 |
+| consume | 11.66 to 10.89, 0.93 | 24.38 to 24.84, 1.02 | 75.86 to 80.41, 1.06 |
+| source | 9.61 to 9.52, 0.99 | 20.29 to 19.81, 0.98 | 53.86 to 52.49, 0.97 |
+| clear | 1.96 to 2.35, 1.20 | 8.83 to 9.38, 1.06 | 45.53 to 49.20, 1.08 |
+| dispatch | 68.89 to 73.50, 1.07 | 142.32 to 141.34, 0.99 | 414.90 to 398.09, 0.96 |
+| reprice | 0.31 to 0.28, 0.90 | 0.57 to 0.49, 0.86 | 1.24 to 1.01, 0.81 |
+| distribute | 1.11 to 1.05, 0.95 | 1.40 to 1.57, 1.12 | 2.01 to 2.52, **1.26** |
+
+`clear` at 10 goods is within before rounding (1.199). Peak memory of the flatness run is 3.1 GB.
+The bench rows are in `~/ceteris-logs/p3-speed/history.csv` on the Mac, not in the committed history.
+
 ## CI pack (gate items 1 to 3)
 
 Run 2026-11-30 on main 46e53b4 with the `p3_gate_ci` test of this report's PR, Linux cloud host
