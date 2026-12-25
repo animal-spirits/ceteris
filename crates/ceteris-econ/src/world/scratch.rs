@@ -116,6 +116,9 @@ pub struct Scratch<T: Real = f64> {
     /// without the input cap (its employment where no cap binds in its province); E3 orders
     /// those inputs on the output at that employment (ADR 0266).
     pub short: Vec<u64>,
+    /// Per market, the output its enterprises would make if they could sell it over what they make; empty without
+    /// `section.output_target` (RFC 0621).
+    pub spare: Vec<f64>,
     pub notional: Vec<T>,
     /// Per country, this tick's multipliers of A and of L0 from the initial drift
     /// (`systems::drift`, ADR 0103), set at E0; 1 until then.
@@ -198,6 +201,7 @@ impl Scratch {
             dispatch_due: vec![0.0; n_traded],
             dispatch_scale: vec![0.0; n_traded],
             short: vec![0; n_ent],
+            spare: Vec::new(),
             notional: vec![0.0; n_ent],
             drift: vec![[1.0; 2]; nc],
             lost_loans: Vec::new(),
@@ -266,6 +270,7 @@ impl Scratch<f64> {
             dispatch_due: c(&self.dispatch_due),
             dispatch_scale: c(&self.dispatch_scale),
             short: self.short.clone(),
+            spare: self.spare.clone(),
             notional: c(&self.notional),
             drift: self.drift.clone(),
             lost_loans: self.lost_loans.clone(),

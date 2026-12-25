@@ -178,11 +178,24 @@ fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64>
 /// T4: the stock-flow price rule with expected inflation on every active market (cells
 /// without a market keep their price, which nothing reads), then the update of expected
 /// inflation from the world price index (ADR 0019). Under fixed prices nothing reprices and
-/// pi^e is not updated (ADR 0911).
+/// pi^e is not updated (ADR 0911). With `section.output_target` on the rule reads, for the supply, what enterprises would
+/// make if they could sell it, so idle capacity lowers prices as unsold goods do (RFC 0621).
 pub fn reprice(w: &mut EconWorld) {
     if w.params.fixed_prices {
         return;
     }
+    if w.scratch.spare.is_empty() {
+        return reprice_at(w);
+    }
+    let made = w.markets.supply.clone();
+    for (q, spare) in w.markets.supply.iter_mut().zip(&w.scratch.spare) {
+        *q *= spare;
+    }
+    reprice_at(w);
+    w.markets.supply = made;
+}
+
+fn reprice_at(w: &mut EconWorld) {
     if let Some(a) = w.trade.anchor {
         let nominal = anchor_nominal(w, &a);
         let rate = province_rates(&w.currencies, &w.inputs);

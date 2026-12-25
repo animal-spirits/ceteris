@@ -35,7 +35,7 @@ L is effective labour by education level; T is land (agriculture) or resource de
 ### 7.3 Enterprise behaviour (monthly)
 
 1. Forecast demand with the heuristic expectation rules of Section 12.
-2. Set an output target from forecast demand and an inventory-coverage rule (as in data-driven ABMs such as Assenza-Delli Gatti-Grazzini 2015 and Poledna et al. 2023).
+2. Set an output target from forecast demand and an inventory-coverage rule (as in data-driven ABMs such as Assenza-Delli Gatti-Grazzini 2015 and Poledna et al. 2023). With `section.output_target` on (off by default, ADR 1093) an enterprise hires for the lesser of the output that pays best at the posted price and `o + n (S* - S)`, at least 0: `o` the orders it expects at its market, closing P226 of the news in a quarter, `S*` its stock target at them and `n` the monthly rate that closes P261 = 35% of a gap in a quarter. Off, the price alone sets the target.
 3. Post vacancies or lay off; a province matching function pairs vacancies with job seekers by education.
 4. Buy inputs at province prices; shortfalls cap output, so rationing propagates through the input-output network (the supply-chain mechanism behind 2021-22 shortages).
 5. Sell output at the province market price; profits go to owners.

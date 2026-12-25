@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: enterprises that produce what they expect to sell (RFC 0621, #1839)
+
+- `section.output_target` keeps an enterprise from hiring for more than the orders it expects and the stock it wants. Falls in demand now cost output and jobs, not prices alone, and idle capacity lowers prices. Off by default.
+
 ### Changed: investment answers its cost within years (RFC 0619, #1837)
 
 - With `section.investment_rule` on, enterprises order the change in the capital they want over about two years, as the study behind the rule measures it, where they left it to follow as capital wears out. A dearer loan or a fall in sales now cuts investment more at first and as much as before in the end. Loan rates follow the policy rate in part, as long yields do. Snapshots of runs with the rule on from earlier builds are refused.

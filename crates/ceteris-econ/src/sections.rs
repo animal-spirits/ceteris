@@ -45,6 +45,8 @@
 //! `section.investment_rule`. It is refused by name on a world without a `Services` good, whose
 //! enterprises own the homes.
 //!
+//! `section.output_target` keeps enterprises from making more than they expect to sell ([`crate::output_target`], RFC 0621).
+//!
 //! `section.risk_appetite` switches on the premium that lenders everywhere ask ([`crate::risk`], RFC 0620) over
 //! `section.investment_rule`.
 //!
@@ -327,6 +329,12 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     missing: "`Services` good".into(),
                 })?;
             w.open_housing(services);
+            Ok(())
+        }
+        "output_target" => {
+            if on && w.forecasts.is_none() {
+                w.forecasts = Some(crate::output_target::Forecasts::default());
+            }
             Ok(())
         }
         "risk_appetite" => {

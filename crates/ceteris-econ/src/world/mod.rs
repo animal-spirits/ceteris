@@ -347,6 +347,8 @@ pub struct EconWorld<T: Real = f64> {
     pub housing: Option<crate::housing::Housing>,
     /// What lenders everywhere ask on top of expected losses (system 238, RFC 0620); `None` with `section.risk_appetite` off.
     pub risk: Option<crate::risk::Risk>,
+    /// What each market expects to sell, while `section.output_target` is on (RFC 0621).
+    pub forecasts: Option<crate::output_target::Forecasts>,
     /// Whether enterprises refill their stock of local goods over months, not in one (RFC 0602,
     /// `section.local_refill`).
     pub gradual_refill: bool,
