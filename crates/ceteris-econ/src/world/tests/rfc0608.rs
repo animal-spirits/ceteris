@@ -149,3 +149,35 @@ fn a_run_survives_a_snapshot() {
     let (_, back) = round_trip(&w);
     assert_eq!(back.banks, w.banks);
 }
+
+/// Branches share the events of a hazard that no edit touches: country 0's banks are run in the same months whether or not
+/// country 1's banks are weak too, and only the branch with both weak has runs there (ADR 0242).
+#[test]
+fn branches_share_events_of_untouched_hazards() {
+    let mut there = 0;
+    for seed in 0..12 {
+        let events = |both: bool| {
+            let mut w = weak();
+            if both {
+                lose(&mut w, 1, 40);
+            }
+            let mut sim = Sim::new(w, crate::systems::schedule(), Seed(seed));
+            for _ in 0..12 {
+                sim.step().unwrap_or_else(|v| panic!("{v}"));
+            }
+            let of = |c: u32| {
+                let log = sim.world().events().events();
+                (log.iter()
+                    .filter(|e| e.kind == BANK_RUN && e.subject.0 == c))
+                .map(|e| (e.tick, e.value.to_bits()))
+                .collect::<Vec<_>>()
+            };
+            (of(0), of(1))
+        };
+        let (one, two) = (events(false), events(true));
+        assert_eq!(one.0, two.0);
+        assert!(one.1.is_empty());
+        there += two.1.len();
+    }
+    assert!(there > 0);
+}

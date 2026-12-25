@@ -4,7 +4,7 @@
     python3 -I scripts/estimate_default_hazard.py <cache folder>
 
 Onset: a year from 1990 to 2010 whose stock in default is positive after a zero year (BoC-BoE Sovereign Default
-Database, sheet Data_2024.csv). Covariates of the year before: the World Bank's fiscal space database, and the part of the
+Database, the sheet with the most country-years). Covariates of the year before: the World Bank's fiscal space database, and the part of the
 years since 1960 with a stock in default. Prints counts, coefficients and standard errors by country, no country's data.
 Standard library only.
 """
@@ -114,32 +114,56 @@ def panel(book, sheet):
     return values, codes
 
 
-def defaults(book, sheet="Data_2024.csv"):
-    """{(country, year): stock in default} from the database's long sheet."""
-    header, stock, repeated = None, {}, 0
-    for row in book.rows(sheet):
-        if header is None:
-            lower = {c: t.lower() for c, t in row.items()}
-            if "year" not in lower.values():
-                continue
-            header = lower
-            print("columns:", " | ".join(header.values()))
-            year = next(c for c, t in header.items() if t == "year")
-            country = next(c for c, t in header.items() if "country" in t or "debtor" in t or t == "name")
-            total = next(c for c, t in header.items() if "total" in t)
-            print(f"read: {header[country]} | {header[year]} | {header[total]}")
-            continue
-        when = number(row.get(year))
-        if when is None or country not in row:
-            continue
-        key = plain(row[country]), int(when)
-        repeated += key in stock
-        stock[key] = stock.get(key, 0.0) + (number(row.get(total)) or 0.0)
-    if header is None:
-        sys.exit("no header row with a year column")
-    if repeated:
-        print(f"{repeated} rows repeat a country and year and are summed")
-    return stock
+def read_sheet(rows, known):
+    """{(country, year): amount} of a long sheet whose columns are told by what they hold, and a line on how it was read.
+
+    The country column has the most names in `known`; the year column has the most years, the first of equals. The amount is
+    the column headed "total" or, without one, the sum of the columns of numbers that vary within a country, which is
+    positive where a total is.
+    """
+    columns, heads = {}, {}
+    for r, row in enumerate(rows):
+        for c, text in row.items():
+            columns.setdefault(c, {})[r] = text
+            if number(text) is None and r < 10:
+                heads.setdefault(c, text.lower())
+    described = " | ".join(f"{c}: {heads.get(c, '-')[:40]}" for c in sorted(columns)[:40])
+    names = {c: sum(plain(t) in known for t in cells.values()) for c, cells in columns.items()}
+    numbers = {c: {r: number(t) for r, t in cells.items() if number(t) is not None} for c, cells in columns.items()}
+    years = {c: sum(1960 <= v <= 2024 and v == int(v) for v in cells.values()) for c, cells in numbers.items()}
+    country, year = (max(sorted(d), key=d.get, default=None) for d in (names, years))
+    if country is None or not names[country] or years[year] < names[country] / 2:
+        return {}, f"no countries by year; columns {described}"
+    place = {r: plain(t) for r, t in columns[country].items() if r in numbers[year]}
+    total = [c for c in numbers if "total" in heads.get(c, "") and numbers[c]]
+    if not total:
+        for c, cells in numbers.items():
+            seen = {}
+            for r, name in place.items():
+                seen.setdefault(name, set()).add(cells.get(r, 0.0))
+            year_like = years[c] > len(cells) / 2 and years[c] > names[country] / 2
+            if not year_like and any(len(v) > 1 for v in seen.values()):
+                total.append(c)
+    else:
+        total = total[:1]
+    stock = {}
+    for r, name in place.items():
+        key = name, int(numbers[year][r])
+        stock[key] = stock.get(key, 0.0) + sum(numbers[c].get(r, 0.0) for c in total)
+    return stock, f"country {country}, year {year}, amount {total}, {len(stock)} country-years; columns {described}"
+
+
+def defaults(sheets, known):
+    """{(country, year): stock in default} from the sheet with the most country-years of the countries in `known`."""
+    best = {}
+    for name, rows in sheets:
+        stock, how = read_sheet(rows, known)
+        print(f"sheet {name}: {how}")
+        if sum(c in known for c, _ in stock) > sum(c in known for c, _ in best):
+            best = stock
+    if not best:
+        sys.exit("no sheet lists countries by year")
+    return best
 
 
 def solve(a, b):
@@ -218,11 +242,11 @@ def main(cache):
     space, database = find("Fiscal-space-data.xlsx"), find("boc-boe-database.xlsx")
     for row in space.rows("Variable_List"):
         print("  ", " | ".join(row.values())[:160])
-    stock = defaults(database)
     series, codes = {}, {}
     for sheet in ["ggdy", "dfggd", "fby", "fxsovsh", "xtdebtres", "stdebtres"]:
         series[sheet], names = panel(space, sheet)
         codes |= names
+    stock = defaults(((name, database.rows(name)) for name in database.sheets), codes.keys())
     countries = {c for c, _ in stock}
     print(f"\n{len(countries)} countries in the default database, {len(countries & codes.keys())} of them matched")
     print("not matched:", ", ".join(sorted(countries - codes.keys())))

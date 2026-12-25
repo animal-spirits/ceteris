@@ -108,7 +108,7 @@ P3's and P4's constraints carry over (determinism at 1, 3 and all threads with `
 
 - [ ] **G1** Sovereign debt, default hazard, spreads from debt and stress, IMF lending into arrears under conditionality. Test: `spreads_respond_to_debt_and_stress` (gate item 4).
 - [ ] **G2** Creditor classes, restructuring by bargaining on capacity to pay with holdouts reduced by collective action clauses, market exclusion with a reputation period (P175, P176). Tests: `haircut_distribution_and_default_durations_within_tolerance_of_cruces_trebesch`; `larger_haircuts_give_deeper_post_default_losses`.
-- [ ] **G3** Capital flows, reserves, the global financial cycle, the dollar and capital controls (9.5, 9.12). Test: `flows_off_equals_status_quo`; `current_account_and_financial_account_close_each_tick`.
+- [ ] **G3** Capital flows, reserves, the global financial cycle, the dollar and capital controls (9.5, 9.12). Test: `flows_off_equals_status_quo`; `current_account_and_financial_account_close_each_tick`. Risk appetite is built (RFC 0620); the rest waits.
 
 ## Branch H: `p5/hank-reference` (ADR 0025, #218)
 

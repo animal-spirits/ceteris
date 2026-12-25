@@ -94,17 +94,19 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
 14. `settlement` (229): settlement-class counts follow the cohort totals per province.
 15. `monetary` (230): each central bank's policy rate from its currency area's price level and output gap, with
     hazard-driven regime switches.
-16. `fx` (231): the exchange-rate rule of the external-balance closure (ADR 0228).
-17. `fiscal` (232): taxes on wage income, payroll and spending, the money set aside for next month's
+16. `risk_appetite` (238): the world price of risk, one autoregressive series drawn each month and moved by
+    surprises of the policy rate at the centre (RFC 0620; off by default).
+17. `fx` (231): the exchange-rate rule of the external-balance closure (ADR 0228).
+18. `fiscal` (232): taxes on wage income, payroll and spending, the money set aside for next month's
     government purchases, transfers and interest; deficits are debt on the government account.
-18. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278).
-19. `investment` (234): advances the capital pipelines.
-20. `housing` (236): each province's stock of homes and their price (RFC 0611).
-21. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order
+19. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278).
+20. `investment` (234): advances the capital pipelines.
+21. `housing` (236): each province's stock of homes and their price (RFC 0611).
+22. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order
     rule's refresh of the next quarter's orders.
-22. `firms` (244): firms' return and failures each month, and each quarter the entry and exit of
+23. `firms` (244): firms' return and failures each month, and each quarter the entry and exit of
     firms in every enterprise.
-23. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
+24. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
     where it arose.
 
 Interventions and replay tapes are applied before the systems of their tick (spec 4.4, step 1;

@@ -19,7 +19,7 @@ use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_run::ensemble::register_priors;
 
-/// Members 0 to `MEMBERS` (4) for `YEARS` (20) with banks, homes and firms that open and close.
+/// Members 0 to `MEMBERS` (4) for `YEARS` (20) with banks, homes, risk appetite and firms that open and close.
 #[test]
 #[ignore = "minutes; the P5b gate's report (#217)"]
 fn crises_start_as_often_as_in_the_data() {
@@ -42,7 +42,12 @@ fn crises_start_as_often_as_in_the_data() {
     let run = |member: u64| {
         let base = (EconParams::default(), inputs.trade_params());
         let mut sim = member_sim(&inputs, &base, &register_priors(), member).unwrap();
-        let more = ["section.banks", "section.entry_exit", "section.housing"];
+        let more = [
+            "section.banks",
+            "section.entry_exit",
+            "section.housing",
+            "section.risk_appetite",
+        ];
         for s in SECTIONS.iter().chain(&more) {
             switch(sim.world_mut(), s, 1.0).unwrap();
         }

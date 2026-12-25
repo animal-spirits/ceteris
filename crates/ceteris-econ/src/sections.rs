@@ -45,6 +45,9 @@
 //! `section.investment_rule`. It is refused by name on a world without a `Services` good, whose
 //! enterprises own the homes.
 //!
+//! `section.risk_appetite` switches on the premium that lenders everywhere ask ([`crate::risk`], RFC 0620) over
+//! `section.investment_rule`.
+//!
 //! `section.markdowns` lets sellers with far more stock than they need cut its price until it clears
 //! ([`ceteris_trade::market::MARKDOWN`], RFC 0592).
 //!
@@ -324,6 +327,19 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     missing: "`Services` good".into(),
                 })?;
             w.open_housing(services);
+            Ok(())
+        }
+        "risk_appetite" => {
+            if !on || w.risk.is_some() {
+                return Ok(());
+            }
+            if !w.capital.as_ref().is_some_and(|c| c.rule.is_some()) {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.investment_rule".into(),
+                });
+            }
+            w.open_risk_appetite();
             Ok(())
         }
         "markdowns" => {
