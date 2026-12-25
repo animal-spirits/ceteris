@@ -102,11 +102,12 @@ fn banks_at_their_minimum_capital_do_not_lend() {
     for a in 0..poor.equity.len() {
         poor.equity[a] = (poor.loans[a] as f64 * MINIMUM) as i128;
     }
-    assert_eq!(full.lend(10_000, 0, 0).0, 10_000);
+    assert_eq!(full.lend(10_000, 0).0, 10_000);
     let kept = poor.account();
-    assert!(poor.lend(10_000, 0, 0).0 < 10);
+    assert!(poor.lend(10_000, 0).0 < 10);
     // what is paid back can be lent again
-    let (again, _) = poor.lend(10_000, 5_000, 0);
+    poor.repay(5_000, 0);
+    let (again, _) = poor.lend(10_000, 0);
     assert!((4_000..=5_000).contains(&again), "{again}");
     assert_eq!(poor.account(), kept);
     for (l, e) in poor.loans.iter().zip(&poor.equity) {

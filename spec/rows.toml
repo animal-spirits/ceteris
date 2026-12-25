@@ -6316,3 +6316,39 @@ rows = "1060"
 topic = "[A hard peg takes its anchor's rate and is defended from reserves alone: the unused defence premium is removed, since rate rises show no systematic link with the outcome of attacks (Kraay 2003) and their longer effect is expected depreciation (Drazen and Hubrich 2006) (#1321)](../rfcs/0607-no-defence-premium.md)"
 sections = "9.2"
 status = "accepted"
+
+[[entry]]
+rows = "1061"
+topic = "[Only weak banks are run: a bank may lose depositors while its capital ratio, net of the bad loans it has rolled over, is P232 = 36% or more below its target, what bank equity had lost when panics began in 46 countries (Baron, Verner and Xiong 2021), and not while its central bank still funds the last run (#575)](../rfcs/0608-runs-on-weak-banks.md)"
+sections = "9.3, 9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1062"
+topic = "[A country's weak banks are run together with chance P233 = 0.24 a year, one draw a month for the country on a stream of its own (econ kind 0x5202), since 34 of 143 crashes of a country's bank equity came with a panic; the event log records each bank that is run (#575)](../rfcs/0608-runs-on-weak-banks.md)"
+sections = "9.11, 14.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1063"
+topic = "[A run takes P234 = 19.2% of the bank's deposits (Jamilov, Koenig, Mueller and Saidi 2024) and the central bank lends the bank as much, so households hold the central bank's money and no ledger account moves; amends ADR 1041 (#575)](../rfcs/0608-runs-on-weak-banks.md)"
+sections = "9.1, 9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1064"
+topic = "[Until its loans have shrunk by what its central bank lent, a bank that was run makes no new loan and renews none that matures, one part in P235 = 12.8 a month, the 389 days to maturity of United States business loans in 2000; the enterprises pay in proportion to what they owe (#575)](../rfcs/0608-runs-on-weak-banks.md)"
+sections = "7.4, 9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1067"
+topic = "[A scenario sets a country's capital buffer with the Policy edit capital_buffer.<country>: points added to the capital ratio its banks aim for, standing until set again and releasable to 0; the 8% minimum stays (#575)](../rfcs/0610-capital-buffer.md)"
+sections = "9.11, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1068"
+topic = "[A bank's loan premium is P222 times the larger of the capital it lacks and its country's buffer, so a higher requirement goes on costing borrowers once it is met, as in P222's source; extends ADR 1028 (#575)](../rfcs/0610-capital-buffer.md)"
+sections = "9.11"
+status = "accepted"

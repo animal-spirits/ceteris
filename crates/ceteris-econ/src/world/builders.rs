@@ -272,9 +272,9 @@ impl EconWorld {
     }
 
     /// Whether a section that writes the event log is on (RFC 0509): today the monetary
-    /// section with its regime hazards. The snapshot carries the log while this holds.
+    /// section with its regime hazards and the banks, for the runs on them (RFC 0608). The snapshot carries the log while this holds.
     pub fn logging(&self) -> bool {
-        self.monetary.as_ref().is_some_and(|m| m.hazards.is_some())
+        self.banks.is_some() || self.monetary.as_ref().is_some_and(|m| m.hazards.is_some())
     }
 
     /// The event log (spec 4.1): every discrete decision of the run so far, in the order taken.

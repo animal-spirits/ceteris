@@ -90,7 +90,7 @@ fn idle_money_goes_back_to_depositors() {
         b.loans[a] -= b.loans[a] / 100;
     }
     let deposits: i128 = b.deposits.iter().sum();
-    let (lent, back) = b.lend(0, 0, 0);
+    let (lent, back) = b.lend(0, 0);
     assert_eq!(lent, 0);
     assert!((back - start - 10_000).abs() <= 5, "{back}");
     assert_eq!(b.deposits.iter().sum::<i128>(), deposits - back);
