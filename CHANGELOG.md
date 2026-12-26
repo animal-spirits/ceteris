@@ -66,6 +66,14 @@
 
 - The local goods of a province, the wage check and the monthly goods totals take much less time. No result changes: state hashes are the same.
 
+### Added: the P3 gate passes (#171)
+
+- Antonio passed it on 25 December 2026, on the full pack, with two known limits. The figures are in `tests/perf/p3-gate.md`.
+
+### Changed: payouts to owners run faster (#1832)
+
+- Companies' payments into the profit pools and the loss write-off take about a sixth less time at 45 goods, and clearing the markets does a little less work. No result changes: state hashes are the same.
+
 ### Changed: shipping, pricing and payouts run faster (#1473)
 
 - Each good's crossings between countries are stored by field and share what no good changes, and the pricing and payout steps do less work per market and payment. No result changes: state hashes are the same.

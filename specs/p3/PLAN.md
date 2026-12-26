@@ -12,6 +12,8 @@
 4. The 0234 flatness gate: median tick time over years 96 to 100 within 25% of years 1 to 5, decade row counts within each table's 0236 bound.
 5. spec/21 section 21.2 done: invariants over 100 years, budgets (19.2 as restated by 0235), the 20% regression gate.
 
+**Passed by Antonio on 25 December 2026** (#171), with two known limits: `distribute` at 45 goods at 1.26 times its baseline against 1.2, and China's output effect 27% above the reference ten years after the tariff. Evidence: `tests/perf/p3-gate.md`.
+
 **Starts from:** main after pre-P3 ends (B8 and C6 recalibrated, D1 and D2 snapshots across interventions and parameters as state, the benchmark rerun passed). Lanes are Branch L here (ADR 0288), no longer a pre-P3 item. The native app shell (ADR 0088 stages 1 and 2, `specs/app`) is a separate track; the P3 app tasks (Branch W) start once its exit criteria pass.
 
 **Spec:** new `specs/workbench/SPEC.md` (state, edit vocabulary, store, invariants, bounds), `specs/core/SPEC.md` (hazard draws, chunk store), `specs/econ/SPEC.md` and `specs/trade/SPEC.md` (edit targets, ADR 0027), `specs/app/SPEC.md` (P3 views). spec/14, 19 (19.2, 19.4) and 21; ADRs 0002, 0024, 0027, 0049, 0087, 0116, 0128, 0137, 0143, 0155, 0188, 0197, 0207, 0211, 0212, 0234, 0235, 0236, 0241.
@@ -224,13 +226,13 @@ W1 to W4 are the views the gate names. W5 and W6 belong to the lab-UI track afte
 
 ### Task J1: Golden scenario and 100-year run
 
-- [ ] `tests/golden/p3-workbench.txt`: the fixture scenario with a fork, a tariff edit, an edit by query and a 4-member ensemble; state hashes per branch and member. Full pack: 100 years, invariants hold, budgets met.
-  - CI pack, 2026-11-30 (#205): gate items 1 and 2 pass in `crates/ceteris-calibrate/tests/p3_gate_ci.rs`, run by `scripts/pack-ci.sh`; report `tests/perf/p3-gate.md`. The fixture golden is the golden scenario; the calibrated CI pack has none (its hashes move with calibration). The 100-year full-pack run is owner-side.
+- [x] `tests/golden/p3-workbench.txt`: the fixture scenario with a fork, a tariff edit, an edit by query and a 4-member ensemble; state hashes per branch and member. Full pack: 100 years, invariants hold, budgets met.
+  - CI pack, 2026-11-30 (#205): gate items 1 and 2 pass in `crates/ceteris-calibrate/tests/p3_gate_ci.rs`, run by `scripts/pack-ci.sh`; report `tests/perf/p3-gate.md`. The fixture golden is the golden scenario; the calibrated CI pack has none (its hashes move with calibration). The 100-year full-pack run passed on the Mac on 2026-12-25, with every budget met.
 
 ### Task J2: The tariff experiment
 
-- [ ] Full pack, K = 32: baseline and a branch with US +25% on manufactured imports from China at month 24. Paired effects under CRN and under independent seeds (members of the branch take seeds K+1 to 2K); CRN intervals narrower on every declared outcome. Long-run effect compared with the `ceteris-reference` counterfactual (C4). Report in `tests/perf/p3-gate.md`.
-  - CI pack, K = 8, horizon month 48, 2026-11-30 (#205): CRN narrower on all four declared outcomes (`tests/perf/p3-gate.md`). Full pack at K = 32 and the C4 comparison are owner-side.
+- [x] Full pack, K = 32: baseline and a branch with US +25% on manufactured imports from China at month 24. Paired effects under CRN and under independent seeds (members of the branch take seeds K+1 to 2K); CRN intervals narrower on every declared outcome. Long-run effect compared with the `ceteris-reference` counterfactual (C4). Report in `tests/perf/p3-gate.md`.
+  - CI pack, K = 8, horizon month 48, 2026-11-30 (#205): CRN narrower on all four declared outcomes (`tests/perf/p3-gate.md`). The full pack at K = 32 and the C4 comparison passed on the Mac on 2026-12-25.
 
 ### Task J3: Close
 
