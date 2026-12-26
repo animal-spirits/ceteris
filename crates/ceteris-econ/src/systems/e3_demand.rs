@@ -69,6 +69,17 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .map(|c| w.fiscal.as_ref().map_or([0.0; 2], |g| g.taken(c)))
         .collect();
     let taken = |k: usize| taken[inp.country_of(inp.pops.province[k] as usize)];
+    // the money households hold in 2000 beyond a month's spending (RFC 0634)
+    if let Some(c) = w.consumption.as_mut().filter(|c| !c.started) {
+        for k in 0..n_pops {
+            let kept = lay.kept(inp, k, firms_invest, taken(k));
+            let held = c.open(k, w.ledger.money(acc.pop[k]), kept);
+            let country = inp.country_of(inp.pops.province[k] as usize);
+            let mint = (w.currencies.as_ref()).map_or(acc.mint, |x| x.mint_of(country));
+            w.ledger
+                .transfer(crate::world::MINT, mint, acc.pop[k], held);
+        }
+    }
     // the consumption rule's spending per pop (RFC 0480); off, each pop spends its balance
     let budget: Option<Vec<f64>> = w.consumption.as_mut().map(|c| {
         let b = (0..n_pops)

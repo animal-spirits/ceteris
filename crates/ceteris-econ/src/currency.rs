@@ -226,6 +226,11 @@ impl Currencies {
         to_numeraire_wide(ledger.money_wide(self.reserve[self.of_country[k] as usize]))
     }
 
+    /// The account that creates country `k`'s money.
+    pub fn mint_of(&self, k: usize) -> AccountId {
+        self.mint[self.of_country[k] as usize]
+    }
+
     /// Sum of the balances of each currency's accounts; zero for every currency while payments
     /// stay in their own currency (RFC 0366, Invariants).
     pub fn balances(&self, ledger: &Ledger) -> Vec<i128> {

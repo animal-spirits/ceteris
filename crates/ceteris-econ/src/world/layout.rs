@@ -265,12 +265,16 @@ impl Layout {
         firms_invest: bool,
         taken: [f64; 2],
     ) -> f64 {
+        spend / (1.0 - self.kept(inp, k, firms_invest, taken))
+    }
+
+    /// The part of what pop `k` is given that it keeps with `firms_invest`: its investment share. `taken` as above.
+    pub fn kept(&self, inp: &EconInputs, k: usize, firms_invest: bool, taken: [f64; 2]) -> f64 {
         let w = &self.pigl[inp.country_of(inp.pops.province[k] as usize)];
         if firms_invest && !w.gov.is_empty() {
-            let own = w.own_share(taken);
-            spend * own / (own - (1.0 - taken[1]) * w.inv.iter().sum::<f64>())
+            (1.0 - taken[1]) * w.inv.iter().sum::<f64>() / w.own_share(taken)
         } else {
-            spend
+            0.0
         }
     }
 
