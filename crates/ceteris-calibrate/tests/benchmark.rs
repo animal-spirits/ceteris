@@ -829,6 +829,12 @@ fn run(pack: &Path, file: &str) -> Result<Outcome, String> {
     benchmark::run(pack, &shocks(pack, file)?, TICKS, anchor())
 }
 
+/// Every crossing's tau times 1.1, which several cases read.
+fn dearer_borders(pack: &Path) -> &'static Outcome {
+    static RUN: OnceLock<Outcome> = OnceLock::new();
+    RUN.get_or_init(|| run(pack, "border-1.1.shocks").unwrap())
+}
+
 fn shocks(pack: &Path, file: &str) -> Result<Vec<Shock>, String> {
     let text = std::fs::read_to_string(data(file)).unwrap();
     shock::parse(&text, codes(pack), benchmark::n_goods(pack)?)
@@ -915,8 +921,8 @@ fn base_scorability_is_reported_per_price_rule() {
 fn japan_loses_from_costlier_borders() {
     let Some(pack) = pack() else { return };
     let base = base(&pack);
-    let shocked = run(&pack, "border-1.1.shocks").unwrap();
-    let w = benchmark::welfare(base, &shocked);
+    let shocked = dearer_borders(&pack);
+    let w = benchmark::welfare(base, shocked);
     let jpn = w[country(&pack, "JPN")];
     eprintln!(
         "border x1.1: JPN {jpn:e}, GBR {:e}, EU27 {:e}; base max |dlnp| {:e}, shocked {:e}",
@@ -926,6 +932,29 @@ fn japan_loses_from_costlier_borders() {
         shocked.max_dlnp_last
     );
     assert!(jpn < 0.0, "JPN welfare {jpn}");
+}
+
+/// How far the CI pack's value lay above or below the full pack's, at most, over the six settings of #588 (ADR 0372).
+const JPN_GAP: f64 = 0.001753;
+const EU27_GAP: f64 = 0.006931;
+
+/// The moments that the CI pack predicts for the full pack in every setting of #588, against their RFC 0350 bands widened by
+/// that gap (ADR 0372): `scripts/pack-ci.sh` fails a pull request on these and on the pack's goldens, and reports the rest.
+#[test]
+#[ignore = "pack-gated solver run; CI pack job"]
+fn moments_validated_on_the_ci_pack_hold() {
+    let Some(pack) = pack() else { return };
+    let (base, shocked) = (base(&pack), dearer_borders(&pack));
+    let w = benchmark::welfare(base, shocked);
+    let (jpn, eu) = (w[country(&pack, "JPN")], eu27(&pack, base, &w));
+    let (wrong, ..) = acr_stats(&acr_pairs(&pack, base, shocked));
+    eprintln!("border x1.1: JPN {jpn:e}, EU27 {eu:e}, {wrong} countries of the wrong sign");
+    assert!(band("F3").contains(jpn - JPN_GAP), "JPN welfare {jpn}");
+    assert!(band("F3").contains(eu - EU27_GAP), "EU27 welfare {eu}");
+    assert!(
+        band("G3_wrong_sign").contains(wrong as f64),
+        "{wrong} countries of the wrong sign"
+    );
 }
 
 #[test]
@@ -1062,6 +1091,18 @@ fn openness_within_1_5_of_icio() {
     );
 }
 
+/// The pairs that ADR 0268 grades: province-weighted welfare and province-graded input-output ACR.
+fn acr_pairs(pack: &Path, base: &Outcome, shocked: &Outcome) -> Vec<(f64, f64)> {
+    let (_, _, icio) = openness_groups(pack);
+    let world = benchmark::world(pack, &[], anchor()).unwrap();
+    let theta: [f64; N_GOODS] = std::array::from_fn(|g| world.kernel().theta(g));
+    graded(
+        &icio,
+        &benchmark::welfare_province(base, shocked),
+        &benchmark::acr_io_province(base, shocked, &theta, &world.inputs().countries.io),
+    )
+}
+
 /// ADR 0207 criterion 2 as ADR 0268 grades it (frozen for C7): under every crossing tau x 1.1,
 /// the model's province-weighted welfare against the province-graded input-output ACR over the
 /// ICIO countries with |ACR| above 1e-4: every sign agrees, the median ratio is in [0.8, 1.25]
@@ -1069,17 +1110,7 @@ fn openness_within_1_5_of_icio() {
 #[test]
 fn acr_formula_holds_under_costlier_borders() {
     let Some(pack) = pack() else { return };
-    let base = base(&pack);
-    let (_, _, icio) = openness_groups(&pack);
-    let world = benchmark::world(&pack, &[], anchor()).unwrap();
-    let theta: [f64; N_GOODS] = std::array::from_fn(|g| world.kernel().theta(g));
-    let io = &world.inputs().countries.io;
-    let shocked = run(&pack, "border-1.1.shocks").unwrap();
-    let pairs = graded(
-        &icio,
-        &benchmark::welfare_province(base, &shocked),
-        &benchmark::acr_io_province(base, &shocked, &theta, io),
-    );
+    let pairs = acr_pairs(&pack, base(&pack), dearer_borders(&pack));
     let (wrong, [p10, median, p90], corr) = acr_stats(&pairs);
     eprintln!(
         "ACR x1.1 province: {} countries, {wrong} of the wrong sign, median {median:e} \
@@ -1136,14 +1167,14 @@ fn benchmark_cases_are_reported() {
         base.max_dlnp_last
     );
 
-    let shocked = run(&pack, "border-1.1.shocks").unwrap();
-    let w = benchmark::welfare(base, &shocked);
-    let w_province = benchmark::welfare_province(base, &shocked);
-    let io_country = benchmark::acr_io(base, &shocked, &theta, io);
-    let io_province = benchmark::acr_io_province(base, &shocked, &theta, io);
+    let shocked = dearer_borders(&pack);
+    let w = benchmark::welfare(base, shocked);
+    let w_province = benchmark::welfare_province(base, shocked);
+    let io_country = benchmark::acr_io(base, shocked, &theta, io);
+    let io_province = benchmark::acr_io_province(base, shocked, &theta, io);
     eprintln!("ACR x1.1: max |dlnp| {:e}", shocked.max_dlnp_last);
     for (name, w, a) in [
-        ("plain", &w, benchmark::acr(base, &shocked, &theta)),
+        ("plain", &w, benchmark::acr(base, shocked, &theta)),
         ("input-output", &w, io_country.clone()),
         ("province", &w_province, io_province.clone()),
     ] {
