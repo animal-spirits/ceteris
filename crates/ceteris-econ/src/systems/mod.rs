@@ -124,6 +124,15 @@ pub fn schedule() -> Schedule<EconWorld> {
     let mut systems: Vec<SystemDef<EconWorld>> = econ_systems()
         .into_iter()
         .map(|s| {
+            if s.id == LABOUR {
+                return def(LABOUR.0, s.name, |w: &mut EconWorld, ctx| {
+                    if w.params.clearing_prices {
+                        w.scratch.clearing = crate::clearing::clear_prices(w);
+                    }
+                    labour(w);
+                    crate::channels::after_labour(w, ctx.tick)
+                });
+            }
             if s.id != REPRICE {
                 return s;
             }
@@ -171,6 +180,9 @@ pub fn schedule() -> Schedule<EconWorld> {
 /// [`reprice_rule`].
 const REPRICE: SystemId = SystemId(208);
 
+/// E1's system id: with clearing prices the release schedule finds the month's prices just before it.
+const LABOUR: SystemId = SystemId(202);
+
 /// Systems 201 to 209 (E0 to E4) in their order, on any number type, with T4 by
 /// [`reprice_rule`]. [`schedule`] runs them with T4 by [`reprice`], and [`gradient_tick`] as
 /// they are.
@@ -194,7 +206,7 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
             drift(w, ctx.tick);
             deliver(w)
         }),
-        def(202, "labour", |w, ctx| {
+        def(LABOUR.0, "labour", |w, ctx| {
             labour(w);
             crate::channels::after_labour(w, ctx.tick)
         }),

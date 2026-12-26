@@ -185,6 +185,9 @@ pub fn reprice(w: &mut EconWorld) {
     if w.params.fixed_prices {
         return;
     }
+    if w.params.clearing_prices {
+        return w.update_expectation();
+    }
     if w.scratch.spare.is_empty() {
         return reprice_at(w);
     }

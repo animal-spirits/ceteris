@@ -10,7 +10,7 @@ The largest risk is not technical but epistemic: a model this rich can reproduce
 | Sensitive real-world content: real states, ethnic groups and ongoing conflicts in an open-source simulator | High | Neutral mechanistic modeling, generic party names, documented sources, outputs framed as distributions not predictions, no editorializing UI text |
 | Trade solver misses the laptop budget at province level | Medium | One gravity normalization per tick (ADR 0016), gateway-factorized kernel, tunable gateway counts, Metal fallback |
 | Open-ended runs drift or explode (debt spirals, price drift, demographic collapse) | Medium | Stabilizing policy rules, stability tests to 2150, balanced-growth checks in CI |
-| Numerical instability (price oscillation, bank-run cascades) | Medium | Clipped adjustments, stability tests on adjustment speeds, Walrasian fallback switch |
+| Numerical instability (price oscillation, bank-run cascades) | Medium | Clipped adjustments, stability tests on adjustment speeds, clearing prices as a switch (S01) |
 | Railroading toward known post-2000 history | Medium | Calendar-blind default runs: events come from hazards on simulated state; history enters only as optional replay (ADRs 0241, 0242); LLM tier deferred |
 | Dataset licences restrict redistribution | Medium | Bundle-or-fetch policy, licence manifest, P0 audit |
 | Determinism broken by parallelism or library updates | Medium | Fixed reductions, pinned toolchains, hash checks in CI |

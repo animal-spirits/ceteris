@@ -16,6 +16,7 @@ ceteris-geo = { path = "../ceteris-geo" }
 ceteris-run = { path = "../ceteris-run" }
 ceteris-trade = { path = "../ceteris-trade" }
 libm = "0.2.16"
+ceteris-numerics = { path = "../ceteris-numerics" }
 rayon = "1.12.0"
 
 [dev-dependencies]

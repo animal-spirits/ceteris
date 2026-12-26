@@ -268,7 +268,7 @@ Held or proposed, not built in P2: P143 kappa\_n (ADR 0090, proposed; its split 
 
 | ID | Switch | Options |
 | --- | --- | --- |
-| S01 | Node price formation | Stock-flow rule / Walrasian clearing |
+| S01 | Node price formation | Stock-flow rule / Walrasian clearing (`econ.price_formation`, ADR 1112) |
 | S02 | Trade solver | Gravity normalization cleared across ticks / full within-tick Sinkhorn (balanced or unbalanced) / Walrasian spatial price equilibrium |
 | S03 | Demand system | PIGL / non-homothetic CES / Stone-Geary |
 | S04 | Expectations | Heuristic switching / adaptive only / perfect foresight (reference) |

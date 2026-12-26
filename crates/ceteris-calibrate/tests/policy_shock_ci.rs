@@ -7,7 +7,7 @@
 //! instead, which scores fewer than 32 and so cannot meet the item. `POLICY_SHOCK_GATE=p5b` runs the P5b
 //! gate, with banks and the credit criterion (RFC 0504), and gives every country the United States' bank ratios where the
 //! pack has no `econ_banks`; `both` runs one gate after the other on members whose limits, most of the time on a small
-//! machine, are measured once. A gate whose members stop is reported, and the test fails at its end. Run with `--release --ignored --nocapture`.
+//! machine, are measured once. `POLICY_SHOCK_PRICES=clearing` runs clearing prices in place of the price rule (S01, #207). A gate whose members stop is reported, and the test fails at its end. Run with `--release --ignored --nocapture`.
 
 #[path = "common/data.rs"]
 mod data;
@@ -64,7 +64,11 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
         inputs.banks = Some(Arc::new(vec![Some(banks); inputs.n_countries()]));
     }
     assert!(inputs.steady.is_some(), "no calibrated steady state");
-    let base = (EconParams::default(), inputs.trade_params());
+    let params = EconParams {
+        clearing_prices: std::env::var("POLICY_SHOCK_PRICES").is_ok_and(|v| v == "clearing"),
+        ..EconParams::default()
+    };
+    let base = (params, inputs.trade_params());
     let inputs = Arc::new(inputs);
     let stopped: Vec<String> = gates
         .iter()

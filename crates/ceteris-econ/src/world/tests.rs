@@ -4222,6 +4222,7 @@ fn a_world_refuses_parameters_outside_their_domains() {
     EconWorld::new(Arc::new(small_world()), params, TradeParams::default());
 }
 
+mod rfc0465;
 mod rfc0553;
 mod rfc0575;
 mod rfc0576;

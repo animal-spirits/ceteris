@@ -296,6 +296,7 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
             }
             "econ.technology" | "econ.rationing" => set_mode(w, target, e.value),
             "econ.fixed_prices" => set_fixed_prices(w, target, e.value),
+            "econ.price_formation" => set_price_formation(w, target, e.value),
             t if t.starts_with("section.") => crate::sections::switch(w, t, e.value),
             _ => Err(EditError::UnknownTarget(e.target.clone())),
         },
@@ -332,7 +333,7 @@ fn set_mode(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
 /// `econ.fixed_prices` (ADR 0911), 0 or 1 at tick 0: no market reprices, no wage moves, pi^e
 /// held at 0, and output demand-led ([`crate::systems::labour`]). Refused, before anything
 /// changes, with the money anchor, frictionless settings or the rational-expectations storage
-/// switch on, each of which moves prices or wages.
+/// switch or clearing prices on, each of which moves prices or wages.
 fn set_fixed_prices(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
     let on = match v {
         0.0 => false,
@@ -347,6 +348,8 @@ fn set_fixed_prices(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditE
         Some("frictionless")
     } else if w.trade().re_storage.is_some() {
         Some("section.re_storage")
+    } else if w.params().clearing_prices {
+        Some("econ.price_formation")
     } else {
         None
     };
@@ -365,6 +368,31 @@ fn set_fixed_prices(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditE
     if on {
         w.hold_expected_inflation();
     }
+    Ok(())
+}
+
+/// `econ.price_formation` (S01), 0 the stock-flow rule or 1 clearing prices ([`crate::clearing`]) at tick 0. Clearing prices are
+/// refused with what sets prices or output another way: the money anchor, fixed prices, the rational-expectations storage switch
+/// and the output target.
+fn set_price_formation(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let on = match v {
+        0.0 => false,
+        1.0 => true,
+        _ => return Err(EditError::OutOfRange(target.to_string())),
+    };
+    let taken = [
+        (w.trade().anchor.is_some(), "trade.anchor"),
+        (w.params().fixed_prices, "econ.fixed_prices"),
+        (w.trade().re_storage.is_some(), "section.re_storage"),
+        (w.forecasts.is_some(), "section.output_target"),
+    ];
+    if let Some((_, other)) = taken.iter().find(|(is, _)| on && *is) {
+        return Err(EditError::Excludes {
+            target: target.to_string(),
+            other: (*other).into(),
+        });
+    }
+    w.params.clearing_prices = on;
     Ok(())
 }
 
