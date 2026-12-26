@@ -3011,6 +3011,29 @@ fn an_area_with_no_observation_keeps_its_expectation() {
     assert_eq!(level, vec![3.0, 2.0]);
 }
 
+/// Inflation that everyone comes to expect goes into the month's wages and prices: with 1% more of it both rise by about
+/// that much more within the month.
+#[test]
+fn expected_inflation_goes_into_wages_and_prices() {
+    let after = |expected: f64| {
+        let mut w = world();
+        w.expected_inflation = expected;
+        let mut s = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+        s.step().unwrap_or_else(|v| panic!("{v}"));
+        let w = s.world();
+        let mean = |x: Vec<f64>| x.iter().map(|&x| libm::log(x)).sum::<f64>() / x.len() as f64;
+        let price = (w.markets.price.iter().zip(&w.markets.active))
+            .filter(|(_, active)| **active)
+            .map(|(&p, _)| p)
+            .collect();
+        (mean(w.wage.clone()), mean(price))
+    };
+    let ((wage, price), (more_wage, more_price)) = (after(0.0), after(0.01));
+    for (x, y) in [(wage, more_wage), (price, more_price)] {
+        assert!((y - x - 0.01).abs() < 0.003, "{x} {y}");
+    }
+}
+
 /// An area's expected inflation moves only with its own index, at the gain P45; a pegged
 /// area, and one following a pegged area, takes its anchor's (RFC 0398, ADRs 0484, 0485).
 #[test]

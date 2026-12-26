@@ -439,9 +439,15 @@ oracle, not a system: no ID, no RNG, never in a run's hash.
 | RA iMPCs | one income state and `beta (1 + r) = 1`: `M[t][s] = (1 - beta) beta^s` (Auclert, Rognlie and Straub 2024) | max abs 1e-8 |
 | Gali | that household at zero assets, `C = Y`, NKPC `pi_t = kappa Y_t + beta pi_(t+1)`, Taylor rule `i_t = phi_pi pi_t + phi_y Y_t + v_t`, Fisher `1 + r_t = exp(i_(t-1) - pi_t)`, AR(1) `v`: `Y_t = -(1 - beta rho) Lambda v_t`, `pi_t = -kappa Lambda v_t`, `Lambda = 1 / ((1 - beta rho)(sigma (1 - rho) + phi_y) + kappa (phi_pi - rho))`, `sigma = 1/eis` (Gali 2015, ch. 3), first 40 periods at `T = 300` | max abs 1e-8 |
 
-  Per-state calibration (income process, P35, fiscal rule, openness from initial data) and
-  the matched-MPC comparison of gate item 3 wait on the calibrated P5a consumption rule
-  (`a1`, `lambda`; RFC 0480, #1346), whose iMPC targets are fixed in ADR 0707.
+  Gate item 3 compares the small test world with a set of reference households
+  (`ceteris_calibrate::household_reference`): two kinds that differ in patience, fitted to the
+  iMPC targets of ADR 0707 and the money of RFC 0634, over two spreads of income and two
+  elasticities (ADR 1128). After a one-off transfer to all, the extra income added up over 1, 2,
+  3 and 5 years lies within the set's ends widened by a tenth when households foresee their
+  income, and with their own expectations it is positive each year and largest within a year of
+  the reference's (ADR 1129). How prices are set in the runs, and what follows from a first year
+  that is too small, are open (RFC 0640, D4 and D5). Per-state calibration (income
+  process, P35, fiscal rule, openness) is not built.
 
 ## System order
 
@@ -492,7 +498,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | x10 border shock | 1,200 ticks frictionless, no violation, largest abs dln p over the last 50 ticks | 1e-6 | `x10_border_shock_converges_frictionless` (ADR 0090) |
 | P5a policy shock | rate shock moves credit, output, inflation, exchange rate with plausible signs and lags | signs and timing as RFC 0451 pre-registers (ADRs 0619 to 0621) on the five sections of ADR 0769 (`section.monetary`, `section.currencies`, `section.fx`, `section.capital`, `section.investment_rule`), `section.local_refill` (ADR 1087), `section.full_cost` (ADR 1107) and `section.consumption` (ADR 1123), with trade slow at a half-life of 30.6 months (S12, ADR 1124): shock P209 and P210, windows over 48 months, 90% CRN intervals over 32 members. At P5b with `section.banks` and `section.housing` too, credit being enterprises' loans and overdrafts and households' mortgages (ADRs 0774, 1118) | `policy_rate_shock_has_plausible_signs_and_lags` |
 | Shared currency's bank | the largest country's bank sets a shared currency's rate wherever it sits in the list, on the area's prices and output; a shock on it moves every other currency in the first month and one on a follower is refused | sign, exact | `a_shared_currency_follows_its_largest_country_and_the_areas_data` (ADRs 0965, 0966) |
-| P5b HANK | responses within band of the reference given matched MPCs | per Branch H, fixed before running | `responses_match_hank_given_matched_intertemporal_mpcs` |
+| P5b HANK | responses within band of the reference given matched MPCs | ADR 1129 | `responses_match_hank_given_matched_intertemporal_mpcs` |
 | Spreads | respond to debt and stress | sign | `spreads_respond_to_debt_and_stress` |
 | One area nests P2 | with one currency area (the layer off, or one currency for every country), the area's expectation equals the world-wide rule and the run equals the world without the layer | bit | `one_currency_area_expectation_equals_the_p2_rule` |
 | Areas separate | an area's pi^e moves only with its own index, and a peg's equals its anchor's | exact | `area_expectations_follow_their_own_index_and_pegs_their_anchor` |
