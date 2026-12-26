@@ -68,7 +68,7 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
         clearing_prices: std::env::var("POLICY_SHOCK_PRICES").is_ok_and(|v| v == "clearing"),
         ..EconParams::default()
     };
-    let base = (params, inputs.trade_params());
+    let base = (params, policy_shock::trade_params(&inputs));
     let inputs = Arc::new(inputs);
     let stopped: Vec<String> = gates
         .iter()

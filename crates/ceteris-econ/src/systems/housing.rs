@@ -34,5 +34,9 @@ pub fn housing(w: &mut EconWorld) {
     let value: Vec<f64> = (0..n)
         .map(|i| libm::exp(housing.price[i]) * homes[i] * level[w.inputs.country_of(i)])
         .collect();
-    banking::lend_for_homes(w, &value, &homes);
+    let mut dearer = vec![0.0; w.inputs.n_countries()];
+    for i in 0..n {
+        dearer[w.inputs.country_of(i)] = rate[i] - housing.rate[i];
+    }
+    banking::lend_for_homes(w, &value, &homes, &dearer);
 }

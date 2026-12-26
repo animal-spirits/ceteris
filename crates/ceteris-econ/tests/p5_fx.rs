@@ -74,7 +74,8 @@ fn uip_holds_exactly_without_risk_bearing_cost() {
 #[test]
 fn a_point_of_surprise_moves_the_currency_as_in_the_event_studies() {
     let rate = |own: f64, r_star: f64, surprise: f64| {
-        let mut w = with_rates(world(0.0), [own, 0.0, 0.02, 0.02]);
+        // before a surprise the bank is where its rule wants it
+        let mut w = with_rates(world(0.0), [own - surprise, 0.0, 0.02, 0.02]);
         let p = w.monetary.as_mut().expect("monetary");
         p.banks[0].regime = Regime::Float(Rule {
             r_star,

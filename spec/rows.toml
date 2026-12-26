@@ -6661,9 +6661,45 @@ sections = "8.3, 9.2, 17.2"
 status = "accepted"
 
 [[entry]]
+rows = "1118"
+topic = "[The credit of the rate-shock score at P5b is enterprises' loans and overdrafts and households' mortgages over the price level, with `section.housing` on there; window and sign unchanged; amends ADR 0774 (#217)](../rfcs/0631-mortgages-and-the-policy-rate.md)"
+sections = "15"
+status = "accepted"
+
+[[entry]]
+rows = "1119"
+topic = "[What is lent anew on homes falls by P268 = 7, a log, per unit of the real mortgage rate over that of the first month (Jordà, Schularick and Taylor 2015), and the loans in place follow at P246 a year; extends ADR 1074 (#217)](../rfcs/0631-mortgages-and-the-policy-rate.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1120"
+topic = "[A floating bank's rate keeps P269 = 0.81 of its distance from its rule's a quarter (Clarida, Gali and Gertler 2000; Coibion and Gorodnichenko 2012), followers with their anchor's; a surprise comes on top and leaves nothing behind, and a currency reads the rule's rate; amends ADRs 0176 and 1101 (#217)](../rfcs/0632-central-banks-move-slowly.md)"
+sections = "9.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1121"
+topic = "[Orders read the user cost of P270 = 4 quarters before and then go P271 = 88% of the way to the capital wanted at it in a year, since the study finds nothing in the year of the change (Chirinko, Fazzari and Meyer 1999, Table 6); amends ADRs 0689 and 1088 (#217)](../rfcs/0633-investment-answers-its-cost-a-year-later.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
 rows = "1122"
 topic = "[Until the pack has each country's w*, it is 10.5 months of income, the middle of household deposits in six countries in 2000 (Bartiloro, Coletta and De Bonis 2008), and every pop opens with it on top of what it leaves unspent, so a run starts at rest and slow sourcing (S12) settles; amends ADR 0709 (#217, #1295, #1346)](../rfcs/0634-households-open-with-their-deposits.md)"
 sections = "8.6, 17.1, 17.2"
+status = "accepted"
+
+[[entry]]
+rows = "1123"
+topic = "[section.consumption joins the configuration of the rate-shock gate, whose shock, windows and criteria do not change; amends ADR 1107 (#217, #1346)](../rfcs/0635-the-rate-rise-test-saves-and-trades-slowly.md)"
+sections = "8.6, 14"
+status = "accepted"
+
+[[entry]]
+rows = "1124"
+topic = "[Trade is slow in the configuration of the rate-shock gate, S12 at the half-life of 30.6 months of the small test pack's fit, whose shock, windows and criteria do not change; S12 stays off by default; amends ADR 1107 (#217, #1295)](../rfcs/0635-the-rate-rise-test-saves-and-trades-slowly.md)"
+sections = "14, 17.2"
 status = "accepted"
 
 [[entry]]

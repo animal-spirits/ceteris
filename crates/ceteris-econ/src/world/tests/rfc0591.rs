@@ -21,7 +21,7 @@ fn world() -> EconWorld {
     w
 }
 
-/// Country 0's orders a year after its banks lost `share` of their capital, in month 6 when the order rule has
+/// Country 0's orders a year and a half after its banks lost `share` of their capital, in month 6 when the order rule has
 /// its references. The money goes to the government's idle account, so nobody spends it.
 fn orders(share: f64) -> (EconWorld, f64) {
     let run = |w: EconWorld, ticks: u32| {
@@ -42,7 +42,7 @@ fn orders(share: f64) -> (EconWorld, f64) {
     let idle = w.layout.accounts.government[c];
     w.ledger
         .transfer(DIVIDEND, account, idle, i64::try_from(lost).unwrap());
-    let w = run(w, 18);
+    let w = run(w, 18); // on from month 6
     let capital = w.capital.as_ref().unwrap();
     let mine = |j: usize| {
         let e = j / capital.classes;
@@ -80,5 +80,6 @@ fn weak_banks_lend_dearer_and_enterprises_invest_less() {
         "{gap}"
     );
     let fall = less / more - 1.0;
-    assert!((-0.02..-0.0005).contains(&fall), "{fall}");
+    // dearer loans reach orders after a year, then within quarters (RFC 0633)
+    assert!((-0.05..-0.0005).contains(&fall), "{fall}");
 }

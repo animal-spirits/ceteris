@@ -11,7 +11,7 @@ mod data;
 use std::sync::Arc;
 
 use ceteris_calibrate::benchmark;
-use ceteris_calibrate::policy_shock::{BANKS, SECTIONS};
+use ceteris_calibrate::policy_shock::{self, BANKS, SECTIONS};
 use ceteris_econ::ensemble::member_sim;
 use ceteris_econ::fixture::united_states_banks;
 use ceteris_econ::sections::switch;
@@ -63,9 +63,9 @@ struct Quarters {
 }
 
 fn run(inputs: &Arc<EconInputs>, member: u64, banks: bool) -> Quarters {
-    let base = (EconParams::default(), inputs.trade_params());
+    let base = (EconParams::default(), policy_shock::trade_params(inputs));
     let mut sim = member_sim(inputs, &base, &register_priors(), member).unwrap();
-    for s in SECTIONS.iter().chain(banks.then_some(&BANKS)) {
+    for s in SECTIONS.iter().chain(BANKS.iter().filter(|_| banks)) {
         switch(sim.world_mut(), s, 1.0).unwrap();
     }
     let n = inputs.n_countries();

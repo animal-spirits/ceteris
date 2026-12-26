@@ -8,7 +8,11 @@ use crate::hlw::{Estimate, NeutralRateFilter, Observation};
 use crate::regime_hazard::{Covariates, RegimeClass, TransitionHazards};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6D14;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F2D;
+
+/// P269, the part of last quarter's distance between a bank's rate and its rule's that the rate keeps: 0.79 and 0.83 in the
+/// United States (Clarida, Gali and Gertler 2000; Coibion and Gorodnichenko 2012; RFC 0632).
+pub const SMOOTHING: f64 = 0.81;
 const HAZARD_TAG: u32 = 0x3A6E_6D02;
 const SHOCK_TAG: u32 = 0x3A6E_6D03;
 /// P210: half-life in months of a policy-rate shock (ADR 0619).
@@ -168,6 +172,8 @@ pub struct Policy {
     pub hazards: Option<RegimeHazards>,
     /// Step index of each bank's last peg break, `u32::MAX` if none; empty when hazards are off.
     pub peg_break_month: Vec<u32>,
+    /// How far each country's rate, less a shock in force, stands above its bank's rule at the last step (RFC 0632).
+    pub lag: Vec<f64>,
     /// A policy-rate shock in force (ADR 0619), `None` when none was edited in.
     pub shock: Option<RateShock>,
 }
@@ -309,6 +315,7 @@ impl Policy {
             past: Vec::new(),
             hazards: None,
             peg_break_month: Vec::new(),
+            lag: vec![0.0; n_countries],
             shock: None,
         }
     }
@@ -444,11 +451,11 @@ impl Policy {
         self.trend(c) + change
     }
 
-    /// How far country `c`'s policy rate, less inflation, stands from the neutral rate of the bank that sets it, a year
-    /// (RFC 0624); 0 where followers only follow each other.
+    /// How far the policy rate that country `c`'s bank is heading for ([`Policy::lag`]), less inflation, stands from its neutral
+    /// rate, a year (RFCs 0624 and 0632); 0 where followers only follow each other.
     pub fn stance(&self, c: usize) -> f64 {
         match self.banks[root(&self.banks, c)].regime {
-            Regime::Float(rule) => self.rates[c] - self.inflation(c) - rule.r_star,
+            Regime::Float(rule) => self.rates[c] - self.lag[c] - self.inflation(c) - rule.r_star,
             _ => 0.0,
         }
     }
@@ -481,7 +488,7 @@ impl Policy {
         }
     }
 
-    /// One month: sets every bank's rate from `price_level`, real value added `output` and its
+    /// One month: moves every bank's rate toward its rule's ([`SMOOTHING`]), read from `price_level`, real value added `output` and its
     /// `potential`, each per country as its bank observes it (its currency area's).
     pub fn step(&mut self, price_level: &[f64], output: &[f64], potential: &[f64]) {
         let n = self.banks.len();
@@ -510,7 +517,16 @@ impl Policy {
         let y_gap: Vec<f64> = (0..n)
             .map(|c| libm::log(output[c] / potential[c]))
             .collect();
-        self.rates = policy_rates(&self.banks, &pi, &y_gap);
+        let rule = policy_rates(&self.banks, &pi, &y_gap);
+        let keep = libm::cbrt(SMOOTHING);
+        // from the rate of the bank it follows, so a follower's is its anchor's
+        self.lag = (0..n)
+            .map(|c| {
+                let source = root(&self.banks, c);
+                keep * (self.rates[source] - self.surprise(source) - rule[c])
+            })
+            .collect();
+        self.rates = rule.iter().zip(&self.lag).map(|(r, l)| r + l).collect();
         if let Some(shock) = self.shock {
             let term = shock.term(self.months);
             // the shock moves the source's rule, so it stays at or above that rule's lower bound
@@ -591,6 +607,7 @@ impl Policy {
         e.f64s(&bank);
         e.f64s(&self.rates);
         e.f64s(&self.purchases);
+        e.f64s(&self.lag);
         e.f64s(&self.level);
         e.f64s(&self.base_output);
         e.u32(self.months);
@@ -649,6 +666,7 @@ impl Policy {
             .collect();
         let rates = d.f64s()?;
         let purchases = d.f64s()?;
+        let lag = d.f64s()?;
         let level = d.f64s()?;
         let base_output = d.f64s()?;
         let months = d.u32()?;
@@ -716,6 +734,7 @@ impl Policy {
             past,
             hazards,
             peg_break_month,
+            lag,
             shock,
         })
     }
@@ -1017,11 +1036,45 @@ mod tests {
                 0.0
             };
             assert!(
-                (p.rates[0] - neutral - up).abs() < 1e-12,
-                "{t}: {}",
-                p.rates[0]
+                (p.rates[0] - p.lag[0] - neutral - up).abs() < 1e-12,
+                "{t}: {} less {}",
+                p.rates[0],
+                p.lag[0]
             );
         }
+    }
+
+    /// RFC 0632: after inflation settles a point higher the rate closes a fifth of the way to the rule's in a quarter, a peg's with
+    /// its anchor's, and a shock comes on top at once and leaves nothing behind.
+    #[test]
+    fn a_bank_moves_a_fifth_of_the_way_in_a_quarter() {
+        let mut p = Policy::floating(2, rule());
+        p.banks[1].regime = Regime::HardPeg {
+            anchor: 0,
+            fallback: rule(),
+        };
+        let month = |p: &mut Policy, gap: f64| p.step(&[1.0; 2], &[libm::exp(gap), 1.0], &[1.0; 2]);
+        month(&mut p, 0.0);
+        let start = p.rates[0];
+        let mut hit = p.clone();
+        hit.shock(0, 0.01);
+        for m in 1..=6 {
+            month(&mut p, 0.02);
+            month(&mut hit, 0.02);
+            let want = 0.02 * rule().a_y * (1.0 - libm::pow(SMOOTHING, f64::from(m) / 3.0));
+            assert!(
+                (p.rates[0] - start - want).abs() < 1e-12,
+                "{m}: {}",
+                p.rates[0]
+            );
+            assert_eq!(p.rates[0], p.rates[1]);
+            let extra = hit.rates[0] - p.rates[0];
+            assert!((extra - hit.surprise(0)).abs() < 1e-12, "{m}: {extra}");
+        }
+        let mut e = Encoder::default();
+        p.encode(&mut e);
+        let back = Policy::decode(&mut Decoder::new(&e.into_bytes())).unwrap();
+        assert_eq!(back, p);
     }
 
     /// RFC 0624: a bank's stance is what its rule adds for inflation off target and for the gap, whatever the target and the neutral
@@ -1043,7 +1096,7 @@ mod tests {
         assert!((p.inflation(0) - pi).abs() < 1e-12, "{}", p.inflation(0));
         let want = 0.5 * (pi - 0.02) + 0.5 * libm::log(1.01);
         assert!((p.stance(0) - want).abs() < 1e-12, "{}", p.stance(0));
-        assert!((p.stance(1) - (p.rates[0] - 0.02 - 0.02)).abs() < 1e-12);
+        assert!((p.stance(1) - (p.rates[0] - p.lag[0] - 0.02 - 0.02)).abs() < 1e-12);
     }
 
     /// A float that pegs freezes its filter, so a later break restarts it (#1308).
