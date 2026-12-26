@@ -29,11 +29,7 @@ fn measure(inputs: &EconInputs, country: usize, spending: f64) -> [f64; 2] {
     inputs.fiscal = Some(Arc::new(vec![government; inputs.n_countries()]));
     let trade = inputs.trade_params();
     let mut w = EconWorld::new(Arc::new(inputs), EconParams::default(), trade);
-    for s in ["section.consumption"]
-        .iter()
-        .chain(&SECTIONS)
-        .chain(&["section.fiscal"])
-    {
+    for s in SECTIONS.iter().chain(&["section.fiscal"]) {
         switch(&mut w, s, 1.0).unwrap();
     }
     let mut sim = Sim::new(w, schedule(), SEED);

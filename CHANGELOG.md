@@ -18,6 +18,15 @@
 
 - With sourcing inertia on (`trade.rho` below 1), buyers answered a change of price over months and the same change of an exchange rate at once. They now answer both alike. Off by default.
 
+### BEHAVIOUR: central banks move slowly and investment answers its cost a year later (RFCs 0632 and 0633, #217)
+
+- With `section.monetary` on, a floating bank's rate goes a fifth of the way to what its rule asks for in a quarter, as in the studies that the rules come from. It went the whole way every month, so banks reversed a rise within half a year.
+- With `section.investment_rule` on, a dearer cost of capital lowers investment from the second year. The study behind the rule finds nothing in the first, and the model had it start at once. Both sections are off by default.
+
+### BEHAVIOUR: dearer mortgages are fewer, and the rate-shock score counts them (RFC 0631, #217)
+
+- With banks and housing on, 7% less is lent anew per point of the real mortgage rate on homes of the same price, as rises of the short rate did in 14 rich countries over 140 years. The P5b rate-shock score switches `section.housing` on and counts mortgages in private credit, which are four times what enterprises owe in the United States. With the changes of RFCs 0632, 0633 and 0635 the score meets every criterion at both gates: a rise of a point takes output down by 0.16% after six months, and prices and real credit by 0.10% in the years after. Both sections are off by default.
+
 ### BEHAVIOUR: a run with investment starts steady (RFC 0629, #1848)
 
 - With capital on, enterprises open with the materials their investment needs, a country's transfers count what its enterprises keep for investment, and owners abroad receive their share of profits before investment. Every such run opened with a boom and a bust, and the United States lost 1% of its output a month abroad. In calm runs on the small test pack inflation in the United States now moves by 0.19 points, not 0.53, and in Germany by 0.25, not 0.72. After a rate rise prices meet their target with banks on, and what companies owe does not (#217). Capital is off by default.

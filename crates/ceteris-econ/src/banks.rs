@@ -101,6 +101,10 @@ pub const HOME_RENEWAL: f64 = 0.35;
 /// in 58 countries (Alam and others 2019).
 pub const HOME_LIMIT: f64 = 1.33;
 
+/// P268, how much less is lent anew on homes of the same price, a log, per unit of the real mortgage rate over that of the first
+/// month: fewer people buy, and each borrows less. With [`HOME_RENEWAL`] it lowers mortgages as rises of the short rate did in
+/// 14 rich countries from 1870 to 2010 (Jorda, Schularick and Taylor 2015; RFC 0631).
+pub const HOME_RATE: f64 = 7.0;
 /// The tightest limit a scenario may set: Alam and others measure tightenings of up to 25 points.
 pub const MOST_HOME_LIMIT: f64 = 0.25;
 

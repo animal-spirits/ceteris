@@ -62,7 +62,7 @@ pub struct Housing {
     /// Per province, set by the first month: real income, people and the real mortgage rate.
     pub(crate) income: Vec<f64>,
     persons: Vec<f64>,
-    rate: Vec<f64>,
+    pub(crate) rate: Vec<f64>,
 }
 
 impl Housing {

@@ -82,6 +82,7 @@ fn an_economy_at_rest_keeps_its_rates_and_its_currency() {
     // prices held at the level the first month sees, so only the rules move the rates
     let level = vec![1.0; w.inputs().n_countries()];
     let m = w.monetary.as_mut().unwrap();
+    m.rates[1] = opening[1];
     for _ in 0..24 {
         m.step(&level, &level, &level);
         for (c, want) in opening.iter().enumerate() {

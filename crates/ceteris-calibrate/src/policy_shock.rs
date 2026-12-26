@@ -20,7 +20,9 @@ use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_run::effects::{BOOTSTRAP_LEVEL, BOOTSTRAP_REPS, bootstrap_mean};
 use ceteris_run::ensemble::ParamPrior;
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
-use ceteris_trade::TradeParams;
+use ceteris_trade::{N_CLASSES, TradeParams};
+
+use crate::short_run::rho_of_half_life;
 
 /// P209: size of the shock, annual (100 bp).
 pub const P209: f64 = 0.01;
@@ -29,8 +31,8 @@ pub const SHOCK_MONTH: u32 = 12;
 /// The sections the gate configuration switches on at tick 0, in order (ADR 0619, RFC 0502):
 /// the investment rule carries the policy rate to demand through the cost of capital, and stocks of local goods
 /// that refill at once would let small countries swing until the ledger overflows (RFC 0618), as would sellers who never look
-/// at their costs (RFC 0626).
-pub const SECTIONS: [&str; 7] = [
+/// at their costs (RFC 0626). Households save (RFC 0635).
+pub const SECTIONS: [&str; 8] = [
     "section.monetary",
     "section.currencies",
     "section.fx",
@@ -38,9 +40,11 @@ pub const SECTIONS: [&str; 7] = [
     "section.investment_rule",
     "section.local_refill",
     "section.full_cost",
+    "section.consumption",
 ];
-/// What the P5b gate switches on besides [`SECTIONS`]: the banks whose loans it reads (RFC 0504).
-pub const BANKS: &str = "section.banks";
+/// What the P5b gate switches on besides [`SECTIONS`]: the banks whose loans it reads (RFC 0504), and the homes that most of
+/// those loans are for (RFC 0631).
+pub const BANKS: [&str; 2] = ["section.banks", "section.housing"];
 
 /// Months scored after the shock month.
 pub const HORIZON: usize = 48;
@@ -186,10 +190,22 @@ fn edit(tick: u32, kind: EditKind, target: String, value: f64) -> Edit {
     }
 }
 
+/// Half-life in months of the sourcing inertia (S12) of the gate configuration, the small test pack's fit to the ratio of trade's
+/// answers after one year and ten (ADR 0589, RFC 0635). A run has none unless asked.
+pub const SOURCING_HALF_LIFE: f64 = 30.6;
+
+/// The trade parameters of the gate configuration: `inputs`' own with [`SOURCING_HALF_LIFE`] for every class.
+pub fn trade_params(inputs: &EconInputs) -> TradeParams {
+    TradeParams {
+        rho: [rho_of_half_life(SOURCING_HALF_LIFE); N_CLASSES],
+        ..inputs.trade_params()
+    }
+}
+
 /// The baseline and branch logs of `gate`: [`SECTIONS`] at tick 0 in both, and [`BANKS`] at the P5b
 /// gate, and in the branch [`P209`] on `country`'s rate at [`SHOCK_MONTH`].
 pub fn logs(country: usize, gate: Gate) -> (Vec<Edit>, Vec<Edit>) {
-    let banks = (gate == Gate::P5b).then_some(BANKS);
+    let banks = (gate == Gate::P5b).then_some(BANKS).into_iter().flatten();
     let baseline: Vec<Edit> = SECTIONS
         .into_iter()
         .chain(banks)
@@ -230,7 +246,8 @@ struct Obs {
     log_e: Vec<f64>,
     /// Trade (exports plus imports, over the flow window) with each partner country.
     trade: Vec<f64>,
-    /// Real private credit: enterprises' term loans and overdrafts over the price level; `None` without banks.
+    /// Real private credit: enterprises' term loans and overdrafts and households' mortgages over the price level (RFC 0631);
+    /// `None` without banks.
     credit: Option<f64>,
 }
 
@@ -275,7 +292,10 @@ fn observe(w: &EconWorld, country: usize) -> Obs {
                 let overdraft = -w.ledger.money(w.layout().accounts.enterprise[e]).min(0);
                 i128::from(b.loans[e]) + i128::from(overdraft)
             };
-            mine.iter().map(|&e| lent(e)).sum::<i128>() as f64 / level
+            let homes: i128 = (b.books[country].iter())
+                .flat_map(|k| k.mortgages.iter())
+                .sum();
+            (mine.iter().map(|&e| lent(e)).sum::<i128>() + homes) as f64 / level
         }),
     }
 }

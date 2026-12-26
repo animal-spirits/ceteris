@@ -36,10 +36,11 @@ fn a_slump_ends() {
     };
     (w, off) = (run(w, 15), run(off, 15));
     let slump = gap(&w, &off);
-    (w, off) = (run(w, 21), run(off, 21));
+    // the bank moves a fifth of the way a quarter (RFC 0632), so it takes years
+    (w, off) = (run(w, 33), run(off, 33));
     let later = gap(&w, &off);
-    assert!((-0.06..-0.01).contains(&slump), "{slump}");
-    assert!(later > 0.6 * slump, "{later} {slump}");
+    assert!((-0.12..-0.01).contains(&slump), "{slump}");
+    assert!(later > 0.4 * slump, "{later} {slump}");
 }
 
 /// A stock of unsold goods costs jobs at once, where without the section only its price moves.
