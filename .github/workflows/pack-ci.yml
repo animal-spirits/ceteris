@@ -1,7 +1,8 @@
 name: pack-ci
 
 # Small-pack calibration and benchmark (RFC 0353, ADRs 0370 to 0372). Linux only, hosted
-# runners, no secrets. Report-only for the first 4 weeks: the job never fails the PR.
+# runners, no secrets. The `small-pack` job fails on the moments validated by #588 and on the
+# pack's goldens (`scripts/pack-ci.sh`, #1237); the other jobs report only.
 on:
   push:
     branches: [main]
@@ -65,8 +66,7 @@ jobs:
           cargo run -q --release --bin ceteris -- pack check-sources --profile research --pack tests/fixtures/pack-ci
           cargo run -q --release --bin ceteris -- pack check-sources --profile release --pack tests/fixtures/pack-ci
       # The step limit leaves the job time to save the fit cache and upload the logs.
-      - name: Calibrate and benchmark the small pack (report-only)
-        continue-on-error: true
+      - name: Calibrate and benchmark the small pack
         timeout-minutes: 80
         run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs" "$GITHUB_WORKSPACE/fit-cache" bench
       - name: Save the fit cache

@@ -1,0 +1,38 @@
+name: cross-platform
+
+# The release goldens on macOS (arm64) and Windows, whose hashes must equal Linux's (ADR 0128, P3
+# Branch H, #203). Linux runs them every night in nightly.yml. Hosted runners, weekly: a run
+# that differs is a bug of its own and must not hide the nightly's state.
+on:
+  schedule:
+    - cron: "47 5 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: cross-platform
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  goldens:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      # goldens and fixtures are read byte by byte
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Release goldens
+        shell: bash
+        run: scripts/check_golden.sh
