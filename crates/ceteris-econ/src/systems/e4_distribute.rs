@@ -57,6 +57,8 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             0
         }
     ];
+    // what each country's government takes out of its people's income before they are paid
+    let mut state: Vec<i128> = vec![0; inp.n_countries()];
     let mut abroad: Vec<i128> = vec![0; n_abroad];
     let mut abroad_t = vec![T::cst(0.0); if T::TANGENTS { n_abroad } else { 0 }];
     let foreign = &inp.countries.foreign;
@@ -91,9 +93,10 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                     !T::TANGENTS,
                     "state cells carry no tangents (lift rejects them)"
                 );
-                let state = cells.state_part(e, paid);
-                pay(into.ledger(), DIVIDEND, ent, acc.government[c], state);
-                paid -= state;
+                let part = cells.state_part(e, paid);
+                pay(into.ledger(), DIVIDEND, ent, acc.government[c], part);
+                state[c] += i128::from(part);
+                paid -= part;
             }
             let f = owned
                 .get(usize::from(inp.enterprises.good[e]))
@@ -180,6 +183,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             let base = w.ledger.money_wide(pool).max(0);
             let tax = government.corporate_tax(c, base);
             pay(&mut w.ledger, TAX, pool, gov, narrow(tax));
+            state[c] += duties + due + tax;
         }
     }
     banking::pay_depositors(w, &months);
@@ -215,7 +219,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             }
         }
     }
-    transfer(w, tick, &work);
+    transfer(w, tick, &work, &state);
     let income: Vec<T> = (0..w.income.len()).map(|k| w.income_paid(k)).collect();
     w.income = income;
     banking::pay_mortgages(w);
@@ -319,14 +323,15 @@ pub fn check_calendar_blind(
 /// E4 transfers (ADR 0100 as amended by ADRs 0299, 0300, 0315 and 0318 to 0321): each country's D_c =
 /// (rho_c - rho_bar) Y_c, Y_c its pops' income of the previous tick (`EconWorld::income`; the
 /// tick's own where the world has none, at the first tick of a data-state start), or with capital on its pops'
-/// income of this tick and what its enterprises keep of it for their investment, `work` (RFC 0629), and rho_bar =
+/// income of this tick and what its enterprises keep of it for their investment, `work` (RFC 0629), and with a government
+/// also what that took before the pops were paid, `state` (RFC 0639), and rho_bar =
 /// sum_c rho_c Y_c / Y, Y = sum_c Y_c, so the transfers net to zero. With s_c = D_c / Y, each
 /// paying country (s_c < 0) puts round_half_even(|s_c| Y) minor units into the world transfer
 /// account, its pops in proportion to the income credited to them this tick; the account pays
 /// their total out over the receiving countries in proportion to s_c, and each over its pops the
 /// same way ([`split`]), so it ends at zero. Nothing without the account
 /// (`world::transfers_on`).
-fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32, work: &[f64]) {
+fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32, work: &[f64], state: &[i128]) {
     let Some(account) = w.layout.accounts.transfer else {
         return;
     };
@@ -334,6 +339,8 @@ fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32, work: &[f64]) {
         return;
     }
     let income_k: Vec<T> = if work.is_empty()
+        && w.fiscal.is_none()
+        && w.state_cells.is_none()
         && fixed_sum(&w.income.iter().map(|x| x.value()).collect::<Vec<_>>()) > 0.0
     {
         w.income.clone()
@@ -365,7 +372,7 @@ fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32, work: &[f64]) {
             .as_ref()
             .map_or(1.0, |cur| cur.e[cur.of_country[c] as usize])
     };
-    let mut kept = vec![0.0; inp.n_countries()];
+    let mut kept: Vec<f64> = state.iter().map(|&x| to_numeraire_wide(x)).collect();
     for (&x, &i) in work.iter().zip(&inp.enterprises.province) {
         kept[inp.country_of(i as usize)] += x;
     }
