@@ -306,7 +306,8 @@ fn built(
 /// is the national table to 15; on the cohorts every band and sex dies at the national table's
 /// monthly risk within 1e-9 (bands 0 to 2 at alpha 0, the rest on the education mix), the e15
 /// gaps are 0, 1, 3, 5 within 1e-9 years, the levels are a fixed point within 1e-10 and fall
-/// with education, e100 is the table's, and the rate gap is the largest against its m.
+/// with education, e100 is the table's, and the kernel's death rates are the
+/// table's m within a hundredth.
 #[test]
 fn a_country_on_its_own_table_reproduces_its_band_risks_and_gaps() {
     let (t, c) = (national(), cohorts(3));
@@ -362,14 +363,19 @@ fn a_country_on_its_own_table_reproduces_its_band_risks_and_gaps() {
     for e in 0..4 {
         assert!((again[e] - row.alpha_edu[e]).abs() <= 1e-10, "{again:?}");
     }
-    let rate =
-        |s: usize, a: usize| mortality::band_rate(mortality::mix_risk(&row, &c, s, a).unwrap());
-    let worst = (0..2)
-        .flat_map(|s| (0..EDGES).map(move |a| (s, a)))
-        .map(|(s, a)| (rate(s, a) / t[s].m[a] - 1.0).abs())
-        .fold(0.0, f64::max);
-    assert_eq!(row.rate_gap, worst);
-    assert!(row.rate_gap < 0.15, "{}", row.rate_gap);
+    // the kernel's rates sit on the table's m but for the spread of the levels' hazards about
+    // the mix; a wrong rate factor shows (ADR 0958)
+    let rows = infant_of(&t);
+    assert_eq!(row.rate_gap, mortality::rate_gap(&row, &t, &rows, &c));
+    assert!(
+        row.rate_gap > 0.0 && row.rate_gap < 0.01,
+        "{}",
+        row.rate_gap
+    );
+    let mut wrong = row.clone();
+    wrong.life.factor[1][9] *= 2.0;
+    let gap = mortality::rate_gap(&wrong, &t, &rows, &c);
+    assert!((gap - 1.0).abs() < 0.02, "{gap}");
 }
 
 /// A band without persons of one sex takes the education mix of the nearest band below it, so
@@ -683,11 +689,8 @@ fn a_country_without_adults_takes_its_rows_country_row_else_the_world_line() {
     );
     assert_eq!(line.e100, [2.0, 2.4]);
     assert_eq!(line.standard, [world[0].l, world[1].l]);
-    assert!(
-        line.rate_gap > 0.0 && line.rate_gap < 0.2,
-        "{}",
-        line.rate_gap
-    );
+    // one level at the table's own hazards: the rates are its m (ADR 0958)
+    assert!(line.rate_gap < 1e-9, "{}", line.rate_gap);
 
     let (aus, _) = built(&national(), &cohorts(1)).unwrap();
     let built: BTreeMap<String, CountryMortality> =
@@ -699,7 +702,7 @@ fn a_country_without_adults_takes_its_rows_country_row_else_the_world_line() {
 }
 
 /// The two tables' columns: the standard keyed by country, sex and age; the country rows with
-/// `rate_gap` in place of the fit residual (ADR 0897).
+/// `rate_gap` in place of the fit residual (ADRs 0897, 0958).
 #[test]
 fn the_tables_are_keyed_by_country() {
     let (row, _) = built(&national(), &cohorts(2)).unwrap();

@@ -1,7 +1,7 @@
 //! The 2000 cohort counts by province, band, sex and education (RFC 0483 D2, ADR 0717, with
 //! RFC 0484's 21 bands and donor fallback): the Wittgenstein reconstruction's structure by sex,
-//! band and education, scaled to WPP 2000 by country, sex and band, then split over provinces,
-//! each step by largest remainder.
+//! band and education, scaled to WPP's 1 January 2000 (RFC 0594) by country, sex and band, then
+//! split over provinces, each step by largest remainder.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

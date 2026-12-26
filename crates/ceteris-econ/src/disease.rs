@@ -1,5 +1,5 @@
 //! Endemic disease state (P4 Branch B2, ADR 0167, `specs/pop/SPEC.md`): prevalence by
-//! (province, age band, disease) with treatment and prevention coverage levers. Prevalence feeds an
+//! (province, age group, disease) with treatment and prevention coverage levers. Prevalence feeds an
 //! additive monthly death probability and a labour-loss factor. Prevalence and mortality are in the
 //! tick through `demography` (`EconWorld::with_disease`, off by default); the labour factor is not.
 

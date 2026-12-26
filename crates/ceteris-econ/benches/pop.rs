@@ -1,5 +1,5 @@
 //! Tick cost of demography (systems 223 and 220, P4 Branch A) against 19.2: the systems alone on
-//! a monthly and on an ageing (yearly) tick, and the whole tick with population off and on, on the
+//! a monthly and on an education (yearly) tick, and the whole tick with population off and on, on the
 //! calibrated pack (`CETERIS_PACK`) or the fixture. The cohorts are `pop::toy`, one full cell set
 //! per province: a cost fixture, never a calibration input.
 
@@ -49,15 +49,15 @@ fn bench(c: &mut Criterion) {
     let on = off.clone().with_population(d, cohorts);
     let mut g = c.benchmark_group(format!("pop_{what}"));
     g.sample_size(10);
-    // a monthly tick runs system 220; an ageing tick runs system 223 (ageing and education
-    // progression, `Cadence::Annual { month: 0 }`) and then 220
+    // a monthly tick runs system 220 (deaths, ageing and births); an education tick runs
+    // system 223 (education progression, `Cadence::Annual { month: 0 }`) and then 220
     for (name, year) in [("system/month", false), ("system/year", true)] {
         g.bench_function(name, |b| {
             b.iter_batched(
                 || on.clone(),
                 |mut w| {
                     if year {
-                        systems::ageing(&mut w);
+                        systems::education(&mut w);
                     }
                     systems::demography(&mut w);
                     w
