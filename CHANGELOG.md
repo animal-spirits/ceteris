@@ -2,9 +2,12 @@
 
 ## Unreleased
 
+### BEHAVIOUR: a run with investment starts steady (RFC 0629, #1848)
+
+- With capital on, enterprises open with the materials their investment needs, a country's transfers count what its enterprises keep for investment, and owners abroad receive their share of profits before investment. Every such run opened with a boom and a bust, and the United States lost 1% of its output a month abroad. In calm runs on the small test pack inflation in the United States now moves by 0.19 points, not 0.53, and in Germany by 0.25, not 0.72. After a rate rise prices meet their target with banks on, and what companies owe does not (#217). Capital is off by default.
 ### BEHAVIOUR: enterprises borrow less when the central bank's rate is higher (RFC 0628, #217)
 
-- With banks on, the debt an enterprise aims for falls by 2.8% per point of the real policy rate, as loans did in the euro area. It answered only what banks added to their rates, so lending hardly fell after a rise. In the rate-shock score lending is now 0.10% lower over years 2 and 3 and meets its target. Banks are off by default.
+- With banks on, the debt an enterprise aims for falls by 2.8% per point of the real policy rate, as loans did in the euro area. It answered only what banks added to their rates, so lending hardly fell after a rise. Banks are off by default.
 
 ### Added: how far the model moves beside the record (#1848)
 

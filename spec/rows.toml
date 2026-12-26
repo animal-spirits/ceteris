@@ -6635,3 +6635,21 @@ rows = "1113"
 topic = "[The debt that an enterprise aims for falls by P267 = 2.8, a log, per unit of the real policy rate over that of the first month, the short and the long real-rate semi-elasticities of loans in the euro area together (Calza, Gartner and Sousa 2001); what it no longer asks for is not credit withheld (ADR 1083); extends ADR 1082 (#217)](../rfcs/0628-debt-and-the-policy-rate.md)"
 sections = "9.11, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1114"
+topic = "[Enterprises open with the stock of traded goods that E3 has them hold for their investment, `(COVER + L) n_k`, when capital is switched on (#1848)](../rfcs/0629-a-steady-start-with-investment.md)"
+sections = "7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1115"
+topic = "[With capital on, the national income that transfers scale with is the pops' income and what enterprises keep for the month's investment, both of this month; amends ADR 0315 (#1848)](../rfcs/0629-a-steady-start-with-investment.md)"
+sections = "9.5"
+status = "accepted"
+
+[[entry]]
+rows = "1116"
+topic = "[With capital on, owners abroad receive their share of an enterprise's profit before the month's investment, at most what it pays out (BPM6 11.34, 11.40); extends ADR 0310 (#1848)](../rfcs/0629-a-steady-start-with-investment.md)"
+sections = "9.5"
+status = "accepted"

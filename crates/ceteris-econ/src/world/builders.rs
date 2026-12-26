@@ -378,7 +378,7 @@ impl EconWorld {
     }
 
     /// Switches capital on now (#534) with one asset class: [`EconWorld::capital_orders`] from
-    /// the steady state of ADR 0204 they sustain, with `stages` Erlang stages of mean total time
+    /// the steady state of ADR 0204 they sustain and the goods in stock for it, with `stages` Erlang stages of mean total time
     /// `mean_time` months, depreciation `delta` a month and a permit lag of `permit_lag` months.
     pub fn open_capital(&mut self, stages: usize, mean_time: f64, delta: f64, permit_lag: usize) {
         let (order, mix) = self.capital_orders();
@@ -392,6 +392,27 @@ impl EconWorld {
                 permit_lag,
             }],
         ));
+        self.stock_investment_goods();
+    }
+
+    /// Gives each enterprise the stock of traded goods that E3 has it hold for its investment (RFC 0629), `(COVER + L)`
+    /// months of what its pipelines use, on top of what it holds for its output. Without it the first month's
+    /// orders fill the whole stock at once.
+    fn stock_investment_goods(&mut self) {
+        let (inp, ng) = (&*self.inputs, self.inputs.n_goods());
+        let capital = self.capital.as_ref().expect("capital on");
+        let mut need = vec![0.0; ng];
+        for (e, &i) in inp.enterprises.province.iter().enumerate() {
+            capital.need(e, &mut need);
+            let lead = &self.scratch.lead[i as usize * ng..];
+            for (k, &n) in need.iter().enumerate().take(inp.goods.traded) {
+                if n > 0.0 {
+                    let stock = (crate::systems::COVER + lead[k]) * n;
+                    self.ledger
+                        .create(self.layout.accounts.enterprise[e], k, stock);
+                }
+            }
+        }
     }
 
     /// Switches capital on now (#534) with one pipeline per enterprise and asset class, each
@@ -440,6 +461,7 @@ impl EconWorld {
         self.capital = Some(crate::investment::Capital::steady_state(
             orders, mixes, &schedules,
         ));
+        self.stock_investment_goods();
     }
 
     /// Switches the 7.4 order rule on over capital switched on (RFC 0477): the orders now are

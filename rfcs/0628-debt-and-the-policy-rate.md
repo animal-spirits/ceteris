@@ -48,7 +48,13 @@ Recommendation: A.
 Decision: A, recommended, taken under the same rule, 2026-12-26.
 Row: ADR 1113
 
-RESULTS
+## Results
+
+CI pack, 32 members, 2026-12-26. In the rate-shock score with banks (P5b), enterprises' real credit over months 12 to 36 was +0.02% before this RFC, not met, and is -0.10% with it, met. Prices over months 24 to 48 stay at -0.005%, not met. Output and the currency meet their criteria as before.
+
+At 5 and 15 in place of 2.8 (8 members) credit falls by 0.2% and 0.9%, and prices do no better: what enterprises repay goes back to households, who spend it.
+
+These runs open with a boom and a bust that RFC 0629 removes. With both, prices meet their criterion and credit is +0.25%, not met (RFC 0629, Results). In calm runs this rule alone makes prices move a little more, the middle run of Japan 0.82 points against 0.65 and of the United States 0.53 against 0.52; with RFC 0629 they move less than before either.
 
 ## Known limits
 
