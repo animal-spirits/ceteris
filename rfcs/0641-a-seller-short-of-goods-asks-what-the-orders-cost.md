@@ -62,8 +62,8 @@ Fixed before the change was run. The CI pack and the small test world, with the 
 Small test world and CI pack, 26 December 2026.
 
 1. **Met.** All 32 members run for twenty years. Yearly inflation of the United States has a standard deviation of 0.04 to 0.15 points over them, 0.09 in the middle one, against 1.20 in the record (`swings_report`).
-2. SCORE
-3. CENTURY
+2. **Met.** 32 members, the P5a gate (`policy_shock_ci`): output is lowest in month 22 at -0.20% and lower by 0.10% on average over months 6 to 24, prices are 0.13% lower over months 24 to 48, and the currency is 2.0% dearer at once. The score with banks is on #1883, which merges only once it is met too.
+3. **Met.** Members 0 to 3 run for a hundred years with everything of the gate on, banks too. The standard deviation of yearly inflation of the United States is at most 0.04 points in every decade, and at most 2.3 in any country (Bulgaria). Under A it was 0.03 to 0.12 and 2.4 (RFC 0635).
 4. **Met.** The world price level is at most 1.1% higher in ten years, against 0.95% more money, and 0.9% higher in the end. It was 4.5% after three months.
 5. **Met.** In a settled world no price moves by 1e-9 in five years.
 
