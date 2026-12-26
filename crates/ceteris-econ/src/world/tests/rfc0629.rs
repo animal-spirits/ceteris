@@ -61,46 +61,66 @@ fn the_first_order_is_a_months_work() {
     assert!(seen > 0);
 }
 
-/// What each country receives from abroad in transfers and dividends in the first month, net, is the same
-/// whether its households or its enterprises pay for its investment.
-#[test]
-fn who_invests_changes_no_payment_abroad() {
-    let net = |w: &EconWorld, flow: Flow| {
-        let (acc, lay) = (&w.layout.accounts, &w.layout);
-        let world = if flow == TRANSFER {
-            acc.transfer
-        } else {
-            acc.foreign
-        };
-        let mut of = std::collections::BTreeMap::new();
-        for (c, pops) in lay.country_pops.iter().enumerate() {
-            of.insert(acc.dividend[c].0, c);
-            of.extend(pops.iter().map(|&k| (acc.pop[k as usize].0, c)));
-        }
-        for (e, &i) in w.inputs.enterprises.province.iter().enumerate() {
-            of.insert(acc.enterprise[e].0, w.inputs.country_of(i as usize));
-        }
-        let mut net = vec![0.0; w.inputs.n_countries()];
-        for x in w.ledger.journal().iter().filter(|x| x.flow == flow) {
-            let (home, sign) = if Some(x.to) == world {
-                (x.from, -1.0)
-            } else {
-                (x.to, 1.0)
-            };
-            net[of[&home.0]] += sign * x.amount as f64;
-        }
-        net
+/// What each country receives from abroad under `flow` in the last month, net.
+fn from_abroad(w: &EconWorld, flow: Flow) -> Vec<f64> {
+    let (acc, lay) = (&w.layout.accounts, &w.layout);
+    let world = if flow == TRANSFER {
+        acc.transfer
+    } else {
+        acc.foreign
     };
-    let off = a_month(open_economies());
-    let mut w = open_economies();
-    w.open_capital(2, 4.0, 0.01, 1);
-    let on = a_month(w);
-    for flow in [TRANSFER, FOREIGN_DIVIDEND] {
-        let (was, is) = (net(&off, flow), net(&on, flow));
+    let mut of = std::collections::BTreeMap::new();
+    for (c, pops) in lay.country_pops.iter().enumerate() {
+        of.insert(acc.dividend[c].0, c);
+        of.extend(pops.iter().map(|&k| (acc.pop[k as usize].0, c)));
+    }
+    for (e, &i) in w.inputs.enterprises.province.iter().enumerate() {
+        of.insert(acc.enterprise[e].0, w.inputs.country_of(i as usize));
+    }
+    let mut net = vec![0.0; w.inputs.n_countries()];
+    for x in w.ledger.journal().iter().filter(|x| x.flow == flow) {
+        let (home, sign) = if Some(x.to) == world {
+            (x.from, -1.0)
+        } else {
+            (x.to, 1.0)
+        };
+        net[of[&home.0]] += sign * x.amount as f64;
+    }
+    net
+}
+
+/// What comes from abroad under each of `flows` in the first month is the same in `off` and `on`.
+fn same_from_abroad(off: &EconWorld, on: &EconWorld, flows: &[Flow], within: f64) {
+    for &flow in flows {
+        let (was, is) = (from_abroad(off, flow), from_abroad(on, flow));
         let most = was.iter().fold(0.0f64, |m, x| m.max(x.abs()));
         assert!(most > 0.0);
         for (c, (a, b)) in was.iter().zip(&is).enumerate() {
-            assert!((a - b).abs() < 0.03 * most, "country {c}: {a} and {b}");
+            assert!((a - b).abs() < within * most, "country {c}: {a} and {b}");
         }
     }
+}
+
+/// What each country receives from abroad in the first month is the same whether its households or its
+/// enterprises pay for its investment.
+#[test]
+fn who_invests_changes_no_payment_abroad() {
+    let mut w = open_economies();
+    w.open_capital(2, 4.0, 0.01, 1);
+    same_from_abroad(
+        &a_month(open_economies()),
+        &a_month(w),
+        &[TRANSFER, FOREIGN_DIVIDEND],
+        0.03,
+    );
+}
+
+/// The transfers are the same whether or not a government takes its part of profits, sales and trade before the
+/// households are paid (RFC 0639).
+#[test]
+fn a_tax_on_profits_changes_no_transfer() {
+    let w = open_economies();
+    let nc = w.inputs.n_countries();
+    let taxed = a_month(w.clone().with_fiscal(government(nc)));
+    same_from_abroad(&a_month(w), &taxed, &[TRANSFER], 2e-3);
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: transfers between countries scale with income before tax (RFC 0639, #1860)
+
+- With the fiscal system on (off by default), royalties, duties and the tax on profits left the income that the transfers scale with, so they were too small, by 5% in the small test world. National income now counts what the government receives.
+
 ### BEHAVIOUR: mortgages stay low for years after a rise of the rate (RFC 0638, #1871)
 
 - With `section.banks` and `section.housing` on (off by default), what households owe goes 12% of the way in a year to where the mortgage rate brings it, as in 14 rich countries since 1870. It came back at 35% a year when the rate fell. With `section.output_target` on too, the rate-shock score now meets every criterion.

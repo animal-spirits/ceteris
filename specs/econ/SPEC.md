@@ -957,7 +957,7 @@ income_k = w_i * e_k * employed_k                  (wages, local)
 pool_c = sum_(e in c) (1 - f_e) profit_e + sum_h o_h,c sum_(e in h) f_e profit_e, f_e the
 foreign-owned share of e's country and good and o_h,c country c's share of host h's foreign-owned
 profits (ADR 0310; f = 0 and pool_c the national sum without foreign owners). Foreign dividends
-are income of the owners' pops, so they enter Y, the transfer base. With capital on, enterprise e pays its owners abroad `f_e (profit_e + I_e)`, at most what it pays out, and the rest at home, `I_e` the cost of the month's work on its pipelines at its buyer prices (ADR 1116), and Y_c adds `sum_(e in c) I_e` to the pops' income of the same month (ADR 1115).
+are income of the owners' pops, so they enter Y, the transfer base. With capital on, enterprise e pays its owners abroad `f_e (profit_e + I_e)`, at most what it pays out, and the rest at home, `I_e` the cost of the month's work on its pipelines at its buyer prices (ADR 1116), and Y_c adds `sum_(e in c) I_e` to the pops' income of the same month (ADR 1115). With a government or state-owned enterprises on, Y_c is also of the same month and adds what the state received before the pops were paid: royalties, duties, the tax on profits and its dividends (ADR 1127).
 
 *Dividend shares (ADR 0308; `wealth::dividend_shares`, `EconInputs::set_dividend_shares`).*
 Fixed at load from the country's wealth shares W_b of the bottom 50%, middle 40% and top 10%,
