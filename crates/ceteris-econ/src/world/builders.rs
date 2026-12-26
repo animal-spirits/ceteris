@@ -953,9 +953,7 @@ impl EconWorld {
         let index = self.area_price_index();
         let cur = self.currencies.as_mut().expect("checked");
         for &a in &moved {
-            if index[a].is_finite() {
-                cur.price_level[a] = index[a];
-            }
+            cur.retake_level(a, index[a]);
         }
         crate::systems::retake_money_anchor(self, &moved);
         if let Some((prior, seen)) = before {
@@ -1028,6 +1026,7 @@ impl EconWorld {
         cur.fx = Some(crate::currency::Fx {
             gamma,
             decay: 1.0 - libm::exp2(-1.0 / half_life),
+            base: cur.price_level.clone(),
         });
         Ok(())
     }

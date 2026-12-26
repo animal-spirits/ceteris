@@ -277,6 +277,41 @@ fn a_held_surplus_position_has_a_fixed_premium_and_a_finite_rate() {
     assert_eq!(e(&w)[2], last);
 }
 
+/// RFC 0636: where central banks set rates, a currency whose prices rise by a tenth is expected to lose half of that in three
+/// years, and a held position moves it once and for all.
+#[test]
+fn a_dear_currency_is_expected_back_in_line_with_prices() {
+    let mut w = with_rates(world(1.0), [0.02; 4]);
+    w.currencies.as_mut().expect("on").price_level[2] *= 1.1;
+    for _ in 0..36 {
+        fx::step(&mut w);
+    }
+    let m = w.currencies.as_ref().expect("on").m[2];
+    assert!(close(m, 0.5 + 0.5 / 1.1), "{m}");
+    short(&mut w, 2, 0.4);
+    for _ in 0..1500 {
+        fx::step(&mut w);
+    }
+    assert!(close(e(&w)[2], libm::exp(0.4) / 1.1), "{:?}", e(&w));
+}
+
+/// RFC 0636: trade that takes 30.6 months to go half the way brings a currency back after a shock to its position. With an
+/// expectation that follows the rate over 12 months the same loop swings ever wider.
+#[test]
+fn a_currency_settles_when_trade_is_slow() {
+    let mut w = with_rates(world(1.0), [0.02; 4]);
+    short(&mut w, 2, 0.1);
+    let rho = 1.0 - libm::exp2(-1.0 / 30.6);
+    let mut seen = 0.0;
+    for _ in 0..600 {
+        fx::step(&mut w);
+        seen += rho * (libm::log(e(&w)[2]) - seen);
+        // a rate 1% too high costs 0.1% of a year's output a month in lost trade
+        short(&mut w, 2, -0.1 * seen);
+    }
+    assert!(libm::log(e(&w)[2]).abs() < 1e-3, "{:?}", e(&w));
+}
+
 /// Annual base value added Y_c(0) of currency `c`'s countries, from the inputs.
 fn base_output(w: &EconWorld, c: usize) -> f64 {
     let inp = w.inputs();

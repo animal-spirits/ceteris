@@ -9,7 +9,9 @@
 //! Q_c = q_c the financier's balance of c in c's own units, Gamma_c = Gamma / Y_c(t) with Y_c(t)
 //! the area's annual potential output at this tick's posted prices ([`nominal_output`], RFC
 //! 0498), so Gamma_c Q_c is the position as a share of the area's nominal output and a
-//! redenomination leaves it where it is; m_c is the anchoring expectation of the rate at equal stances. The financier's expected log
+//! redenomination leaves it where it is; m_c is the expectation of the rate at equal stances and a closed position, which goes
+//! back to purchasing power with a half-life of P272 where central banks set rates (RFC 0636) and follows the rate itself with
+//! one of P185 where none does. The financier's expected log
 //! excess return on holding c, g_c - g* + ln(m_c / e_c), equals Gamma_c Q_c (RFCs 0496 and 0624). ADR
 //! 0622's rule has the excess return ln(1 + Gamma_c q_c e_c(t-1) / (1 + i*)), so the two agree to
 //! first order in Gamma_c Q_c only at equal stances and where i* = 0 and e_c(t-1) = e_c(0). The rate is positive at every
@@ -30,6 +32,10 @@ pub const SURPRISE_MONTHS: f64 = 29.4;
 /// the currency by 0.2% (Clarida and Waldman 2008), and Taylor's rule answers it with half a point above inflation, so 0.2 times
 /// 12 over 0.5 is 4.8 months (RFC 0624).
 pub const RULE_MONTHS: f64 = 4.8;
+
+/// P272, the months in which a rate out of line with prices is expected to go half the way back: three years, for ten currencies
+/// against the dollar from 1975 to 2017 (Ca' Zorzi and Rubaszek 2020; RFC 0636).
+pub const PARITY_HALF_LIFE: f64 = 36.0;
 
 /// What the stance of country `c`'s bank is expected to earn, a log: its surprise for P264 months and the rest for P265 (RFC 0624).
 pub fn pull(p: &Policy, c: usize) -> f64 {
@@ -83,14 +89,14 @@ pub fn rate(expected: f64, carry: f64, gamma_c: f64, q: f64) -> f64 {
     libm::exp(libm::log(parity) - premium)
 }
 
-/// The anchoring expectation after observing rate `e`: a weighted mean of the two, so a
+/// The expectation `m` of a rate a month on, `decay` of the way to `goal`: a weighted mean of the two, so a
 /// positive rate leaves a positive expectation at every `decay` in (0, 1]. Where both terms
 /// round to zero (both at the subnormal floor) the smaller of the two stands in: still in the
 /// interval the mean lies in, and positive.
-pub fn anchor(m: f64, e: f64, decay: f64) -> f64 {
-    let a = (1.0 - decay) * m + decay * e;
-    if a == 0.0 && m > 0.0 && e > 0.0 {
-        return m.min(e);
+pub fn anchor(m: f64, goal: f64, decay: f64) -> f64 {
+    let a = (1.0 - decay) * m + decay * goal;
+    if a == 0.0 && m > 0.0 && goal > 0.0 {
+        return m.min(goal);
     }
     a
 }
@@ -181,6 +187,9 @@ pub fn step(w: &mut EconWorld) {
     let pull_star = pull(&w.monetary, bank_of[numeraire]);
     let y = nominal_output(w);
     let cur = w.currencies.as_mut().expect("checked");
+    let prices = cur.price_level.clone();
+    let level = |c: usize| prices[c] / fx.base[c];
+    let parity_decay = 1.0 - libm::exp2(-1.0 / PARITY_HALF_LIFE);
     let parity_of = |regime: Regime, of_country: &[u32], e: &[f64]| match regime {
         Regime::HardPeg { anchor, .. } => Some(e[of_country[anchor] as usize]),
         _ => None,
@@ -217,7 +226,6 @@ pub fn step(w: &mut EconWorld) {
             }
             _ => false,
         };
-        let mut carry = 0.0;
         let e = if held {
             pegged.expect("held implies a peg")
         } else {
@@ -231,7 +239,7 @@ pub fn step(w: &mut EconWorld) {
             );
             let gamma_c = fx.gamma / y[c];
             let q = to_numeraire_wide(w.ledger.money_wide(cur.financier[c]));
-            carry = pull(&w.monetary, bank) - pull_star;
+            let carry = pull(&w.monetary, bank) - pull_star;
             let e = rate(cur.m[c], carry, gamma_c, q);
             // the rule is positive at every position; what is left to refuse is a rate outside
             // f64: a premium that carries the rate itself past about 1e308 or below about
@@ -246,8 +254,12 @@ pub fn step(w: &mut EconWorld) {
             );
             e
         };
-        // what the stances add is gone once they are back at 0, so the expectation leaves it out
-        cur.m[c] = anchor(cur.m[c], e * libm::exp(-carry), fx.decay);
+        cur.m[c] = if w.monetary.is_some() {
+            anchor(cur.m[c], level(numeraire) / level(c), parity_decay)
+        } else {
+            // no bank holds prices, so they say nothing about the rate, which has only its own past
+            anchor(cur.m[c], e, fx.decay)
+        };
         cur.e[c] = e;
     }
 }

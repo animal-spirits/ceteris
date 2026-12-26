@@ -6665,3 +6665,9 @@ rows = "1122"
 topic = "[Until the pack has each country's w*, it is 10.5 months of income, the middle of household deposits in six countries in 2000 (Bartiloro, Coletta and De Bonis 2008), and every pop opens with it on top of what it leaves unspent, so a run starts at rest and slow sourcing (S12) settles; amends ADR 0709 (#217, #1295, #1346)](../rfcs/0634-households-open-with-their-deposits.md)"
 sections = "8.6, 17.1, 17.2"
 status = "accepted"
+
+[[entry]]
+rows = "1125"
+topic = "[Where central banks set rates, a currency's expected rate goes back to purchasing power with a half-life of P272 = 36 months (Ca' Zorzi and Rubaszek 2020), so a rate settles also when trade is slow; without monetary policy it follows its own past at P185; amends ADRs 0405 and 1102 and takes up ADR 0413 (#1864)](../rfcs/0636-a-dear-currency-is-expected-to-fall.md)"
+sections = "9.2, 12.2, 17.1"
+status = "accepted"

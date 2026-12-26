@@ -17,7 +17,7 @@ use crate::world::{Accounts, MINT, RESERVES, to_numeraire_wide};
 /// Opens the currencies section of a snapshot, which follows the capital one. The sixth
 /// version holds P184 itself where the fifth held each currency's Gamma_c (RFC 0498); earlier
 /// ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F46;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F47;
 
 /// The country of each pop, enterprise and province.
 pub struct CountryOf {
@@ -38,8 +38,10 @@ pub struct Fx {
     /// ([`crate::fx::nominal_output`], RFC 0498).
     pub gamma: f64,
     /// Weight of the latest rate in the anchoring expectation, 1 - 2^(-1/h) for half-life h in
-    /// months.
+    /// months, while no central bank sets a rate.
     pub decay: f64,
+    /// Per currency: its area's price index where the rate counts as in line with prices, that of the month the rule opened.
+    pub base: Vec<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -61,7 +63,7 @@ pub struct Currencies {
     pub reserve: Vec<AccountId>,
     /// Per currency: exchange rate, numeraire per unit; 1 at the base state.
     pub e: Vec<f64>,
-    /// Per currency: the anchoring expectation m_c of the rate.
+    /// Per currency: the expectation m_c of the rate ([`crate::fx::anchor`]).
     pub m: Vec<f64>,
     /// The rate rule of system 231; `None` holds every rate where it is.
     pub fx: Option<Fx>,
@@ -226,6 +228,17 @@ impl Currencies {
         to_numeraire_wide(ledger.money_wide(self.reserve[self.of_country[k] as usize]))
     }
 
+    /// Takes area `a`'s price index to `index`, over other goods or countries than before, which is no news of how dear its
+    /// currency is. An index that is not finite, an area with no observation, changes nothing.
+    pub fn retake_level(&mut self, a: usize, index: f64) {
+        if index.is_finite() {
+            if let Some(fx) = &mut self.fx {
+                fx.base[a] *= index / self.price_level[a];
+            }
+            self.price_level[a] = index;
+        }
+    }
+
     /// The account that creates country `k`'s money.
     pub fn mint_of(&self, k: usize) -> AccountId {
         self.mint[self.of_country[k] as usize]
@@ -381,6 +394,7 @@ impl Currencies {
         if let Some(fx) = &self.fx {
             e.f64(fx.gamma);
             e.f64(fx.decay);
+            e.f64s(&fx.base);
         }
         e.f64s(&self.base_index);
         e.f64s(&self.base_money);
@@ -421,6 +435,7 @@ impl Currencies {
             this.fx = Some(Fx {
                 gamma: d.f64()?,
                 decay: d.f64()?,
+                base: d.f64s()?,
             });
         }
         this.base_index = d.f64s()?;
