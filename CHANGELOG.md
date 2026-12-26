@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: a currency out of line with prices is expected to come back (RFC 0636, #1864)
+
+- With `section.fx` and `section.monetary` on, the expected exchange rate goes back to purchasing power, half the way in three years as in the data. It followed the rate's own past, so with slow trade a currency could rise without end, and every run of 100 years stopped. The sections are off by default.
+
 ### BEHAVIOUR: households that save open with the deposits they had (RFC 0634, #217, #1295)
 
 - With `section.consumption` on, households open with 10.5 months of income, the middle of six countries in 2000, and aim to go on holding it. They opened with next to nothing, so every such run began with a boom, and with slow trade prices never settled. The section is off by default.

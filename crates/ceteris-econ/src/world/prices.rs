@@ -377,7 +377,9 @@ impl<T: Real> EconWorld<T> {
         self.price_level = self.world_price_index();
         let index = self.currencies.as_ref().map(|_| self.area_price_index());
         if let (Some(cur), Some(index)) = (self.currencies.as_mut(), index) {
-            keep_observed(&mut cur.price_level, &index);
+            for (a, &i) in index.iter().enumerate() {
+                cur.retake_level(a, i);
+            }
         }
     }
 }
