@@ -1096,6 +1096,16 @@
       "name": "geoboundaries/ZWE-ADM2.geojson",
       "sha256": "3486ef2803574e63db97e2a35b6688bb327cb8d6ff5e439691c1cc3068ddb424",
       "source": "geoboundaries"
+    },
+    {
+      "name": "GemDataEXTR.zip",
+      "sha256": "37f8789808531a51c6d21688fff0b47a7e51407fd0d6d6109d82c919451ed882",
+      "source": "wb-gem"
+    },
+    {
+      "name": "Holston_Laubach_Williams_current_estimates.xlsx",
+      "sha256": "10bbbcfd2d2462e65bb9c221aa6212ac15a68fddba3b89d8857938d808f95ace",
+      "source": "ny-fed-hlw"
     }
   ],
   "subset": {
@@ -1148,6 +1158,7 @@
     "econ_goods.arrow": "7ad7860a9732cb246ebcb2e8aad03973ec91f0ed16d3f38f6d8ca387a8f72cf2",
     "econ_home_shares.arrow": "ecabd9f896a2fde5b7106f6bff7ee2d1c62171f202f53ec2a842df9f3fcfbd4d",
     "econ_io.arrow": "d2371424f69a035fc9aa6345f92bf807388e9c94667ae925a52a7df88485573f",
+    "econ_monetary.arrow": "3420e3e4c3bfbc10432da8da30e85fd597da7e9d9100ba08828ede74a837a8e1",
     "econ_mortality.arrow": "3b6a628420d2e5bd86d5d8b49f9dbf24dd0a518bb5027bf118fb7dea9d8d5e0e",
     "econ_mortality_standard.arrow": "f298dfd8eee6bf993f81d9241a4c9871872f2506ad560bd3b8980aca68a693f9",
     "econ_pops.arrow": "0cc8b02ec74d0b56d7e337303b2c71540cdaf50f0afb9cc887eb3cd8cac2c72b",
