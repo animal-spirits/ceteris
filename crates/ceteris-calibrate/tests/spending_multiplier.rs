@@ -77,7 +77,7 @@ fn a_multiplier_is_larger_the_more_slack_there_is() {
     let largest = |gdp: Vec<f64>| (0..gdp.len()).max_by(|&a, &b| gdp[a].total_cmp(&gdp[b]));
     let country = largest(inputs.base_gdp()).unwrap();
     let states: Vec<[f64; 2]> = std::thread::scope(|s| {
-        let runs = [1.0, 0.85, 0.77].map(|x| {
+        let runs = [1.0, 0.83, 0.77].map(|x| {
             s.spawn({
                 let inputs = &inputs;
                 move || measure(inputs, country, x)

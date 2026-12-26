@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added: a seller short of goods asks at least what they cost (RFC 0626, #1848)
+
+- `section.full_cost`: a market with more orders than goods asks at least the full cost of a unit, its inputs, wages and normal return on capital. The price rule reads no cost, so in one ensemble member electricity in Malta sold below cost for ten years, its makers closed, nothing that needs electricity could be made, and prices ran away until the ledger overflowed.
+- `policy_shock_ci`, `crisis_report`, `member_report`, `pass_through` and `spending_multiplier` run with it on. It stays off by default until the goldens are next approved.
+- `member_report` has `the_country_whose_prices_run_away`: the country whose prices rise most in a member's run, month by month, with and without the section.
+
 ### Fixed: the nightly run can reach its last checks (#1604, #1834)
 
 - The small test pack has `econ_monetary`, the central banks of its currencies, cut from the full pack for the branch of #1708. The accounting check with money on, which stopped every nightly for want of it, passes: every state's matrices close every month for two years. `monetary_switches_on` runs again.
