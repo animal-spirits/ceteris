@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: how far the model moves beside the record (#1848)
+
+- `swings_report`: the standard deviations of inflation, growth and the policy rate over 20-year runs without a shock, beside those of the record. On the small test pack the middle of 32 runs moves less than the record in every country it reads.
+
 ### Fixed: `blame` keeps the edits of the baseline, and freely set wages read no forecasts (#1855)
 
 - `ceteris blame` ran a branch with only its own edits, so on a branch of a branch each edit was ranked in a world without what the baseline did. It now runs the whole branch and leaves out one of its own edits at a time.
