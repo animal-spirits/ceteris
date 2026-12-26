@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: clearing prices survive a month without an answer (#1869)
+
+- With `econ.price_formation` = 1 (off by default), a province that starts to hire where nobody works stopped the run, and one market that could not clear kept every price in the world at last month's. Both are fixed: with doubled border costs prices clear again from the third month.
+
 ### BEHAVIOUR: the stored run of the small test pack is taken again (#1604)
 
 - `tests/golden/pack-ci-state.txt` holds the hashes that the pack fitted on today's trade elasticity (#1646) gives, equal on two kinds of processor since #1856. The stored ones were from before that elasticity. Wages and output move by about 0.001%, single cells by up to 3.1%. Approved by the owner on 2026-12-26.

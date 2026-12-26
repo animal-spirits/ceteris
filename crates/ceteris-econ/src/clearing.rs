@@ -128,10 +128,21 @@ fn pay_wages(t: &mut EconWorld, made: &[f64]) {
     let r = rho(t.params.sigma_fl);
     let mut entries = Vec::new();
     for i in 0..inp.n_provinces() {
-        let effective: Vec<f64> = (lay.pops(i))
-            .map(|k| t.params.edu_eff[usize::from(inp.pops.edu[k])] * t.employed[k])
-            .collect();
-        let all: f64 = effective.iter().sum();
+        let shares = |of: &[f64]| -> (Vec<f64>, f64) {
+            let effective: Vec<f64> = (lay.pops(i))
+                .map(|k| t.params.edu_eff[usize::from(inp.pops.edu[k])] * of[k])
+                .collect();
+            let all = effective.iter().sum();
+            (effective, all)
+        };
+        let (mut effective, mut all) = shares(&t.employed);
+        // a trial can hire where nobody works yet
+        if all <= 0.0 {
+            (effective, all) = shares(&t.people.labour_force);
+        }
+        if all <= 0.0 {
+            continue;
+        }
         for e in lay.enterprises(i) {
             let (a, l0) = crate::systems::tech(&inp, &t.scratch.drift, &t.scratch.cap, e);
             let y = made[i * ng + usize::from(ent.good[e])];
@@ -229,7 +240,8 @@ pub fn clear_prices(w: &mut EconWorld) -> Search {
             }
         })
         .collect();
-    let mut best: Option<(f64, Vec<f64>, u32)> = None;
+    // the trial with the smallest gaps taken together: one market that cannot clear leaves the widest gap as it is
+    let mut best: Option<(f64, Search, Vec<f64>)> = None;
     let mut mix = Anderson::new(MEMORY);
     let mut trials = 0;
     while trials < MAX_TRIALS {
@@ -244,14 +256,17 @@ pub fn clear_prices(w: &mut EconWorld) -> Search {
         }
         let g: Vec<f64> = f.iter().zip(&x).map(|(f, x)| f - x).collect();
         let held = |i: usize| g[i] == 0.0 && r[i] != 0.0;
-        let gap = (0..2 * n)
+        let (gap, all) = (0..2 * n)
             .filter(|&i| !held(i))
-            .fold(0.0f64, |m, i| m.max(r[i].abs()));
-        let bound = (0..n).filter(|&i| held(i)).count() as u32;
-        if best.as_ref().is_none_or(|b| gap < b.0) {
-            best = Some((gap, x.clone(), bound));
+            .fold((0.0f64, 0.0), |(m, s), i| {
+                (m.max(r[i].abs()), s + r[i] * r[i])
+            });
+        let clear = gap <= TOLERANCE;
+        if clear || best.as_ref().is_none_or(|b| all < b.0) {
+            let bound = (0..n).filter(|&i| held(i)).count() as u32;
+            best = Some((all, Search { trials, gap, bound }, x.clone()));
         }
-        if gap <= TOLERANCE {
+        if clear {
             break;
         }
         let next = (mix.step(x.clone(), g, &f, least_squares))
@@ -264,13 +279,13 @@ pub fn clear_prices(w: &mut EconWorld) -> Search {
             .map(|(i, v)| bounded(v, i))
             .collect();
     }
-    let (gap, x, bound) = best.expect("a trial ran");
+    let (_, search, x) = best.expect("a trial ran");
     for (&c, &p) in cells.iter().zip(&x) {
         w.markets.price[c] = libm::exp(p);
     }
     // the month's hiring and orders read the prices just found
     w.refresh_price_index();
-    Search { trials, gap, bound }
+    Search { trials, ..search }
 }
 
 /// The least-squares combination of `columns` nearest `b`, by the normal equations with a small ridge, each product a sum in index

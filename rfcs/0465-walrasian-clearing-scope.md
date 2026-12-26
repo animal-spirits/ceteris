@@ -36,7 +36,7 @@ Row: ADR 1110
 
 ### D3. How are they found?
 
-The unknowns are the log price and the log output of every market with an enterprise. A trial copies the world, sets them, pays the wages of the output, and runs the month's orders (E3) and sourcing (T2) as they stand, so every section that changes demand counts. Two gaps come back for each market: marginal cost over price, and orders over output. Each market closes its two gaps together at its own slopes (orders fall by 1 + theta per unit of price for a traded good and by a half for a local one, marginal cost rises by its own derivative), and Anderson's mixing over ten trials handles the ties between markets. The search ends when no gap is wider than 0.1%, or after 60 trials with the best one. A price moves by no more than the clip of the price rule (P03c) around expected inflation, so the two modes have the same largest step, and a market that would need more is counted.
+The unknowns are the log price and the log output of every market with an enterprise. A trial copies the world, sets them, pays the wages of the output, and runs the month's orders (E3) and sourcing (T2) as they stand, so every section that changes demand counts. Two gaps come back for each market: marginal cost over price, and orders over output. Each market closes its two gaps together at its own slopes (orders fall by 1 + theta per unit of price for a traded good and by a half for a local one, marginal cost rises by its own derivative), and Anderson's mixing over ten trials handles the ties between markets. The search ends when no gap is wider than 0.1%, or after 60 trials with the best one, whose gaps have the smallest sum of squares (the widest gap until #1869). A price moves by no more than the clip of the price rule (P03c) around expected inflation, so the two modes have the same largest step, and a market that would need more is counted.
 
 Decision: as described, under the same rule, 2026-12-26.
 Row: ADR 1111
@@ -64,6 +64,17 @@ Twenty years without a shock, ensemble members 0, 3, 22 and 29 (the last three s
 | United Kingdom | 0.70 | 0.30 | 0.46 | 0.18 | 0.52 | 0.07 |
 
 All eight runs finish. The widest inflation of any country over a year is 4.9 to 9.9% under the rule and 4.3 to 5.3% with clearing prices. With no shock, whatever moves after the first years is made by the model itself, and most of that is the rule's.
+
+The same four runs again on 5a7c336f with the fixes of #1869, on 2026-12-26, after RFCs 0630 to 0636 steadied both modes:
+
+| | Prices, years 3 to 10: rule | clearing | Prices, years 11 to 20: rule | clearing | Output, years 11 to 20: rule | clearing |
+|---|---|---|---|---|---|---|
+| United States | 0.06 | 0.04 | 0.10 | 0.09 | 0.10 | 0.09 |
+| Germany | 0.10 | 0.04 | 0.12 | 0.09 | 0.11 | 0.07 |
+| Japan | 0.32 | 0.09 | 0.36 | 0.14 | 0.24 | 0.11 |
+| United Kingdom | 0.16 | 0.05 | 0.21 | 0.10 | 0.20 | 0.06 |
+
+The widest inflation of any country over a year is 2.8 to 3.3% under the rule and 2.4 to 2.7% with clearing prices. Every month's search ends within the tolerance. In the first comparison 36 of member 29's 240 months did not; member 29 gives the same figures with and without the fixes. The rate-shock table below was not taken again.
 
 A policy rate one point higher in the United States, members 0 to 7 of the P5a gate (the gate itself asks for 32), means:
 
