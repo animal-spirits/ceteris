@@ -1,4 +1,4 @@
-#![allow(clippy::disallowed_methods)] // independent oracle: deliberately uses std, never feeds a hash
+#![allow(clippy::disallowed_methods)] // tests are not hashed
 use std::fs::File;
 use std::path::PathBuf;
 

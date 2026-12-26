@@ -114,7 +114,7 @@ impl Gravity {
             if distw[k].is_finite() && distw[k] > 0.0 && contig[k].is_finite() {
                 g.exporter.push(k / n);
                 g.importer.push(k % n);
-                g.ln_distw.push(distw[k].ln());
+                g.ln_distw.push(libm::log(distw[k]));
                 g.contig.push(contig[k]);
             }
         }
@@ -1345,7 +1345,7 @@ pub fn at_theta(inp: &Inputs, g: usize, theta: f64) -> Result<Inputs, String> {
     let ratio = theta / inp.theta[g];
     for j in 0..out.crossing.good.len() {
         if out.crossing.good[j] == g {
-            out.crossing.k[j] = out.crossing.k[j].powf(ratio);
+            out.crossing.k[j] = libm::pow(out.crossing.k[j], ratio);
         }
     }
     out.theta[g] = theta;
@@ -2111,7 +2111,11 @@ pub fn pack_data(pack: &Path, cache: &ceteris_pack::cache::Cache) -> Result<Pack
             econ.n_countries()
         ));
     }
-    let ln_d = econ.country_distw(&graph).iter().map(|d| d.ln()).collect();
+    let ln_d = econ
+        .country_distw(&graph)
+        .iter()
+        .map(|d| libm::log(*d))
+        .collect();
     let (tariff, tariff_group) = pack_tariffs(pack, &econ)?;
     Ok(PackData {
         ln_d,

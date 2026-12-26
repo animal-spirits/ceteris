@@ -58,8 +58,8 @@ pub fn reference_point(inp: &Inputs, s: &Steady) -> Vec<f64> {
     let mut x: Vec<f64> = inp
         .active_cells()
         .iter()
-        .map(|&i| s.price.data[i].ln())
+        .map(|&i| libm::log(s.price.data[i]))
         .collect();
-    x.extend(s.w0.iter().map(|w| w.ln()));
+    x.extend(s.w0.iter().map(|w| libm::log(*w)));
     x
 }

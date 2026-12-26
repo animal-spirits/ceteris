@@ -95,7 +95,7 @@ pub fn data_state_spending_from(
         let l = &scaling.log_weight;
         let price = Mat::from_fn(n_p, n_g, |p, g| {
             if traded[g] && inp.active[p][g] {
-                (-l[(p, g)] / inp.theta[g]).exp()
+                libm::exp(-l[(p, g)] / inp.theta[g])
             } else {
                 1.0
             }

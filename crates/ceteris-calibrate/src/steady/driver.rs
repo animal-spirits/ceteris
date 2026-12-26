@@ -176,7 +176,7 @@ pub fn calibrate_from(
             if !traded[g] {
                 local_price[(p, g)]
             } else if origin(p, g) {
-                (-(log_weight[(p, g)] - top[g]) / theta[g]).exp()
+                libm::exp(-(log_weight[(p, g)] - top[g]) / theta[g])
             } else {
                 0.0
             }

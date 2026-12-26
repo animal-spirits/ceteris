@@ -318,10 +318,10 @@ pub fn ln_country_kernel(inp: &Inputs, origin: &Mat, destination: &Mat) -> Vec<f
     let (cro, gc) = (&inp.crossing, &inp.gateway_country);
     for j in 0..cro.k.len() {
         let (a, b, g) = (cro.row[j], cro.col[j], cro.good[j]);
-        let net = cro.k[j] * cro.inv_duty[j].powf(-inp.theta[g]);
+        let net = cro.k[j] * libm::pow(cro.inv_duty[j], -inp.theta[g]);
         k[(gc[a] * n_c + gc[b]) * n_g + g] += u[a * n_g + g] * net * v[b * n_g + g];
     }
-    k.iter().map(|x| x.ln()).collect()
+    k.iter().map(|x| libm::log(*x)).collect()
 }
 
 /// numpy's `max` of |v|: NaN wins.
@@ -443,7 +443,7 @@ impl<'a> Model<'a> {
             ln_floor: consumer_index(&inp.index_weights(), &inp.base_price)
                 .iter()
                 .zip(&inp.nonemployment)
-                .map(|(i, v)| (v / i).ln())
+                .map(|(i, v)| libm::log(v / i))
                 .collect(),
             dropped,
             natural_rate: false,
@@ -488,9 +488,9 @@ impl<'a> Model<'a> {
         let mut x: Vec<f64> = self
             .active_cells
             .iter()
-            .map(|&i| price.data[i].ln())
+            .map(|&i| libm::log(price.data[i]))
             .collect();
-        x.extend(self.inp.w0.iter().map(|w| w.ln()));
+        x.extend(self.inp.w0.iter().map(|w| libm::log(*w)));
         x
     }
 
@@ -584,7 +584,7 @@ impl<'a> Model<'a> {
     /// s_L (l / L0)^rho / (1 - s_L).
     fn labour_over_factor(&self, e: usize, l: f64) -> f64 {
         let s_l = self.ent_s_l[e];
-        s_l * (l / self.inp.ent_l0[e]).powf(self.rho) / (1.0 - s_l)
+        s_l * libm::pow(l / self.inp.ent_l0[e], self.rho) / (1.0 - s_l)
     }
 
     /// ln of the marginal cost of enterprise `e` at its labour over its price at `s`.
@@ -593,7 +593,9 @@ impl<'a> Model<'a> {
         let p = inp.ent_province[e];
         let (a, va0, l0, s_l) = (inp.ent_a[e], inp.ent_va0[e], inp.ent_l0[e], self.ent_s_l[e]);
         let labour = marginal_cost(s.employment[e], s.wage[p], a, va0, l0, s_l, self.rho);
-        ((self.input_cost(s, e) + self.ent_a_va[e] * labour) / s.price[(p, inp.ent_good[e])]).ln()
+        libm::log(
+            (self.input_cost(s, e) + self.ent_a_va[e] * labour) / s.price[(p, inp.ent_good[e])],
+        )
     }
 
     fn split(&self, x: &[f64]) -> (Mat, Vec<f64>) {
@@ -601,11 +603,14 @@ impl<'a> Model<'a> {
         let n = self.active_cells.len();
         let mut price = Mat::zeros(inp.n_provinces(), inp.n_goods());
         for (&cell, v) in self.active_cells.iter().zip(&x[..n]) {
-            price.data[cell] = v.exp();
+            price.data[cell] = libm::exp(*v);
         }
         (
             price,
-            x[n..self.n_prices()].iter().map(|v| v.exp()).collect(),
+            x[n..self.n_prices()]
+                .iter()
+                .map(|v| libm::exp(*v))
+                .collect(),
         )
     }
 
@@ -741,7 +746,7 @@ impl<'a> Model<'a> {
                 }
             });
             for i in (0..n_p).filter(|&i| act(i)) {
-                w[g * n_p + i] = (p[g * n_p + i] / p_min).powf(-inp.theta[g]);
+                w[g * n_p + i] = libm::pow(p[g * n_p + i] / p_min, -inp.theta[g]);
             }
             p_low[g] = p_min;
         }
@@ -756,7 +761,7 @@ impl<'a> Model<'a> {
             .map(|j| {
                 let g = j / n_p;
                 if phi[j] > 0.0 {
-                    p_low[g] * phi[j].powf(-1.0 / inp.theta[g])
+                    p_low[g] * libm::pow(phi[j], -1.0 / inp.theta[g])
                 } else {
                     f64::INFINITY
                 }
@@ -946,14 +951,14 @@ impl<'a> Model<'a> {
             .active_cells
             .iter()
             .zip(&self.market_floor)
-            .map(|(&i, eps)| ((s.demand.data[i] + eps) / (s.q.data[i] + eps)).ln())
+            .map(|(&i, eps)| libm::log((s.demand.data[i] + eps) / (s.q.data[i] + eps)))
             .collect();
         r.extend((0..s.wage.len()).map(|p| {
             let n = self.employed_supply[p];
             if self.natural_rate {
                 return (s.labour_demand[p] - n) / n;
             }
-            let a = s.wage[p].ln() - self.ln_floor[p] - s.consumer_index[p].ln();
+            let a = libm::log(s.wage[p]) - self.ln_floor[p] - libm::log(s.consumer_index[p]);
             -fischer_burmeister(a, (n - s.labour_demand[p]) / n)
         }));
         r.extend(
@@ -967,7 +972,7 @@ impl<'a> Model<'a> {
     /// [`Model::excess_of`] with the dropped market's equation replaced by ln(world price index).
     pub fn market_residual(&self, s: &Evaluation) -> Vec<f64> {
         let mut r = self.excess_of(s);
-        r[self.index_row()] = s.index.ln();
+        r[self.index_row()] = libm::log(s.index);
         r
     }
 }
@@ -975,7 +980,7 @@ impl<'a> Model<'a> {
 /// phi(a, b) = a + b - sqrt(a^2 + b^2), zero exactly where a >= 0, b >= 0 and ab = 0; in the
 /// form 2ab / (a + b + sqrt(a^2 + b^2)) where a + b > 0, which does not cancel.
 pub fn fischer_burmeister(a: f64, b: f64) -> f64 {
-    let r = a.hypot(b);
+    let r = libm::hypot(a, b);
     if a + b > 0.0 {
         2.0 * a * b / (a + b + r)
     } else {
@@ -989,11 +994,11 @@ pub fn fischer_burmeister(a: f64, b: f64) -> f64 {
 fn labour_target(p_va: f64, w: f64, a: f64, va0: f64, l0: f64, s_l: f64, r: f64) -> f64 {
     let q = w * l0 / (p_va * a * va0 * s_l);
     let target = if r.abs() < RHO_CD {
-        l0 * q.powf(1.0 / (s_l - 1.0))
+        l0 * libm::pow(q, 1.0 / (s_l - 1.0))
     } else {
-        let bracket = (q.powf(r / (1.0 - r)) - s_l) / (1.0 - s_l);
+        let bracket = (libm::pow(q, r / (1.0 - r)) - s_l) / (1.0 - s_l);
         if bracket > 0.0 {
-            l0 * bracket.abs().powf(-1.0 / r)
+            l0 * libm::pow(bracket.abs(), -1.0 / r)
         } else if r < 0.0 {
             0.0
         } else {
@@ -1012,17 +1017,17 @@ fn labour_target(p_va: f64, w: f64, a: f64, va0: f64, l0: f64, s_l: f64, r: f64)
 /// w / (dVA/dL) at labour `l`, for rho < 0: the value-added price at which [`labour_target`] is
 /// `l`. At no labour it is the price below which nothing is produced, w L0 / (A VA0 s_L^(1/rho)).
 fn marginal_cost(l: f64, w: f64, a: f64, va0: f64, l0: f64, s_l: f64, r: f64) -> f64 {
-    let share = s_l + (1.0 - s_l) * (l / l0).powf(-r);
-    w * l0 / (a * va0 * s_l) * share.powf((r - 1.0) / r)
+    let share = s_l + (1.0 - s_l) * libm::pow(l / l0, -r);
+    w * l0 / (a * va0 * s_l) * libm::pow(share, (r - 1.0) / r)
 }
 
 /// `production::value_added`.
 fn value_added(a: f64, va0: f64, l0: f64, s_l: f64, r: f64, labour: f64) -> f64 {
     let x = labour / l0;
     if r.abs() < RHO_CD {
-        a * va0 * x.powf(s_l)
+        a * va0 * libm::pow(x, s_l)
     } else {
-        a * va0 * ((1.0 - s_l) + s_l * x.powf(r)).powf(1.0 / r)
+        a * va0 * libm::pow((1.0 - s_l) + s_l * libm::pow(x, r), 1.0 / r)
     }
 }
 
@@ -1066,7 +1071,7 @@ pub fn evaluate(x: &[f64], m: &Model, a: &[f64]) -> Evaluation {
         let s = price[(ep[e], eg[e])];
         let (va0, l0, s_l) = (inp.ent_va0[e], inp.ent_l0[e], m.ent_s_l[e]);
         let l = match own.next_if(|((o, _), _)| *o == e) {
-            Some(((_, from), v)) => from * v.max(0.0).powf(-1.0 / m.rho),
+            Some(((_, from), v)) => from * libm::pow(v.max(0.0), -1.0 / m.rho),
             None => {
                 let p_va = (s - input_index) / m.ent_a_va[e];
                 labour_target(p_va, wage[ep[e]], a[e], va0, l0, s_l, m.rho)

@@ -647,7 +647,7 @@ impl State {
             z.extend(
                 (0..self.traded.len())
                     .filter(|&g| self.traded[g])
-                    .map(|g| q[(p, g)].ln()),
+                    .map(|g| libm::log(q[(p, g)])),
             );
         }
         z.extend(rebate.iter().map(|x| x / self.rebate_unit));
@@ -668,7 +668,7 @@ impl State {
         let mut q = self.level.clone();
         for p in 0..n_p {
             for &g in &goods {
-                q[(p, g)] = z[at].exp();
+                q[(p, g)] = libm::exp(z[at]);
                 at += 1;
             }
         }

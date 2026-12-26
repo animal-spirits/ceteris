@@ -1,4 +1,4 @@
-#![allow(clippy::disallowed_methods)] // independent oracle: deliberately uses std, never feeds a hash
+#![allow(clippy::disallowed_methods)] // tests are not hashed
 //! PPML on synthetic gravity: the dummy-variable fit and the absorbed fixed effects recover known
 //! elasticities, keep zero flows, drop separated rows and agree with each other.
 

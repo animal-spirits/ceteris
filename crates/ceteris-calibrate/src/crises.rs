@@ -292,7 +292,7 @@ pub(crate) fn house_prices(w: &EconWorld) -> Vec<f64> {
         let q = w
             .housing
             .as_ref()
-            .map_or(1.0, |h| h.price[i as usize].exp());
+            .map_or(1.0, |h| libm::exp(h.price[i as usize]));
         let s = &mut sums[inp.country_of(i as usize)];
         *s = [s[0] + va * q, s[1] + va];
     }
@@ -327,8 +327,10 @@ mod tests {
         let steady: Vec<f64> = (0..60).map(|t| 1.02f64.powi(t)).collect();
         // 27% a year for years is no crisis, and neither is 40% after 35%
         assert!(!currency_falls(&steady));
-        let mut fast: Vec<f64> = (0..25).map(|t| 1.35f64.powf(f64::from(t) / 12.0)).collect();
-        fast.extend((1..13).map(|t| 1.35f64.powi(2) * 1.4f64.powf(f64::from(t) / 12.0)));
+        let mut fast: Vec<f64> = (0..25)
+            .map(|t| libm::pow(1.35f64, f64::from(t) / 12.0))
+            .collect();
+        fast.extend((1..13).map(|t| 1.35f64.powi(2) * libm::pow(1.4f64, f64::from(t) / 12.0)));
         assert!(!currency_falls(&fast));
         let mut jump = vec![1.0; 30];
         assert!(!currency_falls(&jump));

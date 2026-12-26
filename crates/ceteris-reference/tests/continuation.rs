@@ -1,4 +1,4 @@
-#![allow(clippy::disallowed_methods)] // independent oracle: deliberately uses std, never feeds a hash
+#![allow(clippy::disallowed_methods)] // tests are not hashed
 //! Continuation from a solved economy to one with thicker borders (ADR 0565, #992), other
 //! productivity or other wage floors (#1702), on the fixture export.
 

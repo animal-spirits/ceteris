@@ -79,7 +79,7 @@ pub fn blend(from: &Inputs, to: &Inputs, t: f64) -> Inputs {
             *a = match t {
                 _ if *a == b || t == 0.0 => *a,
                 1.0 => b,
-                _ => *a * (b / *a).powf(t),
+                _ => *a * libm::pow(b / *a, t),
             };
         }
     }
@@ -122,8 +122,8 @@ pub fn with_slack_floors(inp: &Inputs, x: &[f64]) -> Result<Inputs, String> {
     let s = model::evaluate(x, &m, &inp.ent_a);
     let mut out = inp.clone();
     for (p, v) in out.nonemployment.iter_mut().enumerate() {
-        let gap = s.wage[p].ln() - m.ln_floor[p] - s.consumer_index[p].ln();
-        *v *= (gap - SLACK).min(0.0).exp();
+        let gap = libm::log(s.wage[p]) - m.ln_floor[p] - libm::log(s.consumer_index[p]);
+        *v *= libm::exp((gap - SLACK).min(0.0));
     }
     Ok(out)
 }

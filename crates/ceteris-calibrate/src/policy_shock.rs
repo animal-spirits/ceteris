@@ -246,7 +246,7 @@ fn observe(w: &EconWorld, country: usize) -> Obs {
     // read at tick 0 too, before the sections are on
     let log_e = w.currencies.as_ref().map_or_else(Vec::new, |cur| {
         (0..nc)
-            .map(|c| cur.e[cur.of_country[c] as usize].ln())
+            .map(|c| libm::log(cur.e[cur.of_country[c] as usize]))
             .collect()
     });
     let ng = inp.n_goods();
@@ -346,11 +346,11 @@ pub fn measure(
         let (mut y, mut p, mut fx, mut credit) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for h in 0..=HORIZON as u32 {
             let (ob, os) = (at(b, first + h)?, at(s, first + h)?);
-            y.push(os.va.ln() - ob.va.ln());
-            p.push(os.level.ln() - ob.level.ln());
+            y.push(libm::log(os.va) - libm::log(ob.va));
+            p.push(libm::log(os.level) - libm::log(ob.level));
             fx.push(neer(&os, &weights, country) - neer(&ob, &weights, country));
             if let (Some(b), Some(s)) = (ob.credit, os.credit) {
-                credit.push(s.ln() - b.ln());
+                credit.push(libm::log(s) - libm::log(b));
             }
         }
         r.output.push(y);
@@ -424,7 +424,7 @@ mod tests {
                 .collect()
         };
         let each = |f: &dyn Fn(f64) -> f64| (0..members).map(|k| path(f, k)).collect();
-        let hump = |h: f64| -0.005 * (h / 18.0) * (1.0 - h / 18.0).exp();
+        let hump = |h: f64| -0.005 * (h / 18.0) * libm::exp(1.0 - h / 18.0);
         let late = |h: f64| {
             if h < 12.0 {
                 0.0
@@ -432,7 +432,7 @@ mod tests {
                 -0.001 * (h - 11.0) / 37.0
             }
         };
-        let fx = |h: f64| 0.01 * 0.9_f64.powf(h);
+        let fx = |h: f64| 0.01 * libm::pow(0.9_f64, h);
         let credit = |h: f64| if h < 6.0 { 0.0005 } else { -0.002 };
         Responses {
             output: each(&hump),
