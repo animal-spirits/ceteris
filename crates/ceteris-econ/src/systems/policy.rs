@@ -498,6 +498,13 @@ fn expected_inflation(w: &EconWorld) -> Vec<f64> {
     inflation
 }
 
+/// Each country's policy rate less the inflation it expects, annual; 0 without monetary policy.
+pub(super) fn real_policy_rate(w: &EconWorld) -> Vec<f64> {
+    (expected_inflation(w).iter().enumerate())
+        .map(|(c, pi)| w.monetary.as_ref().map_or(0.0, |m| m.rates[c]) - pi)
+        .collect()
+}
+
 /// Each country's mortgage rate less the inflation it expects, annual: the policy rate with its banks' premium.
 pub(super) fn real_mortgage_rate(w: &EconWorld) -> Vec<f64> {
     (expected_inflation(w).iter().enumerate())

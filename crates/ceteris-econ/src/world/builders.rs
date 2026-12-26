@@ -746,6 +746,7 @@ impl EconWorld {
             books,
             loans,
             leverage: Vec::new(),
+            real_rate: Vec::new(),
             uncovered: Vec::new(),
             withheld: Vec::new(),
             squeeze: Vec::new(),

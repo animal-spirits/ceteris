@@ -15,7 +15,7 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the banks section of a snapshot, which follows the consumption one. RFC 0615 gave it a new tag, so earlier
 /// ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F23;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F2C;
 
 /// Global systemic, domestic universal, regional savings and cooperative, state-owned, nonbank
 /// lenders (DESIGN 9.11, ADR 0367).
@@ -40,6 +40,11 @@ pub const DEBT_ADJUSTMENT: f64 = 0.25;
 /// P249, the fall of the debt that an enterprise aims for, a log, per unit of what its banks add to the loan rate: the
 /// loans of the Macroeconomic Assessment Group's models (2010) 18 and 32 quarters on, with [`DEBT_ADJUSTMENT`].
 pub const DEBT_PRICE: f64 = 15.0;
+
+/// P267, the fall of the debt that an enterprise aims for, a log, per unit of the real rate of the central bank: 1.0 at the
+/// short and 1.8 at the long real rate in the euro area, 1980 to 1999, which a lasting change moves alike (Calza, Gartner and Sousa
+/// 2001, equation 2).
+pub const DEBT_RATE: f64 = 2.8;
 
 /// P250, the investment that an enterprise gives up per unit of credit it loses: 33 cents a dollar in the United
 /// States, 2021 to 2023 (Greenwald, Krainer and Paul 2024).
@@ -444,6 +449,8 @@ pub struct Banks {
     /// Per enterprise: its term loan over the value of its capital in the first month with `section.capital` on,
     /// which it then aims for (RFC 0597); empty before.
     pub leverage: Vec<f64>,
+    /// Per country: the central bank's rate less expected inflation in that month, annual (RFC 0628); empty as `leverage` is.
+    pub real_rate: Vec<f64>,
     /// Per enterprise: the investment of the quarter so far that neither its cash flow nor its loans
     /// covered, minor units; empty as `leverage` is.
     pub uncovered: Vec<i64>,
@@ -506,6 +513,7 @@ impl Banks {
         e.u32s(&self.account.iter().map(|a| a.0).collect::<Vec<_>>());
         e.i64s(&self.loans);
         e.f64s(&self.leverage);
+        e.f64s(&self.real_rate);
         for x in [&self.uncovered, &self.withheld, &self.squeeze] {
             e.i64s(x);
         }
@@ -556,6 +564,7 @@ impl Banks {
         let account: Vec<AccountId> = d.u32s()?.into_iter().map(AccountId).collect();
         let loans = d.i64s()?;
         let leverage = d.f64s()?;
+        let real_rate = d.f64s()?;
         let (uncovered, withheld, squeeze) = (d.i64s()?, d.i64s()?, d.i64s()?);
         let lengths = [
             leverage.len(),
@@ -565,6 +574,15 @@ impl Banks {
         ];
         if ![[0; 4], [loans.len(); 4]].contains(&lengths) {
             return Err(DecodeError("banks: enterprises' funding".into()));
+        }
+        if real_rate.len()
+            != if leverage.is_empty() {
+                0
+            } else {
+                account.len()
+            }
+        {
+            return Err(DecodeError("banks: real rates".into()));
         }
         let homes = Mortgages {
             debt: d.i64s()?,
@@ -639,6 +657,7 @@ impl Banks {
             books,
             loans,
             leverage,
+            real_rate,
             uncovered,
             withheld,
             squeeze,

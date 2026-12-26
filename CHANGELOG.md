@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: enterprises borrow less when the central bank's rate is higher (RFC 0628, #217)
+
+- With banks on, the debt an enterprise aims for falls by 2.8% per point of the real policy rate, as loans did in the euro area. It answered only what banks added to their rates, so lending hardly fell after a rise. In the rate-shock score lending is now 0.10% lower over years 2 and 3 and meets its target. Banks are off by default.
+
 ### Added: how far the model moves beside the record (#1848)
 
 - `swings_report`: the standard deviations of inflation, growth and the policy rate over 20-year runs without a shock, beside those of the record. On the small test pack the middle of 32 runs moves less than the record in every country it reads.
