@@ -8,7 +8,7 @@ mod data;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-use ceteris_calibrate::policy_shock::SECTIONS;
+use ceteris_calibrate::policy_shock::{self, BANKS, SECTIONS};
 use ceteris_econ::ensemble::member_sim;
 use ceteris_econ::fixture::united_states_banks;
 use ceteris_econ::sections::switch;
@@ -114,16 +114,7 @@ fn members_that_stop_with_parts_switched() {
         env("FROM", "45").parse().unwrap(),
         env("TICKS", "61").parse().unwrap(),
     );
-    let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
-    let mut inputs = EconInputs::from_pack(&graph, &dir).unwrap();
-    if inputs.banks.is_none() {
-        println!("no bank data in the pack: every country takes the United States' ratios of 2000");
-        inputs.banks = Some(Arc::new(vec![
-            Some(united_states_banks());
-            inputs.n_countries()
-        ]));
-    }
-    let inputs = Arc::new(inputs);
+    let inputs = with_banks(&dir);
     let with = |more: &[&'static str]| [&SECTIONS[..], more].concat();
     let variants = [
         ("gate", with(&[])),
@@ -211,10 +202,36 @@ fn country_lines(w: &EconWorld, c: usize, provinces: &[usize], start: &[f64]) ->
     out
 }
 
-/// Members `MEMBERS` (`1,3`) for `TICKS` (48) months in the gate's sections without
-/// `section.full_cost`: first the country whose prices rise most, then that country every `STEP`
-/// (3) months, with its province of the steepest prices, its largest and its median by labour
-/// force; then the same with the section on.
+/// The pack's inputs, with the United States' banks of 2000 for every country where it has none.
+fn with_banks(dir: &std::path::Path) -> Arc<EconInputs> {
+    let graph = Pack::load(dir, &TransportParams::default()).unwrap();
+    let mut inputs = EconInputs::from_pack(&graph, dir).unwrap();
+    if inputs.banks.is_none() {
+        println!("no bank data in the pack: every country takes the United States' ratios of 2000");
+        inputs.banks = Some(Arc::new(vec![
+            Some(united_states_banks());
+            inputs.n_countries()
+        ]));
+    }
+    Arc::new(inputs)
+}
+
+/// The country with the highest price level; one without provinces has none.
+fn highest(level: &[f64]) -> usize {
+    (0..level.len())
+        .filter(|&c| level[c].is_finite())
+        .max_by(|&a, &b| level[a].total_cmp(&level[b]))
+        .unwrap()
+}
+
+#[test]
+fn a_country_without_a_price_level_is_not_the_highest() {
+    assert_eq!(highest(&[1.0, f64::NAN, 3.0, 2.0]), 2);
+}
+
+/// Members `MEMBERS` (`3`) for `TICKS` (240) months in the configuration of the rate-shock score, with banks unless `BANKS` is
+/// 0 and with the sections of `EXTRA` too: first the country whose prices end highest over the start's, then that country every
+/// `STEP` (3) months from `FROM` (1), with its province of the steepest prices, its largest and its median by labour force.
 #[test]
 #[ignore = "minutes on the full pack; owner-side (#1188)"]
 fn the_country_whose_prices_run_away() {
@@ -222,47 +239,63 @@ fn the_country_whose_prices_run_away() {
         return;
     };
     let env = |name: &str, default: &str| std::env::var(name).unwrap_or(default.into());
-    let ticks: u32 = env("TICKS", "48").parse().unwrap();
-    let step: u32 = env("STEP", "3").parse().unwrap();
-    let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
-    let inputs = Arc::new(EconInputs::from_pack(&graph, &dir).unwrap());
+    let number = |name: &str, default: &str| env(name, default).parse::<u32>().unwrap();
+    let (ticks, step, from) = (
+        number("TICKS", "240"),
+        number("STEP", "3"),
+        number("FROM", "1"),
+    );
+    let inputs = with_banks(&dir);
     let codes = ceteris_calibrate::benchmark::codes(&dir).unwrap();
-    let base = (EconParams::default(), inputs.trade_params());
+    let base = (EconParams::default(), policy_shock::trade_params(&inputs));
     let ng = inputs.n_goods();
-    let run = |member: u64, sections: &[&str]| {
+    let extra = env("EXTRA", "");
+    let banks = number("BANKS", "1") == 1;
+    let start = |member: u64| {
         let mut sim = member_sim(&inputs, &base, &register_priors(), member).unwrap();
-        for s in sections {
+        let more = extra.split(',').filter(|s| !s.is_empty());
+        for s in (SECTIONS.into_iter())
+            .chain(BANKS.into_iter().filter(|_| banks))
+            .chain(more)
+        {
             switch(sim.world_mut(), s, 1.0).unwrap();
         }
         sim
     };
-    for member in env("MEMBERS", "1,3").split(',') {
+    for member in env("MEMBERS", "3").split(',') {
         let member: u64 = member.trim().parse().unwrap();
-        let mut sim = run(member, &SECTIONS[..6]);
-        let start = sim.world().markets.price.clone();
+        let mut sim = start(member);
+        let first = sim.world().markets.price.clone();
         let opening = ceteris_econ::systems::price_levels(sim.world());
-        let over = |level: Vec<f64>| -> Vec<f64> {
-            level.iter().zip(&opening).map(|(a, b)| a / b).collect()
+        let over = |w: &EconWorld| -> Vec<f64> {
+            (ceteris_econ::systems::price_levels(w).iter().zip(&opening))
+                .map(|(a, b)| a / b)
+                .collect()
         };
-        let (mut level, mut price) = (Vec::new(), start.clone());
+        let (mut level, mut price) = (over(sim.world()), first.clone());
         let mut last = 0;
-        while last < ticks && sim.step().is_ok() {
+        while last < ticks {
+            if let Err(v) = sim.step() {
+                println!("m{member} stopped in month {}: {v}", last + 1);
+                break;
+            }
             last += 1;
-            level = over(ceteris_econ::systems::price_levels(sim.world()));
+            level = over(sim.world());
             price.clone_from(&sim.world().markets.price);
         }
-        let most = |x: &[f64]| (0..x.len()).max_by(|&a, &b| x[a].total_cmp(&x[b])).unwrap();
-        let c = most(&level);
+        let c = highest(&level);
         let mut own: Vec<usize> = (0..inputs.n_provinces())
             .filter(|&i| inputs.country_of(i) == c)
             .collect();
-        let rise = |i: usize| {
+        let rise = |&i: &usize| {
             (i * ng..(i + 1) * ng)
-                .filter(|&x| start[x] > 0.0)
-                .map(|x| price[x] / start[x])
+                .filter(|&x| first[x] > 0.0)
+                .map(|x| price[x] / first[x])
                 .fold(0.0, f64::max)
         };
-        let steepest = own[most(&own.iter().map(|&i| rise(i)).collect::<Vec<_>>())];
+        let steepest = *(own.iter())
+            .max_by(|&a, &b| rise(a).total_cmp(&rise(b)))
+            .unwrap();
         let people = &sim.world().people.supply;
         own.sort_by(|&a, &b| people[a].total_cmp(&people[b]));
         let mut shown = vec![steepest, own[own.len() - 1], own[own.len() / 2]];
@@ -271,24 +304,18 @@ fn the_country_whose_prices_run_away() {
             "m{member}: {} (c{c}) at {:.3} after {last} months",
             codes[c], level[c]
         );
-        for (name, sections) in [("cost blind", &SECTIONS[..6]), ("gate", &SECTIONS[..])] {
-            let mut sim = run(member, sections);
-            for t in 1..=ticks {
-                if let Err(v) = sim.step() {
-                    println!("m{member} {name} {t} stopped: {v}");
-                    break;
-                }
-                if t.is_multiple_of(step) {
-                    let w = sim.world();
-                    let levels = over(ceteris_econ::systems::price_levels(w));
-                    let top = most(&levels);
-                    print!(
-                        "m{member} {name} {t}: highest level {} {:.3}\n{}",
-                        codes[top],
-                        levels[top],
-                        country_lines(w, c, &shown, &start)
-                    );
-                }
+        let mut sim = start(member);
+        for t in 1..=last {
+            sim.step().unwrap();
+            if t >= from && (t.is_multiple_of(step) || t == last) {
+                let levels = over(sim.world());
+                let top = highest(&levels);
+                print!(
+                    "m{member} {t}: highest level {} {:.3}\n{}",
+                    codes[top],
+                    levels[top],
+                    country_lines(sim.world(), c, &shown, &first)
+                );
             }
         }
     }
