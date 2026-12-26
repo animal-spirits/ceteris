@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed: `blame` keeps the edits of the baseline, and freely set wages read no forecasts (#1855)
+
+- `ceteris blame` ran a branch with only its own edits, so on a branch of a branch each edit was ranked in a world without what the baseline did. It now runs the whole branch and leaves out one of its own edits at a time.
+- With `section.output_target` on, a run with frictionless wages computed forecasts of orders that T4 then read, so its prices moved. It no longer does.
+- `econ.drift_half_life` (P153) can be set by name in a scenario's `params`, like the other registered parameters.
+- The core, trade, economy and workbench specs describe what is built: the distance cost of trade and its fit, export taxes, five trade-elasticity classes, dividends by wealth, the order of the systems and what is checked every month.
+
 ### Fixed: a calibration computes the same bits on every machine (RFC 0627, #1604)
 
 - The calibration, the reference model and the inference crate take `exp`, `ln`, `pow` and the rest from the pure-Rust `libm`, as the engine does. The platform's differ in the last bit between processors and systems, so the stored state of the small test pack, which the nightly calibrates again, could only match on the machine that stored it.

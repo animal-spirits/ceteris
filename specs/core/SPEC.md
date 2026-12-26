@@ -10,7 +10,7 @@ Design sections: 4.1, 4.4, 4.5, 4.6, 14.3, 14.4, 19.4, 21.1 (P0)
 system scheduler, counter-based random streams, the double-entry ledger for money
 and goods, the event log, deterministic reductions, and snapshot and restore. It
 holds no economics. The toy world in `ceteris_core::toy` is the P0 fixture that
-exercises all of it; P2 replaces it with the economic core. The toy and the flatness gate's
+exercises all of it, kept for tests beside the economic core. The toy and the flatness gate's
 arithmetic (`flatness`) are behind the cargo feature `test-support`, which tests, benchmarks and
 examples turn on through their dev-dependencies; no run links them (ADR 0780).
 
@@ -25,8 +25,9 @@ examples turn on through their dev-dependencies; no run links them (ADR 0780).
 | Event log | `EventLog` | `Vec<Event>` | Discrete decisions; part of the snapshot. The toy writes one, and `EconWorld` holds the econ world's (ADR 0786), first written by system 230's regime switches. An event's kind is numbered within its system, so `(system, kind)` names it (ADR 0787) |
 | Tick | `Sim` | `u32` | Number of completed ticks; tick 0 is January of the start year |
 
-Per-tick scratch (ledger journal, goods created and destroyed tallies, opening
-goods totals) is reset by `begin_tick` and is not part of the snapshot.
+Per-tick scratch (ledger journal, tally of tracked flows, goods created and destroyed tallies, opening
+goods totals) is reset by `begin_tick` and is not part of the snapshot, except the postings of a
+`money_scale` edit, which the next tick takes over and a snapshot between carries (ADR 0909).
 
 ## Random streams (Section 4.5)
 
@@ -58,12 +59,14 @@ they need lives in `W`, so a snapshot of `W` is the complete state.
 | Annual { month } | `tick % 12 == month` |
 
 The econ schedule reaches both other cadences (ADRs 0790, 0791): the 7.4 order rule's refresh
-is system 243, quarterly, right after 234, and ageing with education progression is system 223,
+is system 243, quarterly, after 234 and housing (236), and ageing with education progression is system 223,
 annual in month 0, right before 220; every other econ system is monthly. The toy runs its own
 quarterly and annual systems.
 
 Tick `t` runs: `world.begin_tick(t)`, each due system in order, `world.end_tick(t)`
-(invariants), then `tick = t + 1`, then a snapshot if `tick % snapshot_every == 0`.
+(invariants), then `tick = t + 1`, then a snapshot if `tick % snapshot_every == 0`,
+then the interventions recorded at that tick (`Sim::intervene`), so a snapshot holds the world before them and
+`seek` replays them. An `Overflow` raised in a system stops the tick as a violation (ADR 0214).
 A snapshot is also taken at tick 0. Systems run singly, in schedule order; an overlap is paired
 by hand, with its reads and writes listed in its module SPEC and a test that the overlapped result
 equals the serial one (19.4, ADR 0663).
@@ -84,17 +87,20 @@ equals the serial one (19.4, ADR 0663).
 - `ship(from, to, good, qty)` moves goods between accounts.
 - `create(account, good, qty)` and `destroy(account, good, qty)` are the only ways
   goods appear or disappear (production, consumption, spoilage); both are tallied.
-- `take_columns(n, cols)` and `put_columns(cols)` lend goods `0..n` out as one `GoodColumn` per
+- `take_columns(goods, cols)` and `put_columns(cols)` lend a range of goods out as one `GoodColumn` per
   good (holdings of every account and the good's created and destroyed tallies), whose
   `ship`, `create` and `destroy` are the ledger's own on that good, so per-good moves run in
   parallel with the same arithmetic in the same order (RFC 0287 item 2; test
   `columns_are_goods_operations_in_turn`).
-- `track(flows)` (flow ids below 64) makes the ledger keep, per account, the net amount of this
+- `province_slices(ranges)` and `put_province_slices(done)` split the ledger into one part per province, so
+  provinces run in parallel, their journal blocks and tallies joined in province order (RFC 0317 D3; test
+  `province_slices_are_the_provinces_in_turn`).
+- `track(flows, accounts)` (flow ids below 64) makes the ledger keep, for each of the first `accounts`
+  accounts opened, the net amount of this
   tick's entries of those flows as it posts them, from `transfer` and `post_all` alike;
   `tally(a)` reads it and `begin_tick` zeroes it. It equals the journal's sum over those flows
   (test `tally_is_the_journal_sum_of_tracked_flows`), so an invariant over it need not scan the
-  journal (RFC 0287 item 3). The tally is an `i128` on every account, narrow or wide, as the
-  balances are held: a wide pool's gross tracked flows in one tick can pass `i64` while its
+  journal (RFC 0287 item 3). The tally is an `i128` whether the account is narrow or wide: a wide pool's gross tracked flows in one tick can pass `i64` while its
   balance does not, and leaving `i128` would take more than 2^63 entries on one account (Kani
   `credit_and_debit_are_exact_within_reach`; test
   `a_wide_pool_tallies_past_i64_and_pops_read_their_income`, #1446).
@@ -113,8 +119,8 @@ process, `span(name, good)` returns a guard that records (tick, name, good, rayo
 start, end) when it drops, and `take()` returns and clears the spans. While it is off a span is
 one relaxed atomic load. `Sim::step` spans the tick, `begin_tick`, `end_tick` and the snapshot;
 `Schedule::run_tick` spans each system by name; econ adds the T2b phases (`t2b.goods`,
-`t2b.moves`, `t2b.post`, `t2b.transit`), each good's T2b task and its parts (`t2b.good`,
-`t2b.kernel`, `t2b.record`, `t2b.legs`), `e2.local_chain` and `e3.price_refresh`. Spans read
+`t2b.apply`, `t2b.post`, `t2b.transit`), each good's T2b task and its parts (`t2b.good`, `t2b.kernel`,
+`t2b.record`, `t2b.legs`, `t2b.moves`), `e2.local_chain` and `e3.price_refresh`. Spans read
 only the clock, so state hashes and the journal are the same with timing on or off
 (checked by `cargo run --release -p ceteris-econ --example identity`, which prints the
 state hash and journal hash per tick). The QoS class of each worker is not recorded: reading it
@@ -131,7 +137,8 @@ use `SystemId::PARAM_DRAW` keyed by parameter id (ADR 0322). Specified in `specs
 Draws made outside the tick systems use stream ids from `SystemId::RESERVED` (0xFFF0) up, all
 defined beside `SystemId`: `HAZARD`, `BOOTSTRAP` (effect intervals), `PERMUTATIONS` (Shapley
 coalition orders) and `PARAM_DRAW`. `Schedule::new` refuses a system id in that range, so no
-system shares a stream with them (RFC 0468). Fixed-seed draws made before or beside a run at
+system shares a stream with them (RFC 0468). The inference tools' streams are 0xC1D0 to 0xC1DB
+(`ceteris_inference::inference::design`), ids that no system has. Fixed-seed draws made before or beside a run at
 tick 0 (a world's start perturbation, test data, calibration draws) use `SystemId::OFF_TICK`
 (id 0), which `Schedule::new` refuses too (ADR 0808).
 
@@ -139,8 +146,8 @@ tick 0 (a world's start perturbation, test data, calibration draws) use `SystemI
 
 Snapshots stay the canonical encoding below and the state hash stays over its bytes. P3 adds a
 content-addressed store of zstd chunks of the canonical bytes cut at fixed 64 KiB offsets (ADR 0326),
-a snapshot being a manifest of chunk hashes; `restore` decodes chunks back to the canonical state and checks
-the hash. Chunks from another engine version are a `DecodeError`. Layout, retention and bounds are
+a snapshot being a manifest of chunk hashes; `ChunkStore::get` decodes chunks back to the canonical state and
+checks the hash. A store of another engine is a `StoreError`. Layout, retention and bounds are
 in `specs/workbench/SPEC.md`.
 
 ## Snapshots (Sections 4.1, 14.3)
@@ -163,7 +170,7 @@ encode only a digest of them; restore reuses the live handle.
 | Invariant | Statement | Tolerance | Checked where |
 |---|---|---|---|
 | Money | Sum of all balances is zero | exact | `Ledger::check`, every tick |
-| Goods | For each good: closing total = opening + created - destroyed | 1e-9 relative | `Ledger::check`, every tick |
+| Goods | For each good: closing total = opening + created - destroyed | 1e-9 of max(opening + created + destroyed, 1) | `Ledger::check`, every tick |
 | Goods sign | No holding is negative | exact | `Ledger::check`, every tick |
 | Closed accounts | Closed accounts hold no money or goods | exact | `Ledger::close` |
 | Determinism | Same inputs give the same state hash at every snapshot | exact | `tests/p0_acceptance.rs` |
@@ -182,7 +189,7 @@ register.
 
 ## Parameters
 
-None registered. Toy constants live in `toy.rs` and die with it in P2.
+None registered. Toy constants live in `toy.rs`.
 
 ## Equilibrium nesting
 

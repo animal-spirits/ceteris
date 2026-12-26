@@ -81,9 +81,8 @@ pub(super) fn traded_output<T: Real, U: Real>(
 
 /// The output enterprise `e`'s traded inputs allow at E1 (ADR 0266): the least, over the
 /// traded inputs k it uses, its own good included, of its stock after T1 over coef_k;
-/// infinite where it uses none. Local inputs set no cap: the same-tick chain bounds their use
-/// within the tick, and a bound from last tick's chain either rehires a cut enterprise every
-/// other tick or holds a province whose local goods all fell to zero there for good. Under
+/// infinite where it uses none. Local inputs cap through the same-tick chain run on these caps
+/// (`ChainCaps::at`, ADR 0553). Under
 /// S24 only inputs with phi = 1 count (ADR 0578): one with phi < 1 leaves output rising
 /// (1 - phi) per unit of capacity past its stock, so it caps no labour, and E2 cuts output at
 /// it ([`cap_output`]).
@@ -409,8 +408,10 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     (d * (c(1.0) - c(lay.inventory_gain[cell]) * gap)).max(c(0.0))
                 })
             };
-            // the labour for what each enterprise expects to sell and to add to its market's stock (RFC 0621)
-            let sellable: Option<Vec<T>> = world.forecasts.as_ref().map(|f| {
+            // the labour for what each enterprise expects to sell and to add to its market's stock (RFC 0621); the
+            // frictionless wage clears without it
+            let forecasts = (world.forecasts.as_ref()).filter(|_| !params.frictionless);
+            let sellable: Option<Vec<T>> = forecasts.map(|f| {
                 for_output(&|cell, g| {
                     let coverage = if stocked(g) { trade.coverage[g] } else { 0.0 };
                     c(f.output(cell, coverage, stock[cell].value()))

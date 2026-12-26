@@ -363,14 +363,14 @@ pub fn channel_shares(
         .collect())
 }
 
-/// Leave-one-out effect of each edit of `log` for member `seed`: the outcomes with the whole
-/// log less the outcomes with that edit removed, one row per edit in log order. The input of
-/// `blame` (14.7, ADR 0116).
+/// Leave-one-out effect of the edits of `log` at `own`, for member `seed`: the outcomes with the
+/// whole log less the outcomes with that edit removed, one row each. The input of `blame` (14.7,
+/// ADR 0116).
 pub fn edit_effects(
     inputs: &Arc<EconInputs>,
     base: &(EconParams, TradeParams),
     priors: &[ParamPrior],
-    log: &[Edit],
+    (log, own): (&[Edit], &[usize]),
     seed: u64,
     ticks: u32,
     outcomes: impl Fn(&EconWorld) -> Vec<f64>,
@@ -381,8 +381,8 @@ pub fn edit_effects(
         Ok(outcomes(sim.world()))
     };
     let full = run(log)?;
-    (0..log.len())
-        .map(|i| {
+    own.iter()
+        .map(|&i| {
             let without: Vec<Edit> = log
                 .iter()
                 .enumerate()
@@ -866,7 +866,7 @@ mod tests {
             edit(2, EditKind::Param, "econ.kappa_w", 0.2501),
             edit(3, EditKind::Policy, "tariff.0.1.0", 0.4),
         ];
-        let rows = edit_effects(&inputs, &base(), &priors(), &log, 1, 10, |w| {
+        let rows = edit_effects(&inputs, &base(), &priors(), (&log, &[0, 1]), 1, 10, |w| {
             vec![w.world_price_index()]
         })
         .unwrap();

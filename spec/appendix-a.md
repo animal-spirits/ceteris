@@ -28,7 +28,7 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0021 | [PIGL demand and a household consumption rule](../rfcs/0021-pigl-demand-and-consumption-rule.md) | 8.6, 17.1, 17.2, 19.4 | accepted |
 | 0022 | [Uniqueness check, static nesting gate and direct estimation](../rfcs/0022-uniqueness-nesting-gate-and-direct-estimation.md) | 3.4, 15.2, 15.3, 17.1, 21.1 | accepted |
 | 0023 | [Trade elasticity classes](../rfcs/0023-trade-elasticity-classes.md) | 8.3, 17.1, 18, 22.2 | accepted |
-| 0024 | [Ensemble lanes](../rfcs/0024-ensemble-lanes.md) | 4.5, 14.1, 14.4, 15.2, 19.4 | proposed |
+| 0024 | [Ensemble lanes](../rfcs/0024-ensemble-lanes.md) | 4.5, 14.1, 14.4, 15.2, 19.4 | superseded |
 | 0025 | [Sequence-space HANK reference for the macro block](../rfcs/0025-sequence-space-hank-reference.md) | 3.4, 8.6, 9, 15.3, 21.1 | accepted (RFC 0337 D1) |
 | 0026 | [Firm heterogeneity within cells](../rfcs/0026-firm-heterogeneity-within-cells.md) | 7.2, 7.4, 8.3, 15.3, 17.1 | proposed |
 | 0027 | [Short- and long-run trade elasticities](../rfcs/0027-short-and-long-run-trade-elasticities.md) | 8.3, 15.5, 17.1, 17.2 | proposed |

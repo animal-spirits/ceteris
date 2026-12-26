@@ -1,6 +1,6 @@
 # 0024. Ensemble lanes
 
-Status: proposed
+Status: superseded by ADR 0776 (RFC 0506)
 Date: 2026-10-24
 Design sections: 4.5, 14.1, 14.4, 15.2, 19.4
 

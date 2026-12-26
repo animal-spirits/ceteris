@@ -253,6 +253,53 @@ fn blame_ranks_the_edits_of_a_branch() {
     assert_eq!(out.lines().count(), 4, "{out}");
 }
 
+/// The baseline's edits are in every run of `blame`: here the branch sets a parameter of a section that its parent switched on.
+#[test]
+fn blame_keeps_the_edits_of_the_baseline() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("s.toml");
+    let f = file.to_str().unwrap();
+    let edit = |branch: &str, at: &str, kind: &str, target: &str, value: &str| {
+        let args = [
+            "edit", f, "--branch", branch, "--at", at, "--kind", kind, "--target", target,
+            "--value", value,
+        ];
+        assert!(ceteris(&args).0, "{args:?}");
+    };
+    let new = [
+        "new",
+        f,
+        "--pack-hash",
+        ceteris_run::FIXTURE_PACK,
+        "--engine",
+        &ENGINE,
+        "--seeds",
+        "1",
+    ];
+    assert!(ceteris(&new).0);
+    edit("main", "0", "switch", "section.consumption", "1");
+    assert!(ceteris(&["fork", f, "--from", "main", "--at", "2", "--id", "b"]).0);
+    edit("b", "2", "param", "econ.consume.lambda", "0.5");
+    let args = [
+        "blame",
+        f,
+        "--branch",
+        "b",
+        "--baseline",
+        "main",
+        "--ticks",
+        "6",
+        "--fixture",
+    ];
+    let (ok, out) = ceteris(&args);
+    assert!(ok, "{out}");
+    assert_eq!(out.lines().count(), 2, "{out}");
+    assert!(
+        out.lines().all(|l| l.contains("econ.consume.lambda")),
+        "{out}"
+    );
+}
+
 #[test]
 fn bisect_names_the_edit_that_moves_an_outcome() {
     // edit 0 lands after the run ends, so only edit 1 can move an outcome

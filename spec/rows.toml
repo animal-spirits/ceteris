@@ -146,7 +146,7 @@ status = "accepted"
 rows = "0024"
 topic = "[Ensemble lanes](../rfcs/0024-ensemble-lanes.md)"
 sections = "4.5, 14.1, 14.4, 15.2, 19.4"
-status = "proposed"
+status = "superseded"
 
 [[entry]]
 rows = "0025"

@@ -36,13 +36,15 @@ them only as quantities offered to and demanded from each market.
 | Inventory S | (province, traded good) | `f64`, also held in the ledger | units | s_g x the origin's own base output Y0 in the data state; the calibrated S = s_g Q in the steady state (econ SPEC, Initial state) |
 | Last demand D (orders by class at origins), last supply Q, last sales | (province, good) | `f64` | units per month | zero; the calibrated D = Q = sales in the steady state |
 | Clip ticks: ticks at which the price step clip bound | (province, good) | `u32` | ticks | zero |
-| Expected inflation pi^e and the world price index I of its last update | world | `f64` | log points per month; numeraire | 0 and the index at the initial prices (the data state's, or the calibrated steady state's) |
+| Expected inflation pi^e and the world price index I of its last update | world; one per currency area with the currency layer on (ADR 0484) | `f64` | log points per month; numeraire | 0 and the index at the initial prices (the data state's, or the calibrated steady state's) |
 | Buyer price q_d (traded) or posted price (local) | (province, good) | `f64` | numeraire per arriving unit | sourcing at the initial posted prices (the data state's, or the calibrated steady state's) |
 | Selection constant Gamma_d,g (ADR 0200) | (province, traded good) | `f64` (`ProvinceData::gamma`; static) | | the data state's 1 / (alpha_d P_d) at prices 1, or the calibration tables' value at the calibrated prices; 1 where no origin is reachable |
 | Trade kernel legs | domestic pairs, province-gateway legs, gateway pairs, per traded good | `f64` K = tau^-theta_g and the reciprocals 1 / tau, 1 / (tau (1 + nu)), 1 / (1 + t), CSR | | least-cost leg costs (S05) at load; per-leg factors from `Network.route_taus` where the benchmark's iceberg shocks set them (ADR 0778); rebuilt when the graph version moves |
-| Transit lag | gateway pair | `u8` | months | gateway-pair hours |
+| Transit lag | (gateway pair, traded good) | `u8` | months | the hours of the good's least-cost crossing |
 | Pipeline: goods paid for and in flight | (delivery slot 1 to 4, traded good, buyer), stored good-major (ADR 0332; snapshot bytes buyer-major, ADR 0333) | `f64` | units | empty; in the calibrated steady state, j ticks ahead one month of the shipments of every arrival slot j or later |
-| Tariff and border wedge | (importer country, exporter country, traded good) | `f32` | ad valorem | border friction P05 plus 2000 tariffs (econ pack) |
+| Tariff wedge, and NTB factor and export tax where set | (importer country, exporter country, tariff group) | `f32` | ad valorem | 2000 tariffs (econ pack); the border friction nu is per good, `TradeParams::border_nu` |
+| Per-market expectation pi^e_og and storage order b | (province, stored good) | `f64` | log points per month; units | 0 (Competitive storage, below) |
+| Smoothed sourcing weights (S12), demand forecast Q_bar, the anchor's base and chain, posted export prices | each with its switch | `f64` | | opened by the switch (their paragraphs, below) |
 | Market, gateway, transit accounts | ledger | money `i64`, goods `f64` | | opened at load |
 
 A unit of good g is the quantity worth one 2000 US dollar at the world reference price. Goods
@@ -75,8 +77,8 @@ them too (below, parked):
   and minor port fees (P04m) times `bulk_port[c]`, everything else at P04 (`Network.bulk`, legs
   with the same endpoints in the same order as the base lists, built by
   `EconInputs::network_from_graph`). On by default (owner ruling 2026-10-30; ADR 0247, As built):
-  class 3 (goods 1 and 2) uses the bulk legs at the sourced values, classes 0 to 2 the base
-  legs. Every class off 1 must share one pair of multipliers. The fixture's hand-built network
+  classes 3 (good 2) and 4 (good 1) use the bulk legs at the sourced values, classes 0 to 2 the base
+  legs (ADR 0408). Every class off 1 must share one pair of multipliers. The fixture's hand-built network
   builds its bulk legs itself (sea crossings at P154 times its sea cost per tonne-km; it has no
   ports, so P155 scales nothing); hand-built test networks without bulk legs and the fixture's
   unreachable island (route taus) run with the rate off (`TradeParams::bulk_off`); the island
@@ -169,8 +171,15 @@ gateways of the two countries:
 
 ```
 K_od = sum over a in G(A), b in G(B) of  K_oa * m_a * K_ab * m_b * K_bd
-K_ab = (tau_ab * (1 + nu_c) * (1 + t_AB,g)) ^ -theta
+K_ab = (tau_ab * (1 + nu_g) * D_AB,g * ntb_AB,g * (1 + t_AB,g) * (1 + x_AB,g)) ^ -theta_g
+ln D_AB,g = (s_c epsilon / theta_g) * (ln d_AB - ln d_0,c)
 ```
+
+D is the distance cost that freight does not carry (ADRs 0272, 0375, 0412, 0415): epsilon P158, s_c P179 per
+theta class c, d_AB the population-weighted distance between the countries. It is an iceberg cost, destroyed at
+the crossing with nu. `ceteris calibrate --pack` fits it by default (`--no-epsilon-fit` leaves it out; econ
+SPEC, Calibration) and `Network::pair_distance` carries it. Without a calibration's distance tables D = 1, as on
+the fixture.
 
 m_a is the gateway's mass (ADR 0092), its share of its country's 2000 trade throughput, so the
 masses of a country's gateways sum to 1 (`Network.gateway_mass`, checked to 1e-12 at
@@ -184,8 +193,8 @@ evaluation and the stored reciprocals are unchanged. nu_c is the border friction
 stored in f64 (ADR 0093's second option), which holds it down to about 1e-308.
 
 nu is the non-tariff border friction (P05): an iceberg cost, destroyed at the crossing and
-tallied as border loss. `Wedges.ntb` (ADR 0337) multiplies it per (importer, exporter, tariff group), an iceberg factor of at least 1, empty meaning 1: the crossing loss is `tau (1 + nu_g) ntb`. Edit targets `trade.border_nu.<good>` (ADR 0336) and `ntb.<i>.<e>.<g>` (test `ntb_edit_sets_the_wedge_survives_snapshot_and_rejects_bad_values`, kernel test `crossing_includes_border_and_tariff`). An empty `ntb` adds nothing to the snapshot, so existing goldens do not move; an edited one rides after the tariffs in the snapshot's tariff list. t is the applied tariff: a routing wedge only, no goods lost; its revenue
-is paid in money (Payments, below). `Wedges.export_tax` (ADR 0908) is the exporter's ad valorem tax x on the origin price, above -1 (a negative x a subsidy), same index as `tariff`, empty meaning 0; edit target `export_tax.<exporter>.<importer>.<group>`, `set` only. The duty stacks as `(1 + t)(1 + x)`, the tariff levied on the price including the export tax (WTO Customs Valuation Agreement, Article 1), so the crossing factor is `m_a m_b (tau (1 + nu) ntb (1 + t)(1 + x))^-theta_g`, also a routing wedge only. An empty table adds no leg, no snapshot bytes and no hash input, so existing goldens do not move. The sum over gateway pairs is
+tallied as border loss. `Wedges.ntb` (ADR 0337) multiplies it per (importer, exporter, tariff group), an iceberg factor of at least 1, empty meaning 1: the crossing loss is `tau (1 + nu_g) D ntb`. Edit targets `trade.border_nu.<good>` (ADR 0336) and `ntb.<i>.<e>.<g>` (test `ntb_edit_sets_the_wedge_survives_snapshot_and_rejects_bad_values`, kernel test `crossing_includes_border_and_tariff`). An empty `ntb` adds nothing to the snapshot, so existing goldens do not move; an edited one rides after the tariffs in the snapshot's tariff list. t is the applied tariff: a routing wedge only, no goods lost; its revenue
+is paid in money (Payments, below). `Wedges.export_tax` (ADR 0908) is the exporter's ad valorem tax x on the origin price, above -1 (a negative x a subsidy), same index as `tariff`, empty meaning 0; edit target `export_tax.<exporter>.<importer>.<group>`, `set` only. The duty stacks as `(1 + t)(1 + x)`, the tariff levied on the price including the export tax (WTO Customs Valuation Agreement, Article 1), so the crossing factor is `m_a m_b (tau (1 + nu) D ntb (1 + t)(1 + x))^-theta_g`, also a routing wedge only. An empty table adds no leg, no snapshot bytes and no hash input, so existing goldens do not move. The sum over gateway pairs is
 the entropic route choice of Allen and Arkolakis (2022): parallel routes add access. Gateways
 belong to one country; a land crossing is two gateways, one on each side, joined by the crossing
 edge.
@@ -261,7 +270,7 @@ scale factors).
 **Dispatch (ADR 0097).** Each good's dispatch is one serial pass per buyer class that adds every
 leg's terms to its targets in a fixed order, so its bits do not depend on the thread count; the
 tick runs the goods in parallel. Losses and duties multiply by the reciprocals the kernel stores
-(1 / tau, 1 / (tau (1 + nu)), 1 / (1 + t)), and the divisions by the price p_o, the onward access
+(1 / tau, 1 / (tau (1 + nu) D ntb), 1 / (1 + t)), and the divisions by the price p_o, the onward access
 z_a and the destination access y_b are by reciprocals hoisted per origin, per origin gateway and
 per destination gateway (by division where y_b or z_a is subnormal and its reciprocal
 overflows). x (1 / d) rounds differently from x / d, so these bits differ from the divisions of
@@ -355,8 +364,9 @@ result that shocks from many months overlap and so average out carries over to a
 months to adjust.
 
 pi^e is the merchants' expected inflation (ADR 0019), with unit pass-through: a homogeneity
-restriction, not a parameter. P2 has one currency area, the numeraire, and adaptive expectations
-only (S04): after T4 each tick
+restriction, not a parameter. Expectations are adaptive only (S04). With the currency layer off there is one area,
+the world in the numeraire; on, each currency area keeps its own pi^e on its own index and a peg takes its
+anchor's (ADRs 0484, 0485). After T4 each tick
 
 ```
 pi^e <- pi^e + g ( ln(I_t / I_{t-1}) - pi^e )      (P45)
@@ -374,7 +384,7 @@ GE reference is unchanged. Every tick the clip binds on the gap terms at a cell 
 
 **Money-anchored rule per currency (ADR 0404).** With the ADR 0228 closure on, each currency anchors on its own money stock and its own index in local currency; the world index is reported in the numeraire at e_c.
 
-**Posted export prices (ADRs 1103 to 1105, `section.export_prices`).** Off, a buyer abroad pays p_o e_A, the origin's price at
+**Posted export prices (ADRs 1103 to 1105, `section.export_prices`, off by default).** It needs `section.currencies` and is refused while any P53 rate is below 1 (S12). Off, a buyer abroad pays p_o e_A, the origin's price at
 its currency's rate. On, country A posts X_Ag for good g in its invoicing currency x and T1 first moves it,
 
 ```
@@ -405,7 +415,7 @@ gate item (ADR 0339), carried by task E3, the zero-output production trap (ADR 0
 switch off reproduces the rule above bit for bit (the status-quo goldens, which run with the anchor off). Fixture at P178 0.3, P177 0.2, kappa_r 0.25 traded and 0.05 local, no pi^e (`p5_price_anchor.rs`): a 5% money shock returns the index to within 1% of the new level at tick 9 (frictionless and default); the data state ends with V1 price 1.9e-9 frictionless and 2.5e-7 default, peak index 1.034 (tick 56 and 71), last-50-tick max |dlnp| 5e-11 and 2e-9; the as-built rule reaches 1.9e-6 and 5.2e-6. Pack data-state run pending (Mac). The reductions run serially in cell order. Spike
 numbers: `docs/research/p5-price-anchor-spike-2026-11-10.md`.
 
-**E3 package (ADRs 0343 to 0345, RFC 0342; built as `PriceAnchor::e3`, anchor mode only, off by default).** With it on, I in the nominal term is the chained index over cells that trade: `ln I_t = ln I_{t-1} + sum_c s_c ln(q_c,t / q_c,t-1)` over the cells bought at both repricings (traded cells with a finite buyer price, local cells with sales > 0), `s_c` the base consumption weight times last repricing's buyer price, normalised over those cells; the first repricing starts the chain at the fixed-weight index. A price nobody pays cannot move the price level. The chain (prices, cells bought, level) is state. The reported index, V1 and I0 stay fixed-weight. Reason: at x10 the island's idle local cells (Q = 0, D > 0) climbed to 316x base and lifted the fixed-weight I from 1.04 to 1.37 with money unchanged, deflating every other price to 3% (`docs/research/p5-e3-mainland-deflation-2026-11-10.md`). Pay on sales of econ SPEC E2 is the other part; the credit line on traded input orders that was the third is withdrawn (ADR 0571, RFC 0430).
+**E3 package (ADRs 0343 to 0345, RFC 0342; built as `PriceAnchor::e3`, anchor mode only, off by default).** With it on, I in the nominal term is the chained index over cells that trade: `ln I_t = ln I_{t-1} + sum_c s_c ln(q_c,t / q_c,t-1)` over the cells bought at both repricings (traded cells with a finite buyer price, local cells with sales > 0), `s_c` the base consumption weight times last repricing's buyer price, normalised over those cells; the first repricing starts the chain at the fixed-weight index. A price nobody pays cannot move the price level. The chain (prices, cells bought, level) is state. The reported index and V1 stay fixed-weight; I0 is the chain's level when it is first taken, which is the fixed-weight index, and a union entry takes it again from the chain (ADR 0675). Reason: at x10 the island's idle local cells (Q = 0, D > 0) climbed to 316x base and lifted the fixed-weight I from 1.04 to 1.37 with money unchanged, deflating every other price to 3% (`docs/research/p5-e3-mainland-deflation-2026-11-10.md`). Pay on sales of econ SPEC E2 is the other part; the credit line on traded input orders that was the third is withdrawn (ADR 0571, RFC 0430).
 
 **Competitive storage (ADR 0091)** replaces the stock rule for the storable commodities, goods 0,
 1, 2 and 5 (`goods::STORABLE`), where it is on (`TradeParams::stores`: psi or delta positive;
@@ -429,11 +439,11 @@ step. A storer's return is its own price change against the carrying cost k, whi
 nominal rate (Frankel and Hardouvelis 1983; Deaton and Laroque 1996), and the relative term
 alone is zero at every origin when a shock is common to the good. On the fixture with good 0's
 psi raised, default mode, the anchored limits bind from psi 80 and the calibration stops from
-90 (unlimited to 70; 10.42 approved); an expectation on the relative term alone moves these to
+90 (unlimited to 70; 10.42 approved), measured with a_o scaled alone, before ADR 0840; under the joint
+scale the fixture calibrates at psi 120 (`psi_120_calibrates_under_the_joint_scale`). An expectation on the relative term alone moves these to
 90 and 100, and no rule tried holds 120, where the block is outside at kappa_m 0 (1.0096) and
 with kappa_b 0 as well (1.0113), and at 1.0018 with g_s 0
-(`psi_120_stops_the_fixture_and_names_the_mode`;
-`docs/research/storage-expectation-under-the-anchored-rule-2026-12-14.md`). At psi 10.42 and 40 every rule reads
+(`docs/research/storage-expectation-under-the-anchored-rule-2026-12-14.md`). At psi 10.42 and 40 every rule reads
 0.9940, the expectation's root 1 - g_s.
 
 At T3, before clearing, the stock S carried into the tick loses delta_g S (P56, destroyed in the
@@ -549,7 +559,7 @@ fixture's eps:
 |---|---|---|---|---|---|
 | 0 Agriculture | 7.68 | 3 | 0.222 / 0.191 | 0.152 / 0.141 | 0.179 / 0.172 |
 | 1 Crude oil, gas and refined fuels | 16.91 | 1 | 0.110 / 0.102 | 0.040 / 0.037 | 0.016 / 0.058 |
-| 2 Coal and other mining | 16.91 | 2 | 0.110 / 0.101 | 0.048 / 0.044 | 0.040 / 0.070 |
+| 2 Coal and other mining | 9.27 | 2 | 0.189 / 0.165 | 0.114 / 0.105 | 0.040 / 0.132 |
 | 3 Food | 2.91 | 2 | 0.473 / 0.349 | 0.360 / 0.321 | 0.040 / 0.353 |
 | 4 Light manufacturing | 7.68 | 2 | 0.222 / 0.191 | 0.142 / 0.130 | 0.040 / 0.158 |
 | 5 Chemicals and metals | 2.91 | 2 | 0.458 / 0.307 | 0.109 / 0.302 | 0.031 / 0.337 |
@@ -568,7 +578,7 @@ The limit (J2) is 0.63 (frictionless, E_b 0.6, eps 2.61); the default mode has n
 The default (kappa1 0.05, kappa2 0) lies on the edge kappa2 = 0 of the region and counts as
 inside (owner ruling, MIGRATION Task 6): J1 holds with equality, so the stock has a unit root (it
 keeps what a transient leaves, as decided: inventories are untargeted in P2) while J2 to J4 hold,
-kappa1 at 0.11 to 0.50 of its limit (the top at theta 16.91; 0.10 to 0.30 at the P01 values
+kappa1 at 0.11 to 0.49 of its limit (the top at theta 16.91; 0.10 to 0.30 at the P01 values
 before ADR 0101), and prices and output return to the steady state (spectral
 radius of the (x, q) block 0.29 to 0.93; 0.72 to 0.97 at kappa1 0.02, at the earlier values). The
 derivation agreed with the fixture at the P01 values before ADR 0101 (10.57, 5.19 and 2.62),
@@ -576,7 +586,7 @@ where the rest of this paragraph was measured: kappa1 0.2 lies beyond the theta-
 kappa2 0.05 at kappa1 0.02 lies outside in the default mode for goods 1 to 6 and inside
 frictionless, and the fixture overflows in the first and decays in the second (Deviations).
 `price_rule_stability.rs` checks the conditions against a toy market run through
-`Markets::clear` and `Markets::reprice` (10 pairs inside and 10 outside by at least 10% in each
+`Markets::clear` and `Markets::reprice` (11 pairs inside and 10 outside by at least 10% in each
 coordinate). This region, for the rule as built and with E from theta_g + 1 down to sigma,
 replaces the simplified 3 x 3 of the migration plan (owner ruling, MIGRATION Task 6): reading the
 stock before clearing against a fixed target misclassifies that toy market both ways (at E =
@@ -899,12 +909,12 @@ sum_k (1 - s_L) a_VA V_k):
 - H_s = 1 + cover + L (econ SPEC, Production: the order-up-to position holds (1 + cover + L)
   months of use, so a change in use moves the order by H times the change on top of the use, and
   a change in L by L's change; cover is P149, `systems::COVER`).
-- Households (h_r, at a slot over Phi_d, in z units, at a local cell over its output Q): S_r is
+- Households (h_r, at a slot over Phi_d, in z units, at a local cell over the value of its output p Q): S_r is
   their spending at r, S_rr' = sum_pops S_k,r d ln S_k,r / d ln q_r' at this tick's prices,
   A_r = sum_pops S_k,r (d ln S_k,r / d ln M_k) wage_k / M_k and B_r the same with the pop's
-  dividend, its population share of the pool: the derivatives of each pop's PIGL and CES demand
-  (econ SPEC, Final demand) in its buyer prices and its money M_k = wage_k + dividend_k + rebate_k
-  at the calibrated point, by central differences of `demand::shares` (relative step 1e-5).
+  dividend, its share of the pool (by wealth where the inputs have it, ADR 0308, else by population): the derivatives of each pop's PIGL and CES demand
+  (econ SPEC, Final demand) in its buyer prices and its money M_k = wage_k + dividend_k + rebate_k plus
+  its transfer (ADR 0100) at the calibrated point, exact, from `demand::elasticities` (#1053).
   Units are spending over price, hence the -S_r price_r term. Pops spend at E3 this tick's wages
   and last tick's dividends.
 - The pool: P_t is what E4 pays out, the country's market revenue (traded cells sell their
@@ -916,7 +926,8 @@ sum_k (1 - s_L) a_VA V_k):
   the pool.
 
 Left out, each stated: rebates (held at the steady state; the tariffs they return come from
-imports); expected inflation (0, as for J2); local input orders, which sit at their zero kink at the steady state (local stocks at target;
+imports); transfers (held at the steady state); profits paid to foreign owners (the pool is the whole and all of it
+goes to the country's own pops, while E4 pays that share abroad, ADR 0310); expected inflation (0, as for J2); local input orders, which sit at their zero kink at the steady state (local stocks at target;
 an order fills only where a user's output passes its past peak, so along a mode at radius r
 its size is about (1 - 1/r) of the move: 0 at the stability limit); foreign prices and wages
 (held, so a block is one country). The profit pool and the households' income join every cell
@@ -1143,7 +1154,7 @@ The full order with econ systems is in `specs/econ/SPEC.md`.
 
 | Invariant | Statement | Tolerance | Checked where |
 |---|---|---|---|
-| Goods | Ledger goods identity (core) with transport and spoilage tallies | 1e-9 relative | `Ledger::check`, every tick |
+| Goods | Ledger goods identity (core), melt and spoilage in the one destroyed total of each good | 1e-9 relative | `Ledger::check`, every tick |
 | Selection | Goods the dispatch creates less those it destroys, per good, equal the selection term less the melt of `dispatch` (`Sourced::selected - Sourced::lost`, ADR 0200) | 1e-9 of the good's delivered and shipped units, plus 1e-12 of its market turnover | every tick (`EconWorld::end_tick`); `goods_invariant_holds_with_selection` |
 | Buyer price | Spending q_d at d, fully filled, delivers one unit; q_d = Gamma_d P_d | 1e-12 relative | `buyers_pay_the_ces_index` |
 | Gateway clearing | Each gateway's money and goods net to zero every tick | exact money, 1e-9 goods | every tick |
@@ -1152,8 +1163,8 @@ The full order with econ systems is in `specs/econ/SPEC.md`.
 | Inventory sign | S >= 0, and the market account holds S | exact; holding to 1e-9 of the turnover S + Q + D (Task 20 round 3) | every tick |
 | Storage floor | b >= -(1 - delta) S at every stored good's origin, so the stock never goes below 0; spoilage delta S destroyed in the ledger and tallied | exact | `storage_never_sells_below_zero`, `storage_conserves_goods_and_money`, every tick (ledger) |
 | Price bounds | Prices finite and positive | exact | every tick |
-| Two-level vs single-level | On small worlds, flows from the gateway kernel versus direct-path kernel: median absolute log difference reported, and both nest in their GE solutions | report only; V1 tolerances apply to each | `tests/trade_nesting.rs` |
-| Pipeline | goods in the transit accounts = goods in the pipeline, per good. True by construction right after T2b, which brings each transit account to the goods in flight (ADR 0200); the Selection invariant checks what that adjustment creates or destroys | 1e-9 relative | every tick |
+| Two-level vs single-level | On small worlds, flows from the gateway kernel versus direct-path kernel: median absolute log difference reported, spending conserved in both | report only | `tests/trade_nesting.rs` |
+| Pipeline | goods in the transit accounts = goods in the pipeline, per good. True by construction right after T2b, which brings each transit account to the goods in flight (ADR 0200); the Selection invariant checks what that adjustment creates or destroys | 1e-9 relative, plus 1e-12 of the good's market turnover | every tick |
 | Thread independence | 1 and 8 threads, identical hashes | exact | P2 acceptance |
 
 Dispatch mass tolerance (2026-10-31, owner ruling on x10, ADR 0090). Origin o's sales of good g
@@ -1205,7 +1216,9 @@ collapse ADR 0090 places beyond P2's range.
 | P04 | Mode costs | geo SPEC (direct PPML estimate recorded as a diagnostic, ADR 0022: not identified) | Literature + calibrated |
 | P154 | Bulk freight rate: multiplier on the sea cost per tonne-km per theta class, `TradeParams::bulk_sea` (ADR 0247) | 1, 1, 1, 0.017 and 0.017 (classes 3 and 4, the bulk classes since ADR 0408 split fuels into class 4; 0.026 over the old P04c 0.008, rescaled to P04c's 0.0121 by ADR 0269, owner 2026-10-31), on by default (owner ruling 2026-10-30; ADR 0247, As built): the slope s = 2.05e-4 USD per tonne-km (s.e. 7.0e-5) of a least-squares line through the 2000 voyage rates per tonne of class-3 cargoes in UNCTAD's Review of Maritime Transport 2001 (ch. IV, paras. 82 and 96, pp. 51 and 54) and 2002 (ch. VII, pp. 107 to 108), eight routes (iron ore and coal in Capesize bulk carriers, crude and products in tankers) against their sea km on the pack graph (Port Hedland to Rotterdam round the Cape, 19,450 km: no loaded Capesize transited Suez in 2000; no route canal-routed, so no canal fee netted), over P04c; dry-bulk routes alone 0.039 over 0.008, 0.026 over 0.0121. Not fitted to the cross-border share | Literature |
 | P155 | Bulk freight rate: multiplier on the listed and minor port fees per theta class, `TradeParams::bulk_port` (ADR 0247) | 1, 1, 1, 0.40 and 0.40 (classes 3 and 4), on by default (as P154): half the line's fixed part F = 6.47 USD/t (s.e. 0.89; one port call at each end) over P04m's listed-port fee of 8; dry-bulk routes alone 0.29. The quoted rates are port to port, so terminal cargo handling is not identified | Literature |
-| P05 | Border friction nu per good, ad valorem equivalent (ADRs 0092, 0276) | Calibrated per friction group to ICIO 2000's cross-border share of its goods: a theta class, or in class 3 each good alone (ADR 0276) (`ceteris_calibrate::border`, econ SPEC Calibration), read from the calibration tables into `TradeParams::border_nu`, one value per good (`EconInputs::trade_params`); default (uncalibrated worlds and the fixture) 0.3 for every good, the start of the old prior log-uniform 0.1 to 1.0. Direct PPML estimate recorded as a diagnostic, ADR 0022 (2000 BACI with ICIO domestic flows; value kept, owner 2026-10-24): 0.204 (s.e. 0.035) at the same-fit thetas (11 to 14); about 3.0 for food at the class value 2.62 | Calibrated |
+| P05 | Border friction nu per good, ad valorem equivalent (ADRs 0092, 0276) | Calibrated per theta class to ICIO 2000's cross-border share of its goods (ADR 0408, which subsumes ADR 0276's split; `ceteris_calibrate::border`, econ SPEC Calibration), read from the calibration tables into `TradeParams::border_nu`, one value per good (`EconInputs::trade_params`); default (uncalibrated worlds and the fixture) 0.3 for every good, the start of the old prior log-uniform 0.1 to 1.0. Direct PPML estimate recorded as a diagnostic, ADR 0022 (2000 BACI with ICIO domestic flows; value kept, owner 2026-10-24): 0.204 (s.e. 0.035) at the same-fit thetas (11 to 14); about 3.0 for food at the class value 2.62 | Calibrated |
+| P158 | Elasticity epsilon of the distance cost D (ADR 0272) | Calibrated: the pooled PPML distance coefficient of the model equals the data's (`ceteris_calibrate::epsilon`, econ SPEC Calibration); 0 without the distance tables | Calibrated |
+| P179 | Scale s_c of epsilon per theta class (ADR 0415) | Calibrated to each class's own distance coefficient | Calibrated |
 | P43 | Time cost of transit lambda_g, ad valorem per day | manufactures (goods 4 to 6) 0.006 to 0.021, start 0.010 (Hummels and Schaur 2013); food 0.003 to 0.010, start 0.005; primary (goods 0 to 2) 0 to 0.006, start 0.002 | Literature for manufactures; free for food and primary |
 | P45 | Expectation gain g of pi^e (ADR 0019) | 0.004 to 0.65 per month. Low end: Poledna et al. (2023, EER 151, Section 3.3 p. 7; IIASA WP 2020 version, Appendix A.1.2 eqs. 8 to 10 pp. 23 to 24) let firms scale every cost component of the price by (1 + pi^e) (unit pass-through), with pi^e from an AR(1) on past inflation re-estimated by OLS every quarter on all data since 1997Q1: decreasing-gain learning, gain 1/n on the mean, 0.011 to 0.019 per quarter over their reference quarters 2010 to 2019 (n = 53 to 91), about 0.004 to 0.006 per month. High end: the adaptive heuristic of 12.2, p^e_{t+1} = w p_{t-1} + (1 - w) p^e_t (Anufriev and Hommes 2012, AEJ Micro 4(4), eq. 6 p. 45), w = 0.65 in their four-heuristic model (Table 1 p. 51; Figure 4 p. 44 also 0.25; individual estimates up to 1, fn. 4 p. 45), per experimental period, which has no calendar length Start 0.006, the Poledna end (owner decision 2026-10-24, MIGRATION Task 6; at kappa1 0.02 every value in the prior broke V1) | Literature |
 | P44 | Route-choice dispersion theta_r (ADR 0017); unused in P2 (ADR 0017 deferred) | 41 to 182, value 111.5: Fan, Lu and Luo (2021, pp. 21 and 23, Table 3; Table 4 p. 28), routing elasticity on China's road network from exporters' port choice and price gaps, 111.5 (s.e. 35.4; bootstrap p10 to p90 103.5 to 127.3), prior = estimate +- 2 s.e. The other route-choice models set it equal to the trade elasticity by assumption: 8 in Allen and Arkolakis (2022, p. 2936) and Fuchs and Wong (2026, pp. 16 and 36), 4 in Ganapati, Wong and Ziv (2024, p. 268; p. 254 fn. 27 names a separate route elasticity as an alternative, not estimated). On the P1 graph the spectral radius at the prior's upper end is 2.96 (coal) to 6.04 (machinery), and radius 0.99 needs theta_r 4,700 to 880,000 (MIGRATION Task 4 report), so no value in the prior passes | Literature |
@@ -1225,8 +1238,8 @@ importer pays (value times 1 + t: the kernel carries (1 + t)^-theta on spending,
 value's tariff elasticity is theta + 1), with the model's country-pair kernel net of tariffs as the
 cost control, recovers the class's theta within max(2 pair-clustered standard errors, 1% of
 theta) (ADRs 0018 and 0092). The distance elasticity of PPML on simulated country-pair flows (the origin value of the
-shipped units) is reported against the data's -0.7 to -1.1, not gated, until the log-distance
-crossing friction lands in P4 (ADR 0264; ADR 0272 on main replaces its Decision 3). S02:
+shipped units) is reported against the data's -0.7 to -1.1, not gated: the pooled
+coefficient is what epsilon is fitted to (ADR 0272), so it stays a diagnostic. S02:
 balanced Sinkhorn on the dense kernel with the equilibrium's origin supplies and destination
 expenditures reproduces the sourcing flows (1e-8, reference test), and a Rust run started at the
 reference with every crossing lag at 0 stays within 1e-6 of it (`equilibrium_is_a_fixed_point`).
@@ -1323,9 +1336,8 @@ parameters (`calibrated_start_rejects_other_storage_parameters`,
   (`anchored_block_expectation_follows_the_whole_step`, calibrate); with good 0's psi at 120 the
   fixture calibrates under the joint scale and its joint scan caps a_o and kappa_b in the
   default mode (`psi_120_calibrates_under_the_joint_scale`, calibrate; ADR 0840, where a_o
-  scaled alone left a block with no stable kappa_m); on the fixture a_o scaled alone to 0.1 of
-  its run gain leaves the region while the joint scale holds every block inside
-  (`the_joint_scale_holds_where_a_o_alone_leaves_the_region`, calibrate).
+  scaled alone left a block with no stable kappa_m); the anchored scale multiplies the whole step
+  (`anchored_scale_multiplies_the_whole_step`, calibrate).
 - Rational-expectations storage (RFC 0419, ADRs 0540 and 0542), `re_storage`: the Gauss-Hermite
   rule integrates the normal moments (`hermite_integrates_the_normal_moments`); price falls and
   carry-out rises with availability at a slope in [0, 1) (`policy_is_monotone_with_slope_below_one`);
@@ -1458,8 +1470,8 @@ with the per-cell gain of ADR 0263, M4 Pro on AC, the B scratch pack, criterion 
 ## Open questions
 
 - Pre-P3 benchmark (C7, 2026-11-06): the three ADR 0207 cases and the Brexit, distance and
-  US-China records are in the econ SPEC, "Pre-P3 benchmark". H2 distance (-0.45) and Brexit
-  magnitudes are tier-2 misses naming P4 (ADR 0272) as the removal phase. Since 2026-12-03 (#560)
+  US-China records are in the econ SPEC, "Pre-P3 benchmark". H2 distance (-0.45) and the Brexit
+  magnitudes were tier-2 misses then; the distance cost of ADR 0272 is built and fitted since. Since 2026-12-03 (#560)
   both Brexit cases are in band (hard -1.617%, soft -0.846%, flagship rescore on #802); the
   like-for-like shortfall, untraded services and 2000 exposure, is P8's (ADR 0550).
 
@@ -1484,9 +1496,9 @@ with the per-cell gain of ADR 0263, M4 Pro on AC, the B scratch pack, criterion 
   not run there; at 600 H2 distance is -0.744 (-0.753 before ADR 0251). No count is proposed before the masses land.
   With the masses and the nu fit (2026-10-30, ADR 0097): the 300 pack fits nu but its calibration
   fails in pass 3's Sinkhorn (100,000 sweeps, residual 4.2e-5); no count is proposed.
-- Expectations are adaptive only in P2 (S04): one pi^e for the numeraire area (ADR 0019); price
-  sourcing still uses posted prices (naive). With P5a the expectation becomes one per currency
-  area with a gain by regime class (`specs/money/SPEC.md`, Expectations; ADRs 0484 to 0487).
+- Expectations are adaptive only (S04); sourcing uses posted prices (naive). Each currency area has its own pi^e,
+  every float at the one gain P45; the gain of the freely falling class waits for #947 (`specs/money/SPEC.md`,
+  Expectations; ADRs 0484 to 0487).
   Heuristic switching (12.2, P19) stays out of 1.0 unless an ablation shows an out-of-sample
   gain (ADR 0488).
 - Freight capacity and endogenous freight rates (8.4) are P8.
