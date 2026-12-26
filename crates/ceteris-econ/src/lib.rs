@@ -23,6 +23,7 @@ pub mod fiscal;
 pub mod fiscal_start;
 pub mod fixture;
 pub mod flows;
+pub mod full_cost;
 pub mod fx;
 pub mod hlw;
 pub mod housing;

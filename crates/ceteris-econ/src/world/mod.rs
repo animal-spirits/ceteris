@@ -357,6 +357,9 @@ pub struct EconWorld<T: Real = f64> {
     /// Whether enterprises refill their stock of local goods over months, not in one (RFC 0602,
     /// `section.local_refill`).
     pub gradual_refill: bool,
+    /// Whether sellers with more orders than goods ask at least their full cost (RFC 0626,
+    /// `section.full_cost`).
+    pub full_cost: bool,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

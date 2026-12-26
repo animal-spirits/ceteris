@@ -28,14 +28,16 @@ pub const P209: f64 = 0.01;
 pub const SHOCK_MONTH: u32 = 12;
 /// The sections the gate configuration switches on at tick 0, in order (ADR 0619, RFC 0502):
 /// the investment rule carries the policy rate to demand through the cost of capital, and stocks of local goods
-/// that refill at once would let small countries swing until the ledger overflows (RFC 0618).
-pub const SECTIONS: [&str; 6] = [
+/// that refill at once would let small countries swing until the ledger overflows (RFC 0618), as would sellers who never look
+/// at their costs (RFC 0626).
+pub const SECTIONS: [&str; 7] = [
     "section.monetary",
     "section.currencies",
     "section.fx",
     "section.capital",
     "section.investment_rule",
     "section.local_refill",
+    "section.full_cost",
 ];
 /// What the P5b gate switches on besides [`SECTIONS`]: the banks whose loans it reads (RFC 0504).
 pub const BANKS: &str = "section.banks";

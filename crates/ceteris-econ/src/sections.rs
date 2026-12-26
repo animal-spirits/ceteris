@@ -58,6 +58,8 @@
 //! `section.local_refill` has enterprises refill their stock of local goods over months, not in one
 //! ([`crate::systems::LOCAL_REFILL`], RFC 0602).
 //!
+//! `section.full_cost` has sellers with more orders than goods ask at least their full cost ([`crate::full_cost`], RFC 0626).
+//!
 //! `section.consumption` switches on the buffer-stock consumption rule of 8.6 at the literature
 //! start of P37 (RFC 0480, [`crate::consumption::LITERATURE`]); off, each pop spends its whole
 //! balance. Parameter edits `econ.consume.<a1|lambda|g|wstar>` set P37 under it.
@@ -374,6 +376,10 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "local_refill" => {
             w.gradual_refill |= on;
+            Ok(())
+        }
+        "full_cost" => {
+            w.full_cost |= on;
             Ok(())
         }
         "consumption" => {

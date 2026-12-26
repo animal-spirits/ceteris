@@ -330,6 +330,14 @@ so sellers with twice M times their target cut by the whole of P223. In the mone
 a market whose own production has stopped still marks down while months of sales are left, where the gap (D - Q)/Q alone would raise the price. Up to M times the target the
 step is the same bits as with the rule off.
 
+**Full cost (RFC 0626, ADRs 1106 and 1107; `section.full_cost`, off by default, on in the rate-shock gate).** After the step, a market with D > Q asks
+
+```
+p' = max( p exp(dlnp), min( C, p exp(c_max) ) ),   C = sum_k coef_k P_k + a_VA w L0 / (s_L A VA0)
+```
+
+C is the unit cost of the enterprise at the origin, at this tick's buyer prices and wage: its inputs, and the value-added price at which it would employ its normal labour L0 (`full_cost::unit_costs`). At the calibrated steady state C = p to 5e-16. A market without an enterprise, or whose enterprise cannot get an input, keeps the step. With `section.output_target` on, Q is what the enterprises could sell, as above.
+
 The clip bounds the gap terms only (ADR 0106): expected inflation passes through unclipped, so a
 sustained inflation or collapse is bounded by the expectation rule, not by the numerical guard.
 c_max_g is c_max (P03c, 0.3) for every good (ADR 0543): commodity prices move more than 0.1 in

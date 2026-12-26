@@ -100,7 +100,8 @@ fn report(
     out
 }
 
-/// Members `MEMBERS` (`1,27`) for `TICKS` (61) months: the gate's sections, its first four, its first five, and
+/// Members `MEMBERS` (`1,27`) for `TICKS` (61) months: the gate's sections, its first six (without
+/// `section.full_cost`), four and five, and
 /// with markdowns, banks and both. Months from `FROM` (45), and each year's end before.
 #[test]
 #[ignore = "minutes on the full pack; owner-side (#1188)"]
@@ -126,6 +127,7 @@ fn members_that_stop_with_parts_switched() {
     let with = |more: &[&'static str]| [&SECTIONS[..], more].concat();
     let variants = [
         ("gate", with(&[])),
+        ("cost blind", SECTIONS[..6].to_vec()),
         ("fixed", SECTIONS[..4].to_vec()),
         ("at once", SECTIONS[..5].to_vec()),
         ("markdowns", with(&["section.markdowns"])),
@@ -146,5 +148,148 @@ fn members_that_stop_with_parts_switched() {
             runs.into_iter().map(|r| r.join().unwrap()).collect()
         });
         texts.iter().for_each(|t| print!("{t}"));
+    }
+}
+
+/// Country `c` now: its price level, currency, rate and jobs over its labour force, then for each
+/// of `provinces` its wage and jobs, and each enterprise's output and labour over the start's, the
+/// labour it wants, its price over the start's, the inputs and the full cost of a unit over its
+/// price, and orders over supply.
+fn country_lines(w: &EconWorld, c: usize, provinces: &[usize], start: &[f64]) -> String {
+    let inp = w.inputs();
+    let (ent, ng) = (&inp.enterprises, inp.n_goods());
+    let mut out = String::new();
+    let costs = ceteris_econ::full_cost::unit_costs(w);
+    let of = |i: usize| (0..inp.n_enterprises()).filter(move |&e| ent.province[e] as usize == i);
+    let jobs = |i: usize| of(i).map(|e| w.employment[e]).sum::<f64>();
+    let all: Vec<usize> = (0..inp.n_provinces())
+        .filter(|&i| inp.country_of(i) == c)
+        .collect();
+    let supply: f64 = all.iter().map(|&i| w.people.supply[i]).sum();
+    let level = ceteris_econ::systems::price_levels(w)[c];
+    let e = (w.currencies.as_ref()).map_or(1.0, |k| k.e[k.of_country[c] as usize]);
+    let rate = w.monetary.as_ref().map_or(0.0, |m| m.rates[c]);
+    let work = all.iter().map(|&i| jobs(i)).sum::<f64>() / supply;
+    let idle = all
+        .iter()
+        .filter(|&&i| jobs(i) < 0.1 * w.people.supply[i])
+        .count();
+    writeln!(
+        out,
+        "  level {level:.3} currency {e:.3} rate {rate:.3} jobs {work:.3}; {idle} of {} provinces under a tenth",
+        all.len()
+    )
+    .unwrap();
+    for &i in provinces {
+        let share = jobs(i) / w.people.supply[i];
+        writeln!(out, "    p{i} wage {:.4e} jobs {share:.3}", w.wage[i]).unwrap();
+        for e in of(i) {
+            let g = usize::from(ent.good[e]);
+            let x = i * ng + g;
+            let made = ent.a[e] * ent.va0[e] / ent.a_va[e];
+            let coef = &w.layout().coef[e];
+            let inputs: f64 = (0..ng)
+                .filter(|&k| coef[k] > 0.0)
+                .map(|k| coef[k] * w.price_index[i * ng + k])
+                .sum();
+            let price = w.markets.price[x];
+            let wants = w.scratch.notional.get(e).copied().unwrap_or(f64::NAN);
+            writeln!(
+                out,
+                "      g{g} output {:.3} labour {:.3} wanted {:.3} price {:.3e} inputs {:.3} cost {:.3} orders {:.3}",
+                w.output[e] / made,
+                w.employment[e] / ent.l0[e],
+                wants / ent.l0[e],
+                price / start[x],
+                inputs / price,
+                costs[e].1 / price,
+                w.markets.demand[x] / w.markets.supply[x],
+            )
+            .unwrap();
+        }
+    }
+    out
+}
+
+/// Members `MEMBERS` (`1,3`) for `TICKS` (48) months in the gate's sections without
+/// `section.full_cost`: first the country whose prices rise most, then that country every `STEP`
+/// (3) months, with its province of the steepest prices, its largest and its median by labour
+/// force; then the same with the section on.
+#[test]
+#[ignore = "minutes on the full pack; owner-side (#1188)"]
+fn the_country_whose_prices_run_away() {
+    let Some(dir) = data::dir("CETERIS_PACK", "a calibrated pack") else {
+        return;
+    };
+    let env = |name: &str, default: &str| std::env::var(name).unwrap_or(default.into());
+    let ticks: u32 = env("TICKS", "48").parse().unwrap();
+    let step: u32 = env("STEP", "3").parse().unwrap();
+    let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
+    let inputs = Arc::new(EconInputs::from_pack(&graph, &dir).unwrap());
+    let codes = ceteris_calibrate::benchmark::codes(&dir).unwrap();
+    let base = (EconParams::default(), inputs.trade_params());
+    let ng = inputs.n_goods();
+    let run = |member: u64, sections: &[&str]| {
+        let mut sim = member_sim(&inputs, &base, &register_priors(), member).unwrap();
+        for s in sections {
+            switch(sim.world_mut(), s, 1.0).unwrap();
+        }
+        sim
+    };
+    for member in env("MEMBERS", "1,3").split(',') {
+        let member: u64 = member.trim().parse().unwrap();
+        let mut sim = run(member, &SECTIONS[..6]);
+        let start = sim.world().markets.price.clone();
+        let opening = ceteris_econ::systems::price_levels(sim.world());
+        let over = |level: Vec<f64>| -> Vec<f64> {
+            level.iter().zip(&opening).map(|(a, b)| a / b).collect()
+        };
+        let (mut level, mut price) = (Vec::new(), start.clone());
+        let mut last = 0;
+        while last < ticks && sim.step().is_ok() {
+            last += 1;
+            level = over(ceteris_econ::systems::price_levels(sim.world()));
+            price.clone_from(&sim.world().markets.price);
+        }
+        let most = |x: &[f64]| (0..x.len()).max_by(|&a, &b| x[a].total_cmp(&x[b])).unwrap();
+        let c = most(&level);
+        let mut own: Vec<usize> = (0..inputs.n_provinces())
+            .filter(|&i| inputs.country_of(i) == c)
+            .collect();
+        let rise = |i: usize| {
+            (i * ng..(i + 1) * ng)
+                .filter(|&x| start[x] > 0.0)
+                .map(|x| price[x] / start[x])
+                .fold(0.0, f64::max)
+        };
+        let steepest = own[most(&own.iter().map(|&i| rise(i)).collect::<Vec<_>>())];
+        let people = &sim.world().people.supply;
+        own.sort_by(|&a, &b| people[a].total_cmp(&people[b]));
+        let mut shown = vec![steepest, own[own.len() - 1], own[own.len() / 2]];
+        shown.dedup();
+        println!(
+            "m{member}: {} (c{c}) at {:.3} after {last} months",
+            codes[c], level[c]
+        );
+        for (name, sections) in [("cost blind", &SECTIONS[..6]), ("gate", &SECTIONS[..])] {
+            let mut sim = run(member, sections);
+            for t in 1..=ticks {
+                if let Err(v) = sim.step() {
+                    println!("m{member} {name} {t} stopped: {v}");
+                    break;
+                }
+                if t.is_multiple_of(step) {
+                    let w = sim.world();
+                    let levels = over(ceteris_econ::systems::price_levels(w));
+                    let top = most(&levels);
+                    print!(
+                        "m{member} {name} {t}: highest level {} {:.3}\n{}",
+                        codes[top],
+                        levels[top],
+                        country_lines(w, c, &shown, &start)
+                    );
+                }
+            }
+        }
     }
 }

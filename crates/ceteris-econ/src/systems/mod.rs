@@ -283,7 +283,7 @@ fn labour_growth<T: Real>(w: &EconWorld<T>, before: &[f64]) -> Vec<f64> {
 
 /// Enterprise `e`'s A and L0 under this tick's drift multipliers; `cap` is its factor from
 /// capital and from its firms (empty with both off, ADR 0204, RFC 0590).
-fn tech(inp: &EconInputs, drift: &[[f64; 2]], cap: &[f64], e: usize) -> (f64, f64) {
+pub(crate) fn tech(inp: &EconInputs, drift: &[[f64; 2]], cap: &[f64], e: usize) -> (f64, f64) {
     let [a, l0] = drift[inp.country_of(inp.enterprises.province[e] as usize)];
     let k = cap.get(e).copied().unwrap_or(1.0);
     (inp.enterprises.a[e] * a * k, inp.enterprises.l0[e] * l0)

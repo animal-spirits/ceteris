@@ -6587,3 +6587,15 @@ rows = "1105"
 topic = "[Exports are priced in the numeraire or the currency with the next largest base output: a country's own if it is one of them, else the one whose countries buy more from it by the kernel at the opening prices; an entrant to one of them prices in it (#1847)](../rfcs/0625-exporters-post-prices-in-dollars-or-euros.md)"
 sections = "8.8"
 status = "accepted"
+
+[[entry]]
+rows = "1106"
+topic = "[With section.full_cost on, a market with more orders than goods asks at least its full cost, its inputs and the value-added price at which its enterprise would employ its normal labour, up to the clip of the price rule; the rule itself reads no cost (#1848)](../rfcs/0626-full-cost-prices-in-a-shortage.md)"
+sections = "8.2, 14"
+status = "accepted"
+
+[[entry]]
+rows = "1107"
+topic = "[section.full_cost joins the configuration of the rate-shock gate, whose shock, windows and criteria do not change, and goes on by default when the goldens are next approved (#1188, #1848)](../rfcs/0626-full-cost-prices-in-a-shortage.md)"
+sections = "8.2, 14"
+status = "accepted"

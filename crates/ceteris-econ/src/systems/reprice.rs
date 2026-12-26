@@ -180,6 +180,7 @@ fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64>
 /// inflation from the world price index (ADR 0019). Under fixed prices nothing reprices and
 /// pi^e is not updated (ADR 0911). With `section.output_target` on the rule reads, for the supply, what enterprises would
 /// make if they could sell it, so idle capacity lowers prices as unsold goods do (RFC 0621).
+/// With `section.full_cost` on a market with more orders than goods then asks at least its full cost (RFC 0626).
 pub fn reprice(w: &mut EconWorld) {
     if w.params.fixed_prices {
         return;
@@ -196,6 +197,15 @@ pub fn reprice(w: &mut EconWorld) {
 }
 
 fn reprice_at(w: &mut EconWorld) {
+    if !w.full_cost {
+        return reprice_by_rule(w);
+    }
+    let (costs, last) = (crate::full_cost::unit_costs(w), w.markets.price.clone());
+    reprice_by_rule(w);
+    crate::full_cost::raise(w, &costs, &last);
+}
+
+fn reprice_by_rule(w: &mut EconWorld) {
     if let Some(a) = w.trade.anchor {
         let nominal = anchor_nominal(w, &a);
         let rate = province_rates(&w.currencies, &w.inputs);
