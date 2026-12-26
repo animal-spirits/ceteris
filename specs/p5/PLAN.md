@@ -9,11 +9,11 @@
 
 **Gate P5b (spec/21 item 6):**
 
-3. Responses within tolerance of the sequence-space HANK reference given matched intertemporal MPCs (ADR 0025).
+3. Responses to a payment and to a rate rise as in the sequence-space HANK reference (ADR 0025), in two halves. After a one-off payment to all households, at clearing prices and with foresight, the extra income added up over 1, 2, 3 and 5 years is within a tenth of what the model's own households give by their rule alone, and that rule spends 46 to 82% of a lasting rise of income in the year it starts, two standard errors around the survey's 64% (ADRs 1135 and 1136). After a rise of the policy rate, output and household purchases are lower on average over months 6 to 24, prices are lower over months 24 to 48, and purchases are lowest within a year of the reference's lowest month (ADR 1134).
 4. Sovereign spreads respond to debt and stress.
 5. The shock of item 2 moves real private credit below baseline over months 12 to 36, by the 90% CRN interval of the window mean over 32 members; a run with no private loans does not meet it (ADRs 0621, 0774).
 
-Both gates also need spec/21 section 21.2 done (invariants over 100 years, budgets in 19.2, the 20% regression gate), the coupling register check of ADR 0080 for the modules implemented, and the P5 criterion carried over from pre-P3: the x10 border shock runs 1,200 ticks frictionless with no invariant violation and the largest |d ln p| over the last 50 ticks at most 1e-6 (ADR 0090).
+Both gates also need spec/21 section 21.2 done (invariants over 100 years, budgets in 19.2, the 20% regression gate), the coupling register check of ADR 0080 for the modules implemented, and the P5 criterion carried over from pre-P3: the x10 border shock runs 1,200 ticks frictionless with no invariant violation, with `section.consumption`, `section.output_target` and `section.markdowns` on, and the mean over all markets of |ln p(1,200) - ln p(1,150)|, weighted by the value supplied, is at most 0.0042, 0.1% a year, on the CI pack and on the full pack; the largest move of one price is reported beside it (ADRs 1131 and 1132, which amend ADRs 0090 and 0341).
 
 **Starts from:** main after the P4 gate. Kernel signatures are those P4 leaves.
 
@@ -59,7 +59,7 @@ P3's and P4's constraints carry over (determinism at 1, 3 and all threads with `
 - [x] Screen harness: `rfc0286_screen_is_reported` (`p2_gate.rs`, ignored) runs the eight starts of a pack for 6,000 ticks under `CETERIS_PRICE_ANCHOR` (`off`, `e1`, `e3`; `ceteris run --price-anchor`); a storage-on calibration (ADR 0356, `ceteris calibrate --storage`) gives the other eight. The free-moment tests of `benchmark.rs` and `p2_gate.rs` read the same variable. Runbook `docs/free-moment-rerun.md`.
 - [x] Bounded origin gap of the anchored rule (ADR 0340, RFC 0339): l_o = 2 (D + b - Q) / (D + b + Q). Test `x10_border_shock_keeps_the_index_off_the_bound` (fails with the Q-floor gap). The RFC 0286 screen with the anchor and this gap runs on the Mac (pending).
 
-### Task E3: Zero-output production trap (ADR 0341)
+### Task E3: Zero-output production trap (ADR 0341; no longer planned as the default, ADR 1133)
 
 - [x] Built behind `PriceAnchor::e3` (ADRs 0343 to 0345, RFC 0342): chained anchor index over cells that trade, pay on sales; the traded-input credit line of one loss cap is withdrawn (ADR 0571, RFC 0430, #999). Tests `e3_x10_ensemble_record` (RFC 0378; the single-run x10 test it replaced was one draw), `e3_steady_state_unchanged`, `e3_nominal_shock_returns_within_30_ticks`, `e3_snapshot_replays` (`p5_price_anchor.rs`). Pack runs (data state, RFC 0286 screen) pending on the Mac.
 
@@ -112,7 +112,7 @@ P3's and P4's constraints carry over (determinism at 1, 3 and all threads with `
 
 ## Branch H: `p5/hank-reference` (ADR 0025, #218)
 
-- [~] (MPC harness and the closed-form test are in `crates/ceteris-econ/tests/p5_mpc.rs`; the reference is in `ceteris-reference` (`hank` module, #218) and passes the published checks of the money SPEC in `crates/ceteris-reference/tests/hank.rs`; the matched-MPC test is `crates/ceteris-calibrate/tests/household_response.rs`, RFC 0640, #736; per-state calibration is not built) Sequence-space HANK reference in Rust in `ceteris-reference`. Failing tests first: `closed_form_case_mpc_matrix_is_scaled_identity` (the spend-all point a1 = 1, lambda = 1 of RFC 0480: intertemporal MPC matrix is `(1 - s_c - g_c)` times the identity, spending out of income is 1); then `responses_match_hank_given_matched_intertemporal_mpcs` (gate item 3).
+- [~] (MPC harness and the closed-form test are in `crates/ceteris-econ/tests/p5_mpc.rs`; the reference is in `ceteris-reference` (`hank` module, #218) and passes the published checks of the money SPEC in `crates/ceteris-reference/tests/hank.rs`; the matched-MPC test is `crates/ceteris-calibrate/tests/household_response.rs`, RFC 0640, #736; per-state calibration is not built) Sequence-space HANK reference in Rust in `ceteris-reference`. Failing tests first: `closed_form_case_mpc_matrix_is_scaled_identity` (the spend-all point a1 = 1, lambda = 1 of RFC 0480: intertemporal MPC matrix is `(1 - s_c - g_c)` times the identity, spending out of income is 1); then `the_economy_answers_a_payment_as_its_own_households_do` (gate item 3).
 
 ## Branch I: `p5/hazards` (ADR 0242, #219; P5b share)
 

@@ -10,12 +10,15 @@
 //!
 //! [`measure`] runs the shock of ADR 0619 on a world and reads those responses (#1188).
 
+use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
+use ceteris_core::ledger::AccountId;
 use ceteris_core::rng::Seed;
 use ceteris_econ::ensemble::run_pair_path;
 use ceteris_econ::monetary::Regime;
+use ceteris_econ::world::{PURCHASE, SALE};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_run::effects::{BOOTSTRAP_LEVEL, BOOTSTRAP_REPS, bootstrap_mean};
 use ceteris_run::ensemble::ParamPrior;
@@ -77,6 +80,8 @@ pub struct Responses {
     pub fx: Vec<Vec<f64>>,
     /// Real stock of loans to its private non-financial agents; `None` when the run has none.
     pub credit: Option<Vec<Vec<f64>>>,
+    /// What its households buy in a month over the price level (RFC 0640 D3); no criterion reads it.
+    pub purchases: Vec<Vec<f64>>,
 }
 
 /// The gate a score is read for: P5a without the credit criterion, P5b with it (ADR 0774).
@@ -249,6 +254,8 @@ struct Obs {
     /// Real private credit: enterprises' term loans and overdrafts and households' mortgages over the price level (RFC 0631);
     /// `None` without banks.
     credit: Option<f64>,
+    /// What households paid for goods over the price level.
+    purchases: f64,
 }
 
 fn observe(w: &EconWorld, country: usize) -> Obs {
@@ -282,8 +289,17 @@ fn observe(w: &EconWorld, country: usize) -> Obs {
             })
             .collect()
     };
+    let pops: BTreeSet<AccountId> = (w.layout().accounts.pop.iter().enumerate())
+        .filter(|&(k, _)| inp.country_of(inp.pops.province[k] as usize) == country)
+        .map(|(_, &a)| a)
+        .collect();
+    let paid: i64 = (w.ledger.journal().iter())
+        .filter(|x| (x.flow == SALE || x.flow == PURCHASE) && pops.contains(&x.from))
+        .map(|x| x.amount)
+        .sum();
     Obs {
         va,
+        purchases: paid as f64 / level,
         level,
         log_e,
         trade,
@@ -364,10 +380,12 @@ pub fn measure(
         }
         weights.iter_mut().for_each(|w| *w /= total);
         let (mut y, mut p, mut fx, mut credit) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut purchases = Vec::new();
         for h in 0..=HORIZON as u32 {
             let (ob, os) = (at(b, first + h)?, at(s, first + h)?);
             y.push(libm::log(os.va) - libm::log(ob.va));
             p.push(libm::log(os.level) - libm::log(ob.level));
+            purchases.push(libm::log(os.purchases) - libm::log(ob.purchases));
             fx.push(neer(&os, &weights, country) - neer(&ob, &weights, country));
             if let (Some(b), Some(s)) = (ob.credit, os.credit) {
                 credit.push(libm::log(s) - libm::log(b));
@@ -376,6 +394,7 @@ pub fn measure(
         r.output.push(y);
         r.prices.push(p);
         r.fx.push(fx);
+        r.purchases.push(purchases);
         if !credit.is_empty() {
             r.credit.get_or_insert_default().push(credit);
         }
@@ -459,6 +478,7 @@ mod tests {
             prices: each(&late),
             fx: each(&fx),
             credit: Some(each(&credit)),
+            purchases: each(&hump),
         }
     }
 
@@ -571,6 +591,7 @@ mod tests {
         let weights = [0.0, 0.5, 0.3, 0.2];
         let log_e = vec![0.0, -0.4, 0.7, 1.9];
         let at = |log_e: Vec<f64>| Obs {
+            purchases: 1.0,
             va: 1.0,
             level: 1.0,
             log_e,
@@ -660,7 +681,8 @@ mod tests {
             output: zero.clone(),
             prices: zero.clone(),
             fx: zero.clone(),
-            credit: Some(zero),
+            credit: Some(zero.clone()),
+            purchases: zero,
         };
         let checks = score(&r, Seed(1), Gate::P5b);
         for c in [1, 3, 4, 6] {

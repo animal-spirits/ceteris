@@ -1,6 +1,7 @@
 //! Item 3 of the P5b gate, the transfer (RFC 0640 D2): every household of the small test world receives 1% of a month's income
-//! once, in new money that is never taken back, and the extra income of all is held against reference households who spend a
-//! windfall alike.
+//! once, in new money that is never taken back. The extra income of all is held against what the same households give on their own,
+//! and their rule against what households in the United States spend of a lasting rise (D5). Reference households who spend a windfall
+//! alike stay in the report.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -25,6 +26,9 @@ const SHARE: f64 = 0.01;
 /// Years over which the extra income is added up, and the part of the set's ends that its band is wider.
 const YEARS: [usize; 4] = [1, 2, 3, 5];
 const WIDER: f64 = 0.1;
+/// The part of a lasting rise of income that households in the United States spend within the year, and its standard error (Blundell,
+/// Pistaferri and Preston 2008, as in Kaplan and Violante 2010).
+const LASTING: [f64; 2] = [0.64, 0.09];
 /// Largest change of the extra income of any month, over the transfer, at which foresight has settled.
 const SETTLED: f64 = 1e-4;
 
@@ -199,12 +203,28 @@ fn households_alone(foresight: bool) -> Vec<f64> {
     by_year(&income)
 }
 
+/// The part of a lasting rise of income that the households' rule spends within the year.
+fn spent_of_a_lasting_rise(foresight: bool) -> f64 {
+    let r = LITERATURE;
+    let (mut held, mut expected) = (0.0, if foresight { 1.0 } else { 0.0 });
+    let spent: f64 = (0..12)
+        .map(|_| {
+            expected += r.g * (1.0 - expected);
+            let spent = r.a1 * (1.0 - expected) + expected + r.lambda * (held - r.wstar * expected);
+            held += 1.0 - spent;
+            spent
+        })
+        .sum();
+    spent / 12.0
+}
+
 /// The year of `x` with the largest value.
 fn peak(x: &[f64]) -> usize {
     (0..x.len()).max_by(|&a, &b| x[a].total_cmp(&x[b])).unwrap()
 }
 
-/// What of RFC 0640 D2 is not met with `prices`, against the extra income by year of each reference household.
+/// What of RFC 0640 is not met with `prices`: against the households' rule alone (D5), and in sign and peak against the extra
+/// income by year of each reference household (D2), whose sizes are printed beside it.
 fn missed(prices: Prices, references: &[Vec<f64>]) -> Vec<String> {
     let base = run(prices, 0.0, &Expected::Past);
     let transfer = SHARE * base.income[0];
@@ -234,10 +254,11 @@ fn missed(prices: Prices, references: &[Vec<f64>]) -> Vec<String> {
         &years[..5]
     );
 
+    let alone = households_alone(true);
     println!(
         "the households' rule alone: own expectations {:.2?}, foresight {:.2?}",
         &households_alone(false)[..5],
-        &households_alone(true)[..5]
+        &alone[..5]
     );
 
     let sum = |y: &[f64], n: usize| y[..n].iter().sum::<f64>();
@@ -247,9 +268,12 @@ fn missed(prices: Prices, references: &[Vec<f64>]) -> Vec<String> {
             .fold((f64::MAX, f64::MIN), |m, x| (m.0.min(x), m.1.max(x)));
         let (low, high) = (ends.0 * (1.0 - WIDER), ends.1 * (1.0 + WIDER));
         let got = sum(&years, n);
-        println!("{prices:?}, {n} years: {got:.2}, asked {low:.2} to {high:.2}");
-        if !(low..=high).contains(&got) {
-            missed.push(format!("{got:.2} after {n} years"));
+        let own = sum(&alone, n);
+        println!(
+            "{prices:?}, {n} years: {got:.2}, its households alone {own:.2}, the reference {low:.2} to {high:.2}"
+        );
+        if (got / own - 1.0).abs() > WIDER {
+            missed.push(format!("{got:.2} for {own:.2} after {n} years"));
         }
     }
     if own_years[..5].iter().any(|&y| y <= 0.0) {
@@ -264,7 +288,7 @@ fn missed(prices: Prices, references: &[Vec<f64>]) -> Vec<String> {
 
 #[test]
 #[ignore = "gate measurement of P5b item 3, a minute in release (#736)"]
-fn responses_match_hank_given_matched_intertemporal_mpcs() {
+fn the_economy_answers_a_payment_as_its_own_households_do() {
     let set: Vec<Reference> = references(LITERATURE.wstar).unwrap();
     let years: Vec<Vec<f64>> = (set.iter())
         .map(|r| {
@@ -282,11 +306,22 @@ fn responses_match_hank_given_matched_intertemporal_mpcs() {
             &y[..5]
         );
     }
-    for other in [Prices::Rule, Prices::Clearing, Prices::Free] {
+    for other in [Prices::Gate, Prices::Rule, Prices::Free] {
         println!("{other:?}: {:?}", missed(other, &years));
     }
-    let gate = missed(Prices::Gate, &years);
-    assert!(gate.is_empty(), "{gate:?}");
+    let clearing = missed(Prices::Clearing, &years);
+    assert!(clearing.is_empty(), "{clearing:?}");
+}
+
+/// RFC 0640 D5: what households spend of a lasting rise of their income within the year is what was found in the United States,
+/// within two standard errors, whether they foresee it or learn it.
+#[test]
+fn households_spend_of_a_lasting_rise_what_the_survey_found() {
+    let [found, error] = LASTING;
+    for foresight in [false, true] {
+        let spent = spent_of_a_lasting_rise(foresight);
+        assert!((spent - found).abs() < 2.0 * error, "{foresight}: {spent}");
+    }
 }
 
 /// RFC 0641: money that stays raises the world's prices by about as much as the money of all rises, at no time in ten years by

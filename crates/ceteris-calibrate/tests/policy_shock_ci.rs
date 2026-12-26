@@ -30,14 +30,17 @@ fn mean_at(x: &[Vec<f64>], h: usize) -> f64 {
 }
 
 fn print(r: &Responses) {
-    eprintln!("  h   output    prices    neer    credit   (ensemble mean, log difference)");
+    eprintln!(
+        "  h   output    prices    neer    credit   purchases   (ensemble mean, log difference)"
+    );
     for h in (0..=HORIZON).filter(|h| h % 3 == 0 || *h < 3) {
         eprintln!(
-            "  {h:<3} {:>8.5} {:>8.5} {:>8.5} {:>8.5}",
+            "  {h:<3} {:>8.5} {:>8.5} {:>8.5} {:>8.5} {:>8.5}",
             mean_at(&r.output, h),
             mean_at(&r.prices, h),
             mean_at(&r.fx, h),
-            r.credit.as_ref().map_or(f64::NAN, |c| mean_at(c, h))
+            r.credit.as_ref().map_or(f64::NAN, |c| mean_at(c, h)),
+            mean_at(&r.purchases, h)
         );
     }
 }

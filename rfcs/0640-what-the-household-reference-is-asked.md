@@ -47,9 +47,23 @@ ADR 0025 asks for sizes here as well. In the reference a dearer rate works on wh
 - A. Signs and timing alone, in the P5b configuration of RFC 0635 and with the shock of ADR 0619. Against the reference with sticky expectations: output and household purchases lower on average over months 6 to 24, prices lower over months 24 to 48, and the lowest month of household purchases within a year of the reference's. The reference keeps 93.5% of its households uninformed a quarter (Auclert, Rognlie and Straub 2020, Table 2), prices answer output at 0.0067 a quarter (their Calvo share of 0.926), and the rule is the United States' own with P269. Without sticky expectations consumption is lowest at once, which no estimate shows; with them output turns after six quarters and consumption after nearly eight in their model.
 - B. As ADR 0025, sizes too. The model would need a consumption rule that reads the rate.
 
-Recommendation: A. It takes away part of what ADR 0025 asks, so it is the owner's to decide.
+Measured on 26 December 2026, after this option was written, with the rate a point above its rule and fading by half in three months. The reference is the set of D1 with sticky expectations, the model is 32 members of the CI pack in the P5b configuration with RFC 0641.
 
-Decision: open, the owner's.
+| | Reference | Model | A |
+|---|---|---|---|
+| Output, months 6 to 24 | lower, -2.1% at its lowest | -0.11%, -0.14% at its lowest | met |
+| Prices, months 24 to 48 | lower | -0.11% | met |
+| Lowest month of household purchases | quarter 3 | month 2, -0.59% | met |
+| Household purchases, months 6 to 24 | -1.4% on average | +0.07% on average, +0.22% in month 21 | **not met** |
+
+Purchases fall for nine months, while households repay mortgages and pay more interest, and then rise above where they would have been. In month 21 the wages of United States households are lower by 0.25% of what they buy. Their dividends are higher by 0.17% and their interest by 0.13%, so their income holds while prices are 0.18% lower. The dividends come from enterprises that invest less and pay out what they save in the same month (#1838). DESIGN 7.4 has investment paid out of kept earnings.
+
+The sizes differ fifteenfold. In 170 published estimates a rise of a point lowers output by 0.77% at its lowest on average, with a standard deviation of 0.64 (Ridhwan, de Groot, Nijkamp and Rietveld 2010, Appendix A). The model stands at the weak end of them, and the reference beyond their mean by two standard deviations.
+
+Recommendation: A, and the item stays open until #1838 mends household purchases. A takes away part of what ADR 0025 asks, so it is the owner's to decide.
+
+Decision: A, by Antonio, 2026-12-26. The item stays open until household purchases have the right sign too.
+Row: ADR 1134
 
 ### D4. How are prices set in the runs?
 
@@ -61,7 +75,8 @@ Written after the results, and again after RFC 0641 changed what sellers ask. AD
 
 Recommendation: C. In the reference every order is made and paid at once, and C is the one setting in which that holds, so it is what "frictions off" means for this comparison. An earlier text recommended A, because it met three of the four sums. That was wrong: they were met by the price jump that RFC 0641 takes out, and only at the size of payment used (Results, Correction).
 
-Decision: open, the owner's.
+Decision: C, by Antonio, 2026-12-26.
+Row: ADR 1135
 
 ### D5. What does the comparison read?
 
@@ -83,7 +98,8 @@ So the economy adds up its households as it should, and the whole gap is between
 
 Recommendation: A, with C of D4. It holds the economy to matched households in full, which is what ADR 0025 asks, and the rule itself is held to the surveys (ADR 0707, RFC 0634). It changes what the gate asks after a result was seen, so it is the owner's to decide.
 
-Decision: open, the owner's.
+Decision: A, by Antonio, 2026-12-26. The survey's 64% stays in the check: the households' rule has to spend within two standard errors of it, 46 to 82%, in the year a lasting rise starts, both with foresight and with its own expectations.
+Row: ADR 1136
 
 ## Results
 
@@ -116,14 +132,15 @@ The first version of this table had the gate's prices at 1.46, 1.92, 2.25, 1.63 
 
 ## Tests
 
-1. `responses_match_hank_given_matched_intertemporal_mpcs`: D2. It is run by hand and fails until D4 and D5 are decided.
+1. `the_economy_answers_a_payment_as_its_own_households_do`: D2 for sign and peak, D4 and D5. It is run by hand and prints the reference beside. `households_spend_of_a_lasting_rise_what_the_survey_found`: the survey.
 2. `with_clearing_prices_the_world_adds_up_its_households`: the table of D5, own expectations. Test 1 prints it with foresight.
-3. The rate shock of D3, once decided, from the runs of `policy_shock_ci`.
+3. `slow_news_puts_the_trough_of_the_reference_later`: the reference of D3. `policy_shock_ci` prints what households buy.
 
 ## References
 
 - Blundell, R., L. Pistaferri and I. Preston (2008). Consumption inequality and partial insurance. American Economic Review 98(5). Its estimates as Kaplan and Violante (2010, Table 1) give them.
 - Carroll, C. (2009). Precautionary saving and the marginal propensity to consume out of permanent income. Journal of Monetary Economics 56(6).
 - Kaplan, G. and G. Violante (2010). How much consumption insurance beyond self-insurance? American Economic Journal: Macroeconomics 2(4).
+- Ridhwan, M., H. de Groot, P. Nijkamp and P. Rietveld (2010). The impact of monetary policy on economic activity: evidence from a meta-analysis. Tinbergen Institute Discussion Paper 2010-043/3.
 - Auclert, A., M. Rognlie and L. Straub (2020). Micro jumps, macro humps: monetary policy and business cycles in an estimated HANK model. Working paper.
 - Auclert, A., M. Rognlie and L. Straub (2024). The intertemporal Keynesian cross. Journal of Political Economy 132(12). Read in the working paper.

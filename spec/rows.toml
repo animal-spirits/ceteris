@@ -6770,3 +6770,39 @@ rows = "1130"
 topic = "[With section.full_cost on, a market with more orders than goods asks at least what the last unit of its orders costs to make: its inputs and the wage over what one more worker adds at the employment that makes the orders, at most normal employment, where it is the full cost; amends ADR 1106 (#1881)](../rfcs/0641-a-seller-short-of-goods-asks-what-the-orders-cost.md)"
 sections = "8.2, 14"
 status = "accepted"
+
+[[entry]]
+rows = "1131"
+topic = "[After a tenfold rise of border costs prices count as at rest where the change of each over the last 50 of 1,200 months, a log, averaged with the value supplied as weight, is at most 0.0042, 0.1% a year, on the CI pack and on the full pack, with the largest move of one price reported beside it; in place of the largest step of any price at most 1e-6, amends ADRs 0090 and 0341 (owner, #985)](../rfcs/0637-prices-at-rest-after-a-border-shock.md)"
+sections = "21.1, 21.2"
+status = "accepted"
+
+[[entry]]
+rows = "1132"
+topic = "[That run is frictionless with section.consumption, section.output_target and section.markdowns on (#985)](../rfcs/0637-prices-at-rest-after-a-border-shock.md)"
+sections = "21.1"
+status = "accepted"
+
+[[entry]]
+rows = "1133"
+topic = "[The default price rule carries the border criterion, and the money-anchored rule with package E3 is no longer planned as the default; amends ADR 0341 (#985)](../rfcs/0637-prices-at-rest-after-a-border-shock.md)"
+sections = "8.2, 21.1"
+status = "accepted"
+
+[[entry]]
+rows = "1134"
+topic = "[After a rise of the policy rate gate P5b reads signs and timing alone against the reference with sticky expectations: output and household purchases lower on average over months 6 to 24, prices lower over months 24 to 48, and purchases lowest within a year of the reference's; amends ADR 0025 (owner, #736)](../rfcs/0640-what-the-household-reference-is-asked.md)"
+sections = "15.3"
+status = "accepted"
+
+[[entry]]
+rows = "1135"
+topic = "[The runs of the payment comparison set clearing prices, the setting in which every order is made and paid at once (owner, #736)](../rfcs/0640-what-the-household-reference-is-asked.md)"
+sections = "15.3"
+status = "accepted"
+
+[[entry]]
+rows = "1136"
+topic = "[After a one-off payment to all, the extra income added up over 1, 2, 3 and 5 years is within a tenth of what the model's own households give by their rule alone, which spends 46 to 82% of a lasting rise of income in the year it starts; the reference households stay in the report; amends ADRs 0025 and 1129 (owner, #736)](../rfcs/0640-what-the-household-reference-is-asked.md)"
+sections = "15.3"
+status = "accepted"
