@@ -1,6 +1,7 @@
 //! E4 distribute: profit pools and payouts, transfers, write-offs and minor-unit apportionment.
 
 use super::*;
+use crate::fiscal::{ROYALTIES, TARIFFS};
 
 /// E4 (national ownership, owner 2026-10-25; limited liability of enterprises, owner
 /// 2026-10-26; loss write-off, ADR 0112): every enterprise pays its balance into its country's
@@ -13,12 +14,18 @@ use super::*;
 /// parts add up to the pool exactly. With foreign owners (ADR 0310) the foreign-owned share f
 /// of each positive enterprise payout goes to the world dividend account instead ([`split`]
 /// of the payout by 1 - f and f), which pays each host's total over its owners' pools by its
-/// parent vector before the pools pay their pops. Then the transfers of tick `tick`
+/// parent vector before the pools pay their pops; with capital on, f is of the profit before the month's
+/// investment (RFC 0629). With the fiscal system on (ADR 0870), an
+/// enterprise of an extractive good first pays its royalty on the tick's sales, the rebate
+/// account's receipts go to the government, and the pool pays corporate tax before it pays out. With
+/// banks on (RFC 0589), enterprises first pay their interest, and the banks' dividends and what they pay
+/// depositors go through the pool, the first before its tax. Then the transfers of tick `tick`
 /// ([`transfer`]), then [`write_off`]. Records each pop's income of the tick, and as each
 /// enterprise's profit its balance before the payout (this tick's cash flow less any loss it
 /// carries).
 pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
-    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let (inputs, layout) = (Arc::clone(&w.inputs), Arc::clone(&w.layout));
+    let (inp, lay) = (&*inputs, &*layout);
     let acc = &lay.accounts;
     // the pops' purchases have settled: what they receive from here to the next E3 is receipts
     if let Some(c) = &mut w.consumption {
@@ -26,6 +33,12 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             *after = w.ledger.money(acc.pop[k]);
         }
     }
+    // room for a payment to each of the pool, the owners abroad and the state per enterprise,
+    // the markets' payments, and what a pop receives and pays
+    w.ledger
+        .reserve(2 * w.profit.len() + inp.n_provinces() + 4 * acc.pop.len());
+    let work = work_due(w);
+    let mut months = banking::charge_interest(w);
     let bt = &mut w.balance_t;
     let mut parts = Vec::new();
     let mut parts_t = Vec::new();
@@ -34,14 +47,43 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     } else {
         0
     };
+    // a country without pops has no base and no budget
+    let has_budget = |c: usize| !lay.country_pops[c].is_empty();
+    let mut royalties = vec![
+        [0i128; 2];
+        if w.fiscal.is_some() {
+            inp.n_countries()
+        } else {
+            0
+        }
+    ];
+    // what each country's government takes out of its people's income before they are paid
+    let mut state: Vec<i128> = vec![0; inp.n_countries()];
     let mut abroad: Vec<i128> = vec![0; n_abroad];
     let mut abroad_t = vec![T::cst(0.0); if T::TANGENTS { n_abroad } else { 0 }];
+    let foreign = &inp.countries.foreign;
     for i in 0..inp.n_provinces() {
         let c = inp.country_of(i);
         let pool = acc.dividend[c];
+        // each good's foreign-owned share here, 0 without any ([`EconInputs::ent_foreign`])
+        let owned: &[f64] = if foreign.is_empty() { &[] } else { &foreign[c] };
+        // the pool, and the world dividend account; the pool again without foreign owners, whose
+        // share is then never paid
+        let mut into = w.ledger.collect([pool, acc.foreign.unwrap_or(pool)]);
         for e in lay.enterprises(i) {
             let ent = acc.enterprise[e];
-            let cash = w.ledger.money(ent);
+            if let Some(g) = &w.fiscal
+                && has_budget(c)
+                && g.extractive.contains(&usize::from(inp.enterprises.good[e]))
+            {
+                // rent on the tick's sales (ADR 0870), a cost of the enterprise
+                let sales = i128::from(to_minor(w.sales[e].value()));
+                let due = g.fiscal[c].levy(ROYALTIES, sales);
+                pay(into.ledger(), TAX, ent, acc.government[c], narrow(due));
+                royalties[c][0] += sales;
+                royalties[c][1] += due;
+            }
+            let cash = into.money(ent);
             let cash_t = held_t(bt, ent, i128::from(cash));
             w.profit[e] = cash_t;
             let mut paid = cash.max(0);
@@ -51,23 +93,30 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                     !T::TANGENTS,
                     "state cells carry no tangents (lift rejects them)"
                 );
-                let state = cells.state_part(e, paid);
-                pay(&mut w.ledger, DIVIDEND, ent, acc.government[c], state);
-                paid -= state;
+                let part = cells.state_part(e, paid);
+                pay(into.ledger(), DIVIDEND, ent, acc.government[c], part);
+                state[c] += i128::from(part);
+                paid -= part;
             }
-            let f = inp.ent_foreign(e);
+            let f = owned
+                .get(usize::from(inp.enterprises.good[e]))
+                .map_or(0.0, |&f| f);
             match acc.foreign {
                 Some(account) if paid > 0 && f > 0.0 => {
-                    split(paid, [1.0 - f, f].into_iter(), &mut parts);
-                    pay(&mut w.ledger, DIVIDEND, ent, pool, parts[0]);
-                    let received = pay_across(
-                        &mut w.ledger,
-                        w.currencies.as_ref(),
-                        FOREIGN_DIVIDEND,
-                        ent,
-                        account,
-                        parts[1],
-                    );
+                    let [mut home, mut away] = split_two(paid, [1.0 - f, f]);
+                    if let Some(&cost) = work.get(e) {
+                        let more = to_minor(f * cost).min(home);
+                        home -= more;
+                        away += more;
+                    }
+                    into.pay(DIVIDEND, ent, 0, home);
+                    let received = match &w.currencies {
+                        Some(cur) => cur.cross(into.ledger(), FOREIGN_DIVIDEND, ent, account, away),
+                        None => {
+                            into.pay(FOREIGN_DIVIDEND, ent, 1, away);
+                            away
+                        }
+                    };
                     abroad[c] += i128::from(received);
                     if T::TANGENTS {
                         split_t(paid_t, &[T::cst(1.0 - f), T::cst(f)], &mut parts_t);
@@ -77,17 +126,17 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                     }
                 }
                 _ => {
-                    pay(&mut w.ledger, DIVIDEND, ent, pool, paid);
+                    into.pay(DIVIDEND, ent, 0, paid);
                     post_t(bt, ent, pool, paid_t);
                 }
             }
         }
         let market = acc.market[i];
-        let wide = w.ledger.money_wide(market);
+        let wide = into.ledger().money_wide(market);
         let cash = i64::try_from(wide).unwrap_or_else(|_| {
             overflow("ledger overflow: a market's cash beyond one payment".into())
         });
-        pay(&mut w.ledger, DIVIDEND, market, pool, cash);
+        into.pay(DIVIDEND, market, 0, cash);
         let cash_t = held_t(bt, market, wide);
         post_t(bt, market, pool, cash_t);
     }
@@ -114,23 +163,31 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             }
         }
     }
+    banking::settle_banks(w, &mut months);
     if let Some(government) = &mut w.fiscal {
         assert!(
             !T::TANGENTS,
             "fiscal policy carries no tangents (lift rejects it)"
         );
         for (c, (&pool, &gov)) in acc.dividend.iter().zip(&acc.government).enumerate() {
-            let base = if lay.country_pops[c].is_empty() {
-                0
-            } else {
-                w.ledger.money_wide(pool).max(0)
-            };
+            if !has_budget(c) {
+                government.corporate_tax(c, 0);
+                continue;
+            }
+            // the taxes on trade go to the budget, so the rebate below pays nothing
+            let duties = w.ledger.money_wide(acc.rebate[c]);
+            pay(&mut w.ledger, TAX, acc.rebate[c], gov, narrow(duties));
+            government.collect(c, TARIFFS, duties, duties);
+            let [sales, due] = royalties[c];
+            government.collect(c, ROYALTIES, sales, due);
+            let base = w.ledger.money_wide(pool).max(0);
             let tax = government.corporate_tax(c, base);
-            let tax = i64::try_from(tax)
-                .unwrap_or_else(|_| overflow("ledger overflow: corporate tax beyond i64".into()));
-            pay(&mut w.ledger, TAX, pool, gov, tax);
+            pay(&mut w.ledger, TAX, pool, gov, narrow(tax));
+            state[c] += duties + due + tax;
         }
     }
+    banking::pay_depositors(w, &months);
+    let bt = &mut w.balance_t;
     for (c, pops) in lay.country_pops.iter().enumerate() {
         for (flow, payer) in [(DIVIDEND, acc.dividend[c]), (REBATE, acc.rebate[c])] {
             // the pool by dividend share (by wealth, ADR 0104), the rebate by population
@@ -138,8 +195,10 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                 let k = k as usize;
                 if flow == DIVIDEND && !inp.pops.dividend.is_empty() {
                     inp.pops.dividend[k]
-                } else {
+                } else if flow == DIVIDEND {
                     inp.pops.population[k]
+                } else {
+                    w.people.population[k]
                 }
             });
             let total = w.ledger.money_wide(payer);
@@ -160,10 +219,31 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             }
         }
     }
-    transfer(w, tick);
+    transfer(w, tick, &work, &state);
     let income: Vec<T> = (0..w.income.len()).map(|k| w.income_paid(k)).collect();
     w.income = income;
+    banking::pay_mortgages(w);
     write_off(w);
+}
+
+/// What the work due this month on each enterprise's pipelines costs at its province's buyer prices, numeraire
+/// ([`crate::investment::Capital::need_cost`]); empty with capital off.
+fn work_due<T: Real>(w: &EconWorld<T>) -> Vec<f64> {
+    let Some(capital) = &w.capital else {
+        return Vec::new();
+    };
+    let ng = w.inputs.n_goods();
+    let price: Vec<f64> = w.price_index.iter().map(|p| p.value()).collect();
+    let mut need = vec![0.0; ng];
+    (w.inputs.enterprises.province.iter().enumerate())
+        .map(|(e, &i)| capital.need_cost(e, &price[i as usize * ng..][..ng], &mut need))
+        .collect()
+}
+
+/// A tax of one payment, `x` minor units.
+fn narrow(x: i128) -> i64 {
+    i64::try_from(x)
+        .unwrap_or_else(|_| overflow("ledger overflow: a tax beyond one payment".into()))
 }
 
 /// The balance of `a`, `minor` units in the ledger, with its tangents from `shadow`.
@@ -242,28 +322,33 @@ pub fn check_calendar_blind(
 
 /// E4 transfers (ADR 0100 as amended by ADRs 0299, 0300, 0315 and 0318 to 0321): each country's D_c =
 /// (rho_c - rho_bar) Y_c, Y_c its pops' income of the previous tick (`EconWorld::income`; the
-/// tick's own where the world has none, at the first tick of a data-state start) and rho_bar =
+/// tick's own where the world has none, at the first tick of a data-state start), or with capital on its pops'
+/// income of this tick and what its enterprises keep of it for their investment, `work` (RFC 0629), and with a government
+/// also what that took before the pops were paid, `state` (RFC 0639), and rho_bar =
 /// sum_c rho_c Y_c / Y, Y = sum_c Y_c, so the transfers net to zero. With s_c = D_c / Y, each
 /// paying country (s_c < 0) puts round_half_even(|s_c| Y) minor units into the world transfer
 /// account, its pops in proportion to the income credited to them this tick; the account pays
 /// their total out over the receiving countries in proportion to s_c, and each over its pops the
 /// same way ([`split`]), so it ends at zero. Nothing without the account
 /// (`world::transfers_on`).
-pub fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32) {
+fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32, work: &[f64], state: &[i128]) {
     let Some(account) = w.layout.accounts.transfer else {
         return;
     };
     if w.params.transfers == Transfers::Off {
         return;
     }
-    let income_k: Vec<T> =
-        if fixed_sum(&w.income.iter().map(|x| x.value()).collect::<Vec<_>>()) > 0.0 {
-            w.income.clone()
-        } else {
-            (0..w.scratch.income_paid.len())
-                .map(|k| w.income_paid(k))
-                .collect()
-        };
+    let income_k: Vec<T> = if work.is_empty()
+        && w.fiscal.is_none()
+        && w.state_cells.is_none()
+        && fixed_sum(&w.income.iter().map(|x| x.value()).collect::<Vec<_>>()) > 0.0
+    {
+        w.income.clone()
+    } else {
+        (0..w.scratch.income_paid.len())
+            .map(|k| w.income_paid(k))
+            .collect()
+    };
     // the tangents of the weights by income paid: a pop's income where positive
     let weight_t: Vec<T> = if T::TANGENTS {
         (0..w.scratch.income_paid.len())
@@ -287,6 +372,10 @@ pub fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             .as_ref()
             .map_or(1.0, |cur| cur.e[cur.of_country[c] as usize])
     };
+    let mut kept: Vec<f64> = state.iter().map(|&x| to_numeraire_wide(x)).collect();
+    for (&x, &i) in work.iter().zip(&inp.enterprises.province) {
+        kept[inp.country_of(i as usize)] += x;
+    }
     // in the numeraire: the incomes are in each country's currency; the tangents beside the
     // values, which a sum's order does not change
     let national: Vec<f64> = lay
@@ -295,12 +384,13 @@ pub fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32) {
         .enumerate()
         .map(|(c, pops)| {
             rate(c)
-                * fixed_sum(
-                    &pops
-                        .iter()
-                        .map(|&k| income_k[k as usize].value())
-                        .collect::<Vec<_>>(),
-                )
+                * (kept[c]
+                    + fixed_sum(
+                        &pops
+                            .iter()
+                            .map(|&k| income_k[k as usize].value())
+                            .collect::<Vec<_>>(),
+                    ))
         })
         .collect();
     let world = fixed_sum(&national);
@@ -441,19 +531,28 @@ pub(super) fn loss_cap(cap: i64, u: f64) -> i64 {
 /// written off, shared over the holders by their excess, and the rest stays with them. Both
 /// sides are exact [`largest_remainder`] splits of one total per country, moved through the
 /// country's profit pool account, which ends at zero. The total is an aggregate, kept `i128`
-/// (ADR 0106); each part is bounded by its own weight, so it fits `i64`.
+/// (ADR 0106); each part is bounded by its own weight, so it fits `i64`. A country whose banks
+/// have books is left out: they bear the loss ([`banking::settle_banks`]).
 pub fn write_off<T: Real>(w: &mut EconWorld<T>) {
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
     let bt = &mut w.balance_t;
     let unit = w.currencies.as_ref().map(|c| c.unit.as_slice());
     let mut holders: Vec<Vec<(AccountId, i64, T)>> = vec![Vec::new(); inp.n_countries()];
+    let banks = w.banks.as_ref();
     for i in 0..inp.n_provinces() {
         let c = inp.country_of(i);
+        if banks.is_some_and(|b| b.books[c].is_some()) {
+            continue;
+        }
         let u = unit.map_or(1.0, |u| u[c]);
         for e in lay.enterprises(i) {
             let ent = acc.enterprise[e];
             let cash = w.ledger.money(ent);
+            // a cap is not negative, so only a loss can pass it
+            if cash >= 0 {
+                continue;
+            }
             let cap = loss_cap(lay.ent_loss_cap[e], u);
             let excess = (-cash).saturating_sub(cap);
             if excess > 0 {
@@ -530,7 +629,7 @@ pub fn write_off<T: Real>(w: &mut EconWorld<T>) {
 /// largest remainder: each part is the floor of its exact share, and the units left over go
 /// one each to the largest remainders, ties to the first. The parts add up to `total`, and
 /// none exceeds the ceiling of its share, so none exceeds its weight.
-pub(super) fn largest_remainder(total: i128, weights: &[i64], out: &mut Vec<i64>) {
+pub(crate) fn largest_remainder(total: i128, weights: &[i64], out: &mut Vec<i64>) {
     let sum: i128 = weights.iter().map(|&x| i128::from(x)).sum();
     assert!(
         (0..=sum).contains(&total),
@@ -558,11 +657,16 @@ pub(super) fn largest_remainder(total: i128, weights: &[i64], out: &mut Vec<i64>
     }
 }
 
-/// x t / s as (floor, remainder), exactly, for t <= s: binary long division over the bits of x,
-/// the remainder kept below s, since x t can exceed `u128`.
+/// x t / s as (floor, remainder), exactly, for t <= s: by binary long division over the bits of
+/// x, the remainder kept below s, where x t exceeds `u128`.
 pub(super) fn mul_div(x: u64, t: u128, s: u128) -> (u64, u128) {
-    if t == 0 {
-        return (0, 0);
+    if let Some(xt) = u128::from(x).checked_mul(t) {
+        // at most x, since t <= s; no units at all are shared out over a zero sum
+        return if t == 0 {
+            (0, 0)
+        } else {
+            ((xt / s) as u64, xt % s)
+        };
     }
     let (mut q, mut r) = (0u64, 0u128);
     for bit in (0..64).rev() {

@@ -26,6 +26,8 @@ pub fn static_digest(inputs: &EconInputs, params: &EconParams, trade: &TradePara
         drift_half_life,
         critical_inputs,
         fixed_prices,
+        // the limits bound the gains of the price rule, which clearing prices do not read
+        clearing_prices: _,
     } = params;
     let TradeParams {
         // the inputs' goods (`EconWorld::new`), in their digest

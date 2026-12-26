@@ -25,7 +25,7 @@ or optimizer.
 - `unsafe` is forbidden except unchecked indexing in a crate's `hot` module under ADR 0295
   (`SAFETY:` comment, `debug_assert!` of the bound, safe twin compared in CI, at least 2% of
   the tick).
-- Money moves are exact `i64` with largest-remainder splits; never round floats into the ledger.
+- Money moves are exact `i64`, in splits whose parts add up to the total: cumulative shares (`split`), or largest remainder where a part may not exceed its weight (ADR 0968); never round floats into the ledger.
 
 Adding a new banned path to `clippy.toml` also updates the fixture count in
 `scripts/check_clippy_bans.sh`.

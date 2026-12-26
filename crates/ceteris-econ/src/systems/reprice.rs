@@ -20,16 +20,11 @@ fn currency_groups(w: &EconWorld) -> (Vec<usize>, usize) {
 fn local_indices(w: &EconWorld, group: &[usize], n: usize) -> Vec<f64> {
     let ng = w.inputs.n_goods();
     let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
-    for (c, (&a, &p)) in w
-        .layout
-        .index_weights
-        .iter()
-        .zip(&w.price_index)
-        .enumerate()
-    {
-        if p.is_finite() {
-            num[group[c / ng]] += a * p;
-            den[group[c / ng]] += a;
+    let cells = w.layout.index_weights.chunks_exact(ng);
+    for ((weights, prices), &k) in cells.zip(w.price_index.chunks_exact(ng)).zip(group) {
+        for (&a, &p) in weights.iter().zip(prices).filter(|(_, p)| p.is_finite()) {
+            num[k] += a * p;
+            den[k] += a;
         }
     }
     num.iter().zip(&den).map(|(n, d)| n / d).collect()
@@ -42,9 +37,11 @@ fn local_indices(w: &EconWorld, group: &[usize], n: usize) -> Vec<f64> {
 fn chained_index(w: &mut EconWorld, group: &[usize], n: usize) -> Vec<f64> {
     let ng = w.inputs.n_goods();
     let traded = w.inputs.goods.traded;
-    let bought: Vec<bool> = (0..w.price_index.len())
-        .map(|c| w.price_index[c].is_finite() && (c % ng < traded || w.markets.sales[c] > 0.0))
-        .collect();
+    let mut bought = Vec::with_capacity(w.price_index.len());
+    for (prices, sales) in (w.price_index.chunks_exact(ng)).zip(w.markets.sales.chunks_exact(ng)) {
+        let cells = prices.iter().zip(sales).enumerate();
+        bought.extend(cells.map(|(g, (p, &s))| p.is_finite() && (g < traded || s > 0.0)));
+    }
     let levels = match &w.anchor_chain {
         None => local_indices(w, group, n),
         Some(prev) => {
@@ -53,11 +50,12 @@ fn chained_index(w: &mut EconWorld, group: &[usize], n: usize) -> Vec<f64> {
                 None => vec![prev.level],
             };
             let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
-            for (c, &now) in bought.iter().enumerate() {
+            let cells = group.iter().flat_map(|&k| std::iter::repeat_n(k, ng));
+            for ((c, &now), k) in bought.iter().enumerate().zip(cells) {
                 if now && prev.bought[c] {
                     let share = w.layout.index_weights[c] * prev.price[c];
-                    num[group[c / ng]] += share * libm::log(w.price_index[c] / prev.price[c]);
-                    den[group[c / ng]] += share;
+                    num[k] += share * libm::log(w.price_index[c] / prev.price[c]);
+                    den[k] += share;
                 }
             }
             (0..n)
@@ -180,11 +178,37 @@ fn anchor_nominal(w: &mut EconWorld, a: &ceteris_trade::PriceAnchor) -> Vec<f64>
 /// T4: the stock-flow price rule with expected inflation on every active market (cells
 /// without a market keep their price, which nothing reads), then the update of expected
 /// inflation from the world price index (ADR 0019). Under fixed prices nothing reprices and
-/// pi^e is not updated (ADR 0911).
+/// pi^e is not updated (ADR 0911). With `section.output_target` on the rule reads, for the supply, what enterprises would
+/// make if they could sell it, so idle capacity lowers prices as unsold goods do (RFC 0621).
+/// With `section.full_cost` on a market with more orders than goods then asks at least its full cost (RFC 0626).
 pub fn reprice(w: &mut EconWorld) {
     if w.params.fixed_prices {
         return;
     }
+    if w.params.clearing_prices {
+        return w.update_expectation();
+    }
+    if w.scratch.spare.is_empty() {
+        return reprice_at(w);
+    }
+    let made = w.markets.supply.clone();
+    for (q, spare) in w.markets.supply.iter_mut().zip(&w.scratch.spare) {
+        *q *= spare;
+    }
+    reprice_at(w);
+    w.markets.supply = made;
+}
+
+fn reprice_at(w: &mut EconWorld) {
+    if !w.full_cost {
+        return reprice_by_rule(w);
+    }
+    let (costs, last) = (crate::full_cost::unit_costs(w), w.markets.price.clone());
+    reprice_by_rule(w);
+    crate::full_cost::raise(w, &costs, &last);
+}
+
+fn reprice_by_rule(w: &mut EconWorld) {
     if let Some(a) = w.trade.anchor {
         let nominal = anchor_nominal(w, &a);
         let rate = province_rates(&w.currencies, &w.inputs);

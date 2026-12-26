@@ -803,7 +803,8 @@ mod full {
             eprintln!("{line}");
         }
         let econ_tables: BTreeSet<&str> = report.tables.iter().map(|(n, _)| n.as_str()).collect();
-        if econ_tables != econ::build::TABLES.into_iter().collect() {
+        let required = econ::build::TABLES.iter().all(|t| econ_tables.contains(t));
+        if !required || !econ_tables.iter().all(|t| econ::build::is_table(t)) {
             return Err(format!("the econ build wrote {econ_tables:?}"));
         }
         pack.tables

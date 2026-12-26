@@ -14,7 +14,8 @@ fn the_schedule_runs_quarterly_and_annual_systems_on_their_months() {
     let at = |id: u16| ids.iter().position(|&x| x == id).expect("system scheduled");
     let def = |id: u16| &s.systems()[at(id)];
     assert_eq!(def(243).cadence, Cadence::Quarterly);
-    assert_eq!(at(243), at(234) + 1);
+    assert_eq!(at(236), at(234) + 1);
+    assert_eq!(at(243), at(236) + 1);
     assert_eq!(def(223).cadence, Cadence::Annual { month: 0 });
     assert_eq!(at(223) + 1, at(220));
     assert_eq!(at(223), at(209) + 1);
@@ -202,6 +203,19 @@ fn a_split_is_exact_and_non_negative_beyond_two_to_the_53() {
 }
 
 #[test]
+fn a_split_in_two_is_the_split() {
+    let mut out = Vec::new();
+    for total in [0, 1, 7, 100_001, -7, (1 << 53) + 1, i64::MAX, i64::MIN + 1] {
+        for f in [0.0, 1e-300, 0.1, 0.5, 0.7, 1.0] {
+            split(total, [1.0 - f, f].into_iter(), &mut out);
+            assert_eq!(split_two(total, [1.0 - f, f]), out[..], "{total} {f}");
+        }
+    }
+    split(5, [0.0, 0.0].into_iter(), &mut out);
+    assert_eq!(split_two(5, [0.0, 0.0]), out[..]);
+}
+
+#[test]
 #[should_panic(expected = "not a non-negative number")]
 fn a_split_refuses_a_nan_weight() {
     split(10, [1.0, f64::NAN].into_iter(), &mut Vec::new());
@@ -252,6 +266,7 @@ fn mul_div_is_exact() {
         (7u64, 5u128, 9u128),
         (u64::MAX, u128::MAX / 3, u128::MAX / 2),
         (u64::MAX, u128::MAX, u128::MAX),
+        (u64::MAX, u128::from(u64::MAX), u128::from(u64::MAX) + 5),
         (12_345, 0, 1),
     ] {
         let (q, r) = mul_div(x, t, s);
@@ -324,9 +339,8 @@ fn split_adds_up_exactly() {
     assert_eq!(out, [0, 0]);
 }
 
-/// ADR 0103: TFP grows at g_A 2^(-t / h) and F closes half its gap f by one half-life, so
-/// at t = h the log multipliers are g_A h / (2 ln 2) and f / 2, and at t = 2h three quarters
-/// of the totals g_A h / ln 2 and f.
+/// ADR 0103: TFP grows at g_A 2^(-t / h), so at t = h its log multiplier is g_A h / (2 ln 2) and
+/// at t = 2h three quarters of the total g_A h / ln 2; the fixed factor does not move (RFC 0596).
 #[test]
 fn drift_fades_with_half_life() {
     use crate::fixture::small_world;
@@ -334,21 +348,16 @@ fn drift_fades_with_half_life() {
     let mut inp = small_world();
     let n = inp.n_countries();
     let g: Vec<f64> = (0..n).map(|k| 0.01 * (k as f64 + 1.0)).collect();
-    let f: Vec<f64> = (0..n).map(|k| 0.2 - 0.15 * k as f64).collect();
-    (inp.countries.drift_a, inp.countries.drift_f) = (g.clone(), f.clone());
+    inp.countries.drift_a = g.clone();
     let params = EconParams::default();
     let h = params.drift_half_life;
     for (years, done) in [(h, 0.5), (2.0 * h, 0.75)] {
         let factors = drift_factors(&inp, &params, (12.0 * years) as u32);
         for k in 0..n {
             let [a, l0] = factors[k];
-            let ln_phi = f[k] * done;
             let ln_alpha = g[k] * h / std::f64::consts::LN_2 * done;
-            assert!((l0.ln() - ln_phi).abs() < 1e-14, "country {k}: {l0}");
-            assert!(
-                (a.ln() - ln_alpha - ln_phi).abs() < 1e-14,
-                "country {k}: {a}"
-            );
+            assert_eq!(l0, 1.0);
+            assert!((a.ln() - ln_alpha).abs() < 1e-14, "country {k}: {a}");
         }
     }
     // the rate halves every half-life: the log multiplier's monthly step at t = h is half
@@ -358,7 +367,7 @@ fn drift_fades_with_half_life() {
             drift_factors(&inp, &params, t),
             drift_factors(&inp, &params, t + 1),
         );
-        next[0][0].ln() - next[0][1].ln() - (now[0][0].ln() - now[0][1].ln())
+        next[0][0].ln() - now[0][0].ln()
     };
     let ratio = step((12.0 * h) as u32) / step(0);
     assert!((ratio - 0.5).abs() < 1e-2, "{ratio}");
@@ -371,7 +380,7 @@ fn drift_factors_are_one_at_tick_0_and_when_off() {
 
     let mut inp = small_world();
     let n = inp.n_countries();
-    (inp.countries.drift_a, inp.countries.drift_f) = (vec![0.03; n], vec![0.1; n]);
+    inp.countries.drift_a = vec![0.03; n];
     let off = EconParams {
         drift: false,
         ..EconParams::default()
@@ -1701,6 +1710,69 @@ fn fixed_price_targets_are_capped_by_the_local_chain() {
         idle.len(),
         &idle[..idle.len().min(5)]
     );
+}
+
+/// The local chain is read at the labour targets, before labour supply rations them (RFC 0572
+/// D1). Rationing scales a province's targets alike, so with ordinary stocks of local inputs no
+/// enterprise of a rationed province holds labour its output does not need, under fixed prices
+/// and under the wage rule, at an employment speed of 1.
+#[test]
+fn a_province_short_of_labour_holds_none_idle_while_local_stocks_last() {
+    use crate::production::{labour_for_value_added, rho};
+    let ordinary = || {
+        crate::world::EconWorld::new(
+            std::sync::Arc::new(crate::fixture::small_world()),
+            crate::params::EconParams::default(),
+            ceteris_trade::TradeParams::default(),
+        )
+    };
+    for fixed in [true, false] {
+        let w = if fixed {
+            fixed_world(crate::fixture::small_world())
+        } else {
+            ordinary()
+        };
+        let mut s = ceteris_core::sim::Sim::new(w, super::schedule(), super::SEED);
+        s.run_until(3).unwrap_or_else(|v| panic!("{v}"));
+        let w = s.world_mut();
+        w.params.eta = 1.0;
+        let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+        for c in 0..w.markets.demand.len() {
+            if c % ng < nt {
+                w.markets.demand[c] *= 3.0;
+                if !fixed {
+                    w.markets.price[c] *= 1.8;
+                }
+            }
+        }
+        s.step().unwrap_or_else(|v| panic!("{v}"));
+        let w = s.world();
+        let (inp, r) = (&*w.inputs, rho(w.params.sigma_fl));
+        let mut rationed = 0;
+        for i in 0..inp.n_provinces() {
+            let ents = w.layout.enterprises(i);
+            let hired: f64 = ents.clone().map(|e| w.employment[e]).sum();
+            if hired < w.layout.labour_supply[i] * (1.0 - 1e-9) {
+                continue;
+            }
+            rationed += 1;
+            for e in ents {
+                let (a, l0) = super::tech(inp, &w.scratch.drift, &w.scratch.cap, e);
+                let va = w.layout.a_va[e] * w.scratch.produced[e];
+                let need =
+                    labour_for_value_added(va, a, inp.enterprises.va0[e], l0, inp.ent_s_l(e), r);
+                let l = w.employment[e];
+                assert!(
+                    l <= need * (1.0 + 1e-6) + 1e-9,
+                    "fixed {fixed}, enterprise {e}: {l} for {need}"
+                );
+            }
+        }
+        assert!(
+            rationed >= 20,
+            "fixed {fixed}: {rationed} provinces rationed"
+        );
+    }
 }
 
 /// RFC 0553 D3: a government purchase is split over the country's provinces by population by

@@ -59,7 +59,7 @@ fn state_packs_rebates_and_scales_relative_to_their_unit() {
         inv: Mat::from_fn(2, 2, |c, g| 0.02 * (1 + c + g) as f64),
     };
     let z = state.pack(&q, &rebate, &w);
-    assert_eq!(&z[..2], &[1.5f64.ln(), 2.5f64.ln()]);
+    assert_eq!(&z[..2], &[libm::log(1.5f64), libm::log(2.5f64)]);
     assert_eq!(&z[2..4], &[0.25, 1.0]);
     assert_eq!(&z[4..6], &[1.0, 0.2]);
     let (q2, rebate2, w2) = state.unpack(&z);

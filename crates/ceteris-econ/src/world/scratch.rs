@@ -6,6 +6,8 @@ use super::*;
 /// so it is not part of snapshots; a restored world starts with it zeroed.
 #[derive(Clone, Debug)]
 pub struct Scratch<T: Real = f64> {
+    /// Per country, this tick's output over what last tick's workforce would make; empty with population off.
+    pub workforce_growth: Vec<f64>,
     /// Channel recording and shutdown ([`crate::channels`]); configuration, not state.
     pub channels: crate::channels::Channels,
     /// Output Y of each enterprise at E2.
@@ -73,6 +75,11 @@ pub struct Scratch<T: Real = f64> {
     pub payments: Vec<Payments<T>>,
     /// Working space of `Ledger::post` at T2b.
     pub post: PostScratch,
+    /// What a section switched on before the first tick has to say of its start (ADR 0884), for
+    /// the run's log; not state.
+    pub notes: Vec<String>,
+    /// What the fiscal system reads and leaves for the end-of-tick checks.
+    pub fiscal: FiscalTick,
     /// Whether T2b journals every leg (detail) or one netted entry per buyer and network leg
     /// (RFC 0316). Balances and hashes are the same.
     pub detail: bool,
@@ -80,6 +87,8 @@ pub struct Scratch<T: Real = f64> {
     /// journal, the first such edit's position: the next tick's journal carries the entries
     /// from there on ([`crate::world::EconWorld::open_tick`], ADR 0909).
     pub money_scaled: Option<usize>,
+    /// How this month's search for clearing prices ended (RFC 0465); nothing without them.
+    pub clearing: crate::clearing::Search,
     /// T2b's netted entries, and the sums over goods they come from.
     pub netted: Vec<Entry>,
     pub buyer_tot: Vec<i64>,
@@ -111,13 +120,42 @@ pub struct Scratch<T: Real = f64> {
     /// without the input cap (its employment where no cap binds in its province); E3 orders
     /// those inputs on the output at that employment (ADR 0266).
     pub short: Vec<u64>,
+    /// Per market, the output its enterprises would make if they could sell it over what they make; empty without
+    /// `section.output_target` (RFC 0621).
+    pub spare: Vec<f64>,
     pub notional: Vec<T>,
     /// Per country, this tick's multipliers of A and of L0 from the initial drift
     /// (`systems::drift`, ADR 0103), set at E0; 1 until then.
     pub drift: Vec<[f64; 2]>,
+    /// Per enterprise: what its country's banks lost on its term loan this tick, minor units (RFC 0600); empty with banks off.
+    pub lost_loans: Vec<i64>,
+    /// Per province: the interest its households owe on their mortgages this tick, minor units (RFC 0612); empty with banks off.
+    pub mortgage_due: Vec<i64>,
+    /// Each country and bank that depositors may run this tick (RFC 0608); empty with banks off.
+    pub weak_banks: Vec<(usize, usize)>,
     /// Per enterprise, this tick's capital factor on A (`Capital::factor`, set at E0); empty
     /// with capital off.
     pub cap: Vec<f64>,
+}
+
+/// One tick of the government accounts beside the ledger (ADRs 0871 and 0873); empty with the
+/// fiscal system off and before the first tick.
+#[derive(Clone, Debug, Default)]
+pub struct FiscalTick {
+    /// Each government account's balance at the start of the tick, minus the debt that interest
+    /// is charged on.
+    pub opening: Vec<i128>,
+    /// Each country's debt at the start of the tick, from system 232.
+    pub owed: Vec<i128>,
+    /// Each country's budget, from system 232.
+    pub budgets: Vec<crate::fiscal::Budget>,
+    /// Per country, the energy wedges system 233 paid in and the subsidies it paid out; empty
+    /// with the energy policy off.
+    pub wedges: Vec<[i128; 2]>,
+    /// The part of `wedges` on the government's own purchases, which it owes to itself.
+    pub own_wedges: Vec<[i128; 2]>,
+    /// Whether `section.fiscal` set the rates on this world's bases (ADR 0976).
+    pub on_bases: bool,
 }
 
 impl Scratch {
@@ -125,6 +163,7 @@ impl Scratch {
         let (ng, n_traded) = (goods.n(), goods.traded);
         Self {
             channels: Default::default(),
+            workforce_growth: Vec::new(),
             produced: vec![0.0; n_ent],
             input_before: vec![0.0; n_ent * ng],
             input_used: vec![0.0; n_ent * ng],
@@ -152,8 +191,11 @@ impl Scratch {
             columns: vec![Columns::default(); n_traded],
             payments: vec![Payments::default(); n_traded],
             post: PostScratch::default(),
+            notes: Vec::new(),
+            fiscal: FiscalTick::default(),
             detail: false,
             money_scaled: None,
+            clearing: Default::default(),
             netted: Vec::new(),
             buyer_tot: Vec::new(),
             edge_tot: Vec::new(),
@@ -167,8 +209,12 @@ impl Scratch {
             dispatch_due: vec![0.0; n_traded],
             dispatch_scale: vec![0.0; n_traded],
             short: vec![0; n_ent],
+            spare: Vec::new(),
             notional: vec![0.0; n_ent],
             drift: vec![[1.0; 2]; nc],
+            lost_loans: Vec::new(),
+            mortgage_due: Vec::new(),
+            weak_banks: Vec::new(),
             cap: Vec::new(),
         }
     }
@@ -185,6 +231,7 @@ impl Scratch<f64> {
         let c = |v: &[f64]| v.iter().map(|&x| U::cst(x)).collect();
         let c2 = |v: &[[f64; 2]]| v.iter().map(|&[a, b]| [U::cst(a), U::cst(b)]).collect();
         Scratch {
+            workforce_growth: self.workforce_growth.clone(),
             channels: self.channels.clone(),
             produced: c(&self.produced),
             input_before: c(&self.input_before),
@@ -217,6 +264,9 @@ impl Scratch<f64> {
             post: self.post.clone(),
             detail: self.detail,
             money_scaled: self.money_scaled,
+            clearing: self.clearing,
+            notes: self.notes.clone(),
+            fiscal: self.fiscal.clone(),
             netted: self.netted.clone(),
             buyer_tot: self.buyer_tot.clone(),
             edge_tot: self.edge_tot.clone(),
@@ -230,8 +280,12 @@ impl Scratch<f64> {
             dispatch_due: c(&self.dispatch_due),
             dispatch_scale: c(&self.dispatch_scale),
             short: self.short.clone(),
+            spare: self.spare.clone(),
             notional: c(&self.notional),
             drift: self.drift.clone(),
+            lost_loans: self.lost_loans.clone(),
+            mortgage_due: self.mortgage_due.clone(),
+            weak_banks: self.weak_banks.clone(),
             cap: self.cap.clone(),
         }
     }

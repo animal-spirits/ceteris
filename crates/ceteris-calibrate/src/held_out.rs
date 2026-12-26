@@ -122,7 +122,7 @@ pub struct IntervalCheck {
 }
 
 fn interval_of(ln_distw: f64) -> usize {
-    let km = ln_distw.exp();
+    let km = libm::exp(ln_distw);
     EDGES_MILES
         .iter()
         .take_while(|&&m| km >= m * KM_PER_MILE)

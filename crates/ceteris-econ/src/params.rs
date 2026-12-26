@@ -92,14 +92,14 @@ pub struct EconParams {
     /// S09 input coefficients: `PuttyClay` (default) or `FixedLeontief`.
     pub technology: Technology,
     /// P148 loss write-off threshold M (ADR 0112): an enterprise keeps retained losses up to M
-    /// months of its base sales; the rest is written off. Province markets keep the signed
+    /// months of its base sales, as failed firms did (ADR 1054); the rest is written off. Province markets keep the signed
     /// rule. An infinite M turns the write-off off.
     pub write_off_months: f64,
     /// S22 trade-imbalance transfers (ADR 0100): `FixedShares` (default), `Off` or
     /// `ObservedPath`. Inputs without transfer shares run alike under all three.
     pub transfers: Transfers,
-    /// S23 initial drift (ADR 0103): A and F of each enterprise grow by its country's drift,
-    /// `Countries::drift_a` and `Countries::drift_f`, fading from the first tick. Inputs
+    /// S23 initial drift (ADR 0103): A of each enterprise grows by its country's drift,
+    /// `Countries::drift_a`, fading from the first tick. Inputs
     /// without drifts run alike either way.
     pub drift: bool,
     /// P153 half-life h of the initial drift, years, prior 3 to 15 (ADR 0103).
@@ -113,6 +113,10 @@ pub struct EconParams {
     /// labour targets ([`crate::systems::labour`]). Refused with the money anchor, frictionless
     /// settings or the rational-expectations storage switch.
     pub fixed_prices: bool,
+    /// S01's Walrasian option (`econ.price_formation`, a tick-0 switch, off by default): the prices of a month clear its markets
+    /// ([`crate::clearing`]) and the price rule is off. Refused with fixed prices, the money anchor, the output target or the
+    /// rational-expectations storage switch.
+    pub clearing_prices: bool,
 }
 
 impl Default for EconParams {
@@ -134,6 +138,7 @@ impl Default for EconParams {
             drift_half_life: 7.0,
             critical_inputs: false,
             fixed_prices: false,
+            clearing_prices: false,
         }
     }
 }

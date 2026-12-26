@@ -41,7 +41,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0021 | [PIGL demand and a household consumption rule](0021-pigl-demand-and-consumption-rule.md) | accepted | ADR 0021 |
 | 0022 | [Uniqueness check, static nesting gate and direct estimation](0022-uniqueness-nesting-gate-and-direct-estimation.md) | accepted | ADR 0022 |
 | 0023 | [Trade elasticity classes](0023-trade-elasticity-classes.md) | accepted | ADR 0023 |
-| 0024 | [Ensemble lanes](0024-ensemble-lanes.md) | proposed; superseded for the runner by RFC 0468, lanes deleted by RFC 0506 | ADR 0024 |
+| 0024 | [Ensemble lanes](0024-ensemble-lanes.md) | superseded by RFC 0506, which deletes the lanes; for the runner by RFC 0468 | ADR 0024 |
 | 0025 | [Sequence-space HANK reference for the macro block](0025-sequence-space-hank-reference.md) | accepted (RFC 0337) | ADR 0025 |
 | 0026 | [Firm heterogeneity within cells](0026-firm-heterogeneity-within-cells.md) | proposed | ADR 0026 |
 | 0027 | [Short- and long-run trade elasticities](0027-short-and-long-run-trade-elasticities.md) | proposed | ADR 0027 |
@@ -393,7 +393,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0399 | [Free parameters of 1.0 to the cap: coverage and sovereign spreads from data](0399-free-dof-to-the-cap.md) | accepted | ADR 0489, ADR 0490, ADR 0491 |
 | 0405 | [Good-level tariffs and pair effects for the direct theta per class](0405-good-level-tariffs-for-theta.md) | accepted | ADR 0503, ADR 0504, ADR 0505 |
 | 0406 | [The inventory gain inside the price rule's stability region](0406-inventory-gain-inside-the-stability-region.md) | accepted | ADR 0506, ADR 0507, ADR 0508 |
-| 0407 | [How the loss write-off threshold P148 is identified](0407-write-off-threshold-identification.md) | accepted | ADR 0509 |
+| 0407 | [How the loss write-off threshold P148 is identified](0407-write-off-threshold-identification.md) | superseded (RFC 0604) | ADR 0509 |
 | 0408 | [The wage rule's stability condition, a per-province gain cap, and P39's range](0408-wage-rule-stability-and-gain-cap.md) | accepted | ADR 0510, ADR 0511, ADR 0512, ADR 0513 |
 | 0409 | [A class short at scale 0 is judged at the settled state of the class fit](0409-short-at-scale-zero-at-the-settled-state.md) | accepted | ADR 0514 |
 | 0410 | [The fill reference on flat provinces, and a fixed seed for its property](0410-fill-reference-on-flat-provinces.md) | accepted | ADR 0515, ADR 0516 |
@@ -542,7 +542,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0556 | [The population kernel dies at life-table rates, ages every month and holds infants apart](0556-pop-life-table-flows.md) | accepted | ADRs 0917 to 0921 |
 | 0557 | [The tariff comparison's reference is continued from the calibration's own root](0557-reference-drift-continuation.md) | accepted | ADR 0922 |
 | 0558 | [ADR 0898's e0 and band rates are measured on the kernel's own flows](0558-pop-criterion-measure.md) | accepted | ADR 0923 |
-| 0559 | [The reference reads a cell near its shutdown edge from its marginal cost](0559-reference-near-the-shutdown-edge.md) | accepted | ADR 0924 |
+| 0559 | [The reference reads a cell near its shutdown edge from its marginal cost](0559-reference-near-the-shutdown-edge.md) | superseded | ADR 0924 |
 | 0560 | [Z19 runs as a SIM economy: income tax as the leakage, the consumption rule on](0560-z19-leakage.md) | accepted | ADRs 0925 to 0927 |
 | 0562 | [Migration and settlement moves carry their margins and draw who goes where](0562-migration-rounding.md) | accepted; D1 superseded by RFC 0563 | ADRs 0928 to 0933 |
 | 0563 | [Deaths, births, exits and departures carry their totals one level above the cell](0563-carried-totals-one-level-up.md) | accepted | ADRs 0934 to 0940 |
@@ -553,7 +553,21 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0568 | [Lineage by the tables a file feeds, and two sources kept in the public test pack](0568-lineage-per-table-and-two-public-sources.md) | accepted | ADRs 0959, 0960 |
 | 0569 | [New entrants to 15-19 carry their education split](0569-carried-entry-split.md) | accepted | ADRs 0961 to 0963 |
 | 0570 | [The carried split's residuals are bounded by the number of entries, not the length of the run](0570-bound-of-the-carried-split.md) | accepted | ADR 0964 |
+| 0571 | [A shared currency's bank: its largest country's, reading the whole area](0571-a-shared-currencys-bank.md) | accepted | ADRs 0965, 0966 |
+| 0572 | [Labour held past the local chain, and one rule for each money split](0572-idle-labour-and-money-splits.md) | accepted | ADRs 0967, 0968 |
+| 0573 | [Output before the origin on the bank's trend](0573-hlw-output-before-origin.md) | accepted | ADR 0969 |
+| 0574 | [Which goods pay royalties](0574-royalty-goods.md) | accepted | ADR 0970 |
+| 0575 | [Tax rates, spending and monthly transfers as scenario edits](0575-fiscal-edit-targets.md) | accepted | ADRs 0971, 0972, 0973 |
+| 0576 | [Switching the fiscal system on from its tables](0576-section-fiscal.md) | accepted | ADRs 0974, 0975, 0976 |
+| 0577 | [Public capital](0577-public-capital.md) | accepted | ADRs 0977, 0978, 0979 |
+| 0578 | [Building the 2000 fiscal tables](0578-building-the-fiscal-tables.md) | accepted | ADRs 0980 to 0985 |
+| 0579 | [The migrants table](0579-migrants-table.md) | accepted | ADRs 0986, 0987, 0988 |
+| 0580 | [Switching migration on](0580-switching-migration-on.md) | accepted | ADRs 0989 to 0993 |
+| 0581 | [Switching settlement on](0581-switching-settlement-on.md) | accepted | ADRs 0994 to 0998 |
+| 0582 | [Switching fuel taxes on](0582-switching-fuel-taxes-on.md) | accepted | ADRs 0999 to 1003 |
+| 0583 | [The workforce follows the cohorts](0583-workforce-from-the-cohorts.md) | accepted | ADR 1004, ADR 1005, ADR 1006 |
 | 0528 | [P142's shipping density: held-out split, score and benchmark in the AIS window](0528-shipping-density-held-out-score.md) | accepted | ADR 0833, ADR 0834, ADR 0835, ADR 0836 |
+| 0593 | [The reference carries labour as an unknown where margins are thin](0593-reference-labour-unknowns.md) | accepted | ADR 1032, ADR 1033 |
 | 0478 | [Class real wages for the settlement logit: a selection-adjusted premium by income](0478-settlement-class-real-wages.md) | accepted | ADRs 0698 to 0701 |
 | 0394 | [User and developer guides in one book, checked on every PR](0394-user-and-developer-guides.md) | accepted | ADR 0476, ADR 0477, ADR 0478 |
 | 0400 | [Neural posterior estimation: a mixture density network trained on one prior round](0400-neural-posterior-estimation.md) | accepted | ADR 0492, ADR 0493 |

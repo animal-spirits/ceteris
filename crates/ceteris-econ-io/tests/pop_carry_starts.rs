@@ -16,8 +16,9 @@ use std::path::PathBuf;
 use ceteris_core::entity::EntityId;
 use ceteris_core::rng::Seed;
 use ceteris_core::schedule::SystemId;
+use ceteris_econ::distance::great_circle_km;
 use ceteris_econ::inputs::EconInputs;
-use ceteris_econ::migration::{ChoiceSet, KIND, Migration, MovingCost, shares};
+use ceteris_econ::migration::{ChoiceSet, KIND, Migration, shares};
 use ceteris_econ::pop::Cohorts;
 use ceteris_econ::rounding::spread_start;
 use ceteris_econ::sections::population;
@@ -249,7 +250,7 @@ fn settle(s: &Setup, start: &str) -> f64 {
     k.enabled = true;
     k.mu_move = 0.05;
     k.agglomeration = [0.0, 0.05, 0.1];
-    k.cost = [0.0, 0.1, 0.2, 0.1, 0.0, 0.1, 0.2, 0.1, 0.0];
+    k.cost = vec![0.1; np];
     k.income = vec![2_000.0; nc];
     if start == "spread" {
         for c in 0..nc {
@@ -319,12 +320,27 @@ fn carries_from_zero_against_carries_spread() {
     for (p, &c) in country.iter().enumerate() {
         code[c].clone_from(&pack.provinces.country[inputs.provinces.pack[p] as usize]);
     }
-    let cost = MovingCost {
-        per_log_km: 2.0,
-        scale_km: 100.0,
-        border: 3.0,
-    }
-    .from_pack(&pack.provinces, &inputs.provinces);
+    // 2 per log of 1 plus the distance over 100 km, and 3 more across a border
+    let at: Vec<(f64, f64)> = (inputs.provinces.pack.iter())
+        .map(|&p| {
+            (
+                pack.provinces.lon[p as usize],
+                pack.provinces.lat[p as usize],
+            )
+        })
+        .collect();
+    let cost: Vec<f64> = (0..np * np)
+        .map(|od| {
+            let (o, d) = (od / np, od % np);
+            let km = great_circle_km(at[o].0, at[o].1, at[d].0, at[d].1);
+            let border = if country[o] == country[d] { 0.0 } else { 3.0 };
+            if o == d {
+                0.0
+            } else {
+                2.0 * libm::log(1.0 + km / 100.0) + border
+            }
+        })
+        .collect();
     let s = Setup {
         small: smaller_half(&cohorts.province_totals(), &country),
         choice: ChoiceSet::build(&cost, np, 16, &[]),

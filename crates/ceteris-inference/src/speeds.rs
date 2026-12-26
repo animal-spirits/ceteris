@@ -35,13 +35,13 @@ pub fn half_life(gap: &[f64]) -> Option<f64> {
         .windows(2)
         .fold((0.0, 0.0), |(n, d), w| (n + w[0] * w[1], d + w[0] * w[0]));
     let rho = num / den;
-    (rho > 0.0 && rho < 1.0).then(|| 0.5f64.ln() / rho.ln())
+    (rho > 0.0 && rho < 1.0).then(|| libm::log(0.5f64) / libm::log(rho))
 }
 
 /// Monthly price-change frequency whose Calvo price level closes a gap with half-life `h`:
 /// `f = 1 - 0.5^(1/h)`, the share of the gap closed each month.
 pub fn calvo_frequency(h: f64) -> f64 {
-    1.0 - 0.5f64.powf(1.0 / h)
+    1.0 - libm::pow(0.5f64, 1.0 / h)
 }
 
 /// Hodrick-Prescott cycle `y - tau`, where `tau` solves `(I + lambda D'D) tau = y` with `D` the
@@ -87,7 +87,7 @@ pub fn hp_cycle(y: &[f64], lambda: f64) -> Vec<f64> {
 /// (percent), both HP cycles of annual series at lambda 100: `output` in levels, `unemployment`
 /// as a rate in percent.
 pub fn okun(output: &[f64], unemployment: &[f64]) -> Option<(f64, f64)> {
-    let lny: Vec<f64> = output.iter().map(|v| 100.0 * v.ln()).collect();
+    let lny: Vec<f64> = output.iter().map(|v| 100.0 * libm::log(*v)).collect();
     let ygap = hp_cycle(&lny, band::HP_LAMBDA_ANNUAL);
     let ugap = hp_cycle(unemployment, band::HP_LAMBDA_ANNUAL);
     slope(&ygap, &ugap)
@@ -123,7 +123,7 @@ mod tests {
     fn calvo_frequency_of_an_ar1_gap_is_one_minus_rho() {
         let gap: Vec<f64> = (0..60).map(|t| 0.9f64.powi(t)).collect();
         let h = half_life(&gap).unwrap();
-        assert!((h - 0.5f64.ln() / 0.9f64.ln()).abs() < 1e-12);
+        assert!((h - libm::log(0.5f64) / libm::log(0.9f64)).abs() < 1e-12);
         assert!((calvo_frequency(h) - 0.1).abs() < 1e-12);
     }
 
@@ -153,18 +153,18 @@ mod tests {
         let years = 30;
         let trend: Vec<f64> = (0..years).map(|t| 0.02 * t as f64).collect();
         let cycle: Vec<f64> = (0..years)
-            .map(|t| 0.02 * (t as f64 * 0.9).sin() + 0.01 * (t as f64 * 2.3).cos())
+            .map(|t| 0.02 * libm::sin(t as f64 * 0.9) + 0.01 * libm::cos(t as f64 * 2.3))
             .collect();
         let output: Vec<f64> = trend
             .iter()
             .zip(&cycle)
-            .map(|(a, b)| (a + b).exp())
+            .map(|(a, b)| libm::exp(a + b))
             .collect();
         // HP is linear and removes linear trends, so the gap of u is -0.4 times the output gap.
         let unemployment: Vec<f64> = output
             .iter()
             .enumerate()
-            .map(|(t, v)| 5.0 + 0.1 * t as f64 - 0.4 * 100.0 * v.ln())
+            .map(|(t, v)| 5.0 + 0.1 * t as f64 - 0.4 * 100.0 * libm::log(*v))
             .collect();
         let (b, se) = okun(&output, &unemployment).unwrap();
         assert!((b + 0.4).abs() < 1e-9, "{b}");
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn phillips_recovers_a_planted_slope() {
-        let u: Vec<f64> = (0..20).map(|t| 5.0 + (t as f64 * 0.8).sin()).collect();
+        let u: Vec<f64> = (0..20).map(|t| 5.0 + libm::sin(t as f64 * 0.8)).collect();
         let ugap = hp_cycle(&u, 100.0);
         let pi: Vec<f64> = ugap.iter().map(|g| -0.3 * g).collect();
         let (b, _) = phillips(&pi, &u).unwrap();

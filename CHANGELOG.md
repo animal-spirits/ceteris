@@ -2,6 +2,257 @@
 
 ## Unreleased
 
+### Fixed: transfers between countries scale with income before tax (RFC 0639, #1860)
+
+- With the fiscal system on (off by default), royalties, duties and the tax on profits left the income that the transfers scale with, so they were too small, by 5% in the small test world. National income now counts what the government receives.
+
+### BEHAVIOUR: mortgages stay low for years after a rise of the rate (RFC 0638, #1871)
+
+- With `section.banks` and `section.housing` on (off by default), what households owe goes 12% of the way in a year to where the mortgage rate brings it, as in 14 rich countries since 1870. It came back at 35% a year when the rate fell. With `section.output_target` on too, the rate-shock score now meets every criterion.
+
+### Fixed: clearing prices survive a month without an answer (#1869)
+
+- With `econ.price_formation` = 1 (off by default), a province that starts to hire where nobody works stopped the run, and one market that could not clear kept every price in the world at last month's. Both are fixed: with doubled border costs prices clear again from the third month.
+
+### BEHAVIOUR: the stored run of the small test pack is taken again (#1604)
+
+- `tests/golden/pack-ci-state.txt` holds the hashes that the pack fitted on today's trade elasticity (#1646) gives, equal on two kinds of processor since #1856. The stored ones were from before that elasticity. Wages and output move by about 0.001%, single cells by up to 3.1%. Approved by the owner on 2026-12-26.
+
+### BEHAVIOUR: a currency out of line with prices is expected to come back (RFC 0636, #1864)
+
+- With `section.fx` and `section.monetary` on, the expected exchange rate goes back to purchasing power, half the way in three years as in the data. It followed the rate's own past, so with slow trade a currency could rise without end, and every run of 100 years stopped. The sections are off by default.
+
+### BEHAVIOUR: households that save open with the deposits they had (RFC 0634, #217, #1295)
+
+- With `section.consumption` on, households open with 10.5 months of income, the middle of six countries in 2000, and aim to go on holding it. They opened with next to nothing, so every such run began with a boom, and with slow trade prices never settled. The section is off by default.
+
+### Fixed: slow trade is as slow for an exchange rate as for a price (RFC 0630, #1295)
+
+- With sourcing inertia on (`trade.rho` below 1), buyers answered a change of price over months and the same change of an exchange rate at once. They now answer both alike. Off by default.
+
+### BEHAVIOUR: central banks move slowly and investment answers its cost a year later (RFCs 0632 and 0633, #217)
+
+- With `section.monetary` on, a floating bank's rate goes a fifth of the way to what its rule asks for in a quarter, as in the studies that the rules come from. It went the whole way every month, so banks reversed a rise within half a year.
+- With `section.investment_rule` on, a dearer cost of capital lowers investment from the second year. The study behind the rule finds nothing in the first, and the model had it start at once. Both sections are off by default.
+
+### BEHAVIOUR: dearer mortgages are fewer, and the rate-shock score counts them (RFC 0631, #217)
+
+- With banks and housing on, 7% less is lent anew per point of the real mortgage rate on homes of the same price, as rises of the short rate did in 14 rich countries over 140 years. The P5b rate-shock score switches `section.housing` on and counts mortgages in private credit, which are four times what enterprises owe in the United States. With the changes of RFCs 0632, 0633 and 0635 the score meets every criterion at both gates: a rise of a point takes output down by 0.16% after six months, and prices and real credit by 0.10% in the years after. Both sections are off by default.
+
+### BEHAVIOUR: a run with investment starts steady (RFC 0629, #1848)
+
+- With capital on, enterprises open with the materials their investment needs, a country's transfers count what its enterprises keep for investment, and owners abroad receive their share of profits before investment. Every such run opened with a boom and a bust, and the United States lost 1% of its output a month abroad. In calm runs on the small test pack inflation in the United States now moves by 0.19 points, not 0.53, and in Germany by 0.25, not 0.72. After a rate rise prices meet their target with banks on, and what companies owe does not (#217). Capital is off by default.
+
+### BEHAVIOUR: enterprises borrow less when the central bank's rate is higher (RFC 0628, #217)
+
+- With banks on, the debt an enterprise aims for falls by 2.8% per point of the real policy rate, as loans did in the euro area. It answered only what banks added to their rates, so lending hardly fell after a rise. Banks are off by default.
+
+### Added: how far the model moves beside the record (#1848)
+
+- `swings_report`: the standard deviations of inflation, growth and the policy rate over 20-year runs without a shock, beside those of the record. On the small test pack the middle of 32 runs moves less than the record in every country it reads.
+
+### Fixed: `blame` keeps the edits of the baseline, and freely set wages read no forecasts (#1855)
+
+- `ceteris blame` ran a branch with only its own edits, so on a branch of a branch each edit was ranked in a world without what the baseline did. It now runs the whole branch and leaves out one of its own edits at a time.
+- With `section.output_target` on, a run with frictionless wages computed forecasts of orders that T4 then read, so its prices moved. It no longer does.
+- `econ.drift_half_life` (P153) can be set by name in a scenario's `params`, like the other registered parameters.
+- The core, trade, economy and workbench specs describe what is built: the distance cost of trade and its fit, export taxes, five trade-elasticity classes, dividends by wealth, the order of the systems and what is checked every month.
+
+### Fixed: a calibration computes the same bits on every machine (RFC 0627, #1604)
+
+- The calibration, the reference model and the inference crate take `exp`, `ln`, `pow` and the rest from the pure-Rust `libm`, as the engine does. The platform's differ in the last bit between processors and systems, so the stored state of the small test pack, which the nightly calibrates again, could only match on the machine that stored it.
+- A calibrated pack moves in its last digits when it is next cut. The reference model's solves take up to 1.9 times as long.
+
+### Added: prices that clear every market, as a second way to set prices (RFC 0465, S01, #207)
+
+- `econ.price_formation` at tick 0: 0 for the stock-flow rule, the default, 1 for clearing prices. Before a month's hiring a search finds the prices and outputs at which every enterprise's marginal cost is its price and its orders are its output, to 0.1%.
+- The state a calibration starts from, where the rule rests, clears at its own prices. `clearing_report` compares the two over twenty years.
+
+### Added: a seller short of goods asks at least what they cost (RFC 0626, #1848)
+
+- `section.full_cost`: a market with more orders than goods asks at least the full cost of a unit, its inputs, wages and normal return on capital. The price rule reads no cost, so in one ensemble member electricity in Malta sold below cost for ten years, its makers closed, nothing that needs electricity could be made, and prices ran away until the ledger overflowed.
+- `policy_shock_ci`, `crisis_report`, `member_report`, `pass_through` and `spending_multiplier` run with it on. It stays off by default until the goldens are next approved.
+- `member_report` has `the_country_whose_prices_run_away`: the country whose prices rise most in a member's run, month by month, with and without the section.
+
+### Fixed: the nightly run can reach its last checks (#1604, #1834)
+
+- The small test pack has `econ_monetary`, the central banks of its currencies, cut from the full pack for the branch of #1708. The accounting check with money on, which stopped every nightly for want of it, passes: every state's matrices close every month for two years. `monetary_switches_on` runs again.
+- The short-run fit runs in the nightly's `gate` job, not in `reference`, which it carried past two hours.
+
+### Added: export prices that stay put in dollars or euros (RFC 0625, #1847)
+
+- `section.export_prices`, off by default: countries price their exports in dollars or in euros and change 9% of the prices a month, as in United States data. Import prices then follow a currency over a year and not at once, and the exporter keeps or bears the difference.
+
+### BEHAVIOUR: currencies answer policy rates as strongly as in the data (RFC 0624, #1843)
+
+- With `section.fx` and `section.monetary` on, a surprise rise of a policy rate by a point strengthens the currency by 2.45% at once; it was 0.08%. The currency follows how tight the bank is, the rate less inflation less the neutral rate, so a rate that only makes up for inflation moves nothing.
+
+### Added: households that save part of what governments borrow (RFC 0623, #1657)
+
+- With `section.fiscal` and `section.consumption` on, households save 19% of a lasting deficit within a year and 41% in the end, as in the euro area, and keep that money out of their spending. Deficits raise prices less, and government spending keeps nearly all of its effect on output.
+- Snapshots of runs with the consumption rule on from earlier builds are refused.
+
+### Added: the public debt of 2000 (RFC 0622, #1657)
+
+- With `section.fiscal` on, each country starts with the debt it had at the end of 1999 and pays interest on it. Its account and the account of those who hold the debt open with the section, so runs without it do not change.
+- A government pays its interest rate less last year's inflation and trend growth, which shrink a debt in the data and are left out of a run at rest. A steady debt now stays steady. Packs get a new column, `inflation`, in `econ_monetary`; older packs still load and use the inflation target.
+- Snapshots of runs with the fiscal system on from earlier builds are refused.
+
+### Added: enterprises that produce what they expect to sell (RFC 0621, #1839)
+
+- `section.output_target` keeps an enterprise from hiring for more than the orders it expects and the stock it wants. Falls in demand now cost output and jobs, not prices alone, and idle capacity lowers prices. Off by default.
+
+### Changed: investment answers its cost within years (RFC 0619, #1837)
+
+- With `section.investment_rule` on, enterprises order the change in the capital they want over about two years, as the study behind the rule measures it, where they left it to follow as capital wears out. A dearer loan or a fall in sales now cuts investment more at first and as much as before in the end. Loan rates follow the policy rate in part, as long yields do. Snapshots of runs with the rule on from earlier builds are refused.
+
+### Added: a price of risk shared by the whole world (RFC 0620, #217)
+
+- `section.risk_appetite` adds a premium that lenders everywhere ask, high in bad years for risk and low in good ones, to the cost of capital, mortgage rates and company debt. Its swings are those of United States bond markets since 1973, and it rises with surprise rate rises and bank losses in the largest economy. Off by default; it needs `section.investment_rule`.
+
+### Changed: the rate-shock gate refills stocks of local services over months (RFC 0618, #1188)
+
+- `policy_shock_ci`, `crisis_report`, `member_report` and `spending_multiplier` run with `section.local_refill` on. Refilled at once, building and services in Malta swing up and down until the ledger overflows in one of four 20-year runs. The switch stays off by default until the goldens are next approved.
+
+### Added: budgets that answer debt and the output gap (RFC 0617, #1829)
+
+- With `section.fiscal` on, a government spends more when its country's output falls below potential and less as its debt grows, by estimates on 56 countries. It spent a fixed share of the month's revenue before. Snapshots of runs with governments on from earlier builds are refused.
+
+### Added: cycles of credit and house prices against the data (RFC 0616, #217)
+
+- `crisis_report` also prints how often, how long and how far real credit and house prices fall, beside the record of 21 rich countries. The model falls about as often and much less far.
+
+### Added: companies borrow and invest less when banks withhold credit (RFC 0615, #575)
+
+- With `section.banks` and `section.capital` on, enterprises aim for less debt where banks short of capital charge more, and give up a third of the credit they lose in investment. Snapshots of runs with banks on from earlier builds are refused.
+
+### Added: a count of crises against the data (RFC 0614, #217)
+
+- `crisis_report` counts how often banking, currency and housing crises start in runs of any calibrated pack, beside the database of Laeven and Valencia. The model has fewer than the data so far.
+
+### Added: limits on what may be lent on a home (RFC 0613, #217)
+
+- The scenario edit `mortgage_limit.<country>` takes points off the part of a home's value that banks may lend, from 0 to 25, until set again. Mortgages, house prices and banks' losses in a fall are then lower. It needs `section.housing` and `section.banks`.
+
+### Changed: the labour and production steps run faster (#1832)
+
+- The local goods of a province, the wage check and the monthly goods totals take much less time. No result changes: state hashes are the same.
+
+### Added: the P3 gate passes (#171)
+
+- Antonio passed it on 25 December 2026, on the full pack, with two known limits. The speed limit on payouts was cleared the next day (#1851). The figures are in `tests/perf/p3-gate.md`.
+
+### Changed: payouts to owners run faster (#1832)
+
+- Companies' payments into the profit pools and the loss write-off take about a sixth less time at 45 goods, and clearing the markets does a little less work. No result changes: state hashes are the same.
+
+### Changed: shipping, pricing and payouts run faster (#1473)
+
+- Each good's crossings between countries are stored by field and share what no good changes, and the pricing and payout steps do less work per market and payment. No result changes: state hashes are the same.
+
+### Added: mortgages (RFC 0612, #217)
+
+- With `section.housing` and `section.banks` on, households owe the mortgages of 2000, borrow more as their homes gain value, and default when homes are worth less than they were when the loans were made. Banks take the losses.
+- The bank table `econ_banks` has a new column `mortgages`. Off by default; no golden moves. Snapshots of runs with banks on from earlier builds are refused.
+
+### Added: house prices and home building (RFC 0611, #217)
+
+- `section.housing` gives every province a house price that follows income, homes and mortgage rates, overshoots as prices do in United States cities, and drives how many homes enterprises build. It needs `section.investment_rule`.
+
+### Added: a capital buffer for a country's banks (RFC 0610, #575)
+
+- The scenario edit `capital_buffer.<country>` raises the capital that a country's banks must build, until it is released. Loans cost 0.16 points more for each point of buffer. It needs `section.banks`.
+
+### Added: interest on public debt follows the central bank's rate (RFC 0609, #546)
+
+- With `section.fiscal` and `section.monetary` on, the rate a government pays on its debt moves with its central bank's rate as old debt is replaced, 35% of the gap a year. Before, every government paid the rate of 2000 for the whole run.
+- Off by default; no golden moves. Snapshots of runs with the fiscal system on from earlier builds are refused.
+
+### Added: depositors run on weak banks (RFC 0608, #575)
+
+- With `section.banks` on, a bank that has lost much of its capital may lose a fifth of its deposits. The central bank fills the gap, and with `section.capital` on the bank stops lending and renewing loans until its loans have shrunk by as much. Sound banks are not run.
+- Off by default; no golden moves. Snapshots of runs with banks on from earlier builds are refused, and new ones carry the event log.
+
+### Fixed: central banks no longer loosen in a calm run (RFC 0606, #1818)
+
+- With `section.monetary` on, constant prices now count as inflation at the target. Before, every central bank saw inflation about 2 points under its target after a year and cut its rate for good, which made companies invest more without any shock.
+- Off by default; no golden moves. Snapshots of runs with monetary policy on from earlier builds are refused.
+
+### Added: interest rates move how many companies start (RFC 0605, #535)
+
+- With `section.entry_exit` on, a higher real cost of capital lowers what a new company is worth, so fewer start. A short rise passes on in part, a lasting one in full.
+- Off by default; no golden moves.
+
+### Added: banks lose part of their loans in ordinary years (RFC 0603, #575)
+
+- With `section.banks` on, banks lose 0.75% of their loans a year, as United States banks do on average, and more when more companies close (`section.entry_exit`). Before, they lost nothing until a company collapsed.
+- Banks pay deposits back with money they cannot lend. Before, it stayed idle in the banks, and with yearly losses prices would have fallen 14% over ten calm years.
+- Off by default; no golden moves.
+
+### Added: companies refill their reserve of local services over months (RFC 0602, #1188)
+
+- With `section.local_refill` on, a company that drew on its two-month reserve of utilities, construction or services orders 40% of the gap each month. Before, it ordered all of it at once, and local prices could jump by 30% a month for years. After a large border shock it moves price jumps from the first year to the second.
+- Off by default; no golden moves.
+
+### Fixed: local prices no longer swing when companies invest (RFC 0601, #1188)
+
+- With `section.capital` on, companies kept a two-month stock of construction and services for their building projects and reordered all of it after any shortage, so local prices rose and fell every eight months. They now buy what the month's work uses.
+- Off by default; no golden moves.
+
+### Added: banks lose part of a loan when the borrower fails (RFC 0600, #535)
+
+- With `section.banks` on, a bank that writes off a failed company's overdraft also loses 24% of the company's part of the term loan, the mean loss in 10,737 defaults. Before, it lost nothing on it.
+- Off by default; no golden moves.
+
+### Added: governments rescue banks that cannot write off their bad loans (RFC 0599, #575)
+
+- With `section.banks` and `section.fiscal` on, a bank that has kept bad loans alive for twelve months gets the capital to write them off from its government, whose debt rises by it. Before, it could do so for ever.
+- Off by default; no golden moves.
+
+### Changed: investment follows output within a year (RFC 0598, ADR 1044, #1188)
+
+- With `section.investment_rule` on, companies took over nine years to see half of a change in their country's output, because the rule borrowed the speed of inflation expectations. They now take in 60% of each quarter's news, the weight measured on professional forecasts. Off by default; no golden moves.
+
+### Added: companies borrow for their investment (RFC 0597, #575)
+
+- With `section.capital` and `section.banks` on, a company's loans follow the value of its buildings and machines. Households' deposits pay for them.
+- Banks stop lending at their legal minimum capital. A company that cannot pay for its investment orders less the next quarter.
+- On the test map with doubled border costs, prices are 24% up after ten years in place of 64%, since companies no longer invest on unlimited overdrafts. No golden moves.
+
+### Changed: countries' capital no longer drifts towards a steady state (RFC 0596, ADR 1039, #1715)
+
+- The initial drift moved each country's capital to a steady state read off its growth of 1995 to 2000. 29 of the test map's 32 states lost capital, Latvia 98% of it, and on the full pack Iraq kept 1/32,000. Tested on 1960 to 1990 origins, the rule doubles the error of assuming no change, and no variant does better than no change. It is removed; the drift of productivity stays. Runs with the drift on move; no golden does.
+
+### Fixed: the long-run reference pays an export tax to the exporter (#1712)
+
+- `ceteris explain --reference` gave the revenue of an `export_tax` edit to the importing country. The taxing country now gets it.
+- On a calibrated pack it left a branch's export taxes out of the reference without saying so. It now uses them, and refuses them in the baseline as it does tariffs.
+- Runs without an export tax are unchanged, and no golden moves.
+
+### Fixed: the tariff comparison's reference has the model's wage floors (#1808)
+
+- On a calibrated pack the reference set each province's wage floor from the wages before calibration. On the CI pack 169 of 1,340 provinces, most in Slovenia and Malta, sat at a floor above their own wage, with too few people in work. The model has no such floor.
+- Both now take 0.47 of the calibrated wage, at the same base prices. The model's runs do not change, and no golden moves.
+
+### Changed: central banks react to twelve months of inflation (RFC 0595, ADRs 1037 and 1038, #1188)
+
+- With `section.monetary` on, a bank read one month's price change as if it lasted a year. Rates of some countries swung between 0% and 250% every month and moved their currencies by 20%, and two members of the rate-shock ensemble overflowed. The rule now reads the last twelve months, as Taylor (1993) defines it. No golden moves; monetary snapshots of older builds are refused.
+
+### Fixed: the tariff comparison's reference solves an economy where a country loses its capital (RFC 0593, #1702)
+
+- The full pack's growth drift takes 99.98% of Iraq's capital by month 204, and the reference stopped there. Rounding in sectors whose prices are almost all input cost stalled it.
+- The labour of such sectors is now solved for directly. The economy and the tolerance are the same. No golden moves.
+
+### Added: `section.markdowns` lets sellers cut the price of stock they cannot sell (RFC 0592, #985)
+
+- A seller with more than twice the stock it needs lowers its price by up to 2.75% a month until it clears, the pace of US firms that ran down their stock in 2008.
+- On the test map, border costs ten times higher no longer send prices and household debt up without limit. No golden moves.
+
+### Added: banks short of capital charge more, and companies invest less (RFC 0591, #575)
+
+- With `section.banks` on, a bank adds 16 basis points to its loan rate for each percentage point its capital is below target, the median estimate of the Basel Committee's models. Investment reads it with `section.investment_rule` on.
+- On the test map, doubled border costs raise the rate by up to 1.6 points in the worst-hit country, whose investment orders fall by 2%.
+
 ### Changed: the population of a run is that of 1 January 2000 (RFC 0594, ADR 1036, #1695, #1703)
 
 - `econ_cohorts` read WPP's 1 July 2000 counts, so a run started half a year too old and an ageing country's first year had too many deaths: 0.11 per 1000 on average in 31 countries. It now reads WPP's 1 January file. The tables move at the next full build.
@@ -9,6 +260,136 @@
 ### Changed: the next CI pack has no county table (#1764)
 
 - `pack subset` leaves `counties.arrow` out, takes an earlier cut's copy away and drops geoBoundaries from the manifest: ten of its files are share-alike. The committed pack changes when it is next cut.
+
+### Added: `section.entry_exit` lets firms open and close (RFC 0590, #535)
+
+- Every quarter firms die, close when they no longer cover their fixed costs, or fail when their debt is written off. New ones enter where the return is above the cost of entry.
+- More firms make a manufacturing industry more productive, at the elasticity that Bartelme and others (2025) estimate.
+- On the test map, doubled border costs bring 5% more manufacturing firms in 15 years, and fewer firms in local services. No golden moves.
+
+### Added: `section.banks` gives each country banks that bear its enterprises' losses (RFC 0589, #575)
+
+- Enterprises pay interest on their loans, and what they cannot repay comes out of the banks' capital. Before, households paid for it at once as their owners.
+- A bank writes bad loans off only as far as its capital stays above the 1988 Basel minimum, and rolls the rest over. On the test map, doubled border costs leave three countries with bad loans that take five to ten years to clear.
+- It needs a pack with the `econ_banks` table, which no pack has yet. No golden moves.
+
+### Changed: infrastructure spending buys construction and equipment (RFC 0588, #1793)
+
+- With the fiscal system on, a government's infrastructure budget buys investment goods from its own account. Before, the money went to people, who spent it on consumption.
+- On the test map, 3% of revenue more on infrastructure raises a country's construction by 4% and all its output by 1% within three years.
+- With capital on, enterprises invest only the private part.
+
+### Changed: with the fiscal system on, governments buy their own goods (RFC 0587, #1792)
+
+- Health, education, defence and general services buy goods from the government's account. Pensions, social transfers and infrastructure still reach people as money. Before, all of it did, and people bought the government's goods for it.
+- A scenario's `spending` edit now differs by category: 3% of revenue more on defence raises a country's sales by 2.3% within three years on the test map, the same on pensions by 2.1%.
+- A `final_demand` edit on fuel no longer stops a run that has fuel taxes on.
+- Only runs with `section.fiscal` change. No golden moves.
+
+### Added: scenarios can change fuel taxes (RFC 0586, #1781)
+
+- With `section.energy_policy` on, `energy_tax.<country>.1` sets a country's tax on refined fuels as a share of their price in 2000, or multiplies the tax in force. Below 0 it is a subsidy. `.0` is crude oil and gas, `.2` electricity.
+- Buyers answer the price with tax, and the government keeps the receipts. No golden moves.
+
+### Changed: with population on, money grows with the workforce (RFC 0585, #211)
+
+- Each country's money grows every month with what its workforce adds to output. On fixed money a growing population meant years of falling prices, with people buying up to 2% less than they made.
+- Over 25 years of births and ageing on the test world, wages and prices stay within 1% of the textbook equilibrium of the population at each date.
+- Runs without population do not change.
+
+### Added: `section.skills` and `section.sector_switching` split the labour market (RFC 0584, #733)
+
+- `run --switch sector_switching`: each sector of a province has its own wage. Workers move to better paid sectors slowly, 22% of a sector in a year, so an import or demand shock costs its workers wages first and jobs there later.
+- `run --switch skills`: graduates and other workers earn wages of their own, from two pack tables that a later build adds; without them the switch is refused by name.
+- The wage grid, a side state that nothing read, is deleted. Off by default; no golden moves.
+
+### Changed: with population on, people change the economy (RFC 0583, #1293)
+
+- Every month opens by reading each group's labour force and head count off the cohorts, so births, ageing, schooling and migration change wages, output, spending per person and transfers.
+- Potential output, which central banks read, moves with the labour force.
+- Population stays off by default; runs without it do not change.
+
+### Added: `section.energy_policy` switches the fuel taxes of 2000 on (RFC 0582, #629)
+
+- `pack build` writes `econ_energy_wedges`: each country's fuel taxes less fuel subsidies over GDP, from pump prices, VAT and litres used. It is written once the two World Bank price files are in the cache (`scripts/fetch_table_sources.py`).
+- `run --switch energy_policy` opens the government accounts with those taxes, paid by whoever buys fuel. They are part of the starting prices, so nothing moves on the switch itself. Off by default; no golden moves.
+
+### Added: `section.settlement` switches rural, town and city populations on (RFC 0581, #732)
+
+- `run --switch population --switch migration --switch settlement` splits each province's people into rural areas, towns and cities, and carries on the change of 1995 to 2000. People return to the country as often as censuses find in each region.
+- `pack build` writes `econ_settlement` from the Joint Research Centre's population and settlement layers, when they are in the cache.
+- Nothing reads the classes yet. Off by default; no golden moves.
+
+### Added: `section.migration` switches migration on (RFC 0580, #730)
+
+- `run --switch population --switch migration` moves people between provinces and countries. The first year reproduces the pack's flows, and after that they answer wages as strongly as published estimates say: a lasting 1% raise brings about 0.5% more arrivals after five years.
+- `econ_migrants` also counts the moves inside each country, from censuses.
+- A country has no cap on admissions unless a scenario sets one. Movers do not change wages yet (#1293). Off by default; no golden moves.
+
+### Added: `pack build` writes the migrants table (RFC 0579, #1778)
+
+- `econ_migrants`: for each pair of countries, how many people of one live in the other at the origin and how many move each year in the five years before it. - Written when the UN's migrant stock workbook and Abel and Cohen's flow file are in the cache (`scripts/fetch_table_sources.py`). No golden moves.
+
+### Added: `pack build` writes the 2000 fiscal tables (RFC 0578, #1776)
+
+- `econ_revenue`, `econ_fiscal` and `econ_spending`: each country's taxes by instrument, debt, balance, interest rate and spending by category over GDP, with a flag on every value that is not its own. They are written when the OECD, Eurostat, World Bank and military spending files are in the cache; `scripts/fetch_table_sources.py` downloads and pins them.
+- `pack subset` combines them by the rules of ADRs 0891, 0893 and 0904 (`mean_by`, `mean_if`, `unrated_unless`).
+- Defence spending no longer comes from WDI, whose series carries SIPRI's terms (ADR 0984).
+- No pack changes until the files are fetched. No golden moves.
+
+### Added: infrastructure spending builds public capital, which raises productivity (RFC 0577, #1775)
+
+- With the fiscal system on, a `spending.<country>.5` edit moves the country's public capital by 7% of the gap a year, and productivity by the stock to the power 0.106 (ADRs 0977 to 0979). Doubling the share raises output 2.3% after four years on the fixture.
+- Without that edit no number of a run changes. No golden moves.
+
+### Added: `section.fiscal` opens government accounts from the pack (RFC 0576, #1651)
+
+- `run --switch fiscal` sets each country's tax rates to meet its 2000 revenue on the run's own first month, with its spending shares and interest rate from three pack tables. The debt of 2000 follows with its holders' account (#1657). Without the tables, which the pack does not hold yet (#949), it is refused by name.
+- It goes on last: a section switched on after it is refused (ADR 0976).
+- No golden moves.
+
+### Added: tax rates, spending shares and monthly transfers as scenario edits (RFC 0575, #1651)
+
+- `tax_rate.<country>.<instrument>`, `spending.<country>.<category>` and `transfer.<country>` need the fiscal system, as `one_off` does; from a pack they wait for its tables (#949).
+- Spending reads revenue at the rates the run started with, so a tax cut moves the deficit and not spending (ADR 0972).
+- Fixed: a country that entered a currency union at another rate kept its standing purchases (`final_demand`) as amounts of its old money.
+- No golden moves.
+
+### Changed: each tax is paid by its own payer, and the budget is checked against the ledger (RFCs 0542, 0545 and 0574, #1657)
+
+- With the fiscal system on: tariff and export-tax receipts go to the government instead of the rebate, excises come from pops by spending, and royalties from the producers of extractive goods on their sales (`Government::extractive`, ADR 0970). Seigniorage is zero and a rate on it is refused. These four were a head tax on a supplied base.
+- Interest is charged on the debt at the start of the tick (ADR 0871). Spending shares and the interest rate are per country, and spending has eight categories (ADRs 0887 to 0889).
+- The end of every tick checks each government's taxes, transfers and interest on the ledger against its budget, and its balance against the tick's postings (ADR 0873). Test: `government_budget_equals_its_ledger_postings_every_tick`.
+- No golden moves: the fiscal system is off by default. Snapshots with it on take a new tag. The debt holders' account (ADRs 0869 and 0874) is not in this change, since it moves every golden.
+
+### Added: HLW's quarterly model for the annual neutral-rate update (RFCs 0543, 0544 and 0573, #1314)
+
+- `hlw.rs` runs Holston, Laubach and Williams' (2023) quarterly stage-3 filter, each country's bank from its own `Estimate` (parameters, trend growth, start covariance). `monetary::Quarters` builds the quarters from the bank's monthly output, price level and rate; the update runs a year's four quarters each January, and a broken peg restarts after the year's own quarters.
+- Checked against an independent writing of the model (`docs/research/spikes/hlw-quarterly/reference.py`) to 1e-12 over 24 quarters. The update stays off until HLW's estimates are in the pack (#1677).
+- RFC 0573 (ADR 0969): output before the origin lies on the bank's trend.
+- The regime hazards' inflation is again that since the last January when the neutral-rate update is off; it read the whole run's.
+- No golden moves. Snapshots with the update on change form; without it they are unchanged byte for byte.
+
+### Fixed: a money scale made before a run opens survives a seek to its start (#1721)
+
+- A snapshot carries the `MONEY_SCALE` postings that wait for the next tick, in a section written only while some do; stepping again from tick 0 gives the same journal, matrices and state. Other snapshots are unchanged byte for byte.
+- RFC 0572 (ADRs 0967 and 0968) records two readings, code unchanged: the local chain caps labour at the targets and is not read again after rationing (`a_province_short_of_labour_holds_none_idle_while_local_stocks_last`), and ONE_OFF, gateway payments and the export-tax leg are split by cumulative shares. No golden moves.
+
+### Added: Z13's price-specie flow on a world where Marshall-Lerner holds, reported (RFC 0541, #1643)
+
+- `zoo_dynamics.rs` grades T1's rules, unchanged, on the zoo's two countries that both make every traded good; a test checks first that their import demand elasticities sum above 1 (15.95, against 0 on the two islands). Country 0 runs the deficit, the gap's half-life is 15 ticks and output stays above 0.95 of the twin; the gap changes sign 2 or 3 times where the rule allows one. Reported until P39 and P40 are fitted. No golden moves.
+
+### Fixed: a shared currency's rate comes from its largest country's bank, reading the whole area (RFC 0571, ADRs 0965 and 0966, #1433)
+
+- The bank was the currency's first country by index: American Samoa for the dollar on the full pack, so a United States rate shock moved no exchange rate (0.00000 over months 0 to 2 in the P5a gate run). It is now the largest country by base nominal GDP, in the currency layer and in `section.monetary` alike, and after a union entry the largest country left.
+- A bank reads its currency area's price level, output and potential (`systems::observe_areas`). A currency with one country reads what it did. A union entry rescales the banks' remembered levels to the new membership.
+- `rate_shock.<country>` is refused with `EditError::FollowsRate` where the country's bank pegs to or follows another; it moved nothing before.
+- On the recut CI pack with Malta also on the dollar, the shock's effective rate at month 0 goes from 0 to +0.000784, against +0.000785 with the United States alone. `policy_shock_fx.rs` (ignored, needs a calibrated pack) splits the response into its three terms.
+- `section.monetary`, `section.currencies` and `section.fx` are off by default and in every golden: no golden moves.
+
+### Fixed: the refit-border test reads the current committed fit (#1768)
+
+- `refit_border_ci` read `epsilon-71832ee.json`, whose theta_2 `calibrate` refuses since #1646, and failed in the nightly. It reads `epsilon-993bcdd.json`; the old file, which nothing else read, is removed.
 
 ### Changed: the carried split's residuals are bounded whatever the length of a run (RFC 0570, ADR 0964, #1729)
 

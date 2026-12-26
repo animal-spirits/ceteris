@@ -448,6 +448,7 @@ dependencies = [
  "ceteris-core",
  "ceteris-econ-io",
  "ceteris-geo",
+ "ceteris-numerics",
  "ceteris-run",
  "ceteris-trade",
  "criterion",
@@ -597,10 +598,10 @@ dependencies = [
  "arrow-ipc",
  "arrow-schema",
  "ceteris-numerics",
+ "libm",
  "proptest",
  "rayon",
  "serde_json",
- "statrs",
 ]
 
 [[package]]

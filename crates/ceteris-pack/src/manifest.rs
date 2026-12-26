@@ -94,7 +94,7 @@ pub fn lineage<'a>(
         .into_iter()
         .map(|t| {
             let mut of = world.clone();
-            if crate::econ::build::TABLES.contains(&t.as_str()) {
+            if crate::econ::build::is_table(t) {
                 of.extend(
                     econ.get(t)
                         .ok_or_else(|| format!("{t}: the econ build gives no lineage"))?
@@ -302,7 +302,7 @@ impl EconRefresh {
         };
         let mut world_sources = BTreeSet::new();
         for (table, sources) in lineage {
-            if crate::econ::build::TABLES.contains(&table.as_str()) {
+            if crate::econ::build::is_table(table) {
                 continue;
             }
             let Json::List(sources) = sources else {
@@ -315,10 +315,9 @@ impl EconRefresh {
                 world_sources.insert(s.clone());
             }
         }
-        let unlined = tables.keys().find(|t| {
-            !crate::econ::build::TABLES.contains(&t.as_str())
-                && !lineage.iter().any(|(k, _)| k == *t)
-        });
+        let unlined = tables
+            .keys()
+            .find(|t| !crate::econ::build::is_table(t) && !lineage.iter().any(|(k, _)| k == *t));
         if let Some(t) = unlined {
             return Err(fail(&format!(
                 "lineage: no entry for {t}; rebuild the whole pack"

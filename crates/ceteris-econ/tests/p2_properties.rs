@@ -953,9 +953,9 @@ fn buyers_pay_origin_price_at_dispatch_in_minor_units() {
                 }
                 let gk = kernel.good(g);
                 for a in 0..kernel.n_gateways() {
-                    let lo = gk.crossings.offsets[a] as usize;
-                    for (j, e) in gk.crossings.row(a).iter().enumerate() {
-                        tariff_due += (1.0 / e.inv_duty - 1.0) * sourced.crossing_value[lo + j];
+                    for j in gk.crossings.row(a) {
+                        let inv_duty = gk.crossings.at(j).inv_duty;
+                        tariff_due += (1.0 / inv_duty - 1.0) * sourced.crossing_value[j];
                     }
                 }
             }

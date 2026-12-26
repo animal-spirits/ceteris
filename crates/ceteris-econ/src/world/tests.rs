@@ -565,13 +565,86 @@ fn population_off_adds_nothing_to_the_snapshot() {
     let off = world();
     let on = population_sim();
     assert!(canonical(0, on.world()).len() > canonical(0, &off).len());
-    // the economy's own columns are untouched by the extra system
+}
+
+/// The workforce follows the cohorts (RFC 0583, #1293): the first month has the pack's people, bit
+/// for bit, and later ones the pack's participation on the persons then of working age, which
+/// moves the economy. The numbers survive a snapshot.
+#[test]
+fn the_workforce_follows_the_cohorts() {
     let mut a = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
-    a.run_until(6).unwrap_or_else(|v| panic!("{v}"));
     let mut b = population_sim();
-    b.run_until(6).unwrap_or_else(|v| panic!("{v}"));
-    assert_eq!(a.world().wage, b.world().wage);
+    let workers = |s: &Sim<EconWorld>, i: usize| {
+        let (_, cohorts) = s.world().pop.as_ref().unwrap();
+        cohorts.in_bands(i, crate::pop::WORKING_BANDS) as f64
+    };
+    let start: Vec<f64> = (0..world().inputs().n_provinces())
+        .map(|i| workers(&b, i))
+        .collect();
+    a.run_until(1).unwrap_or_else(|v| panic!("{v}"));
+    b.run_until(1).unwrap_or_else(|v| panic!("{v}"));
+    assert_eq!(a.world().people.labour_force, b.world().people.labour_force);
     assert_eq!(a.world().income, b.world().income);
+    b.run_until(30).unwrap_or_else(|v| panic!("{v}"));
+    let before: Vec<f64> = (0..start.len()).map(|i| workers(&b, i)).collect();
+    a.run_until(31).unwrap_or_else(|v| panic!("{v}"));
+    b.run_until(31).unwrap_or_else(|v| panic!("{v}"));
+    let w = b.world();
+    for i in 0..start.len() {
+        let lf = |p: &crate::people::People| p.labour_force[w.layout.pops(i)].iter().sum::<f64>();
+        let ratio = lf(&w.people) / lf(&a.world().people);
+        // the toy's levels do not change alike, so the ratio is near the persons', not at it
+        assert!(
+            (ratio / (before[i] / start[i]) - 1.0).abs() < 0.05,
+            "province {i}: labour force x{ratio}, persons x{}",
+            before[i] / start[i]
+        );
+        assert!(ratio != 1.0);
+    }
+    assert_ne!(a.world().wage, w.wage);
+    let (_, back) = round_trip(w);
+    assert_eq!(back.people, w.people);
+}
+
+/// A tenth more people in one country, at the same money: more work is done there, more is made,
+/// and the wage is lower than without them.
+#[test]
+fn more_people_make_more_at_a_lower_wage() {
+    let run = |more: bool| {
+        let w = world();
+        let (_, c) = crate::pop::toy(w.inputs().n_provinces(), w.inputs().n_countries());
+        let mut w = w.with_population(crate::pop::Demography::default(), c);
+        if more {
+            let own: Vec<bool> = (0..w.inputs.n_provinces())
+                .map(|i| w.inputs.country_of(i) == 0)
+                .collect();
+            let (_, c) = w.pop.as_mut().unwrap();
+            let n = c.counts().iter().enumerate().map(|(j, &n)| {
+                let grown = own[j / crate::pop::CELLS];
+                if grown { n + n / 10 } else { n }
+            });
+            let n = n.collect();
+            c.replace_counts(n);
+        }
+        let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+        sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world();
+        let (output, potential) = crate::systems::output_and_potential(w);
+        let own = (0..w.inputs.n_provinces()).filter(|&i| w.inputs.country_of(i) == 0);
+        let (mut bill, mut work) = (0.0, 0.0);
+        for i in own {
+            let l = w.employment[w.layout.enterprises(i)].iter().sum::<f64>();
+            bill += w.wage[i] * l;
+            work += l;
+        }
+        [output[0], work, bill / work, potential[0]]
+    };
+    let (few, many) = (run(false), run(true));
+    let change = [0, 1, 2, 3].map(|k| 100.0 * (many[k] / few[k] - 1.0));
+    eprintln!("output, work, wage and potential with a tenth more people: {change:?}%");
+    assert!(change[0] > 0.0 && change[1] > change[0] && change[2] < 0.0);
+    // what a tenth more labour can make: more than now, and less than a tenth
+    assert!(change[3] > change[0] && change[3] < 10.0);
 }
 
 #[test]
@@ -582,6 +655,7 @@ fn population_state_round_trips() {
     let (bytes, back) = round_trip(w);
     assert_eq!(canonical(12, &back), bytes);
     assert_eq!(back.pop, w.pop);
+    assert_eq!(back.people, w.people);
 }
 
 fn disease_sim(incidence: f64) -> Sim<EconWorld> {
@@ -749,7 +823,7 @@ fn settlement_sim() -> Sim<EconWorld> {
     st.enabled = true;
     st.mu_move = 0.05;
     st.agglomeration = [0.0, 0.05, 0.1];
-    st.cost = [0.0, 0.1, 0.2, 0.1, 0.0, 0.1, 0.2, 0.1, 0.0];
+    st.cost = vec![0.1; np];
     sim.world_mut().settlement = Some(st);
     sim
 }
@@ -876,66 +950,6 @@ fn restore_rejects_a_settlement_that_does_not_fit_the_world() {
     assert!(err.to_string().contains("settlement countries"), "{err}");
 }
 
-fn wage_grid_sim(enabled: bool) -> Sim<EconWorld> {
-    use crate::skills::SkillCes;
-    let w = world();
-    let (np, ns) = (w.inputs().n_provinces(), w.inputs().n_goods());
-    let low = (0..np * ns).map(|i| 4000 + 100 * (i % 7) as u64).collect();
-    let high = (0..np * ns).map(|i| 1000 + 300 * (i % 5) as u64).collect();
-    let mut g = crate::wagegrid::WageGrid::new(SkillCes::new(1.6, 0.4), ns, low, high);
-    g.enabled = enabled;
-    g.skills.enabled = true;
-    g.switching.iter_mut().for_each(|k| {
-        k.enabled = true;
-        k.m = 0.1;
-        k.omega = 0.5;
-    });
-    Sim::new(
-        w.with_wage_grid(g),
-        crate::systems::schedule(),
-        crate::systems::SEED,
-    )
-}
-
-/// With the wage grid off (`None`) the run is the status quo; on, it leaves the labour market
-/// as it was, gives each (province, sector, skill) its own wage, moves workers between
-/// sectors, and the section survives a snapshot.
-#[test]
-fn wage_grid_off_equals_status_quo_and_on_has_per_cell_wages() {
-    let mut off = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
-    let mut none = wage_grid_sim(true);
-    none.world_mut().wage_grid = None;
-    off.run_until(14).unwrap_or_else(|v| panic!("{v}"));
-    none.run_until(14).unwrap_or_else(|v| panic!("{v}"));
-    assert_eq!(off.state_hash(), none.state_hash());
-
-    let mut on = wage_grid_sim(true);
-    let before = on.world().wage_grid.clone().unwrap();
-    on.run_until(14).unwrap_or_else(|v| panic!("{v}"));
-    let w = on.world();
-    assert_eq!(w.wage, off.world().wage);
-    assert_eq!(w.employment, off.world().employment);
-    let g = w.wage_grid.as_ref().unwrap();
-    let ns = g.n_sectors();
-    for p in 0..g.n_provinces() {
-        for s in 0..ns {
-            let (wl, wh) = (g.wage[(p * ns + s) * 2], g.wage[(p * ns + s) * 2 + 1]);
-            assert!(wh > wl);
-        }
-        for k in 0..2 {
-            let now: u64 = g.switching[k].workers[p * ns..(p + 1) * ns].iter().sum();
-            let was: u64 = before.switching[k].workers[p * ns..(p + 1) * ns]
-                .iter()
-                .sum();
-            assert_eq!(now, was);
-        }
-    }
-    assert_ne!(g.switching[0].workers, before.switching[0].workers);
-    let (bytes, back) = round_trip(w);
-    assert_eq!(canonical(12, &back), bytes);
-    assert_eq!(back.wage_grid.as_ref(), Some(g));
-}
-
 fn monetary_sim() -> Sim<EconWorld> {
     use crate::monetary::{Policy, Rule};
     let w = world();
@@ -976,23 +990,8 @@ fn monetary_off_equals_status_quo_and_on_sets_policy_rates() {
 
 /// The monetary world with the HLW r* filter on, starting from r* = 2%.
 fn hlw_world(w: EconWorld) -> EconWorld {
-    use crate::hlw::HlwParams;
-    let m = w.monetary.clone().unwrap().with_hlw(
-        HlwParams {
-            a1: 1.0,
-            a2: -0.2,
-            a_r: -0.3,
-            b_pi: 0.7,
-            b_y: 0.1,
-            c: 1.0,
-            sigma_y_gap: 0.005,
-            sigma_pi: 0.005,
-            sigma_y_star: 0.004,
-            sigma_g: 0.0005,
-            sigma_z: 0.0015,
-        },
-        0.02,
-    );
+    let estimates = vec![crate::hlw::tests::estimate(0.02); w.inputs().n_countries()];
+    let m = w.monetary.clone().unwrap().with_hlw(&estimates);
     w.with_monetary(m)
 }
 
@@ -1056,7 +1055,6 @@ fn hazard_policy(scale: f64) -> crate::monetary::Policy {
         b.regime = Regime::HardPeg {
             anchor: 0,
             fallback: rule,
-            defence_premium: 0.0,
         };
     }
     // Only the move to a free float has a large intercept: every peg breaks within a few months.
@@ -1065,7 +1063,6 @@ fn hazard_policy(scale: f64) -> crate::monetary::Policy {
     policy.with_hazards(RegimeHazards {
         model: TransitionHazards { scale, beta },
         anchor: 0,
-        defence_premium: 0.0,
     })
 }
 
@@ -1198,7 +1195,8 @@ fn no_hazards_log_no_events() {
 
 fn government(nc: usize) -> crate::fiscal::Government {
     use crate::fiscal::{
-        CORPORATE, Fiscal, Government, Instrument, N_REVENUE, PERSONAL_INCOME, VAT,
+        CORPORATE, EXCISES, Fiscal, Government, Instrument, N_REVENUE, PERSONAL_INCOME, ROYALTIES,
+        VAT,
     };
     let mut instruments = [Instrument {
         rate: 0.0,
@@ -1206,7 +1204,13 @@ fn government(nc: usize) -> crate::fiscal::Government {
         informality: 0.0,
         capacity: 0.0,
     }; N_REVENUE];
-    for (i, rate) in [(PERSONAL_INCOME, 0.2), (VAT, 0.15), (CORPORATE, 0.25)] {
+    for (i, rate) in [
+        (PERSONAL_INCOME, 0.2),
+        (VAT, 0.15),
+        (CORPORATE, 0.25),
+        (EXCISES, 0.03),
+        (ROYALTIES, 0.1),
+    ] {
         instruments[i] = Instrument {
             rate,
             base: 0,
@@ -1222,13 +1226,91 @@ fn government(nc: usize) -> crate::fiscal::Government {
     };
     let mut capacity = [0.0; N_REVENUE];
     capacity[VAT] = 0.02;
-    Government::uniform(
+    let mut g = Government::uniform(
         nc,
         fiscal,
-        [0.3, 0.2, 0.2, 0.2, 0.1, 0.05, 0.05],
+        [0.3, 0.2, 0.2, 0.2, 0.1, 0.05, 0.05, 0.0],
         capacity,
         0.004,
-    )
+    );
+    g.extractive = vec![1, 2];
+    g
+}
+
+/// Every instrument from its own payer, on the ledger as in the budget (ADRs 0870, 0871 and
+/// 0873), with an export tax, a one-off transfer, energy wedges and subsidies in the same ticks.
+/// The end of each tick checks every country's postings against its budget; here the payers:
+/// trade taxes from the rebate account, which pays pops nothing, royalties from the producers of
+/// extractive goods alone, excises from pops, and interest on the debt the tick opened with.
+#[test]
+fn government_budget_equals_its_ledger_postings_every_tick() {
+    use crate::edit::apply_edit;
+    use crate::energy_policy::{EnergyPolicy, EnergyWedges};
+    use crate::fiscal::{EXCISES, ROYALTIES, SEIGNIORAGE, TARIFFS};
+    let unit = MINOR_PER_UNIT as i128 / 20;
+    let w = fiscal_world();
+    let nc = w.inputs().n_countries();
+    let mut sim = Sim::new(
+        w.with_energy_policy(EnergyPolicy {
+            goods: [1, 2, 7],
+            countries: vec![
+                EnergyWedges {
+                    wedge: [unit, -unit, unit],
+                    ..EnergyWedges::default()
+                };
+                nc
+            ],
+        }),
+        crate::systems::schedule(),
+        crate::systems::SEED,
+    );
+    let mut seen = [0i128; crate::fiscal::N_REVENUE];
+    let mut interest = 0;
+    for t in 1..=14 {
+        if t == 3 {
+            apply_edit(sim.world_mut(), &one_off_edit("one_off.0", 0.5)).unwrap();
+            apply_edit(sim.world_mut(), &one_off_edit("export_tax.0.1.0", 0.1)).unwrap();
+        }
+        let debt: Vec<i128> = (sim.world().layout.accounts.government.iter())
+            .map(|&a| -sim.world().ledger.money_wide(a))
+            .collect();
+        sim.run_until(t).unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world();
+        let (acc, inp) = (&w.layout.accounts, w.inputs());
+        let received = |flows: &[Flow], from: &dyn Fn(AccountId) -> bool, to: AccountId| {
+            (w.ledger.journal().iter())
+                .filter(|x| flows.contains(&x.flow) && from(x.from) && x.to == to)
+                .map(|x| i128::from(x.amount))
+                .sum::<i128>()
+        };
+        assert!(w.ledger.journal().iter().all(|x| x.flow != REBATE));
+        for (c, b) in w.scratch.fiscal.budgets.iter().enumerate() {
+            let (gov, rebate) = (acc.government[c], acc.rebate[c]);
+            let paid_out = (w.ledger.journal().iter())
+                .filter(|x| x.flow == EXPORT_TAX && x.from == rebate)
+                .map(|x| i128::from(x.amount))
+                .sum::<i128>();
+            let duties = received(&[TARIFF, EXPORT_TAX], &|_| true, rebate) - paid_out;
+            assert_eq!(b.revenue[TARIFFS], duties);
+            assert_eq!(received(&[TAX], &|a| a == rebate, gov), duties);
+            assert_eq!(w.ledger.money_wide(rebate), 0);
+            let mines = |a: AccountId| {
+                (acc.enterprise.iter().zip(&inp.enterprises.good))
+                    .any(|(&e, &g)| e == a && [1, 2].contains(&g))
+            };
+            let from_mines = received(&[TAX], &mines, gov);
+            assert!(from_mines >= b.revenue[ROYALTIES]);
+            assert_eq!(b.revenue[SEIGNIORAGE], 0);
+            let rate = w.fiscal.as_ref().unwrap().interest_rate[c];
+            assert_eq!(b.interest, (debt[c] as f64 * rate).round() as i128);
+            interest += b.interest;
+            for (s, r) in seen.iter_mut().zip(&b.revenue) {
+                *s += r;
+            }
+        }
+    }
+    assert!(seen[TARIFFS] > 0 && seen[EXCISES] > 0 && seen[ROYALTIES] > 0);
+    assert!(interest > 0);
 }
 
 /// With the fiscal system off the government accounts stay at zero; on, each country collects
@@ -1288,7 +1370,7 @@ fn fiscal_off_equals_status_quo_and_on_books_the_government_account() {
         for i in [PERSONAL_INCOME, VAT, CORPORATE] {
             assert!(s[i], "instrument {i} has no base");
         }
-        assert!(f.total_revenue() > 0);
+        assert!(f.revenue(PERSONAL_INCOME) > 0);
         assert!(w.ledger.money_wide(a) < 0, "no debt");
         assert!(f.instruments[VAT].capacity > 0.6);
         assert!(f.instruments[PERSONAL_INCOME].capacity < 0.6);
@@ -1315,7 +1397,13 @@ fn energy_wedges_book_the_government_account_against_the_fiscal_only_run() {
     let run = |wedge: [i128; 3]| {
         let policy = EnergyPolicy {
             goods: [1, 2, 7],
-            countries: vec![EnergyWedges { wedge }; nc],
+            countries: vec![
+                EnergyWedges {
+                    wedge,
+                    ..EnergyWedges::default()
+                };
+                nc
+            ],
         };
         let mut sim = Sim::new(
             fiscal_world().with_energy_policy(policy),
@@ -1547,7 +1635,13 @@ fn energy_wedges_settle_the_consumption_carried_balance() {
         let wedge = [sign * unit, sign * 3 * unit, sign * unit];
         let policy = EnergyPolicy {
             goods: [1, 2, 7],
-            countries: vec![EnergyWedges { wedge }; nc],
+            countries: vec![
+                EnergyWedges {
+                    wedge,
+                    ..EnergyWedges::default()
+                };
+                nc
+            ],
         };
         let mut w = fiscal_world().with_energy_policy(policy);
         crate::sections::switch(&mut w, "section.consumption", 1.0).unwrap();
@@ -1588,6 +1682,7 @@ fn energy_wedge_is_paid_on_the_units_bought_in_the_country() {
     let mut countries = vec![EnergyWedges::default(); nc];
     countries[0] = EnergyWedges {
         wedge: [unit, 3 * unit, unit],
+        ..EnergyWedges::default()
     };
     let mut sim = Sim::new(
         fiscal_world().with_energy_policy(EnergyPolicy { goods, countries }),
@@ -1723,6 +1818,47 @@ fn energy_wedge_is_paid_on_the_units_bought_in_the_country() {
     }
 }
 
+/// Wedges that the base prices already hold (ADR 1001) leave every buyer price at the market's to
+/// rounding at base prices, whatever good they are on, and a later rise moves it by the rise
+/// over what buyers paid at the base.
+#[test]
+fn base_energy_wedges_move_no_choice_until_they_change() {
+    use crate::energy_policy::{EnergyPolicy, EnergyWedges};
+    let nc = world().inputs().n_countries();
+    let unit = MINOR_PER_UNIT as i128 / 2;
+    let at = |wedge: [i128; 3]| {
+        let mut w = fiscal_world().with_energy_policy(EnergyPolicy {
+            // one good stands for two
+            goods: [1, 1, 7],
+            countries: vec![
+                EnergyWedges {
+                    wedge,
+                    base: [0, unit, unit],
+                };
+                nc
+            ],
+        });
+        let base = w.inputs().provinces.base_price.clone();
+        for (p, q) in w.price_index.iter_mut().zip(base.iter().flatten()) {
+            *p = *q;
+        }
+        (crate::systems::buyer_index(&w).unwrap(), w.price_index)
+    };
+    let near = |a: f64, b: f64| a == b || (a / b - 1.0).abs() < 1e-14;
+    let (same, base) = at([0, unit, unit]);
+    assert!(same.iter().zip(&base).all(|(q, p)| near(*q, *p)));
+    let (risen, _) = at([unit, unit, unit]);
+    let ng = world().inputs().n_goods();
+    for (k, (q, p)) in risen.iter().zip(&base).enumerate() {
+        let want = if k % ng == 1 && p.is_finite() {
+            p * (p + 1.0) / (p + 0.5)
+        } else {
+            *p
+        };
+        assert!(near(*q, want), "cell {k}: {q} for {want}");
+    }
+}
+
 /// On top of the fiscal system, the state share of each enterprise's payout books to its
 /// government account instead of the pops, a share below the threshold changes nothing
 /// against the fiscal-only run, and the section survives a snapshot.
@@ -1784,7 +1920,13 @@ fn energy_policy_without_fiscal_is_refused() {
     let nc = world().inputs().n_countries();
     let _ = world().with_energy_policy(EnergyPolicy {
         goods: [1, 2, 7],
-        countries: vec![EnergyWedges { wedge: [1, 0, 0] }; nc],
+        countries: vec![
+            EnergyWedges {
+                wedge: [1, 0, 0],
+                ..EnergyWedges::default()
+            };
+            nc
+        ],
     });
 }
 
@@ -1810,7 +1952,8 @@ fn energy_and_state_cells_move_the_debt_through_fiscal_flows() {
         goods: [1, 2, 7],
         countries: vec![
             EnergyWedges {
-                wedge: [unit, -unit, unit]
+                wedge: [unit, -unit, unit],
+                ..EnergyWedges::default()
             };
             nc
         ],
@@ -1927,7 +2070,17 @@ fn capital_orders_take_over_the_pops_investment_spending() {
         spent[c] += lay.pigl[c].inv.iter().sum::<f64>() * money;
         let saved = lay.pigl[c].inv.iter().sum::<f64>();
         for (firms_invest, kept) in [(false, 0.0), (true, saved)] {
-            lay.pop_demand_at(inp, k, &at, price, money, firms_invest, &mut x);
+            lay.pop_demand_at(
+                inp,
+                k,
+                &at,
+                price,
+                money,
+                firms_invest,
+                [0.0; 2],
+                inp.pops.population[k],
+                &mut x,
+            );
             let total: f64 = (0..ng).map(|g| x[g] * price[g]).sum();
             let want = money * (1.0 - kept);
             assert!(
@@ -2116,19 +2269,106 @@ fn union_entry_conserves_money_per_currency() {
 }
 
 /// An entrant that leaves others in its currency keeps that currency, whose bank passes to
-/// its next country when the entrant held it (ADR 0676).
+/// the largest country left when the entrant held it (ADR 0676).
 #[test]
 fn union_entry_from_a_shared_currency_keeps_it_and_passes_its_bank() {
     let w = world().with_currencies(vec![0, 1, 1, 2]);
     let cur = w.currencies.as_ref().unwrap();
-    assert_eq!(cur.bank, vec![0, 1, 3]);
-    let mut w = w.clone();
-    w.enter_union(1, 0);
-    let cur = w.currencies.as_ref().unwrap();
-    assert_eq!(cur.of_country, vec![0, 0, 1, 2]);
+    let gdp = w.inputs().base_gdp();
+    assert!(gdp[2] > gdp[1], "{gdp:?}");
     assert_eq!(cur.bank, vec![0, 2, 3]);
+    let mut other = w.clone();
+    other.enter_union(1, 0);
+    assert_eq!(other.currencies.as_ref().unwrap().bank, vec![0, 2, 3]);
+    let mut w = w.clone();
+    w.enter_union(2, 0);
+    let cur = w.currencies.as_ref().unwrap();
+    assert_eq!(cur.of_country, vec![0, 1, 0, 2]);
+    assert_eq!(cur.bank, vec![0, 1, 3]);
     assert!(!cur.retired[1]);
     assert!(cur.balances(&w.ledger).iter().all(|&b| b == 0));
+}
+
+/// A shared currency's rate is set by its largest country on the whole area's prices and output,
+/// wherever that country sits in the list (#1433: American Samoa set the dollar's rate, so a
+/// United States shock moved no exchange rate).
+#[test]
+fn a_shared_currency_follows_its_largest_country_and_the_areas_data() {
+    let mut inputs = small_world();
+    let gdp = inputs.base_gdp();
+    let us = (0..gdp.len()).fold(0, |a, c| if gdp[c] > gdp[a] { c } else { a });
+    let small = 0;
+    assert!(
+        us > small,
+        "the largest country must not come first: {gdp:?}"
+    );
+    let map: Vec<u32> = (0..gdp.len())
+        .scan(0, |next, k| {
+            Some(if k == small || k == us {
+                0
+            } else {
+                *next += 1;
+                *next
+            })
+        })
+        .collect();
+    inputs.currencies = Some(crate::inputs::CurrencyMap {
+        codes: (0..gdp.len() - 1).map(|c| format!("C{c}")).collect(),
+        of_country: map,
+        periods: Vec::new(),
+    });
+    let inputs = crate::fixture::with_banks(inputs, crate::fixture::TAYLOR_1993);
+    let mut w = EconWorld::new(
+        Arc::new(inputs),
+        EconParams::default(),
+        TradeParams::default(),
+    );
+    for s in ["section.monetary", "section.currencies", "section.fx"] {
+        crate::sections::switch(&mut w, s, 1.0).unwrap();
+    }
+    let cur = w.currencies.as_ref().unwrap();
+    assert_eq!((cur.numeraire, cur.bank[0]), (0, us as u32));
+    let policy = w.monetary.as_ref().unwrap();
+    assert!(policy.sets_its_rate(us) && !policy.sets_its_rate(small));
+
+    let edit = |country: usize| ceteris_run::Edit {
+        tick: 0,
+        source: ceteris_run::EditSource::User,
+        god: false,
+        kind: ceteris_run::EditKind::Policy,
+        target: format!("rate_shock.{country}"),
+        value: 0.01,
+        op: ceteris_run::EditOp::Set,
+        query: None,
+    };
+    let mut shocked = w.clone();
+    assert_eq!(
+        crate::edit::apply_edit(&mut shocked, &edit(small)),
+        Err(crate::edit::EditError::FollowsRate(format!(
+            "rate_shock.{small}"
+        )))
+    );
+    crate::edit::apply_edit(&mut shocked, &edit(us)).unwrap();
+    let run = |w: EconWorld| {
+        let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+        // the first step is the baseline, the second carries the shock
+        sim.run_until(2).unwrap_or_else(|v| panic!("{v}"));
+        sim
+    };
+    let (base, shocked) = (run(w), run(shocked));
+    let (base, shocked) = (base.world(), shocked.world());
+    let rate = |w: &EconWorld, k: usize| w.monetary.as_ref().unwrap().rates[k];
+    for k in [us, small] {
+        assert!((rate(shocked, k) - rate(base, k) - 0.01).abs() < 1e-12);
+    }
+    let e = |w: &EconWorld| w.currencies.as_ref().unwrap().e.clone();
+    for (c, (a, b)) in e(shocked).iter().zip(e(base)).enumerate().skip(1) {
+        assert!(*a < b, "currency {c} does not fall against the shocked one");
+    }
+    let seen = crate::systems::observe_areas(base);
+    let (output, _) = crate::systems::output_and_potential(base);
+    assert_eq!(seen.output[us], output[small] + output[us]);
+    assert_eq!(seen.level[us], seen.level[small]);
 }
 
 fn floating(w: EconWorld) -> EconWorld {
@@ -2158,7 +2398,6 @@ fn union_entry_passes_the_regime_to_the_heir() {
             Regime::Float(rule) => rule,
             _ => unreachable!("floating"),
         },
-        defence_premium: 0.0,
     };
     let banks = &mut w.monetary.as_mut().unwrap().banks;
     banks[2].regime = Regime::Follower { anchor: 1 };
@@ -2172,7 +2411,7 @@ fn union_entry_passes_the_regime_to_the_heir() {
     assert_eq!(banks[1].regime, Regime::Follower { anchor: 0 });
     assert_eq!(banks[2].regime, prior);
     assert!(matches!(banks[3].regime, Regime::HardPeg { anchor: 2, .. }));
-    let rates = policy_rates(banks, &[0.03; 4], &[0.01; 4], &[0.0; 4]);
+    let rates = policy_rates(banks, &[0.03; 4], &[0.01; 4]);
     assert!(rates.iter().all(|&r| r > 0.0), "{rates:?}");
 }
 
@@ -2323,7 +2562,7 @@ fn union_entry_snapshot_replays() {
 /// off the numeraire and the host the next.
 fn cross_rate_world(shared: bool) -> (EconWorld, usize, usize) {
     use crate::energy_policy::{EnergyPolicy, EnergyWedges};
-    let inputs = Arc::new(crate::fixture::invest_world());
+    let inputs = Arc::new(crate::fixture::with_skills(crate::fixture::invest_world()));
     let nc = inputs.n_countries();
     let of_country = if shared {
         assert_eq!(nc, 4);
@@ -2345,20 +2584,16 @@ fn cross_rate_world(shared: bool) -> (EconWorld, usize, usize) {
                 goods: [1, 2, 7],
                 countries: vec![
                     EnergyWedges {
-                        wedge: [unit, -unit, unit]
+                        wedge: [unit, -unit, unit],
+                        ..EnergyWedges::default()
                     };
                     nc
                 ],
             });
-    let (np, ns) = (w.inputs().n_provinces(), w.inputs().n_goods());
-    let low = (0..np * ns).map(|i| 4000 + 100 * (i % 7) as u64).collect();
-    let high = (0..np * ns).map(|i| 1000 + 300 * (i % 5) as u64).collect();
-    let mut grid =
-        crate::wagegrid::WageGrid::new(crate::skills::SkillCes::new(1.6, 0.4), ns, low, high);
-    grid.enabled = true;
-    grid.skills.enabled = true;
-    let mut w = w.with_wage_grid(grid);
+    let mut w = w;
     for s in [
+        "section.skills",
+        "section.sector_switching",
         "section.consumption",
         "section.capital",
         "section.investment_rule",
@@ -2378,8 +2613,7 @@ fn cross_rate_world(shared: bool) -> (EconWorld, usize, usize) {
 
 /// At r = 2 and 1/2 an entry restates the entrant (ADRs 0712, 0713, 0715): every converted
 /// f64 level is exactly r times its value before, integer amounts exact at 2 and within half
-/// a minor unit at 1/2, the smoothed sourcing price shifted by -(theta + 1) ln r, the unit
-/// factor r; quantities and every other country's levels are unchanged, also for an entrant
+/// a minor unit at 1/2, the unit factor r; quantities and every other country's levels are unchanged, also for an entrant
 /// whose old currency carries on.
 #[test]
 fn union_entry_at_a_cross_rate_converts_the_entrant() {
@@ -2424,18 +2658,16 @@ fn union_entry_at_a_cross_rate_converts_the_entrant() {
             }
             let mut after = before.clone();
             after.enter_union(c, h);
-            let ln_r = libm::log(r);
             for i in 0..inp.n_provinces() {
                 let s = if mine(i) { r } else { 1.0 };
                 for cell in i * ng..(i + 1) * ng {
                     assert_eq!(after.markets.price[cell], before.markets.price[cell] * s);
                     assert_eq!(after.price_index[cell], before.price_index[cell] * s);
                     let g = cell % ng;
-                    if g < nt && mine(i) {
-                        let shift = (after.kernel.theta(g) + 1.0) * ln_r;
-                        assert_eq!(after.smooth[cell], before.smooth[cell] - shift);
-                    } else if g < nt {
+                    if g < nt {
                         assert_eq!(after.smooth[cell], before.smooth[cell]);
+                        let weight = before.weight_price[cell] * s;
+                        assert_eq!(after.weight_price[cell], weight);
                     }
                     let (a, b) = (
                         after.anchor_chain.as_ref().unwrap(),
@@ -2444,14 +2676,6 @@ fn union_entry_at_a_cross_rate_converts_the_entrant() {
                     assert_eq!(a.price[cell], b.price[cell] * s);
                 }
                 assert_eq!(after.wage[i], before.wage[i] * s);
-                let (ga, gb) = (
-                    &after.wage_grid.as_ref().unwrap().wage,
-                    &before.wage_grid.as_ref().unwrap().wage,
-                );
-                let per = ga.len() / inp.n_provinces();
-                for j in i * per..(i + 1) * per {
-                    assert_eq!(ga[j], gb[j] * s);
-                }
             }
             let (ca, cb) = (
                 after.consumption.as_ref().unwrap(),
@@ -2480,10 +2704,31 @@ fn union_entry_at_a_cross_rate_converts_the_entrant() {
                 after.monetary.as_ref().unwrap(),
                 before.monetary.as_ref().unwrap(),
             );
+            let (seen_a, seen_b) = (
+                crate::systems::observe_areas(&after),
+                crate::systems::observe_areas(&before),
+            );
             for k in 0..inp.n_countries() {
                 let s = if k == c { r } else { 1.0 };
-                assert_eq!(pa.level[k], pb.level[k] * s);
-                assert_eq!(pa.year_level[k], pb.year_level[k] * s);
+                // the inflation and growth each bank has yet to read are the ones it had
+                for (a, b, seen_a, seen_b) in [
+                    (pa.level[k], pb.level[k], seen_a.level[k], seen_b.level[k]),
+                    (
+                        pa.past[k][pa.months as usize % 12],
+                        pb.past[k][pb.months as usize % 12],
+                        seen_a.level[k],
+                        seen_b.level[k],
+                    ),
+                    (
+                        pa.base_output[k],
+                        pb.base_output[k],
+                        seen_a.output[k],
+                        seen_b.output[k],
+                    ),
+                ] {
+                    let (now, was) = (seen_a / a, seen_b / b);
+                    assert!((now / was - 1.0).abs() <= 1e-12, "country {k}: {now} {was}");
+                }
                 let (fa, fb) = (
                     &after.fiscal.as_ref().unwrap().fiscal[k],
                     &before.fiscal.as_ref().unwrap().fiscal[k],
@@ -2666,17 +2911,6 @@ fn redenomination_is_neutral_across_an_entry() {
                 w.wage.iter().enumerate().map(|(i, &v)| v * at(i)).collect(),
             ),
             (
-                "wage_grid",
-                w.wage_grid.as_ref().map_or_else(Vec::new, |g| {
-                    let per = g.wage.len() / inp.n_provinces();
-                    g.wage
-                        .iter()
-                        .enumerate()
-                        .map(|(j, &v)| v * at(j / per))
-                        .collect()
-                }),
-            ),
-            (
                 "sales",
                 w.sales
                     .iter()
@@ -2796,7 +3030,6 @@ fn area_expectations_follow_their_own_index_and_pegs_their_anchor() {
     policy.banks[2].regime = Regime::HardPeg {
         anchor: 0,
         fallback: rule,
-        defence_premium: 0.0,
     };
     policy.banks[3].regime = Regime::Follower { anchor: 2 };
     let mut w = w.with_currencies(vec![0, 1, 2, 3]).with_monetary(policy);
@@ -2865,14 +3098,6 @@ fn monetary_off_adds_nothing_to_the_snapshot() {
 }
 
 #[test]
-fn wage_grid_off_adds_nothing_to_the_snapshot() {
-    let a = canonical(12, &world());
-    let mut w = world();
-    w.wage_grid = None;
-    assert_eq!(canonical(12, &w), a);
-}
-
-#[test]
 fn migration_off_leaves_the_population_run_unchanged() {
     let mut on = migration_sim(u64::MAX);
     on.world_mut().migration = None;
@@ -2898,7 +3123,13 @@ fn switched_on_modules_replay_from_a_snapshot_at_any_thread_count() {
     };
     let energy = EnergyPolicy {
         goods: [1, 2, 7],
-        countries: vec![EnergyWedges { wedge: [3, -2, 1] }; nc],
+        countries: vec![
+            EnergyWedges {
+                wedge: [3, -2, 1],
+                ..EnergyWedges::default()
+            };
+            nc
+        ],
     };
     let cells = crate::state_cells::StateCells {
         share: vec![0.4; n_ent],
@@ -2909,7 +3140,7 @@ fn switched_on_modules_replay_from_a_snapshot_at_any_thread_count() {
         ("disease", disease_sim(0.002).world().clone()),
         ("migration", migration_sim(50).world().clone()),
         ("settlement", settlement_sim().world().clone()),
-        ("wage grid", wage_grid_sim(true).world().clone()),
+        ("segments", rfc0584::world_with(true, true)),
         ("hazards", hazard_sim(1.0).world().clone()),
         ("fiscal", monetary.clone().with_fiscal(government(nc))),
         ("hlw", hlw_world(monetary.clone())),
@@ -3071,8 +3302,13 @@ fn lagged_kernel_without_a_change_equals_instant() {
 fn per_unit(k: &Kernel) -> Vec<f64> {
     (0..k.n_goods())
         .filter_map(|g| k.try_good(g))
-        .flat_map(|gk| gk.crossings.entries.iter().map(|e| e.inv_loss * e.inv_duty))
+        .flat_map(|gk| gk.crossings.iter().map(|e| e.inv_loss * e.inv_duty))
         .collect()
+}
+
+/// The first crossing from gateway 6.
+fn first_crossing(gk: &ceteris_trade::kernel::GoodKernel) -> ceteris_trade::kernel::Crossing {
+    gk.crossings.at(gk.crossings.row(6).start)
 }
 
 /// ADRs 0027 and 0633, closed form: a tariff edit keeps each crossing's quantity weight
@@ -3107,8 +3343,8 @@ fn tariff_edit_moves_crossings_along_the_closed_form() {
         before.iter().zip(&target).any(|(a, b)| a != b),
         "the edit moves some k"
     );
-    let duty = w.target.good(6).crossings.row(6)[0].inv_duty;
-    assert_eq!(w.kernel().good(6).crossings.row(6)[0].inv_duty, duty);
+    let duty = first_crossing(w.target.good(6)).inv_duty;
+    assert_eq!(first_crossing(w.kernel().good(6)).inv_duty, duty);
     for n in 1..=6 {
         w.advance_kernel();
         let decay = (1.0 - rho).powi(n);
@@ -3201,6 +3437,42 @@ fn sticky_buyer_price_is_the_targets_from_the_first_tick() {
     slow.refresh_price_index();
     fast.refresh_price_index();
     assert_eq!(slow.price_index, fast.price_index);
+}
+
+/// Sourcing answers a fall of an exchange rate as it does the same cut of every price of the country: the shares read the
+/// same delivered prices in the numeraire, a part `rho` of the way in the first month.
+#[test]
+fn sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price() {
+    let nc = small_world().n_countries() as u32;
+    let mut held = slow_world(0.1).with_currencies((0..nc).collect());
+    held.advance_kernel();
+    let (inp, ng) = (Arc::clone(&held.inputs), held.inputs.n_goods());
+    let c = 1;
+    let mine = |cell: usize| inp.country_of(cell / ng) == c;
+    let (mut rate, mut price) = (held.clone(), held.clone());
+    rate.currencies.as_mut().unwrap().e[c] *= 0.5;
+    for (cell, p) in price.markets.price.iter_mut().enumerate() {
+        *p *= if mine(cell) { 0.5 } else { 1.0 };
+    }
+    rate.advance_kernel();
+    price.advance_kernel();
+    assert_eq!(rate.smooth, price.smooth);
+    let mut seen = 0;
+    for (cell, &before) in held.smooth.iter().enumerate() {
+        let g = cell % ng;
+        if g >= inp.goods.traded || !held.markets.active[cell] || !mine(cell) {
+            continue;
+        }
+        assert_eq!(rate.weight_price[cell] * 0.5, price.weight_price[cell]);
+        let whole = libm::pow(2.0, held.kernel.theta(g) + 1.0);
+        let moved = libm::exp(rate.smooth[cell] - before);
+        assert!(
+            (moved - (0.9 + 0.1 * whole)).abs() < 1e-9 * whole,
+            "{moved}"
+        );
+        seen += 1;
+    }
+    assert!(seen > 0);
 }
 
 /// Sticky sourcing keeps every invariant while a tariff is phased in, and settles on the
@@ -3841,9 +4113,9 @@ fn set_network_rebuilds_the_kernel_and_the_digest() {
     w.set_network(net.clone());
     assert_ne!(w.digest(), digest);
     assert_eq!(w.inputs().network.crossings, net.crossings);
-    let loss = w.kernel().good(6).crossings.row(6)[0].inv_loss;
+    let loss = first_crossing(w.kernel().good(6)).inv_loss;
     let base = Kernel::build(&net, &w.inputs().weight, &w.inputs().wedges, w.trade());
-    assert_eq!(loss, base.good(6).crossings.row(6)[0].inv_loss);
+    assert_eq!(loss, first_crossing(base.good(6)).inv_loss);
     // the buyer prices of the last E3 stand; at the next refresh the island's machinery,
     // all imported, costs more
     assert_eq!(w.price_index[island], before);
@@ -3921,8 +4193,26 @@ fn end_tick_catches_planted_accounting_violations() {
     fiscal.end_tick(0).unwrap();
     let mut w = fiscal;
     let (gov, m) = (w.layout.accounts.government[0], w.layout.accounts.mint);
+    let opened = w.clone();
     w.ledger.transfer(TRADE, m, gov, 1);
     assert_eq!(w.end_tick(0).unwrap_err().invariant, "budget");
+    // after a tick, a tax, a transfer or interest beyond the budget, and a budget never set
+    let mut sim = Sim::new(opened, crate::systems::schedule(), crate::systems::SEED);
+    sim.run_until(2).unwrap_or_else(|v| panic!("{v}"));
+    let ran = sim.world().clone();
+    ran.end_tick(2).unwrap();
+    for flow in [TAX, GOV_TRANSFER, GOV_INTEREST] {
+        let mut w = ran.clone();
+        w.ledger.transfer(flow, w.layout.accounts.pop[0], gov, 1);
+        assert_eq!(w.end_tick(2).unwrap_err().invariant, "budget");
+    }
+    let mut w = ran.clone();
+    let holders = w.fiscal.as_ref().unwrap().debt_holders[0];
+    w.ledger.transfer(GOV_DEBT, gov, holders, 1);
+    assert_eq!(w.end_tick(2).unwrap_err().invariant, "budget");
+    let mut w = ran;
+    w.scratch.fiscal.budgets.clear();
+    assert_eq!(w.end_tick(2).unwrap_err().invariant, "budget");
 }
 
 /// E3's price refresh begun at T1 (`EconWorld::start_refresh`) equals computing it at E3:
@@ -3986,4 +4276,40 @@ fn a_world_refuses_parameters_outside_their_domains() {
     EconWorld::new(Arc::new(small_world()), params, TradeParams::default());
 }
 
+mod rfc0465;
 mod rfc0553;
+mod rfc0575;
+mod rfc0576;
+mod rfc0577;
+mod rfc0584;
+mod rfc0586;
+mod rfc0587;
+mod rfc0589;
+mod rfc0590;
+mod rfc0591;
+mod rfc0592;
+mod rfc0597;
+mod rfc0599;
+mod rfc0600;
+mod rfc0601;
+mod rfc0602;
+mod rfc0603;
+mod rfc0605;
+mod rfc0608;
+mod rfc0609;
+mod rfc0610;
+mod rfc0611;
+mod rfc0612;
+mod rfc0613;
+mod rfc0615;
+mod rfc0617;
+mod rfc0620;
+mod rfc0621;
+mod rfc0622;
+mod rfc0623;
+mod rfc0625;
+mod rfc0626;
+mod rfc0628;
+mod rfc0629;
+mod rfc0631;
+mod rfc0634;

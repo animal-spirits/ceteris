@@ -44,7 +44,7 @@ pub fn reference_inputs(inp: &Inputs, s: &Steady) -> Inputs {
     out.ent_a.clone_from(&s.a);
     out.ent_va0.clone_from(&s.va0);
     out.ent_l0.clone_from(&s.l0);
-    out.w0.clone_from(&s.w0);
+    out.set_base_wages(&s.w0);
     out.u_star.clone_from(&s.u_star);
     out.calibrated_coef = Some(s.coef.clone());
     out.calibrated_a_va = Some(s.a_va.clone());
@@ -58,8 +58,8 @@ pub fn reference_point(inp: &Inputs, s: &Steady) -> Vec<f64> {
     let mut x: Vec<f64> = inp
         .active_cells()
         .iter()
-        .map(|&i| s.price.data[i].ln())
+        .map(|&i| libm::log(s.price.data[i]))
         .collect();
-    x.extend(s.w0.iter().map(|w| w.ln()));
+    x.extend(s.w0.iter().map(|w| libm::log(*w)));
     x
 }

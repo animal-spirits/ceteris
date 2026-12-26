@@ -21,6 +21,7 @@
 //! faces the same delivered prices, so its orders split over origins like the class total.
 
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use rayon::prelude::*;
 
@@ -40,7 +41,7 @@ use ceteris_trade::pipeline::Push;
 use ceteris_trade::source::{HOUSEHOLD, INTERMEDIATE};
 use ceteris_trade::{Kernel, Sourced, dispatch as dispatch_good, source_weighted};
 
-use crate::demand::PiglAt;
+use crate::demand::{PiglAt, fixed_shares};
 use crate::inputs::{EconInputs, TRANSFER_YEARS};
 use crate::labour::{allocate, clearing_wage_at, wage_step_at};
 use crate::local;
@@ -56,13 +57,17 @@ use crate::world::{
     to_numeraire, to_numeraire_wide,
 };
 
+mod banking;
 mod e1_labour;
 mod e2_produce;
 mod e3_demand;
 mod e4_distribute;
+mod firms;
+mod housing;
 mod policy;
 mod population;
 mod reprice;
+mod risk;
 mod trade;
 
 #[cfg(test)]
@@ -73,14 +78,21 @@ pub use e1_labour::*;
 pub use e2_produce::*;
 pub use e3_demand::*;
 pub use e4_distribute::*;
+pub use firms::*;
+pub use housing::*;
 pub use policy::*;
 pub use population::*;
 pub use reprice::*;
+pub use risk::*;
 pub use trade::*;
 
 /// P149 months of use an enterprise keeps in stock beyond replacement and transit (owner
 /// decision, 2026-10-24; a constant, outside the static digest: calibration stage 5 uses it).
 pub const COVER: f64 = 1.0;
+
+/// P229 the part of the gap between an enterprise's stock of a local good and its target that a month's order
+/// closes with `section.local_refill` on: a gap lasts 2.5 months on average (Schuh 1996; ADR 1049).
+pub const LOCAL_REFILL: f64 = 0.4;
 
 /// P192 the value of non-employment as a share of the base wage, the frictionless wage's floor
 /// at base consumer prices (ADR 0567, RFC 0428 D4; a constant, outside the static digest, as in
@@ -88,9 +100,10 @@ pub const COVER: f64 = 1.0;
 pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
 
 /// The seed of a run that names none: a lone run from the CLI or a test. An ensemble member and a
-/// workbench branch run on their own seed (RFC 0517). The schedule draws in two systems: the
+/// workbench branch run on their own seed (RFC 0517). The schedule draws in four systems: the
 /// monetary system (230), with regime hazards on, one uniform per country and tick on the regime
-/// stream (`regime_hazard::KIND`), and migration (227), with migration on, the steps of its
+/// stream (`regime_hazard::KIND`); investment (234), with banks on, one per country with a weak bank and tick (`banks::RUN_KIND`,
+/// RFC 0608); risk appetite (238), once on, two normals for the world (`risk::KIND`, RFC 0620); and migration (227), with migration on, the steps of its
 /// controlled rounding on a stream per (tick, origin) (`migration::KIND`, ADR 0930); the seed
 /// changes a state only through these.
 pub const SEED: Seed = Seed(42);
@@ -111,6 +124,15 @@ pub fn schedule() -> Schedule<EconWorld> {
     let mut systems: Vec<SystemDef<EconWorld>> = econ_systems()
         .into_iter()
         .map(|s| {
+            if s.id == LABOUR {
+                return def(LABOUR.0, s.name, |w: &mut EconWorld, ctx| {
+                    if w.params.clearing_prices {
+                        w.scratch.clearing = crate::clearing::clear_prices(w);
+                    }
+                    labour(w);
+                    crate::channels::after_labour(w, ctx.tick)
+                });
+            }
             if s.id != REPRICE {
                 return s;
             }
@@ -125,7 +147,7 @@ pub fn schedule() -> Schedule<EconWorld> {
             education(w)
         }),
         def(220, "demography", |w, _| demography(w)),
-        def(225, "wage_grid", |w, _| wage_grid(w)),
+        def(225, "sectors", |w, _| sector_switching(w)),
         def(227, "migration", |w, ctx| {
             migration(w, ctx.tick, |o| {
                 ctx.stream(crate::migration::KIND, EntityId(o as u32))
@@ -133,13 +155,22 @@ pub fn schedule() -> Schedule<EconWorld> {
         }),
         def(229, "settlement", |w, _| settlement(w)),
         def(230, "monetary", monetary),
+        def(238, "risk_appetite", risk_appetite),
         def(231, "fx", |w, _| crate::fx::step(w)),
         def(232, "fiscal", |w, _| fiscal(w)),
-        def(233, "energy_policy", |w, _| energy_policy(w)),
-        def(234, "investment", |w, _| investment(w)),
+        def(233, "energy_policy", |w, _| {
+            energy_policy(w);
+            save_for_debt(w)
+        }),
+        def(234, "investment", |w, ctx| {
+            banking::bank_runs(w, ctx);
+            investment(w)
+        }),
+        def(236, "housing", |w, _| housing(w)),
         at(243, "investment_order", Cadence::Quarterly, |w, _| {
             investment_order(w)
         }),
+        def(244, "firms", |w, ctx| firms(w, ctx.tick)),
         def(210, "assert", |w, ctx| assert_invariants(w, ctx.tick)),
     ]);
     Schedule::new(systems)
@@ -148,6 +179,9 @@ pub fn schedule() -> Schedule<EconWorld> {
 /// T4's system id: the release schedule runs [`reprice`] there, which adds the money anchor to
 /// [`reprice_rule`].
 const REPRICE: SystemId = SystemId(208);
+
+/// E1's system id: with clearing prices the release schedule finds the month's prices just before it.
+const LABOUR: SystemId = SystemId(202);
 
 /// Systems 201 to 209 (E0 to E4) in their order, on any number type, with T4 by
 /// [`reprice_rule`]. [`schedule`] runs them with T4 by [`reprice`], and [`gradient_tick`] as
@@ -162,10 +196,17 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
     vec![
         def(201, "deliver", |w, ctx| {
             w.advance_kernel();
+            if let Some((_, cohorts)) = &w.pop {
+                let before = w.people.supply.clone();
+                w.people.read(&w.inputs, &w.params.edu_eff, cohorts);
+                let growth = labour_growth(w, &before);
+                w.grow_money(&growth);
+                w.scratch.workforce_growth = growth;
+            }
             drift(w, ctx.tick);
             deliver(w)
         }),
-        def(202, "labour", |w, ctx| {
+        def(LABOUR.0, "labour", |w, ctx| {
             labour(w);
             crate::channels::after_labour(w, ctx.tick)
         }),
@@ -196,10 +237,8 @@ pub fn gradient_tick<T: Real + Send + Sync + 'static>(w: &mut EconWorld<T>, tick
 
 /// Each country's multipliers of A and L0 at `tick` from the initial drift (ADR 0103, S23 and
 /// P153): with fade(t) = 1 - 2^(-t / h), t = tick / 12 years, ln alpha = g_A h / ln 2 fade(t)
-/// (TFP growing at g_A 2^(-t / h)) and ln phi = f fade(t) (the fixed factor F closing its log gap
-/// f at half-life h). F enters VA as F / F0 = phi, and by homogeneity VA(A, F, L) =
-/// VA(A phi, F0, L / phi): the multipliers are [alpha phi, phi]. Ones at tick 0, under S23 off
-/// and for inputs without drifts.
+/// (TFP growing at g_A 2^(-t / h)). Capital does not drift (RFC 0596), so L0's is 1. Ones at tick
+/// 0, under S23 off and for inputs without drifts.
 pub fn drift_factors(inp: &EconInputs, params: &EconParams, tick: u32) -> Vec<[f64; 2]> {
     let c = &inp.countries;
     let n = inp.n_countries();
@@ -210,33 +249,59 @@ pub fn drift_factors(inp: &EconInputs, params: &EconParams, tick: u32) -> Vec<[f
     let fade = 1.0 - libm::exp2(-f64::from(tick) / 12.0 / h);
     (0..n)
         .map(|k| {
-            let ln_phi = c.drift_f[k] * fade;
             let ln_alpha = c.drift_a[k] * h / std::f64::consts::LN_2 * fade;
-            [libm::exp(ln_alpha + ln_phi), libm::exp(ln_phi)]
+            [libm::exp(ln_alpha), 1.0]
         })
         .collect()
 }
 
-/// E0: this tick's drift multipliers into `Scratch::drift`.
+/// E0: this tick's multipliers of A and L0 into `Scratch::drift`: the initial drift's, and on A
+/// public capital's with the fiscal system on (ADR 0977).
 pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     w.scratch.drift = drift_factors(&w.inputs, &w.params, tick);
-    w.scratch.cap = match &w.capital {
-        Some(c) => (0..w.inputs.n_enterprises())
-            .map(|e| c.factor(e, w.inputs.ent_s_l(e)))
-            .collect(),
-        None => Vec::new(),
+    if let Some(g) = &w.fiscal {
+        for (d, k) in w.scratch.drift.iter_mut().zip(&g.public_capital) {
+            d[0] *= k.productivity(g.public_elasticity);
+        }
+    }
+    w.scratch.cap = if w.capital.is_none() && w.firms.is_none() {
+        Vec::new()
+    } else {
+        let (capital, firms) = (w.capital.as_ref(), w.firms.as_ref());
+        (0..w.inputs.n_enterprises())
+            .map(|e| {
+                capital.map_or(1.0, |c| c.factor(e, w.inputs.ent_s_l(e)))
+                    * firms.map_or(1.0, |f| f.factor(e))
+            })
+            .collect()
     };
 }
 
-/// Enterprise `e`'s A and L0 under this tick's drift multipliers; `cap` is its capital factor
-/// (empty with capital off, ADR 0204 link).
-fn tech(inp: &EconInputs, drift: &[[f64; 2]], cap: &[f64], e: usize) -> (f64, f64) {
+/// Each country's output over last month's as its labour supply moves from `before` (ADR 1011):
+/// an enterprise's value added is its wage bill over its labour share, and grows by that share
+/// of its province's labour growth (Solow 1957).
+fn labour_growth<T: Real>(w: &EconWorld<T>, before: &[f64]) -> Vec<f64> {
+    let inp = &*w.inputs;
+    let (mut added, mut more) = (vec![0.0; inp.n_countries()], vec![0.0; inp.n_countries()]);
+    for (e, &i) in inp.enterprises.province.iter().enumerate() {
+        let i = i as usize;
+        let (c, bill) = (inp.country_of(i), w.wage_bill(e));
+        added[c] += bill / inp.ent_s_l(e);
+        more[c] += bill * (w.people.supply[i] / before[i] - 1.0);
+    }
+    let over = |(&x, y): (&f64, f64)| if y > 0.0 { 1.0 + x / y } else { 1.0 };
+    more.iter().zip(added).map(over).collect()
+}
+
+/// Enterprise `e`'s A and L0 under this tick's drift multipliers; `cap` is its factor from
+/// capital and from its firms (empty with both off, ADR 0204, RFC 0590).
+pub(crate) fn tech(inp: &EconInputs, drift: &[[f64; 2]], cap: &[f64], e: usize) -> (f64, f64) {
     let [a, l0] = drift[inp.country_of(inp.enterprises.province[e] as usize)];
     let k = cap.get(e).copied().unwrap_or(1.0);
     (inp.enterprises.a[e] * a * k, inp.enterprises.l0[e] * l0)
 }
 
-fn pay(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountId, amount: i64) {
+pub(crate) fn pay(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountId, amount: i64) {
     if amount != 0 {
         ledger.transfer(flow, from, to, amount);
     }
@@ -265,34 +330,52 @@ fn pay_across(
 /// half to even, so the parts add up to `total` exactly. Without a positive weight the last
 /// part takes everything. The total may be a wide (`i128`) balance; each part is one payment
 /// and must fit `i64`.
-fn split(
+pub(crate) fn split(
     total: impl Into<i128>,
     weights: impl ExactSizeIterator<Item = f64> + Clone,
     out: &mut Vec<i64>,
 ) {
     let total: i128 = total.into();
-    out.clear();
     let n = weights.len();
     let sum: f64 = weights.clone().sum();
-    let (mut cum, mut paid) = (0.0, 0i128);
-    for (j, w) in weights.enumerate() {
-        // Cumulative rounding: each `upto` is monotone in `cum`, so with weights >= 0 every part
-        // is >= 0 and the parts sum to `total` exactly, at any size (#1451).
+    // Cumulative rounding: each `upto` is monotone in `cum`, so with weights >= 0 every part
+    // is >= 0 and the parts sum to `total` exactly, at any size (#1451).
+    let shares = weights.scan(0.0, |cum, w| {
         assert!(w >= 0.0, "split: weight {w} is not a non-negative number");
-        cum += w;
+        *cum += w;
+        Some(if sum > 0.0 { *cum / sum } else { 0.0 })
+    });
+    out.clear();
+    // an f64 holds a total to 2^53 and its parts exactly, and `i64` their sums
+    if let Some(total) = i64::try_from(total)
+        .ok()
+        .filter(|t| t.unsigned_abs() <= 1 << 53)
+    {
+        let (whole, mut paid) = (total as f64, 0);
+        for (j, share) in shares.enumerate() {
+            let upto = if j + 1 == n {
+                total
+            } else {
+                (whole * share).round_ties_even() as i64
+            };
+            out.push(upto - paid);
+            paid = upto;
+        }
+        return;
+    }
+    let mut paid = 0i128;
+    for (j, share) in shares.enumerate() {
         let upto = if j + 1 == n {
             total
-        } else if sum > 0.0 {
+        } else {
             // Above 2^53 `total as f64` can round past `total`; the clamp keeps each part's
             // sign that of `total` and changes nothing below 2^53.
-            let upto = (total as f64 * (cum / sum)).round_ties_even() as i128;
+            let upto = (total as f64 * share).round_ties_even() as i128;
             if total >= 0 {
                 upto.min(total)
             } else {
                 upto.max(total)
             }
-        } else {
-            0
         };
         out.push(
             i64::try_from(upto - paid)
@@ -300,6 +383,25 @@ fn split(
         );
         paid = upto;
     }
+}
+
+/// [`split`] in two.
+fn split_two(total: i64, weights: [f64; 2]) -> [i64; 2] {
+    let [a, b] = weights;
+    assert!(
+        a >= 0.0 && b >= 0.0,
+        "split: weights {a} and {b} are not non-negative numbers"
+    );
+    let sum = a + b;
+    let share = if sum > 0.0 { a / sum } else { 0.0 };
+    let first = (total as f64 * share).round_ties_even() as i64;
+    // above 2^53 `total as f64` can round past `total`
+    let first = if total >= 0 {
+        first.min(total)
+    } else {
+        first.max(total)
+    };
+    [first, total - first]
 }
 
 /// Index of the first largest positive value, if any.

@@ -37,7 +37,12 @@ pub fn calibrate_from(
     let t0 = Instant::now();
     if !inp.trends.is_zero() {
         return Err(
-            "nonzero trends (ADR 0243) need the moving-reference stage 5, not built".into(),
+            "the calibration is the steady state of 2000 and takes no trends (ADR 1012)".into(),
+        );
+    }
+    if inp.crossing.inv_tariff != inp.crossing.inv_duty {
+        return Err(
+            "the calibration is the steady state of 2000 and takes no export tax (ADR 0908)".into(),
         );
     }
     if inp.base_price.data.iter().any(|p| !p.is_finite()) {
@@ -171,7 +176,7 @@ pub fn calibrate_from(
             if !traded[g] {
                 local_price[(p, g)]
             } else if origin(p, g) {
-                (-(log_weight[(p, g)] - top[g]) / theta[g]).exp()
+                libm::exp(-(log_weight[(p, g)] - top[g]) / theta[g])
             } else {
                 0.0
             }

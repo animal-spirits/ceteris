@@ -1,4 +1,3 @@
-#![allow(clippy::disallowed_methods)]
 // offline owner-side estimation: its output is shipped as pack data or reports, never recomputed by a run
 //! Estimation and simulation-based inference over runs, split from `ceteris-calibrate` (#1463):
 //! [`inference`], the spec 15.2 tools (emulators, history matching, ABC, NPE and their

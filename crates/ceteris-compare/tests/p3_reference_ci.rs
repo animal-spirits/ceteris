@@ -86,7 +86,7 @@ fn frictionless_tariff_effect_nests_in_the_reference_on_the_ci_pack() {
         benchmark::world(&dir, &shocks, None).unwrap(),
     ];
     let drift = drift_factors(worlds[0].inputs(), worlds[0].params(), NESTING_TICKS);
-    let solved = Experiment::new(tmp.path(), &dir, &worlds[1].inputs().wedges.tariff)
+    let solved = Experiment::new(tmp.path(), &dir, &worlds[1].inputs().wedges)
         .and_then(|mut e| e.at(&drift))
         .unwrap_or_else(|e| panic!("{e}"));
     let mut out = vec![];
@@ -160,7 +160,7 @@ fn the_reference_solves_at_every_month_read() {
     let shocked = tariff_inputs(&inputs, &[tariff(pair, rate + RISE)]).unwrap();
     let tmp = TempDir::new().unwrap();
     let mut experiment =
-        Experiment::new(tmp.path(), &dir, &shocked.wedges.tariff).unwrap_or_else(|e| panic!("{e}"));
+        Experiment::new(tmp.path(), &dir, &shocked.wedges).unwrap_or_else(|e| panic!("{e}"));
     for month in std::iter::once(SHORT).chain(checkpoints(SHOCK)) {
         let start = std::time::Instant::now();
         let [r0, r1] = experiment
@@ -223,7 +223,7 @@ fn tariff_agrees_with_the_reference_at_the_settled_horizon_on_the_ci_pack() {
     let shocked = tariff_inputs(&inputs, &log).unwrap();
     // ADRs 0594 and 0595: the reference at the drifted fundamentals of the tick read
     let mut experiment =
-        Experiment::new(tmp.path(), &dir, &shocked.wedges.tariff).unwrap_or_else(|e| panic!("{e}"));
+        Experiment::new(tmp.path(), &dir, &shocked.wedges).unwrap_or_else(|e| panic!("{e}"));
     let mut reference_at = |ticks: u32| -> Vec<f64> {
         let [r0, r1] = experiment
             .at(&drift_factors(&inputs, &base.0, ticks))

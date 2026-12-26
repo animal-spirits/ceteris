@@ -1187,11 +1187,11 @@ mod tests {
             let w: [f64; 4] = std::array::from_fn(|i| (0..4).map(|j| m[i][j] * v[j]).sum());
             let norm = w.iter().fold(0.0f64, |a, x| a.max(x.abs()));
             if t >= 4000 {
-                log += norm.ln();
+                log += libm::log(norm);
             }
             v = w.map(|x| x / norm);
         }
-        (log / 4000.0).exp()
+        libm::exp(log / 4000.0)
     }
 
     /// One stored market at given wages is the Storage loop's 4 x 4 map of (x, q, sigma, pi)

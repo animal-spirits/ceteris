@@ -28,7 +28,7 @@ pub struct TradeParams {
     /// as in the authors' replication vector, harmonic means over the HS lines of the good with
     /// BACI 2000 trade weights: agriculture 9.11, crude oil, gas and refined fuels 17.64, coal and
     /// other mining 13.53, food 2.62, light manufacturing 7.46, chemicals and metals 3.00,
-    /// machinery, electronics and vehicles 4.14; grouped into 4 classes within a factor 1.5, each
+    /// machinery, electronics and vehicles 4.14; grouped into 4 classes within a factor 1.5 (good 2 later in a fifth of its own, ADR 0408), each
     /// at the harmonic mean over its lines, to two decimals. The test
     /// `fixture_theta_defaults_follow_the_estimator` (ceteris-pack) keeps these and `theta_class`
     /// equal to the estimator's output.
@@ -46,7 +46,7 @@ pub struct TradeParams {
     /// from 0.05 by owner decision, 2026-10-24, for stability), default 0.05 (owner decision,
     /// 2026-10-24, MIGRATION Task 6: at 0.02 the expectation loop of ADR 0019 breaks V1 for
     /// every gain in the P45 prior). The derived stability region (`specs/trade/SPEC.md`,
-    /// Stability region) bounds it at 0.101 to 0.110 for the theta-16.91 goods, 0.191 to 0.222
+    /// Stability region) bounds it at 0.102 to 0.110 at theta 16.91, 0.165 to 0.189 at theta 9.27, 0.191 to 0.222
     /// at theta 7.68, 0.287 to 0.366 at theta 4.14 and 0.307 to 0.473 at theta 2.91. Growth
     /// factor per tick of a small deviation from the fixture's GE equilibrium between ticks 300
     /// and 600 at the per-good thetas before ADR 0101 (10.57, 5.19, 2.62), kappa2 = 0
@@ -94,8 +94,8 @@ pub struct TradeParams {
     pub expectation_gain: f64,
     /// P05 non-tariff border friction nu per good, ad valorem equivalent (ADRs 0092, 0276): the
     /// default is the prior's start; a calibrated pack carries the values that match the ICIO
-    /// 2000 cross-border share of each friction group, a theta class or, in class 3, a good
-    /// (`ceteris_calibrate::border`), which `EconInputs::trade_params` puts here. Local goods
+    /// 2000 cross-border share of each theta class (ADR 0408,
+    /// `ceteris_calibrate::border`), which `EconInputs::trade_params` puts here. Local goods
     /// never cross a border.
     pub border_nu: Vec<f64>,
     /// P43 ad valorem cost of a day in transit, lambda_g.
@@ -129,7 +129,7 @@ pub struct TradeParams {
     /// 5.82% a year) plus physical storage: 0.009, 0.011, 0.007, 0.0067 (DESIGN 17, P56; weak).
     pub storage_cost: Vec<f64>,
     /// P144 speculation intensity psi_g in months (ADR 0091), 0 by default (storage off); the
-    /// approved values ([`TradeParams::with_storage`]) are 20, 1.0, 3.571, 5.714, derived as
+    /// approved values ([`TradeParams::with_storage`]) are 10.42 (ADR 0732), 1.0, 3.571, 5.714, derived as
     /// lambda s_g / (zeta (k + delta)) from the stock-persistence target lambda = 1 - rho of
     /// Gorton, Hayashi and Rouwenhorst (2013, Table 2); not estimated (DESIGN 17). Good 5's
     /// 5.714 is the source sheet's 40 at zeta 0.5 rescaled to zeta 3.5 (40 x 0.5 / 3.5), where

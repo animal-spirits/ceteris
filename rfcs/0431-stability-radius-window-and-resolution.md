@@ -5,6 +5,7 @@ Date: 2026-12-05
 Design sections: 15.7
 Release: 1.0 (#776, #1013)
 Research: [The stability radius over 120 ticks: what it can resolve](../docs/research/stability-radius-window-2026-12-05.md)
+See also: Mandel and Veetil (2026), [Shock Propagation and Macroeconomic Fluctuations](https://arxiv.org/abs/2603.05367), sellers posting market-clearing prices from local demand, no auctioneer (#1106; trade SPEC, Origin market)
 
 ## Summary
 

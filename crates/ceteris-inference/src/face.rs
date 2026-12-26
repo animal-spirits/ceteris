@@ -29,8 +29,11 @@ pub fn panel(months: &[Month], codes: &[String], first_year: i32) -> Vec<Point> 
     let mut out = Vec::new();
     for (c, code) in codes.iter().enumerate() {
         let a = Annual::of(months, c);
-        let growth =
-            |v: &[f64]| -> Vec<f64> { v.windows(2).map(|w| 100.0 * (w[1] / w[0]).ln()).collect() };
+        let growth = |v: &[f64]| -> Vec<f64> {
+            v.windows(2)
+                .map(|w| 100.0 * libm::log(w[1] / w[0]))
+                .collect()
+        };
         let columns = [
             (SERIES[0], 1, growth(&a.output)),
             (SERIES[1], 1, growth(&a.price)),
@@ -216,6 +219,6 @@ mod tests {
             .filter(|q| q.series == "inflation")
             .map(|q| q.value)
             .collect();
-        assert!((infl[0] - 100.0 * 2f64.ln()).abs() < 1e-12);
+        assert!((infl[0] - 100.0 * libm::log(2f64)).abs() < 1e-12);
     }
 }

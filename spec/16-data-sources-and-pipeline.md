@@ -9,7 +9,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | Natural Earth admin-1 | First-level regions | Provinces | Public domain | Bundle |
 | ETOPO 2022 | Elevation | Terrain, ruggedness | CC0 1.0 | Bundle aggregates |
 | OpenStreetMap | Roads, rail, ports, pipelines | Fetched, no reader yet (#1470); the transport graph is built from Natural Earth and OurAirports (ADR 0007, ADR 0854) | ODbL (share-alike) | Bundle under ODbL |
-| WorldPop / GHSL | Gridded population, built-up area | Pops, urban share | CC BY 4.0 | Bundle aggregates |
+| WorldPop / GHSL | Gridded population; population and Degree of Urbanisation codes of 1995 and 2000 | Pops; settlement classes: `econ_settlement` (ADRs 0994, 0995) | CC BY 4.0 | Bundle aggregates |
 | FAO GAEZ v4 | Crop suitability, yields | Land productivity | Possibly non-commercial | Fetch |
 | OECD ICIO | Input-output, 45 industries, 1995-2022 (2025 edition), 80+ economies | Production, IO structure | OECD open terms | Fetch |
 | CEPII BACI | Bilateral trade, product level | Trade | Open licence | Fetch |
@@ -18,17 +18,17 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | Penn World Table 11 | GDP per person, labour share, price level of domestic absorption (pl_da) | Donor ranking, labour shares, local base prices p_c (ADRs 0282, 0317) | CC BY 4.0 | Bundle |
 | UN World Population Prospects | Fertility, mortality, age structure | Demography | CC BY 3.0 IGO | Bundle extracts |
 | UN World Urbanization Prospects 2025 | Urban share by degree of urbanisation (ADR 0611) | Validation | CC BY 3.0 IGO | Fetch |
-| UN international migrant stock; bilateral flow estimates | Migration | Migration | Varies | Fetch |
+| UN International Migrant Stock 2024; Abel and Cohen's bilateral flow estimates | Migrants by origin and destination in 2000; movers a year from 1995 to 2000 | Migration: `econ_migrants` (ADRs 0986 to 0988, 0991) | CC BY 3.0 IGO; CC BY 4.0 | Bundle |
 | Barro-Lee, Wittgenstein Centre | Education attainment | Pops | Varies | Fetch |
 | ILOSTAT | Labour status | Pops | Open terms | Fetch |
 | National financial accounts; IMF and BIS series | Balance sheets, rates, debt | Finance | Varies | Fetch |
 | Exchange-rate regime classification (Ilzetzki-Reinhart-Rogoff) | De facto regimes | Monetary module | Free for research | Fetch |
 | ISO 4217 current and historic code lists; currency-union records (ECB, BCEAO, BEAC, ECCB) | Currency per country, dated | Currency layer (ADR 0525) | Public facts, curated in `config/currencies.toml` | Bundle |
-| OECD Global Revenue Statistics; Corporate Tax Statistics; Consumption Tax Trends | Revenue by instrument (135 economies; VAT and sales from 5110 with 5112 and 5113 apart, ADR 0904), 2000, else the latest year from 1995 (ADR 0892); statutory corporate and VAT standard rates on 1 January 2000 | Fiscal: `econ_revenue` (ADRs 0883, 0884, 0886, 0892) | CC BY 4.0 (OECD default) | Bundle extracts |
+| OECD Global Revenue Statistics; Corporate Tax Statistics; VAT rates of the 2008 Consumption Tax Trends corrigendum and the European Commission's list (ADR 0981) | Revenue by instrument (135 economies; VAT and sales from 5110 with 5112 and 5113 apart, ADR 0904), 2000, else the latest year from 1995 (ADR 0892); statutory corporate and VAT standard rates on 1 January 2000 | Fiscal: `econ_revenue` (ADRs 0883, 0884, 0886, 0892) | CC BY 4.0 (OECD default) | Bundle extracts |
 | COFOG: Eurostat gov_10a_exp, OECD general government expenditure by function | Primary spending by function, 2000, else the latest year from 1995; groups as each country's share of its division in that window, else a donor's (ADR 0892) | Fiscal: `econ_spending` (ADRs 0887, 0888, 0892) | Reuse with attribution (Eurostat, EU and EFTA rows); CC BY 4.0 (OECD) | Bundle extracts |
 | Schneider, Buehn and Montenegro (2010), World Bank Policy Research Working Paper 5356 | Shadow economy, percent of official GDP, 162 countries, 1999 to 2006 or 2007 | Fiscal: `econ_revenue` informality (ADR 0902) | CC BY 3.0 IGO (Open Knowledge Repository) | Bundle extracts |
 | General government accounts: Eurostat gov_10a_main (D.45r), OECD National Accounts Table 12 (D45) | Rent revenue of general government, 2000, else the latest year from 1995 (ADR 0892) | Fiscal: `econ_revenue` royalties outside the regional editions (ADR 0903) | Reuse with attribution (Eurostat, EU and EFTA rows); CC BY 4.0 (OECD) | Bundle extracts |
-| World Bank fiscal space database; WDI government finance, health (WHO GHED), education (UIS) and military (SIPRI) series | Gross debt end of 1999, primary balance, interest, revenue groups and spending where COFOG is absent | Fiscal: `econ_fiscal`, fallbacks (ADRs 0886, 0888, 0889) | CC BY 4.0 (catalog; WDI series metadata) | Bundle extracts |
+| World Bank fiscal space database; WDI government finance, health (WHO GHED) and education (UIS) series; Global Military Spending Dataset (CC0, ADR 0984) | Gross debt end of 1999, primary balance, interest, revenue groups and spending where COFOG is absent | Fiscal: `econ_fiscal`, fallbacks (ADRs 0886, 0888, 0889) | CC BY 4.0 (catalog; WDI series metadata); CC0 | Bundle extracts |
 | UNU-WIDER GRD; IMF GFS, WEO, HPDD | Revenue, finance and debt | Not read by a pack: non-commercial share-alike (GRD); commercial reuse needs the IMF's permission (ADR 0886) | Restricted | Never bundled |
 | V-Dem, V-Party | Institutions, parties | Politics | CC BY-SA 4.0 | Bundle extracts |
 | ParlGov | Parties, elections, cabinets | Parties | Open (share-alike) | Fetch |
@@ -42,7 +42,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | WHO Global TB Programme estimates (data.who.int) | TB incidence, mortality, treatment coverage, 2000 | Endemic disease (ADR 0744) | CC BY 4.0 | Bundle |
 | UNAIDS estimates (AIDSinfo) | HIV prevalence and treatment coverage | Endemic disease, research packs only (ADR 0743) | Non-commercial; written permission for other use | User fetches; never bundled |
 | World Bank Comparable Returns to Education | Returns to schooling by level, surveys 1970 to 2014 | 2000 skill premium (ADR 0521) | CC BY 4.0 (Data Catalog dataset 0059847, read 2026-12-14) | Bundle (ADR 0745) |
-| WDI pump prices (EP.PMP.SGAS.CD, EP.PMP.DESL.CD), from GIZ International Fuel Prices | Retail gasoline and diesel prices, survey years to 2016 | 2000 fuel excise or subsidy (ADR 0278) | CC BY 4.0 in the series metadata (read 2026-12-14); GIZ itself non-commercial | Bundle from the WDI Database Archives, source 57; GIZ fetch (ADR 0746) |
+| WDI pump prices (EP.PMP.SGAS.CD, EP.PMP.DESL.CD), from GIZ International Fuel Prices | Retail gasoline and diesel prices, survey years to 2016 | 2000 fuel excise or subsidy, with the EIA's use of gasoline and distillate: `econ_energy_wedges` (ADRs 0278, 0999) | CC BY 4.0 in the series metadata (read 2026-12-14); GIZ itself non-commercial | Bundle from the WDI Database Archives, source 57; GIZ fetch (ADR 0746) |
 | Disaster databases (e.g. EM-DAT) | Disaster events | Validation only | Restricted | User fetches; never bundled |
 
 ### 16.1 Pipeline

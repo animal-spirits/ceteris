@@ -1,6 +1,9 @@
 """Tests for board_sync.py. Run: python3 scripts/test_board_sync.py"""
 
+import json
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -180,43 +183,75 @@ def test_project_query_reads_every_field_kind() -> None:
     assert "... on ProjectV2FieldCommon { id name dataType }" in bs.PROJECT_Q
 
 class FlakyGitHub(bs.GitHub):
-    """Answers each POST from a script of responses."""
+    """Answers each send from a script of (status, headers, body), and records the waits."""
 
-    def __init__(self, answers: list[Any]) -> None:
+    def __init__(self, answers: list[tuple[int, dict[str, str], Any]]) -> None:
         super().__init__("t")
         self.answers = answers
-        self.calls = 0
+        self.waits: list[float] = []
 
-    def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
-        self.calls += 1
-        return self.answers.pop(0)
+    def send(self, method: str, path: str, data: bytes | None) -> tuple[int, Any, str]:
+        status, headers, body = self.answers.pop(0)
+        return status, headers, json.dumps(body)
+
+    def run(self, call: Callable[[], Any]) -> Any:
+        real, bs.time.sleep = bs.time.sleep, self.waits.append
+        try:
+            return call()
+        finally:
+            bs.time.sleep = real
 
 
 GENERIC = {"errors": [{"message": "Something went wrong while executing your query."}]}
+LIMITED = {"errors": [{"type": "RATE_LIMITED", "message": "API rate limit exceeded"}]}
 
 
-def no_wait(*args: Any) -> None:
-    return None
-
-
-def test_graphql_retries_githubs_generic_failure() -> None:
-    real, bs.wait = bs.wait, no_wait
+def test_every_kind_of_failure_shares_one_budget() -> None:
+    kinds = [(200, {}, GENERIC), (502, {}, "bad gateway")]
+    gh = FlakyGitHub([kinds[i % 2] for i in range(3)] + [(200, {}, {"data": {"ok": 1}})])
+    assert gh.run(lambda: gh.graphql("q")) == {"ok": 1} and gh.waits == [5, 10, 20]
+    gh = FlakyGitHub([kinds[i % 2] for i in range(100)])
     try:
-        gh = FlakyGitHub([GENERIC, GENERIC, {"data": {"ok": 1}}])
-        assert gh.graphql("q") == {"ok": 1} and gh.calls == 3
-    finally:
-        bs.wait = real
+        gh.run(lambda: gh.graphql("q"))
+    except SystemExit:
+        assert len(gh.answers) == 100 - bs.ATTEMPTS
+    else:
+        raise AssertionError("endless failures passed")
+
+
+def test_a_rate_limit_waits_as_long_as_github_says() -> None:
+    reset = {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(time.time()) + 90)}
+    gh = FlakyGitHub(
+        [(200, {"Retry-After": "7"}, LIMITED), (200, reset, LIMITED), (200, {}, {"data": 1})]
+    )
+    assert gh.run(lambda: gh.graphql("q")) == 1
+    assert gh.waits[0] == 7 and 85 <= gh.waits[1] <= 91
 
 
 def test_graphql_does_not_retry_a_bad_query() -> None:
-    gh = FlakyGitHub([{"errors": [{"type": "INVALID", "message": "Field 'x' doesn't exist"}]}])
+    bad = {"errors": [{"type": "INVALID", "message": "Field 'x' doesn't exist"}]}
+    gh = FlakyGitHub([(200, {}, bad)] * 2)
     try:
-        gh.graphql("q")
+        gh.run(lambda: gh.graphql("q"))
     except SystemExit as err:
         assert "doesn't exist" in str(err)
     else:
         raise AssertionError("a bad query passed")
-    assert gh.calls == 1
+    assert len(gh.answers) == 1
+
+
+def test_a_write_counts_though_the_next_one_fails() -> None:
+    board = object.__new__(bs.Board)
+    gh = FlakyGitHub([(200, {}, {"data": {}}), (404, {}, "gone")])
+    board.gh, board.id, board.writes = gh, "P", 0
+    board.fields = {n: (n, {"Ready": "r", "P1": "1"}) for n in ("Status", "Priority")}
+    want: dict[str, str | None] = {"Status": "Ready", "Priority": "P1"}
+    try:
+        gh.run(lambda: board.apply(5, "PVTI_1", {}, want))
+    except SystemExit:
+        assert board.writes == 1
+    else:
+        raise AssertionError("the failed write passed")
 
 
 def test_items_read_only_the_synced_fields() -> None:
@@ -231,7 +266,7 @@ def test_items_read_only_the_synced_fields() -> None:
     }
     page = {"node": {"items": {"pageInfo": {"hasNextPage": False}, "nodes": [node]}}}
     board = object.__new__(bs.Board)
-    board.gh = FlakyGitHub([{"data": page}])
+    board.gh = FlakyGitHub([(200, {}, {"data": page})])
     board.id = "P"
     assert board.items("o/r") == {
         5: ("PVTI_1", {"state": "OPEN", "Status": "Ready", "Start date": "2026-12-11"})

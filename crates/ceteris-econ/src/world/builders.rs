@@ -2,6 +2,19 @@
 
 use super::*;
 
+impl<T: Real> EconWorld<T> {
+    /// The pay of enterprise `e` at the current wages.
+    pub fn wage_bill(&self, e: usize) -> f64 {
+        let wage = self.wage[self.inputs.enterprises.province[e] as usize].value();
+        match &self.segments {
+            None => wage * self.employment[e].value(),
+            Some(s) => (0..s.n_skills())
+                .map(|k| s.pay(&self.inputs, e, k, wage))
+                .sum(),
+        }
+    }
+}
+
 impl EconWorld {
     /// Builds the kernel, opens the accounts and seeds the initial state: the calibrated
     /// steady state of `EconInputs::steady` (ADR 0089, [`EconWorld::start_steady`]) when the
@@ -101,10 +114,11 @@ impl EconWorld {
             profit: vec![0.0; n_ent],
             consigned: vec![0.0; n_ent],
             anchor_chain: None,
+            people: People::fixed(inp, &params.edu_eff),
             pop: None,
             migration: None,
             settlement: None,
-            wage_grid: None,
+            segments: None,
             monetary: None,
             fiscal: None,
             energy: None,
@@ -112,6 +126,14 @@ impl EconWorld {
             capital: None,
             currencies: None,
             consumption: None,
+            banks: None,
+            firms: None,
+            housing: None,
+            risk: None,
+            forecasts: None,
+            export_prices: None,
+            gradual_refill: false,
+            full_cost: false,
             disease: None,
             demand_base: None,
             events: EventLog::default(),
@@ -203,6 +225,7 @@ impl EconWorld {
         if let Some(p) = &demography.education {
             assert_eq!(p.rate.len(), nc, "one progression row per country");
         }
+        self.people.follow(&cohorts);
         self.pop = Some((demography, cohorts));
         self
     }
@@ -238,11 +261,12 @@ impl EconWorld {
         self
     }
 
-    /// Switches the wage grid (system 225) on; it needs no other section.
-    pub fn with_wage_grid(mut self, grid: WageGrid) -> EconWorld {
-        assert_eq!(grid.n_provinces(), self.inputs.n_provinces());
-        self.wage_grid = Some(grid);
-        self
+    /// Labour supply of province `i` in the units of `employment`.
+    pub fn labour_supply(&self, i: usize) -> f64 {
+        match &self.segments {
+            None => self.people.supply[i],
+            Some(s) => s.labour_supply(i),
+        }
     }
 
     /// Switches monetary policy (system 230) on, one bank per country.
@@ -253,9 +277,11 @@ impl EconWorld {
     }
 
     /// Whether a section that writes the event log is on (RFC 0509): today the monetary
-    /// section with its regime hazards. The snapshot carries the log while this holds.
+    /// section with its regime hazards, the banks, for the runs on them (RFC 0608), and risk appetite (RFC 0620). The snapshot carries the log while this holds.
     pub fn logging(&self) -> bool {
-        self.monetary.as_ref().is_some_and(|m| m.hazards.is_some())
+        self.banks.is_some()
+            || self.risk.is_some()
+            || self.monetary.as_ref().is_some_and(|m| m.hazards.is_some())
     }
 
     /// The event log (spec 4.1): every discrete decision of the run so far, in the order taken.
@@ -317,7 +343,7 @@ impl EconWorld {
         }
         for e in 0..inp.n_enterprises() {
             let i = inp.enterprises.province[e] as usize;
-            money[inp.country_of(i)] += self.wage[i] * self.employment[e];
+            money[inp.country_of(i)] += self.wage_bill(e);
         }
         let surplus = |e: usize| (1.0 - inp.ent_s_l(e)) * inp.enterprises.va0[e];
         let mut pool = vec![0.0; nc];
@@ -352,7 +378,7 @@ impl EconWorld {
     }
 
     /// Switches capital on now (#534) with one asset class: [`EconWorld::capital_orders`] from
-    /// the steady state of ADR 0204 they sustain, with `stages` Erlang stages of mean total time
+    /// the steady state of ADR 0204 they sustain and the goods in stock for it, with `stages` Erlang stages of mean total time
     /// `mean_time` months, depreciation `delta` a month and a permit lag of `permit_lag` months.
     pub fn open_capital(&mut self, stages: usize, mean_time: f64, delta: f64, permit_lag: usize) {
         let (order, mix) = self.capital_orders();
@@ -366,6 +392,27 @@ impl EconWorld {
                 permit_lag,
             }],
         ));
+        self.stock_investment_goods();
+    }
+
+    /// Gives each enterprise the stock of traded goods that E3 has it hold for its investment (RFC 0629), `(COVER + L)`
+    /// months of what its pipelines use, on top of what it holds for its output. Without it the first month's
+    /// orders fill the whole stock at once.
+    fn stock_investment_goods(&mut self) {
+        let (inp, ng) = (&*self.inputs, self.inputs.n_goods());
+        let capital = self.capital.as_ref().expect("capital on");
+        let mut need = vec![0.0; ng];
+        for (e, &i) in inp.enterprises.province.iter().enumerate() {
+            capital.need(e, &mut need);
+            let lead = &self.scratch.lead[i as usize * ng..];
+            for (k, &n) in need.iter().enumerate().take(inp.goods.traded) {
+                if n > 0.0 {
+                    let stock = (crate::systems::COVER + lead[k]) * n;
+                    self.ledger
+                        .create(self.layout.accounts.enterprise[e], k, stock);
+                }
+            }
+        }
     }
 
     /// Switches capital on now (#534) with one pipeline per enterprise and asset class, each
@@ -414,16 +461,16 @@ impl EconWorld {
         self.capital = Some(crate::investment::Capital::steady_state(
             orders, mixes, &schedules,
         ));
+        self.stock_investment_goods();
     }
 
     /// Switches the 7.4 order rule on over capital switched on (RFC 0477): the orders now are
-    /// its references O0, at each class's depreciation and the expectation gain P45.
+    /// its references O0, at each class's depreciation.
     pub fn open_investment_rule(&mut self) {
         let inp = &*self.inputs;
         let country = (0..inp.n_enterprises())
             .map(|e| inp.country_of(inp.enterprises.province[e] as usize) as u32)
             .collect();
-        let gain = self.trade.expectation_gain;
         let c = self.capital.as_mut().expect("capital on");
         let delta: Vec<f64> = c.pipelines[..c.classes].iter().map(|p| p.delta()).collect();
         c.rule = Some(crate::investment_rule::OrderRule::new(
@@ -431,14 +478,21 @@ impl EconWorld {
             country,
             inp.n_countries(),
             &delta,
-            gain,
         ));
     }
 
-    /// Switches the government accounts (system 232) on, one per country. Standing purchases
+    /// Switches the government accounts (system 232) on, one per country; its rates are the
+    /// reference rates of its spending (ADR 0972). Standing purchases
     /// it carries (ADR 0910), none or one per country and good, each at least 0, open the
     /// government buyers as [`EconWorld::set_final_demand`] does.
     pub fn with_fiscal(mut self, government: crate::fiscal::Government) -> EconWorld {
+        self.open_fiscal(government);
+        self
+    }
+
+    /// [`EconWorld::with_fiscal`] in place, for `section.fiscal`.
+    pub(crate) fn open_fiscal(&mut self, mut government: crate::fiscal::Government) {
+        use crate::fiscal::{SEIGNIORAGE, TARIFFS};
         assert_eq!(government.fiscal.len(), self.inputs.n_countries());
         let cells = self.inputs.n_countries() * self.inputs.n_goods();
         let purchases = &government.final_demand;
@@ -460,15 +514,90 @@ impl EconWorld {
                     "fiscal rate, informality or capacity outside [0, 1]"
                 );
             }
+            // ADR 0870: the run measures trade taxes, and the central bank has no income yet
+            for i in [TARIFFS, SEIGNIORAGE] {
+                assert_eq!(
+                    f.instruments[i].rate, 0.0,
+                    "fiscal instrument {i} has no rate"
+                );
+            }
+        }
+        assert!(
+            government.spending_share.len() == government.fiscal.len()
+                && government.interest_rate.len() == government.fiscal.len(),
+            "one set of spending shares and one interest rate per country"
+        );
+        assert!(
+            government.interest_rate.iter().all(|r| r.is_finite()),
+            "fiscal interest rate is not finite"
+        );
+        assert!(
+            government.extractive.is_sorted_by(|a, b| a < b)
+                && government
+                    .extractive
+                    .last()
+                    .is_none_or(|&g| g < self.inputs.n_goods()),
+            "extractive goods out of order or range"
+        );
+        assert_eq!(government.transfer.len(), government.fiscal.len());
+        assert!(
+            government.transfer.iter().all(|&x| x >= 0),
+            "a monthly transfer below 0"
+        );
+        let rates = |f: &crate::fiscal::Fiscal| f.instruments.map(|x| x.rate);
+        government.reference_rate = government.fiscal.iter().map(rates).collect();
+        government.open_public_capital();
+        if let Some(p) = &government.purchases {
+            let n = government.fiscal.len();
+            assert_eq!((p.share.len(), p.taken.len(), p.reserve.len()), (n, n, n));
+            assert_eq!(p.per_head.len(), self.inputs.n_provinces());
         }
         let buys = government.buys();
+        // with the section, as the banks' accounts are, so a world without it keeps its ledger (ADR 1095)
+        government.debt_holders = open_wide_n(&mut self.ledger, government.fiscal.len());
+        if let Some(cur) = &mut self.currencies {
+            cur.of_account.extend(&cur.of_country);
+        }
         self.fiscal = Some(government);
         if buys {
             self.open_government_buyers();
         }
+    }
+
+    /// Opens each country's `debt` in minor units, at least 0, on its government account against its debt holders' (ADR
+    /// 0869), before the first tick with the fiscal system on.
+    pub fn with_debt(mut self, debt: &[i64]) -> EconWorld {
+        self.open_debt(debt);
         self
     }
 
+    /// [`EconWorld::with_debt`] in place.
+    pub(crate) fn open_debt(&mut self, debt: &[i64]) {
+        let holders = &(self.fiscal.as_ref())
+            .expect("a debt needs the fiscal system on first")
+            .debt_holders;
+        assert!(
+            self.scratch.fiscal.opening.is_empty(),
+            "the debt opens before the first tick"
+        );
+        assert_eq!(debt.len(), holders.len(), "one debt per country");
+        for ((&d, &gov), &to) in debt
+            .iter()
+            .zip(&self.layout.accounts.government)
+            .zip(holders)
+        {
+            assert!(d >= 0, "a debt below 0");
+            if d > 0 {
+                self.ledger.transfer(GOV_DEBT, gov, to, d);
+            }
+        }
+    }
+
+    /// What `section.fiscal` had to say of its start: each clamp, published rate left unused and
+    /// trade-tax gap (ADR 0884). Empty on a restored world.
+    pub fn start_notes(&self) -> &[String] {
+        &self.scratch.notes
+    }
     /// Switches the currency layer on (ADR 0228, RFC 0366): `of_country` is each country's
     /// currency index, dense from 0, shared by union members. Every rate stays 1 and nothing
     /// real changes; the currency accounts open after every existing one.
@@ -481,20 +610,171 @@ impl EconWorld {
     pub(crate) fn open_currencies(&mut self, of_country: Vec<u32>) {
         let inp = Arc::clone(&self.inputs);
         assert_eq!(of_country.len(), inp.n_countries());
-        let mut gdp = vec![0.0; inp.n_countries()];
-        for e in 0..inp.n_enterprises() {
-            gdp[inp.country_of(inp.enterprises.province[e] as usize)] += inp.enterprises.va0[e];
-        }
         let countries = self.countries_of_holders();
         self.currencies = Some(crate::currency::Currencies::open(
             &mut self.ledger,
             &self.layout.accounts,
             of_country,
-            &gdp,
+            &inp.base_gdp(),
             &inp.network.gateway_country,
             &countries,
         ));
         self.rebase_price_level();
+    }
+
+    /// Switches firm entry and exit (system 244) on, every cell at its base (`section.entry_exit`). A
+    /// traded manufacturing good's scale elasticity is P221 over its trade elasticity; the others' is 0.
+    pub fn open_entry_exit(&mut self) {
+        let inp = &*self.inputs;
+        let scale = (inp.enterprises.good.iter())
+            .map(|&g| {
+                let g = usize::from(g);
+                if g < inp.goods.traded && inp.goods.group[g] == 1 {
+                    crate::entry_exit::SCALE / self.kernel.theta(g)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let gain = self.trade.expectation_gain;
+        self.firms = Some(crate::entry_exit::Firms::new(
+            scale,
+            gain,
+            inp.n_countries(),
+        ));
+    }
+
+    /// Switches house prices and home building (system 236) on over the order rule, every province at its base
+    /// (`section.housing`, RFC 0611). `services` is the good whose enterprises own the homes: the part of a
+    /// country's orders for their structures that is homes makes home building [`DWELLINGS`] of its GDP, at most all of them.
+    ///
+    /// [`DWELLINGS`]: crate::housing::DWELLINGS
+    pub fn open_housing(&mut self, services: usize) {
+        let inp = &*self.inputs;
+        let c = self.capital.as_ref().expect("capital on");
+        let rule = c.rule.as_ref().expect("the order rule on");
+        let nc = inp.n_countries();
+        let (mut gdp, mut orders) = (vec![0.0; nc], vec![0.0; nc]);
+        for (e, &i) in inp.enterprises.province.iter().enumerate() {
+            let k = inp.country_of(i as usize);
+            gdp[k] += inp.enterprises.va0[e];
+            if usize::from(inp.enterprises.good[e]) == services {
+                orders[k] += rule.reference[e * c.classes];
+            }
+        }
+        let share = (0..inp.n_provinces())
+            .map(|i| {
+                let k = inp.country_of(i);
+                if orders[k] > 0.0 {
+                    (crate::housing::DWELLINGS * gdp[k] / orders[k]).min(1.0)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        self.housing = Some(crate::housing::Housing::new(services, share));
+        self.open_mortgages();
+    }
+
+    /// Switches risk appetite (system 238) on at its average (`section.risk_appetite`, RFC 0620). Its centre is the country
+    /// with the largest value added at the base.
+    pub fn open_risk_appetite(&mut self) {
+        let inp = &*self.inputs;
+        let mut gdp = vec![0.0; inp.n_countries()];
+        for (e, &i) in inp.enterprises.province.iter().enumerate() {
+            gdp[inp.country_of(i as usize)] += inp.enterprises.va0[e];
+        }
+        let centre = (0..gdp.len())
+            .rev()
+            .max_by(|&a, &b| gdp[a].total_cmp(&gdp[b]))
+            .expect("a country");
+        self.risk = Some(crate::risk::Risk::new(centre));
+    }
+
+    /// Opens the mortgages of 2000 in the books of the banks once housing is on too (RFC 0612): a country's go to its
+    /// provinces with pops by base value added. They are the debt that the homes there are carry at the base, and no balance moves.
+    fn open_mortgages(&mut self) {
+        let (Some(banks), Some(_)) = (&mut self.banks, &self.housing) else {
+            return;
+        };
+        let inp = &*self.inputs;
+        let n = inp.n_provinces();
+        let gdp = inp.base_gdp();
+        let mut value = vec![0.0; n];
+        for (&i, &va) in (inp.enterprises.province.iter()).zip(&inp.enterprises.va0) {
+            if !self.layout.pops(i as usize).is_empty() {
+                value[i as usize] += va;
+            }
+        }
+        let mut debt = vec![0i64; n];
+        let mut parts = Vec::new();
+        for (c, book) in banks.books.iter_mut().enumerate() {
+            let Some(book) = book else { continue };
+            let mine: Vec<usize> = (0..n).filter(|&i| inp.country_of(i) == c).collect();
+            let total = i128::from(to_minor(book.mortgage_share * 12.0 * gdp[c]));
+            crate::systems::split(total, mine.iter().map(|&i| value[i]), &mut parts);
+            for (&i, &part) in mine.iter().zip(&parts) {
+                debt[i] = part;
+            }
+            book.open_mortgages(total);
+        }
+        banks.homes = crate::banks::Mortgages {
+            pledged: debt.clone(),
+            debt,
+            fall: vec![0.0; n],
+            ratio: Vec::new(),
+        };
+    }
+
+    /// Opens the banks of every country `start` has 2000 balance sheets for (RFC 0589, `section.banks`).
+    /// A country's loans go to its enterprises by base gross operating surplus, which pays the
+    /// interest. The accounts open empty, so no balance moves.
+    pub fn open_banks(&mut self, start: &[Option<crate::banks::CountryBanks>]) {
+        use crate::banks::{Banks, Book};
+        let inp = Arc::clone(&self.inputs);
+        let nc = inp.n_countries();
+        assert_eq!(start.len(), nc);
+        let country = |e: usize| inp.country_of(inp.enterprises.province[e] as usize);
+        let surplus: Vec<f64> = (0..inp.n_enterprises())
+            .map(|e| inp.enterprises.va0[e] * (1.0 - inp.ent_s_l(e)))
+            .collect();
+        let mut borrowers = vec![Vec::new(); nc];
+        for e in 0..inp.n_enterprises() {
+            borrowers[country(e)].push(e);
+        }
+        let gdp = inp.base_gdp();
+        let mut loans = vec![0i64; inp.n_enterprises()];
+        let mut parts = Vec::new();
+        let books = (start.iter().zip(&borrowers).zip(&gdp))
+            .map(|((start, borrowers), gdp)| {
+                let start = start.as_ref().filter(|_| !borrowers.is_empty())?;
+                assert!(start.is_valid(), "an archetype row out of range");
+                let total = i128::from(to_minor(start.loans * 12.0 * gdp));
+                crate::systems::split(total, borrowers.iter().map(|&e| surplus[e]), &mut parts);
+                for (&e, &part) in borrowers.iter().zip(&parts) {
+                    loans[e] = part;
+                }
+                let mut book = Book::open(start.archetypes, total);
+                book.mortgage_share = start.mortgages;
+                Some(book)
+            })
+            .collect();
+        let account = open_wide_n(&mut self.ledger, nc);
+        if let Some(cur) = &mut self.currencies {
+            cur.of_account.extend(&cur.of_country);
+        }
+        self.banks = Some(Banks {
+            account,
+            books,
+            loans,
+            leverage: Vec::new(),
+            real_rate: Vec::new(),
+            uncovered: Vec::new(),
+            withheld: Vec::new(),
+            squeeze: Vec::new(),
+            homes: crate::banks::Mortgages::default(),
+        });
+        self.open_mortgages();
     }
 
     /// The country of each pop, enterprise and province.
@@ -508,6 +788,13 @@ impl EconWorld {
                 .map(|e| inp.country_of(inp.enterprises.province[e] as usize))
                 .collect(),
             province: (0..inp.n_provinces()).map(|i| inp.country_of(i)).collect(),
+            bank: self
+                .banks
+                .as_ref()
+                .map_or(Vec::new(), |b| b.account.clone()),
+            debt_holders: (self.fiscal.iter())
+                .flat_map(|g| g.debt_holders.iter().copied())
+                .collect(),
         }
     }
 
@@ -604,12 +891,25 @@ impl EconWorld {
         let cur = self.currencies.as_ref().expect("an entry needs currencies");
         let (from, to) = (cur.of_country[country], cur.of_country[host]);
         let (ex, eu) = (cur.e[from as usize], cur.e[to as usize]);
+        let before = self
+            .monetary
+            .clone()
+            .map(|p| (p, crate::systems::observe_areas(self)));
         if ex != eu {
             self.restate_local(country, ex, eu);
         }
         let cur = self.currencies.as_mut().expect("checked");
-        let (x, retired) = cur.enter(&mut self.ledger, &owner, country, host);
+        let (x, retired) = cur.enter(
+            &mut self.ledger,
+            &owner,
+            &self.inputs.base_gdp(),
+            country,
+            host,
+        );
         let u = cur.of_country[country] as usize;
+        if let Some(p) = &mut self.export_prices {
+            p.enter(country, [from, to], |k| cur.e[k as usize] / eu, retired);
+        }
         let bank_u = cur.bank[u] as usize;
         let heir = if retired {
             bank_u
@@ -633,14 +933,9 @@ impl EconWorld {
                     Regime::Follower { anchor } if anchor == country => {
                         Regime::Follower { anchor: heir }
                     }
-                    Regime::HardPeg {
-                        anchor,
-                        fallback,
-                        defence_premium,
-                    } if anchor == country => Regime::HardPeg {
+                    Regime::HardPeg { anchor, fallback } if anchor == country => Regime::HardPeg {
                         anchor: heir,
                         fallback,
-                        defence_premium,
                     },
                     r => r,
                 };
@@ -658,11 +953,24 @@ impl EconWorld {
         let index = self.area_price_index();
         let cur = self.currencies.as_mut().expect("checked");
         for &a in &moved {
-            if index[a].is_finite() {
-                cur.price_level[a] = index[a];
-            }
+            cur.retake_level(a, index[a]);
         }
         crate::systems::retake_money_anchor(self, &moved);
+        if let Some((prior, seen)) = before {
+            let now = crate::systems::observe_areas(self);
+            let cur = self.currencies.as_ref().expect("checked");
+            let policy = self.monetary.as_mut().expect("checked");
+            for (k, &a) in cur.of_country.iter().enumerate() {
+                if moved.contains(&(a as usize)) {
+                    policy.retake(
+                        k,
+                        &prior,
+                        now.level[k] / seen.level[k],
+                        now.output[k] / seen.output[k],
+                    );
+                }
+            }
+        }
     }
 
     /// Endows country `country`'s central bank with `amount` minor units of numeraire money as
@@ -718,6 +1026,7 @@ impl EconWorld {
         cur.fx = Some(crate::currency::Fx {
             gamma,
             decay: 1.0 - libm::exp2(-1.0 / half_life),
+            base: cur.price_level.clone(),
         });
         Ok(())
     }
@@ -1193,6 +1502,7 @@ impl EconWorld {
         self.network_digest = network;
         self.inputs = inputs;
         self.params = params;
+        self.people.weigh(&self.inputs, &self.params.edu_eff);
         self.trade = trade;
     }
 
@@ -1272,7 +1582,7 @@ impl EconWorld<f64> {
             ("demography", self.pop.is_some()),
             ("migration", self.migration.is_some()),
             ("settlement", self.settlement.is_some()),
-            ("wage grid", self.wage_grid.is_some()),
+            ("labour segments", self.segments.is_some()),
             ("monetary policy", self.monetary.is_some()),
             ("fiscal policy", self.fiscal.is_some()),
             ("energy policy", self.energy.is_some()),
@@ -1280,6 +1590,12 @@ impl EconWorld<f64> {
             ("capital", self.capital.is_some()),
             ("currencies", self.currencies.is_some()),
             ("consumption", self.consumption.is_some()),
+            ("banks", self.banks.is_some()),
+            ("firm entry and exit", self.firms.is_some()),
+            ("housing", self.housing.is_some()),
+            ("risk appetite", self.risk.is_some()),
+            ("output target", self.forecasts.is_some()),
+            ("export prices", self.export_prices.is_some()),
             ("disease", self.disease.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
@@ -1326,10 +1642,11 @@ impl EconWorld<f64> {
             profit: c(&self.profit),
             consigned: c(&self.consigned),
             anchor_chain: None,
+            people: self.people.clone(),
             pop: None,
             migration: None,
             settlement: None,
-            wage_grid: None,
+            segments: None,
             monetary: None,
             fiscal: None,
             energy: None,
@@ -1337,6 +1654,14 @@ impl EconWorld<f64> {
             capital: None,
             currencies: None,
             consumption: None,
+            banks: None,
+            firms: None,
+            housing: None,
+            risk: None,
+            forecasts: None,
+            export_prices: None,
+            gradual_refill: false,
+            full_cost: false,
             disease: None,
             demand_base: self.demand_base.clone(),
             events: self.events.clone(),

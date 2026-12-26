@@ -2,8 +2,6 @@
 //! three categories, a CES over goods within each category, and a pop's lognormal income
 //! integrated in closed form through E[y^(1 - eps)]. Vectorized over rows of pops (or draws).
 
-use statrs::function::erf::erf_inv;
-
 use crate::io::Mat;
 
 pub const N_CATEGORIES: usize = 3;
@@ -65,7 +63,27 @@ pub fn fixed_shares(share: &[f64], price: &[f64]) -> Vec<f64> {
         .collect()
 }
 
-/// sqrt(2) Phi^-1((G + 1) / 2) = 2 erfinv(G). Infinite for |G| >= 1 (`io::validate` keeps G in [0, 1)).
+/// The inverse of `erf`, by Newton's method on the pure-Rust one, so that every machine gives the same bits (statrs takes its logarithm from the
+/// platform).
+fn erf_inv(g: f64) -> f64 {
+    if g.is_nan() || g.abs() >= 1.0 {
+        return if g.abs() == 1.0 {
+            f64::INFINITY.copysign(g)
+        } else {
+            f64::NAN
+        };
+    }
+    // Winitzki's approximation, within 0.2%; each step squares the error
+    let (a, l) = (0.147, libm::log(1.0 - g * g));
+    let b = 2.0 / (std::f64::consts::PI * a) + l / 2.0;
+    let mut x = ((b * b - l / a).sqrt() - b).max(0.0).sqrt().copysign(g);
+    for _ in 0..4 {
+        x -= (libm::erf(x) - g) * libm::exp(x * x) * std::f64::consts::PI.sqrt() / 2.0;
+    }
+    x
+}
+
+/// sqrt(2) Phi^-1((G + 1) / 2) = 2 erfinv(G). Infinite at |G| = 1 (`io::validate` keeps G in [0, 1)).
 pub fn lognormal_sigma(gini: &[f64]) -> Vec<f64> {
     gini.iter().map(|&g| 2.0 * erf_inv(g)).collect()
 }
@@ -81,12 +99,12 @@ pub fn within_sigma(gini: &[f64], country: &[usize], people: &[f64], income: &[f
     let (mut mass, mut sum) = (vec![0.0; n_c], vec![0.0; n_c]);
     for k in (0..country.len()).filter(|&k| counted(k)) {
         mass[country[k]] += people[k];
-        sum[country[k]] += people[k] * income[k].ln();
+        sum[country[k]] += people[k] * libm::log(income[k]);
     }
     let mut var = vec![0.0; n_c];
     for k in (0..country.len()).filter(|&k| counted(k)) {
         let c = country[k];
-        var[c] += people[k] * (income[k].ln() - sum[c] / mass[c]).powi(2);
+        var[c] += people[k] * (libm::log(income[k]) - sum[c] / mass[c]).powi(2);
     }
     (0..n_c)
         .map(|c| {
@@ -168,7 +186,8 @@ pub fn invert(
     let eps = p.eps;
     let scale = (0..z.len())
         .map(|r| {
-            z[r] * base_spend[r].powf(eps) * (eps * (1.0 - eps) * sigma[r].powi(2) / 2.0).exp()
+            z[r] * libm::pow(base_spend[r], eps)
+                * libm::exp(eps * (1.0 - eps) * sigma[r].powi(2) / 2.0)
         })
         .collect();
     let n_g = within.cols;
@@ -369,13 +388,13 @@ impl Country<'_> {
                 for g in 0..n_g {
                     let q = self.pops.price[(k, g)];
                     if alpha[g] > 0.0 && q.is_finite() {
-                        term[g] = alpha[g] * q.powf(1.0 - s);
+                        term[g] = alpha[g] * libm::pow(q, 1.0 - s);
                         sum[self.category[g]] += term[g];
                     }
                 }
                 let index = sum.map(|v| {
                     if v > 0.0 {
-                        v.powf(1.0 / (1.0 - s))
+                        libm::pow(v, 1.0 / (1.0 - s))
                     } else {
                         f64::INFINITY
                     }
@@ -395,11 +414,11 @@ impl Country<'_> {
                 let eps = p.eps;
                 Fixed {
                     within,
-                    u: index.map(|i| i.is_finite().then(|| i.powf(1.0 - p.sigma_b))),
+                    u: index.map(|i| i.is_finite().then(|| libm::pow(i, 1.0 - p.sigma_b))),
                     s_d: std::array::from_fn(|j| s_d[(0, j)]),
-                    x: dt[0].powf(p.gamma)
-                        * self.pops.income[k].powf(-eps)
-                        * (-eps * (1.0 - eps) * self.sigma.powi(2) / 2.0).exp(),
+                    x: libm::pow(dt[0], p.gamma)
+                        * libm::pow(self.pops.income[k], -eps)
+                        * libm::exp(-eps * (1.0 - eps) * self.sigma.powi(2) / 2.0),
                 }
             })
             .collect()
@@ -419,8 +438,8 @@ impl Country<'_> {
             }
         }
         let total: f64 = term.iter().sum();
-        let b = (total / mass).powf(1.0 / (1.0 - p.sigma_b));
-        (term.map(|v| v / total), f.x * b.powf(p.eps - p.gamma))
+        let b = libm::pow(total / mass, 1.0 / (1.0 - p.sigma_b));
+        (term.map(|v| v / total), f.x * libm::pow(b, p.eps - p.gamma))
     }
 
     /// lambda, from the binding category's aggregate (its omega 0), and every pop's category
@@ -622,12 +641,12 @@ fn aggregate(weight: &Mat, index: &Mat, sigma: f64) -> (Vec<f64>, Mat) {
         for j in 0..N_CATEGORIES {
             let w = weight[(r, j)];
             if w > 0.0 && index[(r, j)].is_finite() {
-                term[j] = w * index[(r, j)].powf(1.0 - sigma);
+                term[j] = w * libm::pow(index[(r, j)], 1.0 - sigma);
                 mass += w;
             }
             total += term[j];
         }
-        agg.push((total / mass).powf(1.0 / (1.0 - sigma)));
+        agg.push(libm::pow(total / mass, 1.0 / (1.0 - sigma)));
         for j in 0..N_CATEGORIES {
             share[(r, j)] = term[j] / total;
         }
@@ -728,7 +747,7 @@ impl Parts {
         let term = Mat::from_fn(rows, cols, |r, g| {
             let (a, q) = (within_w[(r, g)], price[(r, g)]);
             if a > 0.0 && q.is_finite() {
-                a * q.powf(1.0 - sigma_demand)
+                a * libm::pow(q, 1.0 - sigma_demand)
             } else {
                 0.0
             }
@@ -736,7 +755,7 @@ impl Parts {
         let total = category_sums(&term, category);
         let index = Mat::from_fn(rows, N_CATEGORIES, |r, j| {
             if total[(r, j)] > 0.0 {
-                total[(r, j)].powf(1.0 / (1.0 - sigma_demand))
+                libm::pow(total[(r, j)], 1.0 / (1.0 - sigma_demand))
             } else {
                 f64::INFINITY
             }
@@ -757,9 +776,9 @@ impl Parts {
         let k = (0..rows)
             .map(|r| {
                 w.scale[country[r]]
-                    * (dt[r] / b[r]).powf(p.gamma)
-                    * (income[r] / b[r]).powf(-eps)
-                    * (-eps * (1.0 - eps) * sigma[r].powi(2) / 2.0).exp()
+                    * libm::pow(dt[r] / b[r], p.gamma)
+                    * libm::pow(income[r] / b[r], -eps)
+                    * libm::exp(-eps * (1.0 - eps) * sigma[r].powi(2) / 2.0)
             })
             .collect();
         // No reachable category in B(P): the income-effect bundle is all there is.
@@ -1061,12 +1080,12 @@ mod elasticity_tests {
             elasticities(&w, &country, &price, &income, &sigma, &category, 0.6, &p);
         let step = 1e-5;
         let diff = |up: &Mat, down: &Mat, r: usize, g: usize| {
-            (up[(r, g)] / down[(r, g)]).ln() / (2.0 * step)
+            libm::log(up[(r, g)] / down[(r, g)]) / (2.0 * step)
         };
         let scaled = |f: f64| income.iter().map(|m| m * f).collect::<Vec<f64>>();
         let (up, down) = (
-            shares_at(&price, &scaled(step.exp())),
-            shares_at(&price, &scaled((-step).exp())),
+            shares_at(&price, &scaled(libm::exp(step))),
+            shares_at(&price, &scaled(libm::exp(-step))),
         );
         let mut worst = 0.0f64;
         for r in 0..3 {
@@ -1082,7 +1101,7 @@ mod elasticity_tests {
                 }
                 shares_at(&q, &income)
             };
-            let (up, down) = (at(step.exp()), at((-step).exp()));
+            let (up, down) = (at(libm::exp(step)), at(libm::exp(-step)));
             for r in 0..3 {
                 for g in 0..5 {
                     worst = worst.max((cross[(r, g * 5 + h)] - diff(&up, &down, r, g)).abs());
@@ -1092,5 +1111,30 @@ mod elasticity_tests {
         assert!(worst < 1e-9, "{worst:e}");
         assert!(cross.data.iter().any(|&v| v.abs() > 0.1));
         assert!(money.data.iter().any(|&v| v.abs() > 0.1));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn erf_inv_is_the_inverse_of_erf() {
+        let known = [
+            (0.0, 0.0),
+            (0.1, 0.088_855_990_494_257_69),
+            (0.5, 0.476_936_276_204_469_9),
+            (0.9, 1.163_087_153_676_674_3),
+            (0.99, 1.821_386_367_718_449_8),
+        ];
+        for (g, x) in known {
+            assert!(
+                (erf_inv(g) - x).abs() <= 1e-15 * x.max(1.0) * 4.0,
+                "{g}: {}",
+                erf_inv(g)
+            );
+            assert_eq!(erf_inv(-g), -erf_inv(g));
+        }
+        assert!(erf_inv(1.0).is_infinite() && erf_inv(1.5).is_nan());
     }
 }

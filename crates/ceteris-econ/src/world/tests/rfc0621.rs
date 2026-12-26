@@ -1,0 +1,96 @@
+//! The tests of RFC 0621: enterprises hire for no more than they expect to sell.
+
+use super::rfc0597::{run, world};
+use super::*;
+use crate::sections::switch;
+
+fn open() -> EconWorld {
+    let mut w = world();
+    switch(&mut w, "section.output_target", 1.0).unwrap();
+    w
+}
+
+fn jobs(w: &EconWorld) -> f64 {
+    w.employment.iter().sum()
+}
+
+/// In a world with a central bank output finds its way back: sales that fall short cost jobs first, and idle workers lower
+/// prices until demand returns.
+#[test]
+fn a_slump_ends() {
+    let rule = crate::monetary::Rule {
+        r_star: 0.02,
+        a_pi: 0.5,
+        a_y: 0.5,
+        pi_star: 0.02,
+        lower_bound: 0.0,
+    };
+    let n = world().inputs.n_countries();
+    let mut w = world().with_monetary(crate::monetary::Policy::floating(n, rule));
+    switch(&mut w, "section.consumption", 1.0).unwrap();
+    let mut off = w.clone();
+    switch(&mut w, "section.output_target", 1.0).unwrap();
+    let gap = |w: &EconWorld, off: &EconWorld| {
+        let made = |w: &EconWorld| w.output.iter().sum::<f64>();
+        made(w) / made(off) - 1.0
+    };
+    (w, off) = (run(w, 15), run(off, 15));
+    let slump = gap(&w, &off);
+    // the bank moves a fifth of the way a quarter (RFC 0632), so it takes years
+    (w, off) = (run(w, 33), run(off, 33));
+    let later = gap(&w, &off);
+    assert!((-0.12..-0.01).contains(&slump), "{slump}");
+    assert!(later > 0.4 * slump, "{later} {slump}");
+}
+
+/// A stock of unsold goods costs jobs at once, where without the section only its price moves.
+#[test]
+fn unsold_goods_cost_jobs() {
+    let after = |w: EconWorld| {
+        let calm = run(w, 12);
+        let mut glut = calm.clone();
+        let nt = calm.inputs.goods.traded;
+        let ng = calm.inputs.n_goods();
+        for (i, &market) in calm.layout.accounts.market.iter().enumerate() {
+            for g in 0..nt {
+                let more = 0.2 * calm.markets.inventory[i * ng + g];
+                glut.ledger.create(market, g, more);
+                glut.markets.inventory[i * ng + g] += more;
+            }
+        }
+        jobs(&run(glut, 1)) / jobs(&run(calm, 1)) - 1.0
+    };
+    let (off, on) = (after(world()), after(open()));
+    assert!(off.abs() < 1e-3, "{off}");
+    assert!(on < off - 2e-3, "{on} {off}");
+}
+
+/// The state survives a snapshot.
+#[test]
+fn forecasts_survive_a_snapshot() {
+    let w = run(open(), 2);
+    let (_, back) = round_trip(&w);
+    assert_eq!(back.forecasts, w.forecasts);
+    assert!(!w.forecasts.unwrap().orders.is_empty());
+}
+
+/// The frictionless wage clears without the forecasts, so a frictionless run with the section on is the one with it off.
+#[test]
+fn a_frictionless_run_does_not_read_the_forecasts() {
+    let state = |on: f64| {
+        let mut w = small_frictionless();
+        switch(&mut w, "section.output_target", on).unwrap();
+        let w = run(w, 24);
+        (w.output.clone(), w.markets.price.clone(), w.wage.clone())
+    };
+    assert_eq!(state(1.0), state(0.0));
+}
+
+fn small_frictionless() -> EconWorld {
+    let params = EconParams {
+        frictionless: true,
+        ..EconParams::default()
+    };
+    let inputs = Arc::new(crate::fixture::invest_world());
+    EconWorld::new(inputs, params, TradeParams::default())
+}

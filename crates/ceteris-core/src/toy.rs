@@ -1,7 +1,7 @@
 //! P0 fixture (specs/core/SPEC.md, Toy world): a ring of provinces, each with a
 //! household and a merchant, plus a churning table of firms; one good; a mint issues
-//! the initial money. It exercises every core service and is replaced by the economic
-//! core in P2. Constants are fixture values, not registered parameters.
+//! the initial money. It exercises every core service and stays, beside the economic core
+//! (ceteris-econ), as the core's test world. Constants are fixture values, not registered parameters.
 
 use rayon::prelude::*;
 

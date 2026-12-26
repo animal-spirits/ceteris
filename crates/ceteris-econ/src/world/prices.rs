@@ -102,12 +102,14 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         });
     }
 
-    /// Blends the posted prices into the smoothed origin quantity weights (P53, ADR 0633) and
+    /// Blends the posted prices, in the numeraire at the month's exchange rates, into the smoothed origin quantity weights (P53,
+    /// ADR 0633), so sourcing answers a move of an exchange rate as slowly as one of a price, and
     /// refreshes the prices the origin shares read. A class at rho 1, an inactive market and a price within 1e-12
     /// of its smoothed value read the posted price.
     pub(super) fn advance_smoothing(&mut self) {
         let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
         let cells = self.markets.price.len();
+        let rate = crate::systems::province_rates(&self.currencies, &self.inputs);
         let fresh = self.smooth.len() != cells;
         if fresh {
             self.smooth = vec![T::cst(0.0); cells];
@@ -118,6 +120,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
             if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
                 continue;
             }
+            let p = rate.get(cell / ng).map_or(p, |&e| p * e);
             let (theta, rho) = (self.kernel.theta(g), self.trade.rho_of(g));
             let held = (!fresh).then_some(self.smooth[cell]);
             self.smooth[cell] = next_smoothed_price(p, theta, rho, held);
@@ -129,6 +132,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
     /// current one in logs, for local goods and for inactive markets.
     pub(crate) fn refresh_weight_prices(&mut self) {
         let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
+        let rate = crate::systems::province_rates(&self.currencies, &self.inputs);
         self.weight_price.clear();
         self.weight_price.extend((0..self.smooth.len()).map(|cell| {
             let g = cell % ng;
@@ -136,7 +140,9 @@ impl<T: Real + Send + Sync> EconWorld<T> {
             if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
                 return p;
             }
-            sourcing_weight_price(p, self.kernel.theta(g), self.smooth[cell])
+            let weight = |p| sourcing_weight_price(p, self.kernel.theta(g), self.smooth[cell]);
+            rate.get(cell / ng)
+                .map_or_else(|| weight(p), |&e| weight(p * e) * (1.0 / e))
         }));
     }
 
@@ -219,7 +225,9 @@ impl<T: Real> EconWorld<T> {
     /// rebates), the ledger's tick, this tick's income and the flow record. The release world's
     /// `State::begin_tick` and [`crate::systems::gradient_tick`] both run it.
     pub fn open_tick(&mut self) {
-        self.ledger.track(&[WAGE, DIVIDEND, REBATE]);
+        // the pops hold the first accounts, and only their income is read
+        self.ledger
+            .track(&[WAGE, DIVIDEND, REBATE], self.inputs.n_pops());
         if let Some(from) = self.scratch.money_scaled.take() {
             // a money_scale edit's postings at this tick's boundary are this tick's (ADR 0909)
             self.ledger.begin_tick_carrying(MONEY_SCALE, from);
@@ -227,6 +235,12 @@ impl<T: Real> EconWorld<T> {
             self.ledger.begin_tick();
         }
         self.clear_income();
+        self.scratch.fiscal = FiscalTick::default();
+        if self.fiscal.is_some() {
+            self.scratch.fiscal.opening = (self.layout.accounts.government.iter())
+                .map(|&a| self.ledger.money_wide(a))
+                .collect();
+        }
         self.scratch.flows.advance();
     }
 
@@ -236,19 +250,14 @@ impl<T: Real> EconWorld<T> {
     pub fn world_price_index(&self) -> T {
         let (mut num, mut den) = (T::cst(0.0), 0.0);
         let ng = self.inputs.n_goods();
-        for (c, (&a, &p)) in self
-            .layout
-            .index_weights
-            .iter()
-            .zip(&self.price_index)
-            .enumerate()
-        {
-            if p.is_finite() {
-                // buyer prices are local; the world index is in the numeraire (RFC 0366, D5)
-                let e = self.currencies.as_ref().map_or(1.0, |cur| {
-                    cur.e[cur.of_country[self.inputs.country_of(c / ng)] as usize]
-                });
-                num += T::cst(a) * p * T::cst(e);
+        let cells = self.layout.index_weights.chunks_exact(ng);
+        for (i, (weights, prices)) in cells.zip(self.price_index.chunks_exact(ng)).enumerate() {
+            // buyer prices are local; the world index is in the numeraire (RFC 0366, D5)
+            let e = T::cst(self.currencies.as_ref().map_or(1.0, |cur| {
+                cur.e[cur.of_country[self.inputs.country_of(i)] as usize]
+            }));
+            for (&a, &p) in weights.iter().zip(prices).filter(|(_, p)| p.is_finite()) {
+                num += T::cst(a) * p * e;
                 den += a;
             }
         }
@@ -264,15 +273,10 @@ impl<T: Real> EconWorld<T> {
         let ng = self.inputs.n_goods();
         let n = cur.e.len();
         let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
-        for (c, (&a, &p)) in self
-            .layout
-            .index_weights
-            .iter()
-            .zip(&self.price_index)
-            .enumerate()
-        {
-            if p.is_finite() {
-                let k = cur.of_country[self.inputs.country_of(c / ng)] as usize;
+        let cells = self.layout.index_weights.chunks_exact(ng);
+        for (i, (weights, prices)) in cells.zip(self.price_index.chunks_exact(ng)).enumerate() {
+            let k = cur.of_country[self.inputs.country_of(i)] as usize;
+            for (&a, &p) in weights.iter().zip(prices).filter(|(_, p)| p.is_finite()) {
                 num[k] += a * p.value();
                 den[k] += a;
             }
@@ -373,7 +377,9 @@ impl<T: Real> EconWorld<T> {
         self.price_level = self.world_price_index();
         let index = self.currencies.as_ref().map(|_| self.area_price_index());
         if let (Some(cur), Some(index)) = (self.currencies.as_mut(), index) {
-            keep_observed(&mut cur.price_level, &index);
+            for (a, &i) in index.iter().enumerate() {
+                cur.retake_level(a, i);
+            }
         }
     }
 }

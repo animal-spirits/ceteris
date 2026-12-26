@@ -14,15 +14,21 @@
 //! metals (good 5), which exists in some provinces only: (province, oil) cells without
 //! good 5 are inactive, some of them with oil output.
 
+use std::sync::Arc;
+
 use ceteris_core::rows::Rows;
 use ceteris_trade::goods::p2::N as N_GOODS;
 use ceteris_trade::{BulkLegs, Goods, Leg, Network, TradeParams, Wedges, equal_gateway_mass};
 
+use crate::banks::{CountryBanks, Terms};
+use crate::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
+use crate::fiscal_start::{CountryStart, Revenue};
 use crate::inputs::{
     BankStart, Countries, CurrencyMap, EconInputs, EntData, N_EDU, PopData, ProvinceData,
     TRANSFER_YEARS,
 };
 use crate::params::EconParams;
+use crate::segments::SkillStart;
 
 const MAINLAND: usize = 3;
 const PER_COUNTRY: usize = 8;
@@ -111,9 +117,62 @@ pub const TAYLOR_1993: BankStart = BankStart {
     r_star: 0.02,
     g: 0.02,
     pi_star: 0.02,
+    inflation: 0.02,
     a_pi: 0.5,
     a_y: 0.5,
 };
+
+/// One made-up government, shares of GDP near the OECD averages of 2000, rounded; VAT at a
+/// published 17.5%.
+pub fn made_up_government() -> CountryStart {
+    let mut c = CountryStart {
+        other_revenue: 0.03,
+        spending: [0.07, 0.05, 0.05, 0.07, 0.02, 0.03, 0.0, 0.06],
+        debt: 0.6,
+        interest_rate: 0.05,
+        ..CountryStart::default()
+    };
+    for (i, revenue) in [
+        (PERSONAL_INCOME, 0.08),
+        (PAYROLL, 0.08),
+        (VAT, 0.05),
+        (CORPORATE, 0.03),
+        (EXCISES, 0.03),
+    ] {
+        c.revenue[i] = Revenue {
+            revenue,
+            informality: 0.15,
+            ..Revenue::default()
+        };
+    }
+    c.revenue[VAT].statutory_rate = 0.175;
+    c.revenue[VAT].rate_published = true;
+    c
+}
+
+/// The United States at the start of 2000 (RFC 0589, Data): banks above and below 10 billion dollars of
+/// assets, those below 1 billion with thrifts, and finance companies. Its mortgages are the mean of 2001 to 2005
+/// (Warnock and Warnock 2007, Table 2).
+pub fn united_states_banks() -> CountryBanks {
+    let row = |share, capital, loan_rate, funding_rate, cost_rate| Terms {
+        share,
+        capital,
+        loan_rate,
+        funding_rate,
+        cost_rate,
+    };
+    CountryBanks {
+        loans: 0.16,
+        mortgages: 0.674,
+        archetypes: [
+            row(0.52, 0.1148, 0.082, 0.0446, 0.0091),
+            row(0.10, 0.1281, 0.0848, 0.042, 0.014),
+            row(0.13, 0.1488, 0.0849, 0.0397, 0.0228),
+            Terms::default(),
+            row(0.25, 0.1281, 0.0848, 0.042, 0.014),
+        ],
+    }
+}
 
 /// `inputs` with the pack's monetary tables: each country its own currency where `inputs`
 /// has no currency map, and every currency's bank `bank`.
@@ -125,6 +184,19 @@ pub fn with_banks(mut inputs: EconInputs, bank: BankStart) -> EconInputs {
         periods: Vec::new(),
     });
     inputs.monetary = Some(vec![bank; map.codes.len()]);
+    inputs
+}
+
+/// `inputs` with the pack's skill tables (RFC 0584): graduates earn twice the others in every
+/// country, and take from a tenth of the first good's pay to over half of the last one's.
+pub fn with_skills(mut inputs: EconInputs) -> EconInputs {
+    let (nc, ng) = (inputs.n_countries(), inputs.n_goods());
+    inputs.skills = Some(Arc::new(SkillStart {
+        premium: vec![2.0; nc],
+        pay_share: (0..nc * ng)
+            .map(|x| 0.1 + 0.5 * (x % ng) as f64 / ng as f64)
+            .collect(),
+    }));
     inputs
 }
 
@@ -340,6 +412,12 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
         supply_shock_sigma: None,
         currencies: None,
         monetary: None,
+        fiscal: None,
+        banks: None,
+        energy: None,
+        skills: None,
+        migrants: None,
+        settlement: None,
         population: None,
         fitted: false,
         market_elasticity: None,
@@ -415,11 +493,11 @@ mod tests {
         let w = small_world();
         let k = Kernel::build(&w.network, &w.weight, &w.wedges, &TradeParams::default());
         // the island port has a sea lane to both mainland ports, about 15,000 km: lag 1
-        let row = k.good(4).crossings.row(6);
-        assert_eq!(row.len(), 2);
-        assert!(row.iter().all(|e| e.lag == 1));
+        let crossings = &k.good(4).crossings;
+        assert_eq!(crossings.row(6).len(), 2);
+        assert!(crossings.row(6).all(|j| crossings.at(j).lag == 1));
         // land crossings are short: lag 0
-        assert_eq!(k.good(4).crossings.row(1)[0].lag, 0);
+        assert_eq!(crossings.at(crossings.row(1).start).lag, 0);
     }
 
     #[test]
@@ -443,7 +521,8 @@ mod tests {
         let p = TradeParams::default();
         let k = Kernel::build(&w.network, &w.weight, &w.wedges, &p);
         let coal = 2;
-        for c in k.good(coal).crossings.row(island_port) {
+        let crossings = &k.good(coal).crossings;
+        for c in crossings.row(island_port).map(|j| crossings.at(j)) {
             let tau = 1.0 / (c.inv_loss * (1.0 + p.border_nu_of(coal)));
             assert!(tau < 2.5, "island coal crossing tau {tau}");
         }
@@ -509,7 +588,7 @@ mod tests {
             let (a, b) = (a.good(g), b.good(g));
             assert_eq!(a.domestic.entries, b.domestic.entries);
             assert_eq!(a.access.entries, b.access.entries);
-            for (x, y) in a.crossings.entries.iter().zip(&b.crossings.entries) {
+            for (x, y) in a.crossings.iter().zip(b.crossings.iter()) {
                 if x != y {
                     assert_eq!((g, y.k, y.inv_loss), (UNREACHABLE, 0.0, 0.0));
                     changed += 1;

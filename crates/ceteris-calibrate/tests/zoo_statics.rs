@@ -73,7 +73,7 @@ use ceteris_reference::model::Model;
 use ceteris_reference::{ppml, solve};
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
 use ceteris_trade::{Leg, N_CLASSES, PairDistance, PriceAnchor, TradeParams};
-use zoo::{calibrated, steady_state, steady_with_reference, two_islands};
+use zoo::{calibrated, steady_state, steady_with_reference, two_countries, two_islands};
 
 /// Ticks per run, as the benchmark tests.
 const TICKS: u32 = 1_200;
@@ -106,20 +106,6 @@ fn run_world(inputs: &EconInputs, trade: &TradeParams, shocks: &[Shock]) -> (Out
     let o = benchmark::outcome(w, benchmark::max_dlnp(w, &before), sim.tick());
     benchmark::base_scorable(o.max_dlnp_last).unwrap();
     (o, w.clone())
-}
-
-/// Two identical countries of two provinces, two traded goods and one local, own-good input
-/// share `a` on the traded goods and none on the local good. A billion people per province:
-/// incomes are held in money minor units, which at the builder's million (income 60 a month)
-/// are 1.7e-6 of income, 1.7% of a 1% shock's welfare change. The first run used a million and
-/// missed Z2 at x1.01 by 1.7% and 3.0% (identical countries, incomes one minor unit apart);
-/// the pass numbers did not change.
-fn two_countries(a: f64) -> ToyWorld {
-    ToyWorld::new(2, 2, ToyWorld::goods(3, 2))
-        .population(1e9)
-        .io(0, 0, a)
-        .io(1, 1, a)
-        .io(2, 2, 0.0)
 }
 
 fn border(factor: f64) -> Vec<Shock> {
@@ -651,6 +637,10 @@ fn run_settled(w: EconWorld, edits: &[Edit], ticks: u32, what: &str) -> EconWorl
         if t + LAST == ticks {
             before = sim.world().output.clone();
         }
+        // the households of SIM hold their government's debt as money and save nothing for it (ADR 1099)
+        if let Some(c) = &mut sim.world_mut().consumption {
+            c.saving.fill(0.0);
+        }
         sim.step().unwrap_or_else(|v| panic!("{v}"));
     }
     let w = sim.world().clone();
@@ -717,7 +707,8 @@ fn output_and_final(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
 /// without purchase or tax gives each good's final demand f0 and price p and the wage income
 /// W0 at tick 20; the base run buys `G0_g = 0.05 f0_g p_g` from tick 0 under the income tax
 /// `theta = G0 / W0` with `section.consumption` at its literature start, and the shocked run
-/// sets each purchase to `(1 + s) G0_g` at tick 1. Both are read at tick 1,200 when settled
+/// sets each purchase to `(1 + s) G0_g` at tick 1. Households save nothing for the debt, as in SIM
+/// (RFC 0623 D3). Both are read at tick 1,200 when settled
 /// ([`run_settled`]). RFC 0553's setup, with no tax, revenue paid back and spend-all pops, had
 /// no stationary state and failed (#1711).
 #[test]

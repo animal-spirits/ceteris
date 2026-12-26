@@ -65,7 +65,7 @@ fn pack_matrices_close_every_tick() {
     check("release", world(), ticks);
     let mut w = world();
     // the gate configuration's sections at tick 0, as in the policy-shock baseline
-    for e in &policy_shock::logs(0).0 {
+    for e in &policy_shock::logs(0, policy_shock::Gate::P5a).0 {
         apply_edit(&mut w, e).unwrap();
     }
     check("P5a sections", w, ticks);

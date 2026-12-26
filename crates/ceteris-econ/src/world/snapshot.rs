@@ -44,6 +44,7 @@ fn encode_params(
         drift_half_life,
         critical_inputs,
         fixed_prices,
+        clearing_prices,
     } = params;
     let Pigl {
         sigma_b,
@@ -58,7 +59,9 @@ fn encode_params(
     e.f64s(edu_eff);
     // fixed prices (ADR 0911) beside the frictionless switch only when on, so a run without
     // them keeps its bytes
-    if *fixed_prices {
+    if *clearing_prices {
+        e.bools(&[*frictionless, *fixed_prices, true]);
+    } else if *fixed_prices {
         e.bools(&[*frictionless, true]);
     } else {
         e.bools(&[*frictionless]);
@@ -102,9 +105,10 @@ pub(super) fn decode_params(
     let [sigma_b, phi, gamma, eps] = decode_array(d, "PIGL parameters")?;
     let theta = decode_array(d, "PIGL theta")?;
     let edu_eff = decode_array(d, "education efficiencies")?;
-    let (frictionless, fixed_prices) = match d.bools()?[..] {
-        [f] => (f, false),
-        [f, true] => (f, true),
+    let (frictionless, fixed_prices, clearing_prices) = match d.bools()?[..] {
+        [f] => (f, false, false),
+        [f, true] => (f, true, false),
+        [f, x, true] => (f, x, true),
         ref v => return Err(DecodeError(format!("switch: {} entries, want 1", v.len()))),
     };
     let rationing = match d.u8()? {
@@ -164,6 +168,7 @@ pub(super) fn decode_params(
             critical
         },
         fixed_prices,
+        clearing_prices,
     };
     params.validate().map_err(DecodeError)?;
     Ok(params)
@@ -485,6 +490,7 @@ impl Encode for EconWorld {
         e.f64s(&self.smooth);
         if let Some((demography, cohorts)) = &self.pop {
             demography.encode(cohorts, e);
+            self.people.encode(e);
             if let Some((dis, cov)) = &self.disease {
                 dis.encode(cov, e);
             }
@@ -495,8 +501,8 @@ impl Encode for EconWorld {
                 }
             }
         }
-        if let Some(g) = &self.wage_grid {
-            g.encode(e);
+        if let Some(s) = &self.segments {
+            s.encode(e);
         }
         if let Some(m) = &self.monetary {
             m.encode(e);
@@ -519,11 +525,42 @@ impl Encode for EconWorld {
         if let Some(c) = &self.consumption {
             c.encode(e);
         }
+        if let Some(b) = &self.banks {
+            b.encode(e);
+        }
+        if let Some(f) = &self.firms {
+            f.encode(e);
+        }
+        if let Some(h) = &self.housing {
+            h.encode(e);
+        }
+        if let Some(r) = &self.risk {
+            r.encode(e);
+        }
+        if let Some(f) = &self.forecasts {
+            f.encode(e);
+        }
+        if let Some(x) = &self.export_prices {
+            x.encode(e);
+        }
+        if self.markets.markdowns {
+            e.u32(MARKDOWNS_TAG);
+        }
+        if self.gradual_refill {
+            e.u32(REFILL_TAG);
+        }
+        if self.full_cost {
+            e.u32(FULL_COST_TAG);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {
                 e.f64s(&w.within);
             }
+        }
+        // only between a money scale and the tick that takes its postings over (ADR 0909)
+        if let Some(from) = self.scratch.money_scaled {
+            crate::money_scale::encode_pending(&self.ledger, from, e);
         }
         // last, and only with a logging section on or an event logged, so the bytes of a run
         // with every logging section off are those it had before the log (RFC 0509)
@@ -535,6 +572,12 @@ impl Encode for EconWorld {
 
 /// Tag of the household-weights section a snapshot carries after a demand-shift edit (ADR 0422).
 pub(super) const DEMAND_TAG: u32 = 0x3A6E_6F06;
+/// Marks a world whose sellers mark down excess stock (RFC 0592).
+pub(super) const MARKDOWNS_TAG: u32 = 0x3A6E_6F0C;
+/// Marks gradual refills of local goods on (RFC 0602).
+pub(super) const REFILL_TAG: u32 = 0x3A6E_6F0D;
+/// Marks a world whose sellers ask their full cost when short of goods (RFC 0626).
+pub(super) const FULL_COST_TAG: u32 = 0x3A6E_6F2B;
 
 pub(super) fn expect_len(what: &str, got: usize, want: usize) -> Result<(), DecodeError> {
     if got == want {

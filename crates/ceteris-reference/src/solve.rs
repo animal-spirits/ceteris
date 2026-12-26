@@ -122,7 +122,7 @@ pub fn unpack(x: &[f64], m: &Model, info: Info) -> Equilibrium {
         s.price[(p, g)] * f.home[(p, g)]
     });
     Equilibrium {
-        x: x.to_vec(),
+        x: x[..m.n_prices()].to_vec(),
         price: s.price,
         wage: s.wage,
         employment: s.employment,
@@ -166,6 +166,10 @@ impl<'m, 'a> Jacobian<'m, 'a> {
     pub(crate) fn new(m: &'m Model<'a>, x0: Vec<f64>, f0: Vec<f64>) -> Self {
         let omega = f64::EPSILON.sqrt() * max_abs(&x0).max(1.0) / max_abs(&f0).max(1.0);
         Jacobian { m, x0, f0, omega }
+    }
+
+    pub(crate) fn model(&self) -> &'m Model<'a> {
+        self.m
     }
 
     pub(crate) fn apply(&self, v: &[f64]) -> Result<Vec<f64>, String> {
@@ -230,7 +234,7 @@ pub(crate) fn gmres(
                 h[i + 1] = -sn[i] * h[i] + cs[i] * h[i + 1];
                 h[i] = t;
             }
-            let rr = h[j].hypot(h[j + 1]);
+            let rr = libm::hypot(h[j], h[j + 1]);
             let (c, s) = if rr == 0.0 {
                 (1.0, 0.0)
             } else {
@@ -367,7 +371,7 @@ pub fn tatonnement(
             .zip(model::excess(x, m))
             .map(|(x, e)| x + (TATONNEMENT_STEP * e).clamp(-TATONNEMENT_CLIP, TATONNEMENT_CLIP))
             .collect();
-        let shift = model::evaluate(&y, m, &m.inp.ent_a).index.ln();
+        let shift = libm::log(model::evaluate(&y, m, &m.inp.ent_a).index);
         y.iter().map(|y| y - shift).collect()
     };
     let mut anderson = Anderson::new(ANDERSON_MEMORY);
@@ -569,7 +573,7 @@ mod tests {
                 (0..n)
                     .map(|j| {
                         let diag = if i == j {
-                            10f64.powf(4.0 * i as f64 / (n - 1) as f64)
+                            libm::pow(10f64, 4.0 * i as f64 / (n - 1) as f64)
                         } else {
                             0.0
                         };

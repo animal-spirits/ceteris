@@ -24,11 +24,13 @@ found at each phase gate by channel shutdown and by reading the systems (ADR 008
 
 | Module | Systems | Switch |
 |---|---|---|
-| economy | 201 deliver, 202 labour, 203 produce, 204 demand, 205 source, 206 clear, 207 dispatch, 208 reprice, 209 distribute; 234 investment | always on; capital `section.capital` |
-| demography | 220 demography, 225 wage grid, 227 migration, 229 settlement | `with_population`, `with_wage_grid`, `with_migration`, `with_settlement` |
+| economy | 201 deliver, 202 labour, 203 produce, 204 demand, 205 source, 206 clear, 207 dispatch, 208 reprice, 209 distribute; 225 sectors; 234 investment | always on; capital `section.capital`; labour segments `section.skills`, `section.sector_switching` |
+| demography | 220 demography, 227 migration, 229 settlement | `with_population`, `with_migration`, `with_settlement` |
 | health | disease prevalence, stepped inside 220 | `with_disease` (needs population) |
-| finance | 230 monetary, 231 fx, currencies, expected inflation (updated in 208), 232 fiscal | `section.monetary`, `section.currencies`, `section.fx`, `with_fiscal`; expected inflation always on |
-| energy | 233 energy policy; state energy cells inside 209 | `with_energy_policy`, `with_state_cells` (both need fiscal) |
+| finance | 230 monetary, 231 fx, currencies, expected inflation (updated in 208), 232 fiscal | `section.monetary`, `section.currencies`, `section.fx`, `section.fiscal`; expected inflation always on |
+| risk | 238 risk appetite | `section.risk_appetite` (needs `section.investment_rule`) |
+| housing | 236 housing | `section.housing` (needs `section.investment_rule`) |
+| energy | 233 energy policy; state energy cells inside 209 | `section.energy_policy` (opens fiscal), `with_state_cells` (needs fiscal) |
 | infrastructure | the trade kernel built from the network, distances and wedges (advanced in 201) | always on; `Channel::TradeShares` holds it |
 
 Politics, conflict, climate, water, food and information have no system in the tick, so they have
@@ -39,7 +41,7 @@ no coupling here.
 | # | From → to | Pathway | State | Read in | Switch | Test |
 |---|---|---|---|---|---|---|
 | 1 | economy → finance (230) | domino | `price_index` (E3); employment, drift and capital factor through value added | `systems::price_levels`, `systems::output_and_potential`, `monetary::Policy::step` | `section.monetary` (capital factor with `section.capital`) | `monetary_off_equals_status_quo_and_on_sets_policy_rates` (world.rs); `the_output_gap_is_value_added_over_its_level_at_natural_employment`, `capital_weights_the_output_gap` (systems.rs, component: capital scales output and potential alike, so it moves the gap only by weighting enterprises' labour gaps) |
-| 2 | economy → finance (231) | feedback, with 3 | financier balances from cross-currency payments (`trade_legs`, `pay_across`) | `fx::step` (a peg's position, a float's q) | `section.currencies`, `section.fx` | `matrices_sum_to_zero_across_rows_and_columns_every_tick` (tests/p5_sfc.rs: the peg absorbs); `bop_money_conserved_per_currency` (tests/p5_bop.rs) |
+| 2 | economy → finance (231) | feedback, with 3 | financier balances from cross-currency payments (`trade_legs`, `pay_across`); with monetary policy the price levels of both areas (ADR 1125) | `fx::step` (a peg's position, a float's q, the rate a currency is expected to go back to) | `section.currencies`, `section.fx` | `matrices_sum_to_zero_across_rows_and_columns_every_tick` (tests/p5_sfc.rs: the peg absorbs); `bop_money_conserved_per_currency` (tests/p5_bop.rs); `a_dear_currency_is_expected_back_in_line_with_prices` (tests/p5_fx.rs) |
 | 3 | finance (currencies) → economy | feedback, with 2 | exchange rate `e` | `source_inputs`, `dispatch_gather`, `dispatch_finish`, `transfer`, `world_price_index` | `section.currencies` (e moves with `section.fx`) | `a_dearer_currency_sells_less` (tests/p5_bop.rs: a currency at twice the numeraire sells less from the second tick) |
 | 4 | finance (currency money stock) → economy | feedback | mint balances, base index and money, chain level | `anchor_nominal`, `chained_index` (in 208) | price anchor on; per currency with `section.currencies` | `a_nominal_shock_returns_each_currency_to_its_own_level` (tests/p5_anchor_currency.rs) |
 | 5 | economy → finance (expected inflation) | feedback, with 6 | `price_index` into the area and world index | `EconWorld::update_expectation` (in 208) | always on; per area with `section.currencies` | `expected_inflation_follows_the_world_index` (tests/p2_properties.rs) |
@@ -47,17 +49,30 @@ no coupling here.
 | 7 | finance (230) → finance (expected inflation) | domino | bank regimes (peg and follower anchors) | `area_anchors` in `update_expectation` | `section.monetary`, `section.currencies` | `area_expectations_follow_their_own_index_and_pegs_their_anchor` (world.rs, component) |
 | 8 | economy → finance (232) | feedback, with 9 | wage, employment, employed, pop spending; profit pools (corporate tax in 209) | `systems::fiscal`, `fiscal::Government::step`, `distribute` | `with_fiscal` | `fiscal_off_equals_status_quo_and_on_books_the_government_account` (world.rs) |
 | 9 | finance (232) → economy | feedback, with 8 | pop account balances after TAX, GOV_TRANSFER, GOV_INTEREST | `demand` (pop money) | `with_fiscal` | `fiscal_off_equals_status_quo_and_on_books_the_government_account` (world.rs: pop money and employment differ from the off run) |
-| 10 | energy → economy | feedback, with 11 | wedges in `buyer_index`; TAX and GOV_TRANSFER on buyers' accounts | `labour`, `demand` | `with_energy_policy` | `energy_wedges_book_the_government_account_against_the_fiscal_only_run`, `energy_wedge_is_paid_on_the_units_bought_in_the_country` (world.rs) |
+| 10 | energy → economy | feedback, with 11 | wedges against their base in `buyer_index`; TAX and GOV_TRANSFER on buyers' accounts | `labour`, `demand` | `with_energy_policy` | `energy_wedges_book_the_government_account_against_the_fiscal_only_run`, `energy_wedge_is_paid_on_the_units_bought_in_the_country` (world.rs) |
 | 11 | economy → energy | feedback, with 10 | units bought: dispatch orders, energy drawn at E2, local purchases at T3 | `systems::energy_policy` | `with_energy_policy` | `energy_wedge_is_paid_on_the_units_bought_in_the_country` (world.rs) |
 | 12 | energy → finance (232) | domino | government account balance (the debt) | `systems::fiscal` (interest on the debt) | `with_energy_policy` | `energy_and_state_cells_move_the_debt_through_fiscal_flows` (world.rs) |
 | 13 | economy → energy (state cells) → finance (232) | domino | the state part of an enterprise's payout | `distribute`; the debt read by `systems::fiscal` | `with_state_cells` | `state_cells_post_profits_to_the_government_account_against_the_fiscal_only_run`, `energy_and_state_cells_move_the_debt_through_fiscal_flows` (world.rs) |
 | 14 | economy → demography (227) | domino | wage | `migration::Migration::step` | `with_migration`; `Channel::Wages` holds it | `a_higher_wage_draws_migrants` (world.rs: doubling one province's wage on a held wage path draws persons into it) |
-| 15 | economy → demography (225) | domino | wage | `wagegrid` split | `with_wage_grid` | `wages_differ_by_cell_and_average_to_the_province_wage` (wagegrid.rs, unit) |
+| 15 | demography (220, 223, 227) → economy (labour segments) | domino | each pop's labour force by education, as the supply of each skill | `segments::Segments::read` (E1) | `section.skills` (moves with `section.population`) | `graduates_start_at_their_premium_and_more_of_them_lower_it` (world/tests/rfc0584.rs) |
 | 16 | economy → demography (229) | domino | the person-weighted real wage index sets income, and income the class premium P213; the province wage itself cancels between classes (ADR 0698) | `systems::settlement`, `settlement::Settlement::premia` | `with_settlement` | `a_higher_real_wage_lowers_the_city_share` (world.rs); `a_raise_common_to_every_class_moves_nobody` (settlement.rs, unit) |
 | 17 | health → demography (220) | domino | disease prevalence as excess mortality | `pop::step_with`, `die_with` | `with_disease` | `disease_off_equals_status_quo_and_on_adds_deaths` (world.rs) |
 | 18 | infrastructure → economy | domino | trade kernel and target | `advance_kernel` (201), `source_kernel`, `dispatch_*`, `delivered_prices` | always on | `kernel_rebuilds_after_chokepoint_closure` (tests/p2_acceptance.rs, skips without a built pack); `tariff_edit_moves_crossings_along_the_closed_form` (world.rs) |
 | 19 | edit → finance (currencies, 230) | common stress | a `currency_union.*` edit rewrites currencies, bank regimes and neutral-rate filters | `EconWorld::enter_union` | `section.currencies` (and monetary) | `union_entry_passes_the_regime_to_the_heir` (world.rs) |
 | 20 | finance (230, 232, expected inflation) → economy (234) | domino | the quarter's mean policy rate, the corporate tax rate and expected inflation set the user cost of capital; with profit and capital they set each pipeline's order | `systems::investment_observation`, `investment_rule::OrderRule::step` | `section.investment_rule` (needs `section.capital`; rates with `section.monetary`, tax with `with_fiscal`) | `policy_rate_rise_lowers_orders` (investment_rule.rs, unit); `investment_rule_switches_on_over_capital_and_resumes_mid_quarter` (sections.rs) |
+| 21 | finance (232) → economy | domino | public capital over its reference path multiplies A (ADR 0977) | `systems::drift` (E0) | `with_fiscal`, `section.fiscal`; moves with a `spending.<country>.5` edit | `infrastructure_raises_output_along_the_stock` (world/tests/rfc0577.rs) |
+| 22 | demography (220, 227) → economy | feedback, with 14 and 23 | the cohorts, as each pop's labour force and heads (ADRs 1004, 1005) | `People::read` (E0), then `labour`, `demand`, `distribute`, `systems::fiscal` | `section.population` | `the_workforce_follows_the_cohorts`, `more_people_make_more_at_a_lower_wage` (world.rs) |
+| 23 | economy → demography (223) | feedback, with 22 | income (E4) and education spending (232) per head set the progression response (#1647) | `pop::Drivers::measure` | `section.population`, spending with `section.fiscal` | `education_drivers_take_the_first_year_as_reference_and_spending_needs_fiscal` (world.rs) |
+| 24 | demography (220, 227) → finance | domino | each country's money grows with the output its workforce adds (ADR 1011) | `systems::labour_growth`, `EconWorld::grow_money` (E0) | `section.population` | `growing_countries_stay_within_one_percent_of_the_moving_reference` (ceteris-cli/tests/moving_reference.rs), `money_grows_with_each_countrys_output` (world/tests/rfc0553.rs) |
+| 25 | economy, demography and finance (230, banks) → housing (236) | feedback, with 26 | real value added and people by province; policy rate, banks' premium and expected inflation | `systems::housing` | `section.housing` | `people_and_rates_move_prices` (housing.rs), `dear_homes_are_built` (world/tests/rfc0611.rs) |
+| 26 | housing (236) → economy | feedback, with 25 | homes started over the base | `systems::investment_order` (243) | `section.housing` | `dear_homes_are_built` (world/tests/rfc0611.rs) |
+| 27 | housing (236) → households (E3) | feedback, with 28 | what households borrow or repay as homes change value and as the mortgage rate moves (ADR 1126) | `systems::housing`, `banking::lend_for_homes` | `section.housing` with `section.banks` | `dearer_homes_are_borrowed_against` (world/tests/rfc0612.rs), `dearer_mortgages_are_fewer` (world/tests/rfc0631.rs) |
+| 28 | housing (236) → banks (E4) | feedback, with 27 | how far homes are below the value at which their loans were made; mortgages lost | `banking::settle_banks` | `section.housing` with `section.banks` | `banks_lose_on_homes_worth_less_than_their_loans` (world/tests/rfc0612.rs) |
+| 29 | finance (230, banks) → risk (238) | feedback, with 30 | the centre's policy shock; the premium its banks ask | `systems::risk_appetite` | `section.risk_appetite` | `policy_surprises_at_the_centre_raise_it`, `the_premium_reaches_every_country` (world/tests/rfc0620.rs) |
+| 30 | risk (238) → economy (243), housing (236) and banks (E4) | feedback, with 29 | the month's premium in the cost of capital, mortgage rates and the debt enterprises aim for | `systems::investment_order`, `systems::housing`, `banking::lend_for_investment` | `section.risk_appetite` | `the_premium_reaches_every_country`, `dearer_risk_means_less_debt` (world/tests/rfc0620.rs) |
+| 31 | demography (220) → finance (232) | domino | the month's growth of the workforce, which the run makes itself and interest on public debt therefore leaves in (ADR 1096) | `systems::fiscal` | `section.population` with `section.fiscal` | `the_workforces_growth_is_left_in_the_interest` (world/tests/rfc0622.rs) |
+| 32 | finance (232) → households (E3) | feedback, with 8 | what a government borrows in the month: its country's pops save part of it and spend it as the debt is repaid (ADRs 1097 and 1098) | `systems::save_for_debt` (233), `consumption::Consumption::step` | `section.fiscal` with `section.consumption` | `a_countrys_pops_save_part_of_its_governments_borrowing` (world/tests/rfc0623.rs) |
+| 33 | finance (231 fx) → economy | feedback, with 3 | the posted export prices: what a buyer abroad pays follows the exporter's prices at home and the rate of its own currency by P266 a month, and the rate of the currency that it is priced in at once (ADRs 1103 to 1105) | `export_prices::ExportPrices::step` (201), `source_inputs`, `dispatch_gather` | `section.export_prices` | `a_dearer_currency_reaches_buyers_abroad_over_months` (world/tests/rfc0625.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by
@@ -68,7 +83,7 @@ world.rs).
 
 No open item fails the gate.
 
-Tested only at component or unit level: rows 1 (capital), 6, 7 and 15. Row 18's acceptance test skips without
+Tested only at component or unit level: rows 1 (capital), 6 and 7. Row 18's acceptance test skips without
 a built pack.
 
 ## Designed, not in the tick
@@ -77,10 +92,7 @@ The module SPECs name these couplings; no system implements them yet.
 
 | From → to | Design | State |
 |---|---|---|
-| finance (230) → economy | policy rates feed credit and demand (9.9; #543) | rates reach the economy only through the investment order (row 20); credit and demand do not read them |
-| finance (232) → economy | public capital raises productivity (`specs/money/SPEC.md`, C2) | `PublicCapital` has no reader in the tick |
+| finance (230) → economy | policy rates feed credit and demand (9.9; #543) | rates reach investment orders (row 20), homes and mortgages (rows 25 and 27) and enterprises' debt; what households spend does not read them |
 | finance (232) → health | budget sets coverage (`specs/pop/SPEC.md`) | coverage is fixed at construction |
 | health → economy | disease lowers labour (`Disease::labour_factor`) | not called |
-| demography → economy | the population is E1's labour supply (`specs/pop/SPEC.md`) | E1 reads the pack's labour force |
-| economy → demography (220) | income and education spending update progression ratios (#1293) | not updated from E4 |
-| economy → finance | firm entry, exit and zombies from bank capital (D2) | `entry_exit.rs` not in the tick |
+| economy → finance | firm entry, exit and zombies from bank capital (D2) | system 244 with `section.entry_exit`, off by default (RFC 0590) |

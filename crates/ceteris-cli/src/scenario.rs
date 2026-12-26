@@ -632,12 +632,11 @@ pub(crate) fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, S
     };
     let priors = register_priors();
     if verb == "blame" {
-        let own: Vec<_> = branch_log
-            .iter()
-            .filter(|e| !baseline_log.contains(e))
-            .cloned()
+        let own: Vec<usize> = (0..branch_log.len())
+            .filter(|&i| !baseline_log.contains(&branch_log[i]))
             .collect();
-        return blame(&inputs, &base, &priors, &own, &scenario.seeds, ticks);
+        let edits = (&branch_log[..], &own[..]);
+        return blame(&inputs, &base, &priors, edits, &scenario.seeds, ticks);
     }
     if verb == "explain" {
         // ADR 0606: horizons count from the branch's last edit beyond its baseline, or its fork
@@ -810,13 +809,13 @@ pub(crate) fn ensemble_verb(verb: &str, args: Vec<String>) -> Result<ExitCode, S
     Ok(ExitCode::SUCCESS)
 }
 
-/// `blame`: the edits of a branch beyond its baseline ranked by their leave-one-out effect,
-/// averaged over the seeds, per outcome.
+/// `blame`: the edits at `own` of a branch's log, those beyond its baseline, ranked by their
+/// leave-one-out effect with the whole log in every run, averaged over the seeds, per outcome.
 pub(crate) fn blame(
     inputs: &Arc<ceteris_econ::inputs::EconInputs>,
     base: &(EconParams, ceteris_trade::TradeParams),
     priors: &[ceteris_run::ensemble::ParamPrior],
-    edits: &[ceteris_run::Edit],
+    (edits, own): (&[ceteris_run::Edit], &[usize]),
     seeds: &[u64],
     ticks: u32,
 ) -> Result<ExitCode, String> {
@@ -828,15 +827,15 @@ pub(crate) fn blame(
     };
     let per_seed = seeds
         .iter()
-        .map(|&k| edit_effects(inputs, base, priors, edits, k, ticks, all))
+        .map(|&k| edit_effects(inputs, base, priors, (edits, own), k, ticks, all))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("{e:?}"))?;
     for (o, name) in OUTCOME_NAMES.iter().enumerate() {
-        let mean: Vec<f64> = (0..edits.len())
+        let mean: Vec<f64> = (0..own.len())
             .map(|i| per_seed.iter().map(|m| m[i][o]).sum::<f64>() / per_seed.len() as f64)
             .collect();
         for i in blame(&mean) {
-            let e = &edits[i];
+            let e = &edits[own[i]];
             println!(
                 "{name} {:+.6e} edit {i}: {} {:?} {} = {}",
                 mean[i], e.tick, e.kind, e.target, e.value

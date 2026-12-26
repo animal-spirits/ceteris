@@ -182,15 +182,6 @@ fn proportional(applications: &[u64], w: &[f64], room: u64) -> Vec<f64> {
     exact
 }
 
-/// Largest-remainder rounding of `exact` to integers summing to `round(sum)`; ties to the
-/// lowest index, no entry above its cap.
-pub(crate) fn hamilton(exact: &[f64], cap: &[u64]) -> Vec<u64> {
-    let mut out = vec![0; exact.len()];
-    let mut order = vec![0; exact.len()];
-    crate::pop::hamilton_into(exact, cap, &mut out, &mut order);
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

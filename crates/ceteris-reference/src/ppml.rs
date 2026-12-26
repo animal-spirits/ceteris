@@ -211,7 +211,7 @@ fn deviance(y: &[f64], mu: &[f64]) -> f64 {
         .iter()
         .zip(mu)
         .map(|(&y, &mu)| {
-            let ylogy = if y > 0.0 { y * (y / mu).ln() } else { 0.0 };
+            let ylogy = if y > 0.0 { y * libm::log(y / mu) } else { 0.0 };
             ylogy - (y - mu)
         })
         .collect();
@@ -339,7 +339,7 @@ fn irls(y: &[f64], x: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), PpmlError> {
     let n = y.len();
     let my = mean(y);
     let mut mu: Vec<f64> = y.iter().map(|y| (y + my) / 2.0).collect();
-    let mut eta: Vec<f64> = mu.iter().map(|m| m.ln()).collect();
+    let mut eta: Vec<f64> = mu.iter().map(|m| libm::log(*m)).collect();
     let mut beta = vec![0.0; x.len()];
     let mut dev = deviance(y, &mu);
     for iter in 0..MAX_ITER {
@@ -362,7 +362,7 @@ fn irls(y: &[f64], x: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), PpmlError> {
                 .into_iter()
                 .map(|e| e.clamp(-50.0, 50.0))
                 .collect();
-            let mu_c: Vec<f64> = eta_c.iter().map(|e| e.exp()).collect();
+            let mu_c: Vec<f64> = eta_c.iter().map(|e| libm::exp(*e)).collect();
             let dev_c = deviance(y, &mu_c);
             ((cand, eta_c, mu_c), dev_c)
         })?;
@@ -643,7 +643,7 @@ pub fn distance_elasticity(
             if dw.is_finite() && dw > 0.0 && c.is_finite() {
                 o_idx.push(o);
                 d_idx.push(d);
-                dist.push(dw.ln());
+                dist.push(libm::log(dw));
                 contig.push(c);
             } else {
                 n_dropped += 1;
@@ -685,8 +685,8 @@ pub fn trade_elasticity(
     tariff: &[f64],
     distance: &[f64],
 ) -> Result<TradeElasticity, PpmlError> {
-    let ln_tariff: Vec<f64> = tariff.iter().map(|t| t.ln_1p()).collect();
-    let ln_dist: Vec<f64> = distance.iter().map(|d| d.ln()).collect();
+    let ln_tariff: Vec<f64> = tariff.iter().map(|t| libm::log1p(*t)).collect();
+    let ln_dist: Vec<f64> = distance.iter().map(|d| libm::log(*d)).collect();
     let r = fit_robust(
         flows,
         exporter,
@@ -965,7 +965,7 @@ pub fn hdfe(
 
     let my = mean(&y);
     let mut mu: Vec<f64> = y.iter().map(|y| (y + my) / 2.0).collect();
-    let mut eta: Vec<f64> = mu.iter().map(|m| m.ln()).collect();
+    let mut eta: Vec<f64> = mu.iter().map(|m| libm::log(*m)).collect();
     let mut dev = deviance(&y, &mu);
     let mut beta = Vec::new();
     let mut converged = false;
@@ -987,7 +987,7 @@ pub fn hdfe(
         eta = (0..n)
             .map(|i| (z[i] - (zt[i] - fitted[i])).clamp(-700.0, 700.0))
             .collect();
-        mu = eta.iter().map(|e| e.exp()).collect();
+        mu = eta.iter().map(|e| libm::exp(*e)).collect();
         let dev_new = deviance(&y, &mu);
         converged = (dev - dev_new).abs() <= TOL * (dev_new.abs() + 0.1);
         dev = dev_new;
@@ -1054,7 +1054,7 @@ pub fn class_tariff_fit(
     clustered: bool,
 ) -> Result<Fit, PpmlError> {
     let code = |a: usize, b: usize| ((a as i64) << 32) | b as i64;
-    let ln_tariff: Vec<f64> = tariff.iter().map(|t| t.ln_1p()).collect();
+    let ln_tariff: Vec<f64> = tariff.iter().map(|t| libm::log1p(*t)).collect();
     let mut regressors: Vec<(&str, &[f64])> = vec![("ln_tariff", &ln_tariff)];
     regressors.extend_from_slice(controls);
     let fe_e: Vec<i64> = rows.iter().map(|&(e, _, k)| code(e, k)).collect();
@@ -1127,7 +1127,7 @@ mod tests {
                 let dist = 1.0 + (a as f64 - b as f64).abs() + 0.3 * ((a * b) % 3) as f64;
                 e.push(a);
                 i.push(b);
-                d.push(dist.ln());
+                d.push(libm::log(dist));
                 y.push((a + 1) as f64 * (b + 1) as f64 / dist);
             }
         }

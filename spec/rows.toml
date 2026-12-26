@@ -146,7 +146,7 @@ status = "accepted"
 rows = "0024"
 topic = "[Ensemble lanes](../rfcs/0024-ensemble-lanes.md)"
 sections = "4.5, 14.1, 14.4, 15.2, 19.4"
-status = "proposed"
+status = "superseded"
 
 [[entry]]
 rows = "0025"
@@ -261,7 +261,7 @@ rows = "0042"
 topic = "[Public capital and fiscal dynamics](../rfcs/0042-public-capital-and-fiscal-dynamics.md)"
 sections = "5.5, 7.2, 9.4, 9.6, 15.4"
 status = "accepted"
-status_by = "RFC 0337 D3"
+status_by = "RFC 0337 D3, RFC 0577 D1, RFC 0577 D2"
 
 [[entry]]
 rows = "0043"
@@ -646,7 +646,7 @@ rows = "0103"
 topic = "[Initial drift: 2000 is not a rest point](../rfcs/0103-initial-drift-off-steady-state.md)"
 sections = "3.3, 7.5, 15.1, 15.4"
 status = "accepted"
-status_by = "RFC 0312 D1"
+status_by = "RFC 0596 D1"
 
 [[entry]]
 rows = "0104"
@@ -3009,7 +3009,8 @@ status = "accepted"
 rows = "0509"
 topic = "[P148 is held at the 3 months of ADR 0112's ruling: no P2 moment identifies it, and its target, time from persistent losses to default, waits for firm exit and credit (#906)](../rfcs/0407-write-off-threshold-identification.md)"
 sections = "17.1"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0604 D1"
 
 [[entry]]
 rows = "0510"
@@ -3814,7 +3815,7 @@ status = "accepted"
 rows = "0643"
 topic = "[Labour's wage floor z w0 P / P0 stays on the market index while its base P0 holds no fuel wedge; it moves to purchasers' prices, P and P0 both, when the 2000 wedges enter the base (#631)](../rfcs/0461-energy-wedge-destination-basis.md)"
 sections = "7.7"
-status = "accepted"
+status = "superseded"
 
 [[entry]]
 rows = "0644"
@@ -4013,6 +4014,7 @@ rows = "0676"
 topic = "[A currency's bank is fixed when the layer opens and kept at entry; the entrant's bank leaves policy](../rfcs/0472-currency-union-entries-as-replay-events.md)"
 sections = "9.2, 14.2"
 status = "accepted"
+status_by = "RFC 0571 D1"
 
 [[entry]]
 rows = "0677"
@@ -4111,6 +4113,7 @@ rows = "0692"
 topic = "[Returns and output are expected adaptively at the currency area's gain P45 taken to a quarterly step; expected capital-goods inflation is the area's](../rfcs/0477-quarterly-investment-rule.md)"
 sections = "7.4"
 status = "accepted"
+status_by = "RFC 0598 D1"
 
 [[entry]]
 rows = "0693"
@@ -5263,6 +5266,7 @@ rows = "0882"
 topic = "[Before the origin a run's 1999Q4 mean price level is January 2000's times exp(-pi*/6), so a steady path at pi* gives 2000Q1 inflation pi*, and 1999's inflation is pi* in the lags and the four-quarter averages; the band test takes every pre-origin value from the workbook's input series and only state and covariance from a run's start; the replication test reads the workbook's full input series (#1660)](../rfcs/0544-hlw-restart-and-pre-origin-values.md)"
 sections = "9.3, 15.4"
 status = "accepted"
+status_by = "RFC 0573 D1"
 
 [[entry]]
 rows = "0883"
@@ -5532,7 +5536,8 @@ status = "accepted"
 rows = "0924"
 topic = "[The reference's continuation reads a cell with less than a hundredth of its base employment as price against the marginal cost of the output demanded, ln(MC(D) / p), in place of ln(D / Q): the same root, smooth where supply stops below sigma_FL = 1; a point is accepted only when ln(D / Q) meets the tolerance in every market (extends ADR 0565)](../rfcs/0559-reference-near-the-shutdown-edge.md)"
 sections = "19"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0593 D1"
 
 [[entry]]
 rows = "0925"
@@ -5785,4 +5790,964 @@ status = "accepted"
 rows = "1036"
 topic = "[econ_cohorts are WPP's persons of 1 January 2000 by country, sex and band, the day a run starts, in place of those of 1 July 2000; persons that a calendar year's rates are per stay those of 1 July; amends ADR 0717 (#1695, #1703)](../rfcs/0594-cohorts-of-1-january.md)"
 sections = "6.1, 16"
+
+[[entry]]
+rows = "0965"
+topic = "[A shared currency's rate is set by the bank of its largest country by base nominal GDP, the lowest index on a tie, in place of its first by index; when that country enters another currency the largest left takes over; a rate shock on a country whose bank follows another's is refused (#1433)](../rfcs/0571-a-shared-currencys-bank.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "0966"
+topic = "[A bank reads its currency area's price level, output and potential, not one country's; a union entry rescales its remembered levels to the new membership (#1433)](../rfcs/0571-a-shared-currencys-bank.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "0967"
+topic = "[The local chain caps labour at the targets and is not read again after labour supply rations them: E2 caps output by it, and the labour it leaves idle needs empty local stocks to exist (1.6% of the fixture's at most) (#1719)](../rfcs/0572-idle-labour-and-money-splits.md)"
+sections = "7.3"
+status = "accepted"
+
+[[entry]]
+rows = "0968"
+topic = "[Every money split is exact, its parts adding up to the total: cumulative shares rounded half to even, ONE_OFF, gateway payments and the export-tax leg included, and largest remainder where a part may not exceed its weight and for the government purchase over provinces (#1720, #1721)](../rfcs/0572-idle-labour-and-money-splits.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0969"
+topic = "[Before the origin the neutral-rate filter reads output on the bank's own trend, g0/6 below January 2000 in 1999Q4 and g0/4 less in each quarter before, at a zero gap, as ADR 0882 does for prices; at the base it read a slump of g0/6 and lowered r* by 0.05 to 0.2 pp for years (amends ADR 0882) (#1314)](../rfcs/0573-hlw-output-before-origin.md)"
+sections = "9.3"
+status = "accepted"
+
+[[entry]]
+rows = "0970"
+topic = "[Royalties are paid on the sales of every good that holds a division of ISIC section B, goods 1 (crude, gas and refined fuels) and 2 (coal and other mining) of the ten, listed in the fiscal state; the rate matches each country's 2000 revenue on that base (#1657)](../rfcs/0574-royalty-goods.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0971"
+topic = "[The fiscal Policy edits tax_rate.<country>.<instrument> (0 to 1, not trade taxes or seigniorage), spending.<country>.<category> (a share of revenue, at least 0, not energy subsidies) and transfer.<country> (model money per person a month, at least 0) are set only, stand until set again and need the fiscal system (#1651)](../rfcs/0575-fiscal-edit-targets.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "0972"
+topic = "[Spending reads the tick's revenue at each instrument's reference rate, the rate the run started with, so a tax-rate edit moves the deficit and not spending (Romer and Romer 2009); trade taxes count as collected (#1651)](../rfcs/0575-fiscal-edit-targets.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0973"
+topic = "[A monthly transfer is paid by system 232 under GOV_TRANSFER on top of the spending shares, split by population and read by the consumption rule as income that goes on; it and the standing purchases convert when the country enters a currency union (#1651)](../rfcs/0575-fiscal-edit-targets.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0974"
+topic = "[A country without its own collection efficiency takes its donor's from the run: the World Bank region is econ_countries' (empty for the subset's rest of world, which looks among all countries), and GDP per person is the run's base GDP over its base population, the first in pack order on a tie (completes ADR 0884) (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0975"
+topic = "[section.fiscal reads the tick-0 bases from the first tick of a copy of the world with every rate at zero, sets the royalties, runs it again and inverts the other instruments on the second copy's bases, so each meets its 2000 revenue to the minor unit (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0976"
+topic = "[section.fiscal goes on last: a section switched on after it, which would move the bases its rates were set on, is refused with a message to put it before (#1651)](../rfcs/0576-section-fiscal.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "0977"
+topic = "[Public capital is measured against the path it would have had at the infrastructure share the run started with: a ratio k from 1, k' = k + (P217 / 12)(x - k) with x the share over its start, multiplying productivity by k^P173; the 2000 level and a constant efficiency cancel, a run without an edit is unchanged, and an edit from a zero share is refused (amends ADR 0042) (#1775)](../rfcs/0577-public-capital.md)"
+sections = "7.2, 9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0978"
+topic = "[P173 is 0.106 for all public capital, the mean of 578 estimates in 68 studies (Bom and Ligthart 2014), one type; band 0.083 to 0.122 (amends ADR 0042) (#1775)](../rfcs/0577-public-capital.md)"
+sections = "9.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "0979"
+topic = "[P217, public capital's yearly speed, is 0.07: government capital's 2000 depreciation in high-income economies (IMF 2021) plus 3% trend growth (#1775)](../rfcs/0577-public-capital.md)"
+sections = "9.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "0980"
+topic = "[Fiscal years go on calendar years by weighting each source's published ratios to GDP, never levels, since the ratios already divide by the same fiscal year's GDP; each source's reporters and labels are read once into fiscal_years.toml, and the build cannot check notes the downloads do not carry (amends ADR 0907) (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0981"
+topic = "[VAT standard rates in force on 1 January 2000 are curated in vat_rates_2000.toml from the OECD's 2008 corrigendum and the European Commission's list; a country in neither has no published rate (amends ADR 0886) (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0982"
+topic = "[Total revenue is general government's from Eurostat, else the OECD accounts scaled to Revenue Statistics' taxes, else its taxes plus the regional or WDI non-tax revenue, else WDI's or a donor's; unallocated income taxes (1300) follow the country's own split of 1100 to 1200, else a donor's (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0983"
+topic = "[The three fiscal tables are in a pack only when every source is cached and the origin has its VAT rates, all or none; section.fiscal refuses a pack without them (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0984"
+topic = "[Defence where COFOG is absent is the Global Military Spending Dataset's burden (CC0), not WDI's series, whose terms are SIPRI's and bar commercial use (amends ADR 0888) (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0985"
+topic = "[Gross interest is general government's own COFOG 01.7 before WDI's, and a donor's royalty ratio is to value added of oil, gas and refined fuels and of coal and other mining, the goods that pay royalties (amends ADRs 0886 and 0889) (#1776)](../rfcs/0578-building-the-fiscal-tables.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "0986"
+topic = "[A country's yearly admissions come from Abel and Cohen's bilateral flow estimates (pseudo-Bayesian closed demographic accounting, CC BY 4.0), a five-year period's movers over five, not from differences of the UN's migrant stocks, which are net and can be negative (amends ADR 0109) (#1778)](../rfcs/0579-migrants-table.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0987"
+topic = "[The migrant stock is that of the last fifth year up to the origin and the flow that of the five years before it, 1995 to 2000 for 2000, never the years after the origin (amends ADR 0109) (#1778)](../rfcs/0579-migrants-table.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0988"
+topic = "[One table, econ_migrants, holds stock and yearly flow by origin and destination; Q_d is a destination's sum, pairs inside one pack country or inside the CI subset's rest of world are dropped, and a destination without estimates admits at its donor's rate per resident, flagged; written only where both files are cached (#1778)](../rfcs/0579-migrants-table.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0989"
+topic = "[section.migration inverts its costs and starting values in closed form at the switch, so the first month moves the persons econ_migrants counts and values hold still while wages do; the distance and border cost form is deleted (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0990"
+topic = "[Migration discounts at 0.99^(1/3) a month and P16 is 102.0, at which yearly flows answer last year's income with the 0.76 of Ortega and Peri (2013), not the 16.1 of US interstate moves, whose long-run response is 18.5; everybody reconsiders each month (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5, 17"
+status = "accepted"
+
+[[entry]]
+rows = "0991"
+topic = "[Moves inside a country are econ_migrants rows with it at both ends: Courgeau's k ln(n^2) from the census shares of 19 countries (Bell and Muhidin 2009), a donor's k elsewhere, flagged; province pairs share them by both populations over distance to the 1.35 (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0992"
+topic = "[A province considers the 40 strongest destinations of its own country, its country's 24 largest destination countries and every destination's 3 largest origins; country flows are spread over both ends by persons, matched along the province order (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0993"
+topic = "[No country starts with an admission cap, because the inverted costs already hold the policies of the time; P17 and P170 act only under a cap and start at zero, and the diaspora weight is the origin's share of the destination's migrants (amends ADRs 0109 and 0988) (#730)](../rfcs/0580-switching-migration-on.md)"
+sections = "6.5, 10.6"
+status = "accepted"
+
+[[entry]]
+rows = "0994"
+topic = "[Settlement classes are the Degree of Urbanisation of GHS-SMOD R2023A over GHS-POP R2023A on one 30 arc second grid: code 30 is city, 21 to 23 town, the rest rural (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0995"
+topic = "[econ_settlement holds each province's persons by class: the pack's population in the layers' shares at the origin and in those of five years before; written where the four layers are cached, summed over the CI subset's rest of world (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "0996"
+topic = "[The first months carry on the class change of the five years before the origin: a class that lost share goes on at the same monthly rate, and the classes that gained take it in proportion to their gains; an empty class stays empty (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0997"
+topic = "[Each country has one settlement moving cost, inverted on the yearly share of its people of towns and cities who return to the country by region (0.59, 0.64, 1.4 and 3.4%), and the class choice has nu = 1 / 0.76 on the month's wage (amends ADR 0704) (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5"
+status = "accepted"
+
+[[entry]]
+rows = "0998"
+topic = "[P167 is 0.03 with housing at the start equal to its persons, from the costs of French cities (Combes, Duranton and Gobillon 2019), and slums stay off until the pack has housing (amends ADR 0704) (#732)](../rfcs/0581-switching-settlement-on.md)"
+sections = "6.5, 17"
+status = "accepted"
+
+[[entry]]
+rows = "0999"
+topic = "[econ_energy_wedges holds each country's fuel taxes less fuel subsidies in 2000 over GDP: World Bank pump prices of gasoline and diesel less VAT less GTZ's untaxed prices, times the EIA's litres used; a donor's ratio where a price or the use is missing (#629)](../rfcs/0582-switching-fuel-taxes-on.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1000"
+topic = "[A country that sold fuel below its untaxed price in 2000 starts at a wedge of 0 and the table keeps the ratio: no account of 2000 shows the gap, and the base prices are the low ones (#629)](../rfcs/0582-switching-fuel-taxes-on.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1001"
+topic = "[Buyers answer p0 (p + t) / (p0 + t0), t0 the wedge they paid at the base, so switching the 2000 wedges on moves no choice and only a change from them does; the wedge is still paid in full (amends ADR 0640) (#629)](../rfcs/0582-switching-fuel-taxes-on.md)"
+sections = "8.6, 9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1002"
+topic = "[Labour's wage floor reads the buyer price, whose base holds the 2000 wedges as P0 does (supersedes ADR 0643) (#1216)](../rfcs/0582-switching-fuel-taxes-on.md)"
+sections = "8.7"
+status = "accepted"
+
+[[entry]]
+rows = "1003"
+topic = "[section.energy_policy opens the fiscal system with the fuel wedges, each country's 2000 fuel tax over the fuel its buyers take in the first tick; the excises meet what is left of their receipts, and fuel taxes above all excises are held to them (amends ADRs 0884 and 0894) (#629)](../rfcs/0582-switching-fuel-taxes-on.md)"
+sections = "9.6, 14"
+status = "accepted"
+
+[[entry]]
+rows = "1004"
+topic = "[With population on, a pop's labour force is the pack's times its persons aged 15 to 64 now over those at the switch, read at the start of every month, so its participation rate of 2000 holds (#1293)](../rfcs/0583-workforce-from-the-cohorts.md)"
+sections = "4.4, 6.3, 8.7"
+status = "accepted"
+
+[[entry]]
+rows = "1005"
+topic = "[A pop's heads move with its adults and a province's with all its persons; spending per person, transfers, the rebate and one-off payments read them, while shares in profits stay the owners' of 2000 (#1293)](../rfcs/0583-workforce-from-the-cohorts.md)"
+sections = "4.4, 6.3, 8.6"
+status = "accepted"
+
+[[entry]]
+rows = "1006"
+topic = "[Potential output is value added at the natural-rate employment of the month's labour supply: L0 moves with the province's labour supply over the pack's (amends ADR 0686) (#1293)](../rfcs/0583-workforce-from-the-cohorts.md)"
+sections = "9.2, 9.3"
+status = "accepted"
+
+[[entry]]
+rows = "1007"
+topic = "[Skill groups enter each enterprise's labour in the share form of the CES: its tertiary pay share is its sector's from the pack, the odds of a province's enterprises moved by one factor so both groups' supplies clear at the natural rate and the country's premium, with its wage bill and labour of 2000 unchanged (amends ADRs 0519 and 0521) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "6.3, 7.2"
+status = "accepted"
+
+[[entry]]
+rows = "1008"
+topic = "[`econ_sector_skill` holds the tertiary share of labour pay in 2000 by country and good, from the Socio-Economic Accounts of the WIOD 2013 release; a country outside them takes its income group's mean by good, a marked shortcut (amends ADR 0522) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "7.2, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1009"
+topic = "[Each sector's pull on a province's workers of a skill is set so that the shares of 2000 stay put at the wages of 2000; shares are fractions of the skill's labour supply, and the expected wage is the log of the sector's over the province's (amends ADRs 0523 and 0524) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "7.2"
+status = "accepted"
+
+[[entry]]
+rows = "1010"
+topic = "[Frictionless settings clear a wage for each skill, and exclude `section.sector_switching`: clearing wages on workers who change sector slowly cycle without end (amends ADR 0519) (#733)](../rfcs/0584-labour-market-segments.md)"
+sections = "7.2, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1011"
+topic = "[With population on, each country's money grows every month with the output its workforce adds, value added times the labour share times labour growth, paid by the mint to its pops in proportion to the money they hold; the carried balances and the money anchor's M0 grow alike (#211)](../rfcs/0585-money-that-grows-with-the-workforce.md)"
+sections = "4.4, 8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1012"
+topic = "[The moving reference is the static equilibrium of the run's own labour force and heads at each month: no trend columns, no deflated pipelines and no exact test of a common trend, and trade shares compared in points (amends ADRs 0243 and 0421) (#211)](../rfcs/0585-money-that-grows-with-the-workforce.md)"
+sections = "8.6, 15.3"
+status = "accepted"
+
+[[entry]]
+rows = "1013"
+topic = "[The Policy edit energy_tax.<country>.<energy good> sets the tax on a unit bought as a share of the good's base cost in the country, below 0 a subsidy above -1, or multiplies the one in force, standing until set again (#1781)](../rfcs/0586-fuel-tax-edit.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1014"
+topic = "[With section.fiscal on, each government buys the government share of final demand from its own account, and its pops keep their other shares over the money left to them; the energy wedge on its own purchases is booked and moves no money (amends ADR 0361) (#1792)](../rfcs/0587-governments-buy-their-own-goods.md)"
+sections = "8.2, 9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1015"
+topic = "[A government spends on goods a held part of its spending on health, education, defence and general services, the part that meets the first month's government share, at most all of it; the rest of its spending, pensions, social transfers and infrastructure included, is paid to pops (#1792)](../rfcs/0587-governments-buy-their-own-goods.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1016"
+topic = "[System 232 sets a month's purchases aside in the government account for the next E3, what short markets leave unspent stays set aside, the first month's comes from the pops at the opening, and the debt is minus the balance less what is set aside (amends ADRs 0363 and 0871) (#1792)](../rfcs/0587-governments-buy-their-own-goods.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1017"
+topic = "[Infrastructure spending buys the goods of the investment share of final demand from the government's account, by the rules of its consumption, and the government takes over that part of the pops' investment share (amends ADR 1015) (#1793)](../rfcs/0588-infrastructure-buys-investment-goods.md)"
+sections = "9.6, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1018"
+topic = "[With capital on, the enterprises of a country hand the government's part of investment over when the fiscal system goes on: order, work in progress, capital, reference capital and the order rule's references all shrink by it, so output does not move (#1793)](../rfcs/0588-infrastructure-buys-investment-goods.md)"
+sections = "7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1019"
+topic = "[A country's banks have one ledger account, opened empty by `section.banks`; an overdraft is an enterprise's negative balance, term loans and the deposits that fund them are a book beside the ledger at their opening value, and the account holds equity plus deposits less term loans (#575)](../rfcs/0589-bank-books.md)"
+sections = "9.1, 9.11, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1020"
+topic = "[Enterprises pay each archetype's 2000 loan rate on term loans and overdrafts, moved one for one with the policy rate since the opening; funding and net running costs reach households through the profit pool after corporate tax, dividends before it, and an overdraft beyond the loss cap earns nothing (#575)](../rfcs/0589-bank-books.md)"
+sections = "9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1021"
+topic = "[Banks bear the losses beyond the cap P148 in place of the owners of ADR 0112, writing off R = min(X, (E - m W) / (1 - m)) with m the 8% of the 1988 Basel Accord at a 100% risk weight; z_b = 1 - R / X (applies ADR 0368) (#575)](../rfcs/0589-bank-books.md)"
+sections = "7.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1022"
+topic = "[A bank pays out what leaves its capital closing P218, 34.5% a year, of the gap to its 2000 ratio, and nothing that would take it below the minimum (#575)](../rfcs/0589-bank-books.md)"
+sections = "9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1023"
+topic = "[The pack table `econ_banks` holds each country's 2000 loans to enterprises over GDP, capital ratio and loan, funding and net cost rates by archetype, zero for a country without data (ADR 0369); a country's loans go to its enterprises by base gross operating surplus (#575)](../rfcs/0589-bank-books.md)"
+sections = "9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1024"
+topic = "[An enterprise's firms are a count and a size, the sum of phi^(sigma - 1) over them, both relative to the base; a cutoff rise by rho closes a share 1 - rho^-1.05 of them with 1 - rho^-0.05 of the size, and entrants have the base's productivity (amends ADR 0202) (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.2, 7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1025"
+topic = "[A manufacturing enterprise's productivity moves with the size of its firms at the scale elasticity P221 over its good's trade elasticity, the estimate of Bartelme, Costinot, Donaldson and Rodriguez-Clare (2025); other goods have none (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1026"
+topic = "[Entrants a quarter are P220 v0 J ln v, v the expected surplus over the wage per unit of size, with v0 such that entry replaces the firms that die at the base; the entry cost's level cancels (amends ADR 0202) (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1027"
+topic = "[Firms close at the death rate P219, below the zero-profit cutoff, and in the share of an enterprise's debt that is written off; banks that roll debt over keep their firms and the share z_b of those below the cutoff, both counted as zombies, in place of ADR 0202's lowered cutoff (#535)](../rfcs/0590-firm-entry-and-exit.md)"
+sections = "7.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1028"
+topic = "[A bank adds P222, 16.1 basis points a percentage point, times the gap between its target and actual capital ratio to its loan rate the next month (Macroeconomic Assessment Group 2010); limits on quantities wait for loans that finance investment (#575)](../rfcs/0591-bank-capital-and-the-loan-rate.md)"
+sections = "9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1029"
+topic = "[Banks' premium for the capital they lack is paid by their borrowers and enters the credit spread of ADR 0231's cost of capital as the mean over a country's banks, so the 7.4 order rule cuts investment (#575)](../rfcs/0591-bank-capital-and-the-loan-rate.md)"
+sections = "7.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1030"
+topic = "[Sellers with too much stock cut its price by up to P223, 2.75% a month, below expected inflation until it clears, whatever the flow of excess demand (Kim 2021); behind `section.markdowns` (#985)](../rfcs/0592-markdowns-on-excess-stock.md)"
+sections = "8.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1031"
+topic = "[Markdowns start above P224, twice the target stock, and are whole at four times it, outside every US stock-to-sales ratio since 1992, so ordinary months do not change (#985)](../rfcs/0592-markdowns-on-excess-stock.md)"
+sections = "8.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1032"
+topic = "[The reference's continuation carries as unknowns the labour of enterprises whose price is over 10 times its margin on inputs or whose output's own-price elasticity is over 10, with ln(MC / p) = 0 at that labour as equation and (L / L_ref)^-rho as variable: the same root, with no digits lost to the margin; replaces ADR 0924's reading and its second acceptance test](../rfcs/0593-reference-labour-unknowns.md)"
+sections = "19"
+status = "accepted"
+
+[[entry]]
+rows = "1033"
+topic = "[The continuation's corrector takes a Newton step that raises the residual where the next correction at the same Jacobian is at most half the step, the natural monotonicity test](../rfcs/0593-reference-labour-unknowns.md)"
+sections = "19"
+status = "accepted"
+
+[[entry]]
+rows = "1037"
+topic = "[A floating bank's rule reads the log change of its area's price level over the last twelve months, as Taylor (1993) defines it, in place of one month's change times twelve; the regime hazards read the same year (#1188)](../rfcs/0595-policy-rate-on-twelve-months-of-inflation.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1038"
+topic = "[Before a run each area's price level rose at its bank's target pi*, so a run at rest opens at the rule's neutral rate, as ADR 0882 assumes for the filter (#1188)](../rfcs/0595-policy-rate-on-twelve-months-of-inflation.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1039"
+topic = "[Capital has no initial drift: over 1960 to 1990 origins no rule for the gap between the capital-output ratio and its steady state beat no change at 10 or 20 years, so no system reads f_gap; amends ADR 0103, whose TFP drift stays (#1715)](../rfcs/0596-no-capital-drift.md)"
+sections = "7.5, 15.1"
+status = "accepted"
+
+[[entry]]
+rows = "1040"
+topic = "[With capital and banks on, an enterprise closes P225, 25% a year, of the gap between its term loan and its leverage of 2000 times the value of its capital (Lemmon, Roberts and Zender 2008; applies ADR 0231's collateral cap) (#575)](../rfcs/0597-loans-for-investment.md)"
+sections = "7.4, 9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1041"
+topic = "[A country's households deposit what its term loans grow by, in proportion to the money they hold, and get back what the loans shrink by, so lending makes no money; loans that made money would add 47% to the price level in ten years at doubled border costs (#575)](../rfcs/0597-loans-for-investment.md)"
+sections = "9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1042"
+topic = "[A bank makes no new loan that would take its capital below the Basel minimum; the archetypes meet demand in their shares of 2000 and none takes over another's borrowers (#575)](../rfcs/0597-loans-for-investment.md)"
+sections = "9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1043"
+topic = "[An enterprise whose month ends overdrawn, loans included, has not paid for its investment up to the overdraft, and its next quarter's orders fall by that share, after the order rule's four warm-up quarters (applies ADR 0231's funding order; equity issues wait) (#575)](../rfcs/0597-loans-for-investment.md)"
+sections = "7.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1044"
+topic = "[The investment rule expects output and returns at P226 = 0.6 a quarter, the weight on new information in 13 variables of the US Survey of Professional Forecasters (Coibion and Gorodnichenko 2010), in place of the inflation gain P45 (amends ADR 0692) (#1188)](../rfcs/0598-output-expectation-gain.md)"
+sections = "7.4, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1045"
+topic = "[A bank that has rolled bad loans over for P227 = 12 months in a row, the median wait for public recapitalization in the crises before 2007 (Laeven and Valencia 2010), gets the least capital that lets it write them all off and stay at the Basel minimum (#575)](../rfcs/0599-bank-rescues.md)"
+sections = "9.11, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1046"
+topic = "[The country's government pays a bank's rescue from its account as a capital transfer, takes no share for it, and carries it as debt; without section.fiscal nobody pays and banks go on rolling loans over (#575)](../rfcs/0599-bank-rescues.md)"
+sections = "9.6, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1047"
+topic = "[The firms that a write-off closes held the same part of their enterprise's term loan, of which the bank loses P228 = 24% (Global Credit Data 2019) under the same capital minimum while the buyers of their assets take over the rest; no money moves (#535)](../rfcs/0600-loss-given-default.md)"
+sections = "9.11, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1048"
+topic = "[With section.capital on, enterprises order one month's need of the local goods their investment uses and keep no stock of them, as services and building work cannot be stored; traded goods keep the order-up-to stock (#1188)](../rfcs/0601-no-stock-of-local-goods-for-investment.md)"
+sections = "7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1049"
+topic = "[Enterprises close P229 = 40% of the gap between their stock of a local good and its target with a month's order, not all of it, as firm data show a stock gap lasting 2.5 months (Schuh 1996); traded goods and investment needs are ordered in full (#1188)](../rfcs/0602-gradual-refill-of-local-goods.md)"
+sections = "8.2, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1050"
+topic = "[The gradual refill is the tick-0 switch section.local_refill, off by default; full-pack runs of the overflowing members and the border shocks, with it and without it, decide the default (#1188, #985)](../rfcs/0602-gradual-refill-of-local-goods.md)"
+sections = "8.2, 14"
+status = "superseded"
+status_by = "RFC 0618 D2"
+
+[[entry]]
+rows = "1051"
+topic = "[Banks lose P230 = 0.75% of their term loans in an ordinary year, the net charge-off rate on business loans of United States banks (1985 to 2025, and 2000), out of capital and under the same minimum; no money moves (#575)](../rfcs/0603-ordinary-loan-losses.md)"
+sections = "9.11, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1052"
+topic = "[With section.entry_exit on, an enterprise's ordinary loan loss scales with the size share of its firms that closed in the last quarter over the share that closes at the base, firms closed by a write-off left out (#575, #535)](../rfcs/0603-ordinary-loan-losses.md)"
+sections = "7.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1053"
+topic = "[Banks pay deposits back with the money they hold beyond their loans, such as dividends kept back after a loss, so losses do not drain money from households; amends ADR 1041 (#575)](../rfcs/0603-ordinary-loan-losses.md)"
+sections = "9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1054"
+topic = "[P148 is 3 months of base sales by the literature, not a free parameter: failed European firms carried losses of 2.8 to 3.8 months of sales at the mean firm (Laitinen, Lukason and Suvas 2014); replaces ADR 0509 (#909)](../rfcs/0604-write-off-threshold-from-failed-firms.md)"
+sections = "17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1055"
+topic = "[An entrant's value is discounted at the country's real cost of capital, that of the 7.4 order rule less the twelve-month inflation its central bank reads, over a life that ends at P219; exactly 1 where no rate moves (#535)](../rfcs/0605-interest-rates-and-entry.md)"
+sections = "7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1056"
+topic = "[The rate entrants discount at closes P231 = 0.2 of its gap to the current one each quarter, the response of five to ten-year Treasury yields to a policy surprise (Gurkaynak, Sack and Swanson 2005) (#535)](../rfcs/0605-interest-rates-and-entry.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1057"
+topic = "[Entrants are not charged the cost of starting: their capital is already in the cell's orders and what is left would cost a sector about 0.1% of its output a year in the largest entry seen; P52 is not used (#535)](../rfcs/0605-interest-rates-and-entry.md)"
+sections = "7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1058"
+topic = "[Prices are measured against a trend at the inflation target of the bank that sets the country's rate, so inflation is pi* plus the model's own price change over twelve months and an economy at rest keeps its neutral rate; prices before the run were level; amends ADRs 0882 and 1038 (#1818)](../rfcs/0606-prices-on-the-target-trend.md)"
+sections = "9.2, 9.3"
+status = "accepted"
+
+[[entry]]
+rows = "1059"
+topic = "[The trend enters every rule that sets a nominal rate against prices: expected inflation in the real cost of capital of investment and entry (none taken off without a central bank), and each currency's rate less its own trend in the exchange-rate rule (#1818)](../rfcs/0606-prices-on-the-target-trend.md)"
+sections = "7.4, 9.2, 9.3"
+status = "accepted"
+
+[[entry]]
+rows = "1060"
+topic = "[A hard peg takes its anchor's rate and is defended from reserves alone: the unused defence premium is removed, since rate rises show no systematic link with the outcome of attacks (Kraay 2003) and their longer effect is expected depreciation (Drazen and Hubrich 2006) (#1321)](../rfcs/0607-no-defence-premium.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1061"
+topic = "[Only weak banks are run: a bank may lose depositors while its capital ratio, net of the bad loans it has rolled over, is P232 = 36% or more below its target, what bank equity had lost when panics began in 46 countries (Baron, Verner and Xiong 2021), and not while its central bank still funds the last run (#575)](../rfcs/0608-runs-on-weak-banks.md)"
+sections = "9.3, 9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1062"
+topic = "[A country's weak banks are run together with chance P233 = 0.24 a year, one draw a month for the country on a stream of its own (econ kind 0x5202), since 34 of 143 crashes of a country's bank equity came with a panic; the event log records each bank that is run (#575)](../rfcs/0608-runs-on-weak-banks.md)"
+sections = "9.11, 14.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1063"
+topic = "[A run takes P234 = 19.2% of the bank's deposits (Jamilov, Koenig, Mueller and Saidi 2024) and the central bank lends the bank as much, so households hold the central bank's money and no ledger account moves; amends ADR 1041 (#575)](../rfcs/0608-runs-on-weak-banks.md)"
+sections = "9.1, 9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1064"
+topic = "[Until its loans have shrunk by what its central bank lent, a bank that was run makes no new loan and renews none that matures, one part in P235 = 12.8 a month, the 389 days to maturity of United States business loans in 2000; the enterprises pay in proportion to what they owe (#575)](../rfcs/0608-runs-on-weak-banks.md)"
+sections = "7.4, 9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1065"
+topic = "[With monetary policy on, new public debt pays the rate that the country's debt paid in 2000 plus the change of its policy rate since the first month, at least 0; amends ADR 0889 (#546)](../rfcs/0609-interest-on-public-debt.md)"
+sections = "9.4, 9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1066"
+topic = "[The rate on a government's debt closes P236 = 0.35 of its gap to the rate of new debt a year: 34.8% of the marketable debt of the United States in private hands was due within a year in 2000, and 0.349 fits the average rate it paid in fiscal 2001 to 2004 best (#546)](../rfcs/0609-interest-on-public-debt.md)"
+sections = "9.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1067"
+topic = "[A scenario sets a country's capital buffer with the Policy edit capital_buffer.<country>: points added to the capital ratio its banks aim for, standing until set again and releasable to 0; the 8% minimum stays (#575)](../rfcs/0610-capital-buffer.md)"
+sections = "9.11, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1068"
+topic = "[A bank's loan premium is P222 times the larger of the capital it lacks and its country's buffer, so a higher requirement goes on costing borrowers once it is met, as in P222's source; extends ADR 1028 (#575)](../rfcs/0610-capital-buffer.md)"
+sections = "9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1069"
+topic = "[What a province's people would pay for a home rises with their real value added a head at P237 = 1.6, falls with homes a head at P238 = 1.1 and by P239 = 2.3 per unit of the real mortgage rate, all over the base (Geng 2018, 20 OECD countries) (#217)](../rfcs/0611-house-prices-and-building.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1070"
+topic = "[A house price carries P241 = 0.985 of a month's change into the next and closes P242 = 0.0016 of the gap to what people would pay, fitted to the correlations of price changes over 1, 3 and 5 years in 115 metropolitan areas of the United States (Glaeser and Gyourko 2006); P172 is retired; amends ADR 0040 (#217)](../rfcs/0611-house-prices-and-building.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1071"
+topic = "[Home building over the base is the house price to the power P171 = 0.9 in every province until the map of ADR 0040 is in the pack, and homes follow at P240 = 1.43% a year; amends ADR 0040 (#217)](../rfcs/0611-house-prices-and-building.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1072"
+topic = "[The enterprises of the good Services own the homes: the part of their orders for structures that makes home building P243 = 4.8% of GDP follows the building of homes in place of the order rule (#217)](../rfcs/0611-house-prices-and-building.md)"
+sections = "7.4, 9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1073"
+topic = "[Households open with their country's mortgages of 2000 over its GDP, split over provinces by base value added and held by its banks at the 50% weight of the 1988 Basel Accord; `econ_banks` gets the column mortgages; extends ADR 1023 (#217)](../rfcs/0612-mortgages.md)"
+sections = "9.10, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1074"
+topic = "[The households of a province close P244 = 6.6% a year of the gap between their mortgages and the debt that its homes carried at the base times their value now, so a dollar of home value adds 3.3 cents a year to borrowing (Guren, McKay, Nakamura and Steinsson 2021) (#217)](../rfcs/0612-mortgages.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1075"
+topic = "[Mortgages are funded like loans to enterprises: the country's households pay in what they grow by and borrowers spend a loan as they spend income; interest at the banks' loan rates comes out of the province's income; extends ADR 1041 (#217)](../rfcs/0612-mortgages.md)"
+sections = "9.10, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1076"
+topic = "[In a year banks lose P245 = 17.8% of the mortgages per unit that homes are worth less than when the loans were made, and P246 = 35% of the loans are made anew, which fits charge-offs of United States banks from 2000 to 2013; the losses join the month's bad loans; extends ADR 1021 (#217)](../rfcs/0612-mortgages.md)"
+sections = "9.10, 9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1077"
+topic = "[A scenario limits mortgages with the Policy edit mortgage_limit.<country>: points of a home's value taken off what its banks may lend on it, 0 to 25, standing until set again (#217)](../rfcs/0613-limits-on-mortgages.md)"
+sections = "9.10, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1078"
+topic = "[Under a limit a new mortgage is P247 = 1.33% smaller a point, which takes 0.46% a point off household credit in a year as 68 tightenings in 58 countries did (Alam and others 2019), and leaves the bank that much more margin before a loss (#217)](../rfcs/0613-limits-on-mortgages.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1079"
+topic = "[What people would pay for a home falls by P248 = 0.9% a point of a mortgage limit (Lyons 2018); extends ADR 1069 (#217)](../rfcs/0613-limits-on-mortgages.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1080"
+topic = "[A crisis in a run is what the database of Laeven and Valencia counts: a run on banks, bad loans and losses above 20% of loans or support above 5% of GDP; a currency 30% down in a year; real house prices 14% below their peak of four years; a new one starts five years after the last mark (#217)](../rfcs/0614-crisis-frequencies.md)"
+sections = "9.13, 9.14"
+status = "accepted"
+
+[[entry]]
+rows = "1081"
+topic = "[The P5b gate reports crisis starts per country and year over twenty years from 2000 without a scenario, all of finance on, beside those of the same countries and of all 165 in the database (#217)](../rfcs/0614-crisis-frequencies.md)"
+sections = "9.13, 9.14, 15.7"
+status = "accepted"
+
+[[entry]]
+rows = "1082"
+topic = "[The debt that an enterprise aims for falls by P249 = 15% per point that its banks add to their loan rate for want of capital, from the loans and rates of the Macroeconomic Assessment Group's models (2010); extends ADR 1040 (#575)](../rfcs/0615-dear-credit.md)"
+sections = "9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1083"
+topic = "[An enterprise takes P250 = 0.33 of the credit that its banks withhold in a quarter off its next orders, by a higher rate, for want of capital or after a run, and puts it back as the credit returns (Greenwald, Krainer and Paul 2024) (#575)](../rfcs/0615-dear-credit.md)"
+sections = "7.4, 9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1084"
+topic = "[The paths of credit and house prices are scored by their downturns: the part of the time in one, the mean quarters and the median fall, against 21 rich countries from 1960 to 2007 (Claessens, Kose and Terrones 2011), reported with crisis frequencies at the P5b gate (#217)](../rfcs/0616-credit-and-house-price-cycles.md)"
+sections = "9.14"
+status = "accepted"
+
+[[entry]]
+rows = "1085"
+topic = "[A government's primary balance over GDP moves by P251 per unit of its country's output gap and P252 per unit of its debt over GDP since the first month, 0.309 and 0.020 in high-income countries and 0.090 and 0.036 elsewhere (Mendoza and Ostry 2008); spending makes the move at held tax rates; extends ADR 0361 (#1829)](../rfcs/0617-budget-rule.md)"
+sections = "9.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1086"
+topic = "[Enterprises keep their stock of local goods and refill it over months (ADR 1049): refilled at once, swings in small countries grow until the ledger overflows, and with no stock at all any shortage cuts output for good (#1188)](../rfcs/0618-slow-refill-of-local-goods-by-default.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1087"
+topic = "[section.local_refill joins the configuration of the rate-shock gate, whose shock, windows and criteria do not change, and goes on by default when the goldens are next approved (#1188)](../rfcs/0618-slow-refill-of-local-goods-by-default.md)"
+sections = "8.2, 14"
+status = "accepted"
+
+[[entry]]
+rows = "1088"
+topic = "[On top of the orders of ADR 0689, enterprises order the change of the capital they want, P211 times the log fall of the user cost and P254 = 0.20 times the log rise of expected output, P253 = 58% of the way a year, over the investment rate P255 = 0.173 of the study behind them: P211 is the elasticity of capital and had been put on each quarter's orders (Chirinko, Fazzari and Meyer 1999); extends ADRs 0689 and 0690 (#1837)](../rfcs/0619-capital-that-follows-its-cost.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1089"
+topic = "[That part reads a real cost of capital that closes P231 of its gap to the current one each quarter, as long yields do, plus the premium that lenders ask, at once (#1837)](../rfcs/0619-capital-that-follows-its-cost.md)"
+sections = "7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1090"
+topic = "[The world has one premium that lenders ask over the losses they expect, off by default, with monthly surprises of changing size drawn from the run's streams: P256 = 0.90, P257 = 0.17 points, P258 = 0.93 and P259 = 0.21, fitted to the excess bond premium of 1973 to 2026 (#217)](../rfcs/0620-risk-appetite.md)"
+sections = "9.12, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1091"
+topic = "[It rises by P260 = 0.52 of a policy surprise at the centre, the country with the largest value added, and in every other country by the premium that the centre's banks ask for want of capital (#217)](../rfcs/0620-risk-appetite.md)"
+sections = "9.12, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1092"
+topic = "[It reaches every country one for one, in the cost of capital, mortgage rates and the debt that enterprises aim for, until the holdings of 9.9 are built (#217)](../rfcs/0620-risk-appetite.md)"
+sections = "9.12"
+status = "accepted"
+
+[[entry]]
+rows = "1093"
+topic = "[With `section.output_target` on, an enterprise hires for the lesser of what pays best at the posted price and what it expects to sell: orders with the forecast gain P226 and P261 = 0.35 of the gap between its market's stock and its target a quarter (Becker and Stanley 1992); off by default (#1839)](../rfcs/0621-output-target.md)"
+sections = "7.3, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1094"
+topic = "[With it on, the price rule reads for the supply what the enterprises would make in the month if they could sell it, so idle capacity lowers prices and slumps end (#1839)](../rfcs/0621-output-target.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1095"
+topic = "[The debt holders' accounts of ADR 0869 open with `section.fiscal`, after every account there is, and take each country's debt of 2000 under Flow GOV_DEBT (24); a world without the section keeps its ledger and no golden moves; amends ADRs 0869 and 0874 (#1657)](../rfcs/0622-opening-debt.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1096"
+topic = "[Interest on public debt is charged at its rate less the growth of prices and output that the run leaves out: consumer price inflation in the year before the run (new column `inflation` of `econ_monetary`, the target where unknown) and the trend growth of the currency's neutral-rate filter, less the workforce's growth that the run makes itself; negative interest is paid to the government (#1657)](../rfcs/0622-opening-debt.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1097"
+topic = "[With the fiscal system and the consumption rule on, each pop saves part of what its government borrows: its saving moves by P263 = 0.11 a month toward P262 = 0.41 of its share, by dividends, of the month's borrowing, 19% of a lasting deficit within the year and 41% in the end; a surplus is spent in the same part (#1657)](../rfcs/0623-saving-for-the-debt.md)"
+sections = "8.6, 9.6, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1098"
+topic = "[What a pop has saved for the debt stays in its account, stands for the bonds it holds, and is left out of the balance its spending is read from; the overdraft, the debt and its interest keep their size; amends ADR 0705 (#1657)](../rfcs/0623-saving-for-the-debt.md)"
+sections = "8.6"
+status = "accepted"
+
+[[entry]]
+rows = "1099"
+topic = "[The households of Z19 save nothing for the debt, as those of Godley and Lavoie's SIM, whose closed form it tests; with the saving of ADR 1097 an economy of fixed prices and no central bank keeps a cycle of 0.06% of output, so it has no state of rest to read; the criterion of rest and the bounds of ADR 0927 are unchanged (#1657)](../rfcs/0623-saving-for-the-debt.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1100"
+topic = "[A currency moves at once by all that the difference between two banks' stances is expected to earn: P264 = 29.4 months of a surprise by the bank, so a point of it strengthens the currency by 2.45%, the median of the event studies, and P265 = 4.8 months of what its rule adds for inflation and slack, 0.2% a point of inflation; amends ADRs 0622 and 0748 (#1843)](../rfcs/0624-currencies-answer-the-stance.md)"
+sections = "9.2, 9.9, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1101"
+topic = "[The difference is one of stances, each bank's policy rate less inflation over the past year less the neutral rate of its rule, not of rates less price trends: a rate that makes up for inflation or a higher neutral rate moves no currency; amends ADR 1059 for the exchange-rate rule (#1843)](../rfcs/0624-currencies-answer-the-stance.md)"
+sections = "9.2, 9.9"
+status = "accepted"
+
+[[entry]]
+rows = "1102"
+topic = "[The anchoring expectation of the exchange rate learns from the rate less what the stances add to it, so a stance that lasts moves the currency once and not every month; amends ADR 0405 (#1843)](../rfcs/0624-currencies-answer-the-stance.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1103"
+topic = "[A country posts a mean export price per traded good, a share P266 = 0.09 of which goes to its price at home at the day's rate each month, the mean of exporters with a constant hazard; pass-through by invoicing currency is report-only (#1847)](../rfcs/0625-exporters-post-prices-in-dollars-or-euros.md)"
+sections = "8.8, 15.7, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1104"
+topic = "[The posted price over the price at home is a markup at the border that buyers abroad choose and pay with and the exporter's market is paid, an export tax that the exporter keeps; section.export_prices, off by default, excludes sourcing that adjusts slowly (S12) (#1847)](../rfcs/0625-exporters-post-prices-in-dollars-or-euros.md)"
+sections = "8.8"
+status = "accepted"
+
+[[entry]]
+rows = "1105"
+topic = "[Exports are priced in the numeraire or the currency with the next largest base output: a country's own if it is one of them, else the one whose countries buy more from it by the kernel at the opening prices; an entrant to one of them prices in it (#1847)](../rfcs/0625-exporters-post-prices-in-dollars-or-euros.md)"
+sections = "8.8"
+status = "accepted"
+
+[[entry]]
+rows = "1106"
+topic = "[With section.full_cost on, a market with more orders than goods asks at least its full cost, its inputs and the value-added price at which its enterprise would employ its normal labour, up to the clip of the price rule; the rule itself reads no cost (#1848)](../rfcs/0626-full-cost-prices-in-a-shortage.md)"
+sections = "8.2, 14"
+status = "accepted"
+
+[[entry]]
+rows = "1107"
+topic = "[section.full_cost joins the configuration of the rate-shock gate, whose shock, windows and criteria do not change, and goes on by default when the goldens are next approved (#1188, #1848)](../rfcs/0626-full-cost-prices-in-a-shortage.md)"
+sections = "8.2, 14"
+status = "accepted"
+
+[[entry]]
+rows = "1108"
+topic = "[The calibration, the reference model and the inference crate take their transcendental functions from the pure-Rust libm and lose their exemption from the determinism lints, so a pack calibrated on any machine has the same bits; statrs' inverse error function gives way to Newton's method on libm's erf (#1604)](../rfcs/0627-calibration-same-bits.md)"
+sections = "19.4"
+status = "accepted"
+
+[[entry]]
+rows = "1109"
+topic = "[S01's second option is built before 1.0 as a mode of the full engine that any run can pick, for comparison with the stock-flow rule, which stays the default (#207)](../rfcs/0465-walrasian-clearing-scope.md)"
+sections = "8.2, 17.2"
+status = "accepted"
+
+[[entry]]
+rows = "1110"
+topic = "[Clearing prices are those at which each enterprise's marginal cost at the going wage, its inputs at hand, is its price, and what is ordered at the prices is its output, the state the stock-flow rule rests in; stocks and rationing absorb what a month cannot make (#207)](../rfcs/0465-walrasian-clearing-scope.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1111"
+topic = "[The search runs the month's own orders and sourcing on a copy of the world at trial prices and outputs, steps each market at its own slopes and mixes ten trials by Anderson's method, to gaps of 0.1% within 60 trials; no price moves by more than the rule's clip around expected inflation (#207)](../rfcs/0465-walrasian-clearing-scope.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1112"
+topic = "[`econ.price_formation`, 0 for the stock-flow rule and 1 for clearing prices, is a 17.2 alternative at tick 0; it excludes the money anchor, fixed prices, the storage switch and section.output_target (#207)](../rfcs/0465-walrasian-clearing-scope.md)"
+sections = "8.2, 14, 17.2"
+status = "accepted"
+
+[[entry]]
+rows = "1113"
+topic = "[The debt that an enterprise aims for falls by P267 = 2.8, a log, per unit of the real policy rate over that of the first month, the short and the long real-rate semi-elasticities of loans in the euro area together (Calza, Gartner and Sousa 2001); what it no longer asks for is not credit withheld (ADR 1083); extends ADR 1082 (#217)](../rfcs/0628-debt-and-the-policy-rate.md)"
+sections = "9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1114"
+topic = "[Enterprises open with the stock of traded goods that E3 has them hold for their investment, `(COVER + L) n_k`, when capital is switched on (#1848)](../rfcs/0629-a-steady-start-with-investment.md)"
+sections = "7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1115"
+topic = "[With capital on, the national income that transfers scale with is the pops' income and what enterprises keep for the month's investment, both of this month; amends ADR 0315 (#1848)](../rfcs/0629-a-steady-start-with-investment.md)"
+sections = "9.5"
+status = "accepted"
+
+[[entry]]
+rows = "1116"
+topic = "[With capital on, owners abroad receive their share of an enterprise's profit before the month's investment, at most what it pays out (BPM6 11.34, 11.40); extends ADR 0310 (#1848)](../rfcs/0629-a-steady-start-with-investment.md)"
+sections = "9.5"
+status = "accepted"
+
+[[entry]]
+rows = "1117"
+topic = "[Sourcing inertia (S12) smooths each origin's posted price in the numeraire at the month's exchange rates, so trade answers a fall of a currency as slowly as the same cut of its country's prices; a union entry leaves the smoothed price as it is; amends ADRs 0633 and 0712 (#1295)](../rfcs/0630-slow-trade-and-exchange-rates.md)"
+sections = "8.3, 9.2, 17.2"
+status = "accepted"
+
+[[entry]]
+rows = "1118"
+topic = "[The credit of the rate-shock score at P5b is enterprises' loans and overdrafts and households' mortgages over the price level, with `section.housing` on there; window and sign unchanged; amends ADR 0774 (#217)](../rfcs/0631-mortgages-and-the-policy-rate.md)"
+sections = "15"
+status = "accepted"
+
+[[entry]]
+rows = "1119"
+topic = "[What is lent anew on homes falls by P268 = 7, a log, per unit of the real mortgage rate over that of the first month (Jordà, Schularick and Taylor 2015), and the loans in place follow at P246 a year; extends ADR 1074 (#217)](../rfcs/0631-mortgages-and-the-policy-rate.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1120"
+topic = "[A floating bank's rate keeps P269 = 0.81 of its distance from its rule's a quarter (Clarida, Gali and Gertler 2000; Coibion and Gorodnichenko 2012), followers with their anchor's; a surprise comes on top and leaves nothing behind, and a currency reads the rule's rate; amends ADRs 0176 and 1101 (#217)](../rfcs/0632-central-banks-move-slowly.md)"
+sections = "9.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1121"
+topic = "[Orders read the user cost of P270 = 4 quarters before and then go P271 = 88% of the way to the capital wanted at it in a year, since the study finds nothing in the year of the change (Chirinko, Fazzari and Meyer 1999, Table 6); amends ADRs 0689 and 1088 (#217)](../rfcs/0633-investment-answers-its-cost-a-year-later.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1122"
+topic = "[Until the pack has each country's w*, it is 10.5 months of income, the middle of household deposits in six countries in 2000 (Bartiloro, Coletta and De Bonis 2008), and every pop opens with it on top of what it leaves unspent, so a run starts at rest and slow sourcing (S12) settles; amends ADR 0709 (#217, #1295, #1346)](../rfcs/0634-households-open-with-their-deposits.md)"
+sections = "8.6, 17.1, 17.2"
+status = "accepted"
+
+[[entry]]
+rows = "1123"
+topic = "[section.consumption joins the configuration of the rate-shock gate, whose shock, windows and criteria do not change; amends ADR 1107 (#217, #1346)](../rfcs/0635-the-rate-rise-test-saves-and-trades-slowly.md)"
+sections = "8.6, 14"
+status = "accepted"
+
+[[entry]]
+rows = "1124"
+topic = "[Trade is slow in the configuration of the rate-shock gate, S12 at the half-life of 30.6 months of the small test pack's fit, whose shock, windows and criteria do not change; S12 stays off by default; amends ADR 1107 (#217, #1295)](../rfcs/0635-the-rate-rise-test-saves-and-trades-slowly.md)"
+sections = "14, 17.2"
+status = "accepted"
+
+[[entry]]
+rows = "1125"
+topic = "[Where central banks set rates, a currency's expected rate goes back to purchasing power with a half-life of P272 = 36 months (Ca' Zorzi and Rubaszek 2020), so a rate settles also when trade is slow; without monetary policy it follows its own past at P185; amends ADRs 0405 and 1102 and takes up ADR 0413 (#1864)](../rfcs/0636-a-dear-currency-is-expected-to-fall.md)"
+sections = "9.2, 12.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1126"
+topic = "[What households owe on homes goes P273 = 12% of the way in a year to a level P268 = 18, a log, lower per unit of the real mortgage rate over that of the first month, the pair that fits the four years after a rise in 14 countries (Jordà, Schularick and Taylor 2015); it leaves P246 to the limits and the losses; amends ADR 1119 (#1871)](../rfcs/0638-mortgages-stay-low-after-a-rise.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1127"
+topic = "[With a government or state-owned enterprises on, the income that the transfers between countries scale with is this month's and adds what the state received before the pops were paid: royalties, duties, the tax on profits and its dividends; amends ADRs 0315 and 1115 (#1860)](../rfcs/0639-transfers-scale-with-income-before-tax.md)"
+sections = "9.5"
 status = "accepted"
