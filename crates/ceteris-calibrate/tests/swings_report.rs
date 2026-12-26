@@ -1,0 +1,231 @@
+#![allow(clippy::disallowed_methods)] // tests are not hashed
+//! How far inflation, growth and policy rates move in twenty years without a shock, beside the record (#1848): the swings a run
+//! makes of its own must be smaller than what the world, with its shocks, has seen. It asserts nothing but the engine's invariants.
+//!
+//! `MEMBERS` (4) runs in the sections of the rate-shock gate, with banks where `BANKS` is set. Needs `CETERIS_PACK` set to a
+//! calibrated pack. Run with `--release --ignored --nocapture`.
+
+#[path = "common/data.rs"]
+mod data;
+
+use std::sync::Arc;
+
+use ceteris_calibrate::benchmark;
+use ceteris_calibrate::policy_shock::{BANKS, SECTIONS};
+use ceteris_econ::ensemble::member_sim;
+use ceteris_econ::fixture::united_states_banks;
+use ceteris_econ::sections::switch;
+use ceteris_econ::systems::price_levels;
+use ceteris_econ::{EconInputs, EconParams};
+use ceteris_econ_io::PackInputs;
+use ceteris_geo::graph::TransportParams;
+use ceteris_geo::pack::Pack;
+use ceteris_run::ensemble::register_priors;
+
+/// Standard deviation of consumer price inflation over a year, in points, by quarter from 1999 to 2018 (Balatti, ECB Working Paper
+/// 2448, 2020, Table 1). The euro area's stands at Germany.
+const INFLATION: [(&str, f64); 11] = [
+    ("USA", 1.20),
+    ("DEU", 0.91),
+    ("JPN", 1.01),
+    ("GBR", 0.86),
+    ("CAN", 0.84),
+    ("AUS", 1.12),
+    ("KOR", 1.20),
+    ("CHE", 0.88),
+    ("SWE", 1.12),
+    ("NOR", 1.06),
+    ("NZL", 1.25),
+];
+/// Standard deviation of the growth of real product per person over four quarters, in points, 1990 to 2002 (Stock and Watson 2005,
+/// Table 1).
+const GROWTH: [(&str, f64); 7] = [
+    ("USA", 1.47),
+    ("DEU", 1.53),
+    ("JPN", 2.08),
+    ("GBR", 1.60),
+    ("CAN", 2.24),
+    ("FRA", 1.43),
+    ("ITA", 1.30),
+];
+/// Standard deviation of the short-term interest rate at 8 to 32 quarters, in points, the mean of Australia, Canada, Germany,
+/// Japan, the United Kingdom and the United States from 1960 to 2006 (Henriksen, Kydland and Sustek 2010, Section 2.1.1).
+const RATE: f64 = 1.31;
+/// Quarters left out while the sections that a run switches on settle.
+const SETTLE: usize = 8;
+
+/// One run's quarters by country: log price level, log real value added and the policy rate, all in percent.
+#[derive(Default)]
+struct Quarters {
+    prices: Vec<Vec<f64>>,
+    output: Vec<Vec<f64>>,
+    rate: Vec<Vec<f64>>,
+}
+
+fn run(inputs: &Arc<EconInputs>, member: u64, banks: bool) -> Quarters {
+    let base = (EconParams::default(), inputs.trade_params());
+    let mut sim = member_sim(inputs, &base, &register_priors(), member).unwrap();
+    for s in SECTIONS.iter().chain(banks.then_some(&BANKS)) {
+        switch(sim.world_mut(), s, 1.0).unwrap();
+    }
+    let n = inputs.n_countries();
+    let mut q = Quarters::default();
+    let mut sum = vec![[0.0; 3]; n];
+    for month in 1..=240 {
+        if let Err(stop) = sim.step() {
+            println!("member {member} stops in month {month}: {stop}");
+            break;
+        }
+        let w = sim.world();
+        let rates = &w.monetary.as_ref().expect("a gate section").rates;
+        for (c, (sum, level)) in sum.iter_mut().zip(price_levels(w)).enumerate() {
+            sum[0] += level;
+            sum[2] += rates[c];
+        }
+        for (e, y) in w.output.iter().enumerate() {
+            let c = inputs.country_of(inputs.enterprises.province[e] as usize);
+            sum[c][1] += inputs.enterprises.a_va[e] * y;
+        }
+        if month % 3 == 0 {
+            for (path, of) in [&mut q.prices, &mut q.output, &mut q.rate]
+                .into_iter()
+                .zip([0, 1, 2])
+            {
+                path.resize(n, Vec::new());
+                for (path, sum) in path.iter_mut().zip(&sum) {
+                    let x = if of == 2 { sum[2] / 3.0 } else { sum[of].ln() };
+                    path.push(100.0 * x);
+                }
+            }
+            sum.fill([0.0; 3]);
+        }
+    }
+    q
+}
+
+fn deviation(x: &[f64]) -> f64 {
+    let n = x.len() as f64;
+    let mean = x.iter().sum::<f64>() / n;
+    (x.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n).sqrt()
+}
+
+/// The changes over four quarters, once a run has settled.
+fn over_a_year(path: &[f64]) -> Vec<f64> {
+    (SETTLE.max(4)..path.len())
+        .map(|t| path[t] - path[t - 4])
+        .collect()
+}
+
+/// The movements of `x` that last 8 to 32 quarters, by Christiano and Fitzgerald's (2003) filter for a random walk, its trend
+/// line taken out first.
+fn band(x: &[f64]) -> Vec<f64> {
+    let n = x.len();
+    let pi = std::f64::consts::PI;
+    let (low, high) = (2.0 * pi / 32.0, 2.0 * pi / 8.0);
+    let weight = |j: usize| match j {
+        0 => (high - low) / pi,
+        _ => ((j as f64 * high).sin() - (j as f64 * low).sin()) / (pi * j as f64),
+    };
+    let drift = (x[n - 1] - x[0]) / (n - 1) as f64;
+    let x: Vec<f64> = (x.iter().enumerate())
+        .map(|(t, v)| v - drift * t as f64)
+        .collect();
+    // the weight of an end that lies `k` away, which stands for all that lies beyond it
+    let end = |k: usize| -weight(0) / 2.0 - (1..k).map(weight).sum::<f64>();
+    (0..n)
+        .map(|t| {
+            let inner: f64 = (1..n.saturating_sub(1))
+                .map(|s| weight(s.abs_diff(t)) * x[s])
+                .sum();
+            // at an end itself its own weight counts too
+            let own = |k: usize| end(k) + if k == 0 { weight(0) } else { 0.0 };
+            inner + own(t) * x[0] + own(n - 1 - t) * x[n - 1]
+        })
+        .collect()
+}
+
+fn middle(mut x: Vec<f64>) -> [f64; 3] {
+    x.sort_by(f64::total_cmp);
+    let n = x.len();
+    [x[0], (x[(n - 1) / 2] + x[n / 2]) / 2.0, x[n - 1]]
+}
+
+#[test]
+#[ignore = "a minute a member; the report of #1848"]
+fn swings_beside_the_record() {
+    let Some(dir) = data::dir("CETERIS_PACK", "a calibrated pack") else {
+        return;
+    };
+    let members: u64 = std::env::var("MEMBERS").map_or(4, |v| v.parse().expect("a number"));
+    let banks = std::env::var_os("BANKS").is_some();
+    let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
+    let mut inputs = EconInputs::from_pack(&graph, &dir).unwrap();
+    if banks && inputs.banks.is_none() {
+        println!("no bank data in the pack: every country takes the United States' ratios of 2000");
+        inputs.banks = Some(Arc::new(vec![
+            Some(united_states_banks());
+            inputs.n_countries()
+        ]));
+    }
+    let codes = benchmark::codes(&dir).unwrap();
+    let inputs = Arc::new(inputs);
+    let seeds: Vec<u64> = (0..members).collect();
+    let mut runs = Vec::new();
+    for few in seeds.chunks(4) {
+        runs.extend(std::thread::scope(|s| {
+            let runs: Vec<_> = few
+                .iter()
+                .map(|&m| {
+                    let inputs = &inputs;
+                    s.spawn(move || run(inputs, m, banks))
+                })
+                .collect();
+            runs.into_iter()
+                .map(|r| r.join().unwrap())
+                .collect::<Vec<_>>()
+        }));
+    }
+    runs.retain(|r| r.prices.first().is_some_and(|p| p.len() == 80));
+    println!(
+        "{} runs of 80 quarters; standard deviations in points: least, middle, most over the runs",
+        runs.len()
+    );
+    let table = |name: &str, data: &[(&str, f64)], of: &dyn Fn(&Quarters, usize) -> f64| {
+        for (code, seen) in data {
+            let Some(c) = codes.iter().position(|x| x == code) else {
+                continue;
+            };
+            let [least, middle, most] = middle(runs.iter().map(|r| of(r, c)).collect());
+            println!("{name} {code}: {least:.2} {middle:.2} {most:.2}, record {seen:.2}");
+        }
+    };
+    table("inflation", &INFLATION, &|r, c| {
+        deviation(&over_a_year(&r.prices[c]))
+    });
+    table("growth", &GROWTH, &|r, c| {
+        deviation(&over_a_year(&r.output[c]))
+    });
+    let rates = ["USA", "DEU", "JPN", "GBR"].map(|c| (c, RATE));
+    table("policy rate", &rates, &|r, c| {
+        deviation(&band(&r.rate[c][SETTLE..]))
+    });
+}
+
+/// The filter keeps a cycle of four years and drops one of a year, a trend and a level.
+#[test]
+fn the_band_keeps_business_cycles() {
+    let wave = |quarters: f64| -> Vec<f64> {
+        (0..160)
+            .map(|t| (2.0 * std::f64::consts::PI * f64::from(t) / quarters).sin())
+            .collect()
+    };
+    let kept = |x: &[f64]| deviation(&band(x)[40..120]) / deviation(&wave(16.0));
+    let trend: Vec<f64> = (0..160).map(|t| 5.0 + 0.3 * f64::from(t)).collect();
+    assert!(
+        (kept(&wave(16.0)) - 1.0).abs() < 0.1,
+        "{}",
+        kept(&wave(16.0))
+    );
+    assert!(kept(&wave(4.0)) < 0.05, "{}", kept(&wave(4.0)));
+    assert!(kept(&trend) < 1e-9);
+}
