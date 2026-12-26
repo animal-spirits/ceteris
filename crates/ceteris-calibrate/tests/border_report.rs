@@ -56,8 +56,8 @@ fn moves(w: &EconWorld, then: &[f64]) -> [f64; 2] {
 
 /// One run of `ticks` months, a line at each reported month: the world price index over its start, output over month 1,
 /// households' money and debt over the starting money, the largest monthly step of prices over the last [`WINDOW`] months
-/// (the mean of [`moves`] and the most), how far they moved over those months together, and the five countries whose
-/// households owe most, each with its share of the world's debt.
+/// (the mean of [`moves`] and the most), how far they moved from the first of those months to the last (the same two), and the
+/// five countries whose households owe most, each with its share of the world's debt.
 fn report(name: &str, w: EconWorld, ticks: u32) {
     let (start, base) = (w.world_price_index(), w.markets.price.clone());
     let money = households(&w)[0];
@@ -83,7 +83,7 @@ fn report(name: &str, w: EconWorld, ticks: u32) {
         }
         let [held, owed] = households(w);
         let largest = |k: usize| past.iter().skip(1).map(|(_, s)| s[k]).fold(0.0, f64::max);
-        let (mean, most_moved, moved) = (largest(0), largest(1), moves(w, &past[0].0)[0]);
+        let (mean, most_moved, [moved, farthest]) = (largest(0), largest(1), moves(w, &past[0].0));
         let inp = w.inputs();
         let mut by_country = vec![(0.0, 0); inp.n_countries()];
         for (k, &a) in w.layout().accounts.pop.iter().enumerate() {
@@ -96,7 +96,7 @@ fn report(name: &str, w: EconWorld, ticks: u32) {
             .map(|(x, c)| format!("{c}:{:.2}", x / owed.max(1.0)))
             .collect();
         println!(
-            "{name} {t} index {:.4} output {:.4} money {:.3} debt {:.3} step {mean:.1e} most {most_moved:.1e} moved {moved:.1e} debtors {}",
+            "{name} {t} index {:.4} output {:.4} money {:.3} debt {:.3} step {mean:.1e} most {most_moved:.1e} moved {moved:.1e} farthest {farthest:.1e} debtors {}",
             w.world_price_index() / start,
             output(w, &base) / first,
             held / money,
