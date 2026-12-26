@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the stored run of the small test pack is taken again (#1604)
+
+- `tests/golden/pack-ci-state.txt` holds the hashes that the pack fitted on today's trade elasticity (#1646) gives, equal on two kinds of processor since #1856. The stored ones were from before that elasticity. Wages and output move by about 0.001%, single cells by up to 3.1%. Approved by the owner on 2026-12-26.
+
 ### BEHAVIOUR: a currency out of line with prices is expected to come back (RFC 0636, #1864)
 
 - With `section.fx` and `section.monetary` on, the expected exchange rate goes back to purchasing power, half the way in three years as in the data. It followed the rate's own past, so with slow trade a currency could rise without end, and every run of 100 years stopped. The sections are off by default.
