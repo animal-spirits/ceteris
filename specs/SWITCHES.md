@@ -37,6 +37,7 @@ switches (#1095).
 | Switch | Defined in | Default | ADR | Ruling | Issue | Due | Notes |
 |---|---|---|---|---|---|---|---|
 | `calibrate.storage` | `crates/ceteris-calibrate/src/lib.rs` | `Off` | ADRs 0091 and 0542 | dated | #1138 | P9 2026-12-30 | P56 and P144 competitive storage (`On`, `TradeParams::with_storage`) and the RE switch (`Re`), from `calibrate --storage` or `--re-storage`; the default waits on the P9 holdout fit (ADR 0091) |
+| `econ.clearing_prices` | `crates/ceteris-econ/src/params.rs` | `false` | ADRs 1109 to 1112 | instrument | - | - | S01's Walrasian option, a 17.2 alternative picked by the tick-0 switch edit `econ.price_formation`; the tests of `world/tests/rfc0465.rs` and the report `clearing_report` run it (#207) |
 | `econ.critical_inputs` | `crates/ceteris-econ/src/params.rs` | `false` | ADRs 0576 to 0580 | dated | #1025 | P5a 2026-12-22 | S24; becomes the default once ADR 0580's criteria pass on the full pack |
 | `econ.drift` | `crates/ceteris-econ/src/params.rs` | `true` | ADR 0103 | on | - | - | S23; `run --no-drift` turns it off for steady-state tests |
 | `econ.fixed_prices` | `crates/ceteris-econ/src/params.rs` | `false` | ADR 0911 | instrument | - | - | The fixprice nesting with demand-led output, picked by the tick-0 switch edit `econ.fixed_prices`; the edit test `fixed_prices_hold_every_price_wage_and_expectation_for_120_ticks` runs it, and the Z19 Leontief test in `zoo_statics.rs` once it has a steady state (#1691) |

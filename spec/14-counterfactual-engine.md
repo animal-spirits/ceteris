@@ -22,7 +22,7 @@ Every experiment is a branch: a parent run plus an ordered list of timed edits, 
 | Event injection | Declare war; assassinate a ruler; discover gold in a province | Ex post |
 | Decision override | Force a state AI's choice at one decision point, or lock a law | Ex post |
 | Event or replay | Remove the run's pandemic; add a multi-year US Midwest drought | Ex ante or ex post |
-| Module switch | Walrasian vs inventory pricing; Tier 1a vs Tier 2 AI; a model section on (`section.<name>`, ADR 0417); a 17.2 alternative (`econ.technology`, `econ.rationing`, ADR 0821); fixed prices with demand-led output (`econ.fixed_prices`, ADR 0911) | Ex ante |
+| Module switch | Walrasian vs inventory pricing; Tier 1a vs Tier 2 AI; a model section on (`section.<name>`, ADR 0417); a 17.2 alternative (`econ.technology`, `econ.rationing`, ADR 0821; `econ.price_formation`, ADR 1112); fixed prices with demand-led output (`econ.fixed_prices`, ADR 0911) | Ex ante |
 
 In-world edits are distinguished from god-mode edits in the log, because only in-world edits are things an agent could have done.
 

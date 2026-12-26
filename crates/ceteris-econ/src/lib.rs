@@ -6,6 +6,7 @@ pub mod banks;
 pub mod block;
 pub mod calibration;
 pub mod channels;
+pub mod clearing;
 pub mod consumption;
 pub mod currency;
 pub mod demand;

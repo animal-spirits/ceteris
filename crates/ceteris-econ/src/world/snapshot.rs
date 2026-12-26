@@ -44,6 +44,7 @@ fn encode_params(
         drift_half_life,
         critical_inputs,
         fixed_prices,
+        clearing_prices,
     } = params;
     let Pigl {
         sigma_b,
@@ -58,7 +59,9 @@ fn encode_params(
     e.f64s(edu_eff);
     // fixed prices (ADR 0911) beside the frictionless switch only when on, so a run without
     // them keeps its bytes
-    if *fixed_prices {
+    if *clearing_prices {
+        e.bools(&[*frictionless, *fixed_prices, true]);
+    } else if *fixed_prices {
         e.bools(&[*frictionless, true]);
     } else {
         e.bools(&[*frictionless]);
@@ -102,9 +105,10 @@ pub(super) fn decode_params(
     let [sigma_b, phi, gamma, eps] = decode_array(d, "PIGL parameters")?;
     let theta = decode_array(d, "PIGL theta")?;
     let edu_eff = decode_array(d, "education efficiencies")?;
-    let (frictionless, fixed_prices) = match d.bools()?[..] {
-        [f] => (f, false),
-        [f, true] => (f, true),
+    let (frictionless, fixed_prices, clearing_prices) = match d.bools()?[..] {
+        [f] => (f, false, false),
+        [f, true] => (f, true, false),
+        [f, x, true] => (f, x, true),
         ref v => return Err(DecodeError(format!("switch: {} entries, want 1", v.len()))),
     };
     let rationing = match d.u8()? {
@@ -164,6 +168,7 @@ pub(super) fn decode_params(
             critical
         },
         fixed_prices,
+        clearing_prices,
     };
     params.validate().map_err(DecodeError)?;
     Ok(params)

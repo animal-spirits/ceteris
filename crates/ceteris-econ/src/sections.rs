@@ -352,6 +352,12 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             Ok(())
         }
         "output_target" => {
+            if on && w.params().clearing_prices {
+                return Err(EditError::Excludes {
+                    target: target.to_string(),
+                    other: "econ.price_formation".into(),
+                });
+            }
             if on && w.forecasts.is_none() {
                 w.forecasts = Some(crate::output_target::Forecasts::default());
             }

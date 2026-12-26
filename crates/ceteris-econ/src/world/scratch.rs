@@ -87,6 +87,8 @@ pub struct Scratch<T: Real = f64> {
     /// journal, the first such edit's position: the next tick's journal carries the entries
     /// from there on ([`crate::world::EconWorld::open_tick`], ADR 0909).
     pub money_scaled: Option<usize>,
+    /// How this month's search for clearing prices ended (RFC 0465); nothing without them.
+    pub clearing: crate::clearing::Search,
     /// T2b's netted entries, and the sums over goods they come from.
     pub netted: Vec<Entry>,
     pub buyer_tot: Vec<i64>,
@@ -193,6 +195,7 @@ impl Scratch {
             fiscal: FiscalTick::default(),
             detail: false,
             money_scaled: None,
+            clearing: Default::default(),
             netted: Vec::new(),
             buyer_tot: Vec::new(),
             edge_tot: Vec::new(),
@@ -261,6 +264,7 @@ impl Scratch<f64> {
             post: self.post.clone(),
             detail: self.detail,
             money_scaled: self.money_scaled,
+            clearing: self.clearing,
             notes: self.notes.clone(),
             fiscal: self.fiscal.clone(),
             netted: self.netted.clone(),

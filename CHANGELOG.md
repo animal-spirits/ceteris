@@ -7,6 +7,11 @@
 - The calibration, the reference model and the inference crate take `exp`, `ln`, `pow` and the rest from the pure-Rust `libm`, as the engine does. The platform's differ in the last bit between processors and systems, so the stored state of the small test pack, which the nightly calibrates again, could only match on the machine that stored it.
 - A calibrated pack moves in its last digits when it is next cut. The reference model's solves take up to 1.9 times as long.
 
+### Added: prices that clear every market, as a second way to set prices (RFC 0465, S01, #207)
+
+- `econ.price_formation` at tick 0: 0 for the stock-flow rule, the default, 1 for clearing prices. Before a month's hiring a search finds the prices and outputs at which every enterprise's marginal cost is its price and its orders are its output, to 0.1%.
+- The state a calibration starts from, where the rule rests, clears at its own prices. `clearing_report` compares the two over twenty years.
+
 ### Added: a seller short of goods asks at least what they cost (RFC 0626, #1848)
 
 - `section.full_cost`: a market with more orders than goods asks at least the full cost of a unit, its inputs, wages and normal return on capital. The price rule reads no cost, so in one ensemble member electricity in Malta sold below cost for ten years, its makers closed, nothing that needs electricity could be made, and prices ran away until the ledger overflowed.

@@ -448,6 +448,7 @@ dependencies = [
  "ceteris-core",
  "ceteris-econ-io",
  "ceteris-geo",
+ "ceteris-numerics",
  "ceteris-run",
  "ceteris-trade",
  "criterion",

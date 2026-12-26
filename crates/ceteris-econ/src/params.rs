@@ -113,6 +113,10 @@ pub struct EconParams {
     /// labour targets ([`crate::systems::labour`]). Refused with the money anchor, frictionless
     /// settings or the rational-expectations storage switch.
     pub fixed_prices: bool,
+    /// S01's Walrasian option (`econ.price_formation`, a tick-0 switch, off by default): the prices of a month clear its markets
+    /// ([`crate::clearing`]) and the price rule is off. Refused with fixed prices, the money anchor, the output target or the
+    /// rational-expectations storage switch.
+    pub clearing_prices: bool,
 }
 
 impl Default for EconParams {
@@ -134,6 +138,7 @@ impl Default for EconParams {
             drift_half_life: 7.0,
             critical_inputs: false,
             fixed_prices: false,
+            clearing_prices: false,
         }
     }
 }
