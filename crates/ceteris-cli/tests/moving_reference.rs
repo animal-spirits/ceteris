@@ -10,7 +10,7 @@ use std::sync::Arc;
 use ceteris_calibrate::write::read_reference;
 use ceteris_core::sim::Sim;
 use ceteris_econ::fixture::small_world;
-use ceteris_econ::pop::{Cohorts, Demography, Fertility, N_AGE, N_EDU, N_SEX, toy};
+use ceteris_econ::pop::{Cohorts, Demography, Fertility, N_AGE, N_EDU, toy};
 use ceteris_econ::world::wage_floors;
 use ceteris_econ::{EconParams, EconWorld};
 use ceteris_econ_io::CalibrationFiles;
@@ -33,21 +33,33 @@ fn fixture() -> PathBuf {
 /// Each country on the stable age pyramid of its growth, with the births that keep it and the
 /// toy's schooling.
 fn people(country: &[usize]) -> (Demography, Cohorts) {
+    let start = toy(country.len(), GROWTH.len()).0;
+    let ageing = start.ageing.expect("the toy ages");
     let mut cohorts = Cohorts::new(country.len());
     let mut fertility = Fertility::uniform(country.len(), 2.05, 28.0);
     for (p, &c) in country.iter().enumerate() {
-        fertility.tfr[p] = [2.05 * (28.0 * GROWTH[c]).exp(); N_EDU];
-        for a in 0..N_AGE {
-            let n = 1e5 * (-5.0 * GROWTH[c] * a as f64).exp();
-            for (s, e) in (0..N_SEX).flat_map(|s| (0..N_EDU).map(move |e| (s, e))) {
-                cohorts.set(p, a, s, e, n as u64);
+        let g = GROWTH[c];
+        fertility.tfr[p] = [2.05 * (28.0 * g).exp(); N_EDU];
+        for (s, exit) in ageing.exit[c].iter().enumerate() {
+            // a group that nobody dies in grows at g when as many enter it a year as leave it and g of it
+            let mut n = 2e4;
+            for a in 0..N_AGE {
+                for e in 0..N_EDU {
+                    cohorts.set(p, a, s, e, n as u64);
+                }
+                if a + 1 < N_AGE {
+                    // the open group starts as wide as the one before it
+                    let leaves = exit.get(a + 1).unwrap_or(&exit[a]);
+                    n *= exit[a] / (leaves + g);
+                }
             }
         }
     }
     let demography = Demography {
+        ageing: Some(ageing),
         mortality: None,
         fertility: Some(fertility),
-        education: toy(country.len(), GROWTH.len()).0.education,
+        education: start.education,
     };
     (demography, cohorts)
 }

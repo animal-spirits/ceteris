@@ -4847,3 +4847,11 @@ name = "Holston_Laubach_Williams_current_estimates.xlsx"
 sha256 = "10bbbcfd2d2462e65bb9c221aa6212ac15a68fddba3b89d8857938d808f95ace"
 bytes = 179230
 url = "https://www.newyorkfed.org/medialibrary/media/research/economists/williams/data/Holston_Laubach_Williams_current_estimates.xlsx"
+
+# The persons of 1 January 2000, with which a run starts (RFC 0594).
+[[file]]
+source = "un-wpp"
+name = "WPP2024_Population1JanuaryByAge5GroupSex_Medium.csv.gz"
+sha256 = "29fbfe94ddfc776d560f6643ebc2b77da5a10c5af01383aa3b59cb9bdfe96622"
+bytes = 30131964
+url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_Population1JanuaryByAge5GroupSex_Medium.csv.gz"
