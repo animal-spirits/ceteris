@@ -31,9 +31,9 @@ Row: to be taken when accepted
 Every household in the world receives 1% of a month's income once, in new money that is never taken back. Prices and wages move as they do in the model, no central bank acts, and nothing is invested. In the reference the extra income `dY` solves `A_z (dY + dT) = dT`, summed over time on the right: households hold the new money at every date. The measure is the extra income of all households in money, over the transfer, added up over the first 1, 2, 3 and 5 years.
 
 - A. **Sizes, with foresight.** Expected income is what the household will in fact receive, weighted forward at `g` as the rule weights the past, `ye(t) = sum_s g (1 - g)^s y(t + s)`, solved by repeated runs until it changes nothing. Each of the four sums lies between the smallest and the largest of the reference set, widened by a tenth of itself on both sides. **Signs and peak, with the rule's own expectations:** the extra income is positive in each of the five years, and largest in the same year as in the reference, one year either way.
-- B. A fixed share around one reference. It hides that references with equal yearly shares differ: by a tenth in the first year and by half in the fifth.
+- B. A fixed share around one reference. It hides that references with nearly equal yearly shares differ: the three of the set give 2.2 to 2.8 of extra income in the first year and 6.0 to 8.5 over five.
 
-A tenth is the size of the differences that the reference does not explain in its own first year.
+The tenth covers what the set does not span: other spreads, other elasticities and a period of a month in place of a quarter.
 
 Recommendation: A.
 

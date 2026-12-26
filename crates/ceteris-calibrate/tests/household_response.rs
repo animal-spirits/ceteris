@@ -1,0 +1,223 @@
+//! Item 3 of the P5b gate, the transfer (RFC 0640 D2): every household of the small test world receives 1% of a month's income
+//! once, in new money that is never taken back, and the extra income of all is held against reference households who spend a
+//! windfall alike.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use ceteris_calibrate::household_reference::{Reference, references};
+use ceteris_core::sim::Sim;
+use ceteris_econ::consumption::LITERATURE;
+use ceteris_econ::equilibrium::Equilibrium;
+use ceteris_econ::fixture::small_world;
+use ceteris_econ::sections::switch;
+use ceteris_econ::systems::{SEED, schedule};
+use ceteris_econ::world::{MINOR_PER_UNIT, MINT, WAGE, to_numeraire, to_numeraire_wide};
+use ceteris_econ::{EconParams, EconWorld};
+use ceteris_econ_io::EquilibriumFile;
+use ceteris_trade::TradeParams;
+
+/// Months before the transfer and after it.
+const BEFORE: usize = 24;
+const AFTER: usize = 180;
+/// The transfer over a month's income.
+const SHARE: f64 = 0.01;
+/// Years over which the extra income is added up, and the part of the set's ends that its band is wider.
+const YEARS: [usize; 4] = [1, 2, 3, 5];
+const WIDER: f64 = 0.1;
+/// Largest change of the extra income of any month, over the transfer, at which foresight has settled.
+const SETTLED: f64 = 1e-4;
+
+fn world() -> EconWorld {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden/p2-fixture/reference");
+    let mut w = EconWorld::new(
+        Arc::new(small_world()),
+        EconParams::default(),
+        TradeParams::default(),
+    );
+    w.settle(&Equilibrium::read(&dir).unwrap());
+    switch(&mut w, "section.consumption", 1.0).unwrap();
+    w
+}
+
+/// What households expect to receive a month from the transfer on.
+enum Expected<'a> {
+    /// The rule's own: the past at `g`, the transfer left out.
+    Past,
+    /// Given, by month and pop.
+    Given(&'a [Vec<f64>]),
+}
+
+/// A run: what each pop received each month from the transfer's on, the transfer left out, and the income of all.
+struct Run {
+    received: Vec<Vec<f64>>,
+    income: Vec<f64>,
+}
+
+/// Runs the world with `share` of a month's income paid to each pop at the start of month [`BEFORE`].
+fn run(share: f64, expected: &Expected) -> Run {
+    let mut sim = Sim::new(world(), schedule(), SEED);
+    sim.run_until(BEFORE as u32)
+        .unwrap_or_else(|v| panic!("{v}"));
+    let pops = sim.world().inputs().n_pops();
+    let own: Vec<f64> = sim.world().consumption.as_ref().unwrap().expected.clone();
+    // expected income is set here from now on
+    sim.world_mut().consumption.as_mut().unwrap().rule.g = 0.0;
+    let mut out = Run {
+        received: Vec::new(),
+        income: Vec::new(),
+    };
+    let mut past = own;
+    for month in 0..AFTER {
+        let w = sim.world_mut();
+        let acc = w.layout().accounts.clone();
+        let mut held: Vec<f64> = (0..pops)
+            .map(|k| {
+                to_numeraire(w.ledger.money(acc.pop[k]) - w.consumption.as_ref().unwrap().after[k])
+            })
+            .collect();
+        if let Expected::Given(path) = expected {
+            w.consumption
+                .as_mut()
+                .unwrap()
+                .expected
+                .clone_from(&path[month]);
+        } else {
+            w.consumption.as_mut().unwrap().expected.clone_from(&past);
+        }
+        if month == 0 && share > 0.0 {
+            for k in 0..pops {
+                let minor = (w.income[k] * share * MINOR_PER_UNIT).round() as i64;
+                w.ledger.transfer(MINT, acc.mint, acc.pop[k], minor);
+            }
+        }
+        sim.run_until((BEFORE + month + 1) as u32)
+            .unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world();
+        let at: std::collections::BTreeMap<u32, usize> =
+            (0..pops).map(|k| (acc.pop[k].0, k)).collect();
+        for x in w.ledger.journal().iter().filter(|x| x.flow == WAGE) {
+            if let Some(&k) = at.get(&x.to.0) {
+                held[k] += to_numeraire_wide(i128::from(x.amount));
+            }
+        }
+        for (p, y) in past.iter_mut().zip(&held) {
+            *p += LITERATURE.g * (y - *p);
+        }
+        out.received.push(held);
+        out.income.push(w.income.iter().sum());
+    }
+    out
+}
+
+/// Expected income by month and pop where each expects what it will receive, `received`, weighted forward at `g` as the rule
+/// weights the past; after the last month it stays as it is there.
+fn foreseen(received: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let mut next = received.last().unwrap().clone();
+    let mut path: Vec<Vec<f64>> = (received.iter().rev())
+        .map(|y| {
+            for (e, y) in next.iter_mut().zip(y) {
+                *e += LITERATURE.g * (y - *e);
+            }
+            next.clone()
+        })
+        .collect();
+    path.reverse();
+    path
+}
+
+/// The extra income of all by month, over the transfer.
+fn extra(base: &Run, with: &Run, transfer: f64) -> Vec<f64> {
+    (with.income.iter().zip(&base.income))
+        .map(|(a, b)| (a - b) / transfer)
+        .collect()
+}
+
+fn by_year(months: &[f64]) -> Vec<f64> {
+    months.chunks(12).map(|y| y.iter().sum()).collect()
+}
+
+/// The year of `x` with the largest value.
+fn peak(x: &[f64]) -> usize {
+    (0..x.len()).max_by(|&a, &b| x[a].total_cmp(&x[b])).unwrap()
+}
+
+#[test]
+#[ignore = "gate measurement of P5b item 3 (#736)"]
+fn responses_match_hank_given_matched_intertemporal_mpcs() {
+    let set: Vec<Reference> = references(LITERATURE.wstar).unwrap();
+    let years: Vec<Vec<f64>> = (set.iter())
+        .map(|r| {
+            let quarters = r.after_a_transfer().unwrap();
+            quarters.chunks(4).map(|q| q.iter().sum()).collect()
+        })
+        .collect();
+    for (r, y) in set.iter().zip(&years) {
+        println!(
+            "reference {:?} {:?} spends {:.3?}: {:.2?}",
+            r.risk,
+            r.kinds,
+            r.spent,
+            &y[..8]
+        );
+    }
+    let sum = |y: &[f64], n: usize| y[..n].iter().sum::<f64>();
+
+    let base = run(0.0, &Expected::Past);
+    let transfer = SHARE * base.income[0];
+    println!(
+        "base income {:.4} to {:.4}",
+        base.income[0],
+        base.income[AFTER - 1]
+    );
+    let own = extra(&base, &run(SHARE, &Expected::Past), transfer);
+    let own_years = by_year(&own);
+    println!("own expectations: {:.2?}", &own_years[..8]);
+
+    // foresight: each run expects what the one before received
+    let mut ahead = foreseen(&run(SHARE, &Expected::Past).received);
+    let mut last = own.clone();
+    let mut change = f64::MAX;
+    for round in 0..60 {
+        let with = run(SHARE, &Expected::Given(&ahead));
+        let now = extra(&base, &with, transfer);
+        change = now
+            .iter()
+            .zip(&last)
+            .fold(0.0, |m, (a, b)| m.max((a - b).abs()));
+        println!(
+            "round {round}: change {change:.5}, {:.2?}",
+            &by_year(&now)[..5]
+        );
+        ahead = foreseen(&with.received);
+        last = now;
+        if change < SETTLED {
+            break;
+        }
+    }
+    assert!(change < SETTLED, "foresight does not settle: {change}");
+    let with = by_year(&last);
+    let mut failed = Vec::new();
+    for n in YEARS {
+        let ends = years
+            .iter()
+            .map(|y| sum(y, n))
+            .fold((f64::MAX, f64::MIN), |m, x| (m.0.min(x), m.1.max(x)));
+        let (low, high) = (ends.0 * (1.0 - WIDER), ends.1 * (1.0 + WIDER));
+        let got = sum(&with, n);
+        println!("{n} years: {got:.2} in {low:.2} to {high:.2}");
+        if !(low..=high).contains(&got) {
+            failed.push(format!("{n} years: {got}"));
+        }
+    }
+    if own_years[..5].iter().any(|&y| y <= 0.0) {
+        failed.push(format!("own expectations: {own_years:?}"));
+    }
+    if years
+        .iter()
+        .all(|y| peak(&y[..5]).abs_diff(peak(&own_years[..5])) > 1)
+    {
+        failed.push(format!("peak in year {}", peak(&own_years[..5]) + 1));
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}
