@@ -68,7 +68,7 @@
 
 ### Added: the P3 gate passes (#171)
 
-- Antonio passed it on 25 December 2026, on the full pack, with two known limits. The figures are in `tests/perf/p3-gate.md`.
+- Antonio passed it on 25 December 2026, on the full pack, with two known limits. The speed limit on payouts was cleared the next day (#1851). The figures are in `tests/perf/p3-gate.md`.
 
 ### Changed: payouts to owners run faster (#1832)
 

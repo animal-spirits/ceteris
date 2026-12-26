@@ -2,14 +2,38 @@
 
 **Passed by Antonio on 25 December 2026** (#171), with two known limits:
 
-1. Payouts to owners (`distribute`) at 45 goods take 2.52 ms on one thread, 1.26 times their baseline
-   against a limit of 1.2 (item 5). The other 26 comparisons and all seven budgets are within. The
-   fix is on #1832.
+1. ~~Payouts to owners (`distribute`) at 45 goods at 1.26 times their baseline against a limit of
+   1.2 (item 5).~~ Cleared on 26 December 2026: 1.16 after #1851, below.
 2. Ten years after the tariff, China's manufacturing output effect is 27% larger than the
    reference's (ratio 1.272). It agrees at the graded horizon, 42 years into the run (1.023), and
    that run reached its 504-month cap without settling (item 6).
 
-The figures behind the verdict are in the next section. Later sections are the earlier runs.
+The figures behind the verdict are in the section after next. Later sections are the earlier runs.
+
+## Full pack, item 5's speed limits after #1851 (Mac, 26 December 2026, #1832)
+
+`mac-p3-payouts.sh` at 8015a091, same Mac and pack as below, load 1.7 to 2.0 at each start. All 27
+comparisons and all seven budgets are within. A default run and the tariff branch (seed 0, 60 months)
+end in the same state hash with the same outcomes as at f8538b1b, the commit before #1851, and as at
+5dcf87a2. Flatness and the thread check did not run again.
+
+One thread, baseline to measured, ms, limit 1.2:
+
+| System | 10 goods | 20 goods | 45 goods |
+|---|---|---|---|
+| deliver | 30.54 to 27.26, 0.89 | 68.09 to 63.72, 0.94 | 203.19 to 186.57, 0.92 |
+| labour | 31.20 to 23.79, 0.76 | 74.50 to 49.02, 0.66 | 307.50 to 117.33, 0.38 |
+| produce | 15.28 to 12.48, 0.82 | 40.84 to 33.78, 0.83 | 191.23 to 129.73, 0.68 |
+| consume | 11.66 to 10.86, 0.93 | 24.38 to 24.82, 1.02 | 75.86 to 82.92, 1.09 |
+| source | 9.61 to 9.50, 0.99 | 20.29 to 20.21, 1.00 | 53.86 to 52.66, 0.98 |
+| clear | 1.96 to 2.12, 1.08 | 8.83 to 8.88, 1.01 | 45.53 to 47.32, 1.04 |
+| dispatch | 68.89 to 71.22, 1.03 | 142.32 to 136.39, 0.96 | 414.90 to 394.66, 0.95 |
+| reprice | 0.31 to 0.27, 0.88 | 0.57 to 0.48, 0.84 | 1.24 to 1.01, 0.81 |
+| distribute | 1.11 to 0.94, 0.85 | 1.40 to 1.41, 1.01 | 2.01 to 2.33, 1.16 |
+
+Budgets, 14 threads, ms: tick at 45 goods 152.26 of 160, tick on the pack 32.14 of 35, consume 1.46 of
+10, labour and produce 4.90 of 12, deliver, source and dispatch 20.00 of 30, `source_dispatch_parallel`
+7.59 of 8, `clear_reprice` 0.22 of 2.
 
 ## Full pack, the runs behind the verdict (Mac, 25 December 2026, #171)
 
@@ -28,7 +52,7 @@ b85b0413 results hold at 5dcf87a2.
 | Item 4, decade row counts | within each table's bound | ledger accounts 56,170 every decade, snapshots one a year | pass |
 | Item 5, 100 years | 1,200 ticks, no violation | none, world price index 0.943 | pass |
 | Item 5, budgets (19.2) | below | all seven within | pass |
-| Item 5, 20% gate per system | 1.2 times the baseline | 26 of 27 within, `distribute` at 45 goods 1.26 | passed with a known limit |
+| Item 5, 20% gate per system | 1.2 times the baseline | 26 of 27 within, `distribute` at 45 goods 1.26 | passed with a known limit, cleared by #1851 |
 | V0, 1 against 8 threads | same hashes, 120 ticks | 11 of 11 | pass |
 | Item 6, against the reference, K = 32 | ADRs 0584, 0606 | all five outcomes agree at month 504, cap reached unsettled | pass |
 

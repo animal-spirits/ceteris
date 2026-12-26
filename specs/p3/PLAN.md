@@ -12,7 +12,7 @@
 4. The 0234 flatness gate: median tick time over years 96 to 100 within 25% of years 1 to 5, decade row counts within each table's 0236 bound.
 5. spec/21 section 21.2 done: invariants over 100 years, budgets (19.2 as restated by 0235), the 20% regression gate.
 
-**Passed by Antonio on 25 December 2026** (#171), with two known limits: `distribute` at 45 goods at 1.26 times its baseline against 1.2, and China's output effect 27% above the reference ten years after the tariff. Evidence: `tests/perf/p3-gate.md`.
+**Passed by Antonio on 25 December 2026** (#171), with two known limits. One is left: China's output effect is 27% above the reference ten years after the tariff. The other, `distribute` at 45 goods, was cleared on 26 December (#1851). Evidence: `tests/perf/p3-gate.md`.
 
 **Starts from:** main after pre-P3 ends (B8 and C6 recalibrated, D1 and D2 snapshots across interventions and parameters as state, the benchmark rerun passed). Lanes are Branch L here (ADR 0288), no longer a pre-P3 item. The native app shell (ADR 0088 stages 1 and 2, `specs/app`) is a separate track; the P3 app tasks (Branch W) start once its exit criteria pass.
 
