@@ -239,15 +239,16 @@ Gamma^-1 (K_od / pi_od)^(1/theta); that is p_o / P_d, without the trade cost; er
 The arrival slots (0 home, 1 domestic or a lag-0 crossing, 2 to 4 a crossing with lag 1 to 3)
 weighted by delivered units, which is by value, give the expected lead L_d,g in months.
 
-**Sourcing inertia (S12; ADRs 0027, 0633, 0634; built, off by default under ADRs 0590 and
+**Sourcing inertia (S12; ADRs 0027, 0633, 0634, 1117; built, off by default under ADRs 0590 and
 0638).** Design in spec 8.3. With S12 on, each cross-border source holds a quantity weight, the
-gateway weight per unit delivered K_ab / (tau (1 + nu) (1 + t)) (nu P05) and the origin price
-smoothed at power -(theta_g + 1) (theta_g P01), and both move toward the kernel above at the
+gateway weight per unit delivered K_ab / (tau (1 + nu) (1 + t)) (nu P05) and the origin price, in
+the numeraire at the month's exchange rates (ADR 1117), smoothed at power -(theta_g + 1) (theta_g P01), and both move toward the kernel above at the
 monthly rate rho (P53, one rate for every class, ADR 0588; `TradeParams::rho`,
 `partial_adjustment`, and
 `world::next_smoothed_price`); the spending weight is each times its current cost, and buyers
 pay the current delivered price at once (ADR 0634). At rho = 1, the default, every weight is
 its target and the run is the rule above bit for bit. Tests: `sticky_sourcing_runs_through_a_tariff_edit`,
+`sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price`,
 `smoothed_prices_round_trip`, `restore_rejects_invalid_sourcing_state`; V1 does not nest above a
 half-life of 2 to 4 months (#1213).
 

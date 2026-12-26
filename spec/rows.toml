@@ -6653,3 +6653,9 @@ rows = "1116"
 topic = "[With capital on, owners abroad receive their share of an enterprise's profit before the month's investment, at most what it pays out (BPM6 11.34, 11.40); extends ADR 0310 (#1848)](../rfcs/0629-a-steady-start-with-investment.md)"
 sections = "9.5"
 status = "accepted"
+
+[[entry]]
+rows = "1117"
+topic = "[Sourcing inertia (S12) smooths each origin's posted price in the numeraire at the month's exchange rates, so trade answers a fall of a currency as slowly as the same cut of its country's prices; a union entry leaves the smoothed price as it is; amends ADRs 0633 and 0712 (#1295)](../rfcs/0630-slow-trade-and-exchange-rates.md)"
+sections = "8.3, 9.2, 17.2"
+status = "accepted"

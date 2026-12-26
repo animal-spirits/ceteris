@@ -102,12 +102,14 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         });
     }
 
-    /// Blends the posted prices into the smoothed origin quantity weights (P53, ADR 0633) and
+    /// Blends the posted prices, in the numeraire at the month's exchange rates, into the smoothed origin quantity weights (P53,
+    /// ADR 0633), so sourcing answers a move of an exchange rate as slowly as one of a price, and
     /// refreshes the prices the origin shares read. A class at rho 1, an inactive market and a price within 1e-12
     /// of its smoothed value read the posted price.
     pub(super) fn advance_smoothing(&mut self) {
         let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
         let cells = self.markets.price.len();
+        let rate = crate::systems::province_rates(&self.currencies, &self.inputs);
         let fresh = self.smooth.len() != cells;
         if fresh {
             self.smooth = vec![T::cst(0.0); cells];
@@ -118,6 +120,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
             if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
                 continue;
             }
+            let p = rate.get(cell / ng).map_or(p, |&e| p * e);
             let (theta, rho) = (self.kernel.theta(g), self.trade.rho_of(g));
             let held = (!fresh).then_some(self.smooth[cell]);
             self.smooth[cell] = next_smoothed_price(p, theta, rho, held);
@@ -129,6 +132,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
     /// current one in logs, for local goods and for inactive markets.
     pub(crate) fn refresh_weight_prices(&mut self) {
         let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
+        let rate = crate::systems::province_rates(&self.currencies, &self.inputs);
         self.weight_price.clear();
         self.weight_price.extend((0..self.smooth.len()).map(|cell| {
             let g = cell % ng;
@@ -136,7 +140,9 @@ impl<T: Real + Send + Sync> EconWorld<T> {
             if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
                 return p;
             }
-            sourcing_weight_price(p, self.kernel.theta(g), self.smooth[cell])
+            let weight = |p| sourcing_weight_price(p, self.kernel.theta(g), self.smooth[cell]);
+            rate.get(cell / ng)
+                .map_or_else(|| weight(p), |&e| weight(p * e) * (1.0 / e))
         }));
     }
 

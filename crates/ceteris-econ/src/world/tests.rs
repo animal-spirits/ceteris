@@ -2592,8 +2592,7 @@ fn cross_rate_world(shared: bool) -> (EconWorld, usize, usize) {
 
 /// At r = 2 and 1/2 an entry restates the entrant (ADRs 0712, 0713, 0715): every converted
 /// f64 level is exactly r times its value before, integer amounts exact at 2 and within half
-/// a minor unit at 1/2, the smoothed sourcing price shifted by -(theta + 1) ln r, the unit
-/// factor r; quantities and every other country's levels are unchanged, also for an entrant
+/// a minor unit at 1/2, the unit factor r; quantities and every other country's levels are unchanged, also for an entrant
 /// whose old currency carries on.
 #[test]
 fn union_entry_at_a_cross_rate_converts_the_entrant() {
@@ -2638,18 +2637,16 @@ fn union_entry_at_a_cross_rate_converts_the_entrant() {
             }
             let mut after = before.clone();
             after.enter_union(c, h);
-            let ln_r = libm::log(r);
             for i in 0..inp.n_provinces() {
                 let s = if mine(i) { r } else { 1.0 };
                 for cell in i * ng..(i + 1) * ng {
                     assert_eq!(after.markets.price[cell], before.markets.price[cell] * s);
                     assert_eq!(after.price_index[cell], before.price_index[cell] * s);
                     let g = cell % ng;
-                    if g < nt && mine(i) {
-                        let shift = (after.kernel.theta(g) + 1.0) * ln_r;
-                        assert_eq!(after.smooth[cell], before.smooth[cell] - shift);
-                    } else if g < nt {
+                    if g < nt {
                         assert_eq!(after.smooth[cell], before.smooth[cell]);
+                        let weight = before.weight_price[cell] * s;
+                        assert_eq!(after.weight_price[cell], weight);
                     }
                     let (a, b) = (
                         after.anchor_chain.as_ref().unwrap(),
@@ -3419,6 +3416,42 @@ fn sticky_buyer_price_is_the_targets_from_the_first_tick() {
     slow.refresh_price_index();
     fast.refresh_price_index();
     assert_eq!(slow.price_index, fast.price_index);
+}
+
+/// Sourcing answers a fall of an exchange rate as it does the same cut of every price of the country: the shares read the
+/// same delivered prices in the numeraire, a part `rho` of the way in the first month.
+#[test]
+fn sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price() {
+    let nc = small_world().n_countries() as u32;
+    let mut held = slow_world(0.1).with_currencies((0..nc).collect());
+    held.advance_kernel();
+    let (inp, ng) = (Arc::clone(&held.inputs), held.inputs.n_goods());
+    let c = 1;
+    let mine = |cell: usize| inp.country_of(cell / ng) == c;
+    let (mut rate, mut price) = (held.clone(), held.clone());
+    rate.currencies.as_mut().unwrap().e[c] *= 0.5;
+    for (cell, p) in price.markets.price.iter_mut().enumerate() {
+        *p *= if mine(cell) { 0.5 } else { 1.0 };
+    }
+    rate.advance_kernel();
+    price.advance_kernel();
+    assert_eq!(rate.smooth, price.smooth);
+    let mut seen = 0;
+    for (cell, &before) in held.smooth.iter().enumerate() {
+        let g = cell % ng;
+        if g >= inp.goods.traded || !held.markets.active[cell] || !mine(cell) {
+            continue;
+        }
+        assert_eq!(rate.weight_price[cell] * 0.5, price.weight_price[cell]);
+        let whole = libm::pow(2.0, held.kernel.theta(g) + 1.0);
+        let moved = libm::exp(rate.smooth[cell] - before);
+        assert!(
+            (moved - (0.9 + 0.1 * whole)).abs() < 1e-9 * whole,
+            "{moved}"
+        );
+        seen += 1;
+    }
+    assert!(seen > 0);
 }
 
 /// Sticky sourcing keeps every invariant while a tariff is phased in, and settles on the

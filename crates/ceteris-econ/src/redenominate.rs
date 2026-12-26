@@ -67,7 +67,8 @@ impl EconWorld {
     /// monetary policy's price levels, the fiscal instrument bases, the energy wedges, the
     /// consumption rule's carried balance and expected income, and the investment rule's money
     /// sums, the pending one-off transfer, the monthly transfer, the standing purchases and what is set aside for purchases. f64 levels multiply by `r`, integer amounts convert
-    /// as balances do, exactly to the nearest minor unit, ties to even, and the smoothed sourcing price, a log level, shifts by `-(theta + 1) ln r`. The
+    /// as balances do, exactly to the nearest minor unit, ties to even. The smoothed sourcing
+    /// price is in the numeraire and stays; what the shares read of it follows the posted price. The
     /// country's unit factor u_c multiplies by `r` (ADR 0713). Quantities, shares, rates and
     /// numeraire amounts stay; the ledger is the caller's. Needs the currency layer.
     pub(crate) fn restate_local(&mut self, country: usize, ex: f64, eu: f64) {
@@ -76,7 +77,7 @@ impl EconWorld {
             self.banks = self.restated_banks(country, ex, eu);
         }
         let inp = &*self.inputs;
-        let (ng, nt) = (inp.n_goods(), inp.goods.traded);
+        let ng = inp.n_goods();
         let provinces: Vec<usize> = (0..inp.n_provinces())
             .filter(|&i| inp.country_of(i) == country)
             .collect();
@@ -86,7 +87,6 @@ impl EconWorld {
         let enterprises: Vec<usize> = (0..inp.n_enterprises())
             .filter(|&e| inp.country_of(inp.enterprises.province[e] as usize) == country)
             .collect();
-        let ln_r = libm::log(r);
         for &i in &provinces {
             for cell in i * ng..(i + 1) * ng {
                 self.markets.price[cell] *= r;
@@ -94,15 +94,11 @@ impl EconWorld {
                 if let Some(chain) = &mut self.anchor_chain {
                     chain.price[cell] *= r;
                 }
-                let g = cell % ng;
-                if g < nt && !self.smooth.is_empty() {
-                    self.smooth[cell] -= (self.kernel.theta(g) + 1.0) * ln_r;
+                if let Some(p) = self.weight_price.get_mut(cell) {
+                    *p *= r;
                 }
             }
             self.wage[i] *= r;
-        }
-        if !self.smooth.is_empty() {
-            self.refresh_weight_prices();
         }
         for &k in &pops {
             self.income[k] *= r;
