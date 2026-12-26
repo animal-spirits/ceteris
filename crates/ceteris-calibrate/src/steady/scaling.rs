@@ -263,7 +263,13 @@ fn sinkhorn_run(
             top = np_max(top, lw[k]);
         }
         let w: Vec<f64> = (0..n_p)
-            .map(|k| if origin[k] { (lw[k] - top).exp() } else { 0.0 })
+            .map(|k| {
+                if origin[k] {
+                    libm::exp(lw[k] - top)
+                } else {
+                    0.0
+                }
+            })
             .collect();
         let phi = m.origin_sums_good(g, &w, gross);
         let b: Vec<f64> = (0..n_p)
@@ -276,11 +282,11 @@ fn sinkhorn_run(
             received += x;
         }
         let r = divide_where(received, total[g], total[g] > 0.0, 1.0);
-        let target: Vec<f64> = (0..n_p).map(|k| (r * v[k]).ln()).collect();
+        let target: Vec<f64> = (0..n_p).map(|k| libm::log(r * v[k])).collect();
         let gap: Vec<f64> = (0..n_p)
             .map(|k| {
                 if origin[k] {
-                    got[k].ln() - target[k]
+                    libm::log(got[k]) - target[k]
                 } else {
                     0.0
                 }
@@ -318,7 +324,7 @@ fn sinkhorn_run(
         let new: Vec<f64> = (0..n_p)
             .map(|k| {
                 if origin[g * n_p + k] {
-                    ev.target[k] - ev.reach[k].ln()
+                    ev.target[k] - libm::log(ev.reach[k])
                 } else {
                     0.0
                 }

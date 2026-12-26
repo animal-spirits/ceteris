@@ -17,21 +17,24 @@ pub fn at_month(inp: &Inputs, t: u32) -> Inputs {
     }
     let t = f64::from(t);
     for (p, l) in out.labour_supply.iter_mut().enumerate() {
-        *l *= (1.0 + inp.trends.n[inp.province_country[p]]).powf(t);
+        *l *= libm::pow(1.0 + inp.trends.n[inp.province_country[p]], t);
     }
     // a pop's share of its province's wages is e_k LF_k / L^s, so both grow together
     for k in 0..out.pop_effective.len() {
-        let f = (1.0 + inp.trends.n[inp.province_country[inp.pop_province[k]]]).powf(t);
+        let f = libm::pow(
+            1.0 + inp.trends.n[inp.province_country[inp.pop_province[k]]],
+            t,
+        );
         out.pop_effective[k] *= f;
         out.pop_population[k] *= f;
     }
     // the value of non-employment grows with productivity, as the wage does on a balanced path
     for (p, v) in out.nonemployment.iter_mut().enumerate() {
-        *v *= (1.0 + inp.trends.g[inp.province_country[p]]).powf(t);
+        *v *= libm::pow(1.0 + inp.trends.g[inp.province_country[p]], t);
     }
     for (e, a) in out.ent_a.iter_mut().enumerate() {
         let c = inp.province_country[inp.ent_province[e]];
-        *a *= (1.0 + inp.trends.g[c]).powf(t);
+        *a *= libm::pow(1.0 + inp.trends.g[c], t);
     }
     out
 }

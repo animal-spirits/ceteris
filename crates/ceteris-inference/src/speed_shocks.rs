@@ -179,7 +179,12 @@ pub fn price_half_life(
         .flat_map(|&g| cells(probe.world(), country, g))
         .collect();
     let log_prices = |w: &EconWorld, out: &mut Vec<Vec<f64>>| {
-        out.push(watched.iter().map(|&c| w.markets.price[c].ln()).collect());
+        out.push(
+            watched
+                .iter()
+                .map(|&c| libm::log(w.markets.price[c]))
+                .collect(),
+        );
     };
     let mut base = Vec::new();
     fork.run(&[], |w| log_prices(w, &mut base))?;

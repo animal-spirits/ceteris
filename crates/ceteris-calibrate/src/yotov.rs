@@ -237,7 +237,7 @@ impl Yotov {
         };
         let (exp_t, imp_t) = (by_year(exporter), by_year(importer));
         let foreign = exporter.iter().zip(importer).map(|(e, i)| e != i).collect();
-        let ln_dist = numbers(&d, "DIST")?.iter().map(|x| x.ln()).collect();
+        let ln_dist = numbers(&d, "DIST")?.iter().map(|x| libm::log(*x)).collect();
         Ok(Yotov {
             d,
             exp_t,

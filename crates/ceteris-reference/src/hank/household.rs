@@ -58,7 +58,7 @@ impl Household {
     /// Marginal value of assets with consumption `c` in every state.
     pub fn va_from_c(&self, r: f64, c: &[f64]) -> Vec<f64> {
         c.iter()
-            .map(|x| (1.0 + r) * x.powf(-1.0 / self.eis))
+            .map(|x| (1.0 + r) * libm::pow(*x, -1.0 / self.eis))
             .collect()
     }
 
@@ -76,7 +76,7 @@ impl Household {
                 for e2 in 0..ne {
                     w += pi[e * ne + e2] * va_next[e2 * na + j];
                 }
-                *x = self.grid[j] + (self.beta * w).powf(-self.eis);
+                *x = self.grid[j] + libm::pow(self.beta * w, -self.eis);
             }
             let income = z * self.chain.e[e];
             let mut k = 0;

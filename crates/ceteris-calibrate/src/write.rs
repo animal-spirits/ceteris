@@ -669,7 +669,11 @@ pub fn read_reference(
         cols: n_g,
         data: gamma,
     });
-    let mut x: Vec<f64> = inp.active_cells().iter().map(|&i| price[i].ln()).collect();
-    x.extend(w0.iter().map(|w| w.ln()));
+    let mut x: Vec<f64> = inp
+        .active_cells()
+        .iter()
+        .map(|&i| libm::log(price[i]))
+        .collect();
+    x.extend(w0.iter().map(|w| libm::log(*w)));
     Ok((reference, x))
 }

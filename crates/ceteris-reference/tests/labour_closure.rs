@@ -1,4 +1,4 @@
-#![allow(clippy::disallowed_methods)] // independent oracle: deliberately uses std, never feeds a hash
+#![allow(clippy::disallowed_methods)] // tests are not hashed
 //! The labour closure of #993: each province's wage is at least the value of non-employment at
 //! its consumer prices, and where it is at that floor unemployment rises above the natural rate.
 

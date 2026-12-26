@@ -299,12 +299,12 @@ mod tests {
                 let shock = 0.02 + 0.1 * (p as f64 / pairs as f64);
                 let months = (12.0 * f64::from(year - DESIGN.shock) + 6.0).max(0.0);
                 let g = if year >= DESIGN.shock {
-                    1.0 - (1.0 - rho).powf(months)
+                    1.0 - libm::pow(1.0 - rho, months)
                 } else {
                     0.0
                 };
-                let ln_v = 10.0 + (p % 7) as f64 - theta * g * (1.0 + shock).ln() + noise();
-                let v = ln_v.exp();
+                let ln_v = 10.0 + (p % 7) as f64 - theta * g * libm::log(1.0 + shock) + noise();
+                let v = libm::exp(ln_v);
                 csv += &format!("{year},{},900,100000,{v},1\n", p + 1);
                 csv += &format!("{year},{},900,200000,{},1\n", p + 1, v / 4.0);
                 csv += &format!("{year},{},900,200001,{},1\n", p + 1, v / 4.0 * 3.0);
@@ -353,7 +353,7 @@ mod tests {
     #[test]
     fn fit_recovers_known_rho_from_simulated_baci() {
         let dir = tempfile::tempdir().unwrap();
-        let rho = 1.0 - 0.5f64.powf(1.0 / 24.0);
+        let rho = 1.0 - libm::pow(0.5f64, 1.0 / 24.0);
         let (baci, tariffs) = simulated(dir.path(), rho, 4.0, 300);
         let rows = extract(
             &baci,

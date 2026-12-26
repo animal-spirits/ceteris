@@ -125,7 +125,7 @@ pub fn summary(inp: &Inputs, s: &Steady) -> Json {
                 .collect(),
         )
     };
-    let ln_a: Vec<f64> = s.a.iter().map(|a| a.ln()).collect();
+    let ln_a: Vec<f64> = s.a.iter().map(|a| libm::log(*a)).collect();
     let ln_a_traded: Vec<f64> = (0..ln_a.len())
         .filter(|&e| inp.traded[inp.ent_good[e]])
         .map(|e| ln_a[e])

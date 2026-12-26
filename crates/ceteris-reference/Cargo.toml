@@ -11,6 +11,7 @@ publish = false
 workspace = true
 
 [dependencies]
+libm = "0.2.16"
 arrow-array = "60.0.0"
 arrow-cast = "60.0.0"
 arrow-ipc = { version = "60.0.0", features = ["zstd"] }
@@ -18,7 +19,6 @@ arrow-schema = "60.0.0"
 ceteris-numerics = { path = "../ceteris-numerics" }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 rayon = "1.12.0"
-statrs = { version = "0.19.1", default-features = false }
 
 [dev-dependencies]
 proptest = "1.12.0"

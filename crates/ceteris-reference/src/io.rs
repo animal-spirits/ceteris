@@ -1108,7 +1108,6 @@ pub fn validate(inp: &Inputs) -> Result<(), String> {
             "inactive local cells with an enterprise: {stuck:?}"
         ));
     }
-    // statrs' erf_inv gives an infinite income dispersion outside [0, 1) where scipy's gives NaN.
     let gini: Vec<usize> = (0..inp.gini.len())
         .filter(|&c| !(0.0..1.0).contains(&inp.gini[c]))
         .collect();

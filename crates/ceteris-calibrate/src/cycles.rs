@@ -59,8 +59,8 @@ impl Paths {
         self.credit.resize(level.len(), Vec::new());
         self.homes.resize(level.len(), Vec::new());
         for (c, level) in level.iter().enumerate() {
-            self.credit[c].push((loans[c][0] / level).ln());
-            self.homes[c].push(price[c].ln());
+            self.credit[c].push(libm::log(loans[c][0] / level));
+            self.homes[c].push(libm::log(price[c]));
         }
     }
 }
@@ -121,7 +121,7 @@ pub fn downturns(series: &[Vec<f64>]) -> Option<Downturns> {
             };
             time += trough - peak;
             lengths.push((trough - peak) as f64);
-            falls.push(1.0 - (y[trough] - y[peak]).exp());
+            falls.push(1.0 - libm::exp(y[trough] - y[peak]));
         }
     }
     falls.sort_by(f64::total_cmp);

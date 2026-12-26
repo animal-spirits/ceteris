@@ -6599,3 +6599,9 @@ rows = "1107"
 topic = "[section.full_cost joins the configuration of the rate-shock gate, whose shock, windows and criteria do not change, and goes on by default when the goldens are next approved (#1188, #1848)](../rfcs/0626-full-cost-prices-in-a-shortage.md)"
 sections = "8.2, 14"
 status = "accepted"
+
+[[entry]]
+rows = "1108"
+topic = "[The calibration, the reference model and the inference crate take their transcendental functions from the pure-Rust libm and lose their exemption from the determinism lints, so a pack calibrated on any machine has the same bits; statrs' inverse error function gives way to Newton's method on libm's erf (#1604)](../rfcs/0627-calibration-same-bits.md)"
+sections = "19.4"
+status = "accepted"

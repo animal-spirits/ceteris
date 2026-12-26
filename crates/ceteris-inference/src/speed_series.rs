@@ -101,7 +101,7 @@ impl Annual {
             .price
             .windows(2)
             .zip(&self.expected[1..])
-            .map(|(p, e)| 100.0 * (p[1] / p[0]).ln() - e)
+            .map(|(p, e)| 100.0 * libm::log(p[1] / p[0]) - e)
             .collect();
         (ugap[1..].to_vec(), gap)
     }
@@ -109,7 +109,7 @@ impl Annual {
     /// Okun points over every year: the output gap (percent) and the unemployment gap
     /// (percentage points), both HP cycles at lambda 100.
     pub fn okun(&self) -> (Vec<f64>, Vec<f64>) {
-        let lny: Vec<f64> = self.output.iter().map(|v| 100.0 * v.ln()).collect();
+        let lny: Vec<f64> = self.output.iter().map(|v| 100.0 * libm::log(*v)).collect();
         (
             hp_cycle(&lny, band::HP_LAMBDA_ANNUAL),
             hp_cycle(&self.unemployment, band::HP_LAMBDA_ANNUAL),
@@ -126,7 +126,7 @@ pub fn wage_changes(months: &[Month], provinces: &[usize]) -> Vec<f64> {
         .flat_map(|d| {
             provinces
                 .iter()
-                .map(|&i| (d[1].wage[i] / d[0].wage[i]).ln())
+                .map(|&i| libm::log(d[1].wage[i] / d[0].wage[i]))
         })
         .collect()
 }
@@ -223,7 +223,7 @@ pub fn pooled_gap_half_life(members: &[Vec<Vec<f64>>]) -> Option<Estimate> {
 pub fn calvo(h: Estimate) -> Estimate {
     let f = crate::speeds::calvo_frequency(h.value);
     // df/dh = (1 - f) ln 0.5 / h^2 in magnitude
-    let slope = (1.0 - f) * 0.5f64.ln().abs() / (h.value * h.value);
+    let slope = (1.0 - f) * libm::log(0.5f64).abs() / (h.value * h.value);
     Estimate {
         value: f,
         se: slope * h.se,
@@ -262,13 +262,19 @@ mod tests {
         let months: Vec<Month> = (0..12 * years)
             .map(|t| {
                 let y = (t / 12) as f64;
-                month(1.02f64.powf(y), 5.0 + (y * 1.3).sin(), 1.0, 1.0, 1.0)
+                month(
+                    libm::pow(1.02f64, y),
+                    5.0 + libm::sin(y * 1.3),
+                    1.0,
+                    1.0,
+                    1.0,
+                )
             })
             .collect();
         let (ugap, gap) = Annual::of(&months, 0).phillips();
         assert_eq!(ugap.len(), years - 1);
         for g in gap {
-            assert!((g - (100.0 * 1.02f64.ln() - 1.0)).abs() < 1e-9, "{g}");
+            assert!((g - (100.0 * libm::log(1.02f64) - 1.0)).abs() < 1e-9, "{g}");
         }
     }
 
@@ -279,7 +285,7 @@ mod tests {
             .collect();
         let d = wage_changes(&months, &[0]);
         assert_eq!(d.len(), 2);
-        assert!((d[0] - 0.9f64.ln()).abs() < 1e-12);
+        assert!((d[0] - libm::log(0.9f64)).abs() < 1e-12);
         assert_eq!(d[1], 0.0);
     }
 
@@ -307,7 +313,7 @@ mod tests {
             (0..40).map(|t| vec![0.1 * 0.8f64.powi(t); n]).collect()
         };
         let e = pooled_gap_half_life(&[member(2), member(3)]).unwrap();
-        assert!((e.value - 0.5f64.ln() / 0.8f64.ln()).abs() < 1e-9);
+        assert!((e.value - libm::log(0.5f64) / libm::log(0.8f64)).abs() < 1e-9);
         assert!(e.se.abs() < 1e-12);
     }
 

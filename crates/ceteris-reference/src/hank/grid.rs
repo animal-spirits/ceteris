@@ -59,7 +59,7 @@ impl IncomeChain {
         }
         let half = sd * ((n - 1) as f64).sqrt();
         let step = 2.0 * half / (n - 1) as f64;
-        let raw: Vec<f64> = (0..n).map(|i| (-half + step * i as f64).exp()).collect();
+        let raw: Vec<f64> = (0..n).map(|i| libm::exp(-half + step * i as f64)).collect();
         let mean: f64 = raw.iter().zip(&stationary).map(|(x, w)| x * w).sum();
         let e = raw.iter().map(|x| x / mean).collect();
         Self { e, pi, stationary }
@@ -68,11 +68,11 @@ impl IncomeChain {
 
 /// Double-exponential grid on `[amin, amax]` with `n` points, dense near `amin`.
 pub fn asset_grid(amin: f64, amax: f64, n: usize) -> Vec<f64> {
-    let top = (1.0 + (1.0 + amax - amin).ln()).ln();
+    let top = libm::log(1.0 + libm::log(1.0 + amax - amin));
     let mut g: Vec<f64> = (0..n)
         .map(|i| {
             let u = top * i as f64 / (n - 1) as f64;
-            amin + (u.exp() - 1.0).exp() - 1.0
+            amin + libm::exp(libm::exp(u) - 1.0) - 1.0
         })
         .collect();
     g[0] = amin;

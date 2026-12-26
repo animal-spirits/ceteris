@@ -138,7 +138,7 @@ fn project(rows: &[&Row], design: Design) -> (usize, Vec<Projection>) {
             by_pair
                 .entry(&r.pair)
                 .or_default()
-                .insert(r.year, (r.flow.ln(), (1.0 + r.tariff).ln()));
+                .insert(r.year, (libm::log(r.flow), libm::log(1.0 + r.tariff)));
         }
     }
     let years: Vec<i32> = by_pair
@@ -180,11 +180,11 @@ fn fit_rho(projections: &[Projection], design: Design) -> Option<(f64, f64, f64)
         return None;
     }
     let candidates = (1..=MAX_HALF_LIFE)
-        .map(|h| 1.0 - 0.5f64.powf(1.0 / f64::from(h)))
+        .map(|h| 1.0 - libm::pow(0.5f64, 1.0 / f64::from(h)))
         .chain(std::iter::once(1.0));
     let mut best: Option<(f64, f64, f64)> = None;
     for rho in candidates {
-        let g = |m: f64| 1.0 - (1.0 - rho).powf(m);
+        let g = |m: f64| 1.0 - libm::pow(1.0 - rho, m);
         let num: f64 = post.iter().map(|&(m, b, w)| -w * b * g(m)).sum();
         let den: f64 = post.iter().map(|&(m, _, w)| w * g(m).powi(2)).sum();
         let theta = num / den;
@@ -218,7 +218,7 @@ pub fn estimate(rows: &[Row], design: Design) -> (Vec<ClassFit>, Vec<String>) {
                 half_life_months: if rho >= 1.0 {
                     0.0
                 } else {
-                    (0.5f64.ln() / (1.0 - rho).ln()).abs()
+                    (libm::log(0.5f64) / libm::log(1.0 - rho)).abs()
                 },
                 theta,
                 sse,
@@ -283,16 +283,16 @@ mod tests {
                 let tau = if year >= DESIGN.shock { shock } else { 0.0 };
                 let m = DESIGN.months(year).max(0.0);
                 let g = if year >= DESIGN.shock {
-                    1.0 - (1.0 - rho).powf(m)
+                    1.0 - libm::pow(1.0 - rho, m)
                 } else {
                     0.0
                 };
-                let ln_flow = level - theta * g * (1.0 + shock).ln() + noise();
+                let ln_flow = level - theta * g * libm::log(1.0 + shock) + noise();
                 rows.push(Row {
                     class: class.into(),
                     pair: format!("p{p}"),
                     year,
-                    flow: ln_flow.exp(),
+                    flow: libm::exp(ln_flow),
                     tariff: tau,
                 });
             }
@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn recovers_half_life_from_simulated_flows() {
-        let rho = 1.0 - 0.5f64.powf(1.0 / 24.0);
+        let rho = 1.0 - libm::pow(0.5f64, 1.0 / 24.0);
         let (fits, skipped) = estimate(&simulate("c", rho, 4.0, 400), DESIGN);
         assert!(skipped.is_empty());
         let f = &fits[0];
@@ -324,7 +324,7 @@ mod tests {
 
     #[test]
     fn pre_shock_projection_is_a_zero_placebo() {
-        let rho = 1.0 - 0.5f64.powf(1.0 / 24.0);
+        let rho = 1.0 - libm::pow(0.5f64, 1.0 / 24.0);
         let (fits, _) = estimate(&simulate("c", rho, 4.0, 400), DESIGN);
         let p = fits[0].projections.iter().find(|p| p.year == 2016).unwrap();
         assert!(p.beta.abs() < 3.0 * p.se + 1e-9, "{p:?}");
@@ -332,8 +332,13 @@ mod tests {
 
     #[test]
     fn classes_are_fitted_separately() {
-        let mut rows = simulate("slow", 1.0 - 0.5f64.powf(1.0 / 48.0), 4.0, 300);
-        rows.extend(simulate("fast", 1.0 - 0.5f64.powf(1.0 / 12.0), 4.0, 300));
+        let mut rows = simulate("slow", 1.0 - libm::pow(0.5f64, 1.0 / 48.0), 4.0, 300);
+        rows.extend(simulate(
+            "fast",
+            1.0 - libm::pow(0.5f64, 1.0 / 12.0),
+            4.0,
+            300,
+        ));
         let (fits, _) = estimate(&rows, DESIGN);
         let by = |c: &str| fits.iter().find(|f| f.class == c).unwrap().half_life_months;
         assert!(by("fast") < by("slow"));

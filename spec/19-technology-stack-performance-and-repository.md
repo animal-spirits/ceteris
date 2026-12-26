@@ -154,7 +154,7 @@ These are binding rules for the coding agent: the speed comes from layout and al
 
 **Determinism rules**
 
-- Pure-Rust `libm` for transcendental functions; fixed reduction trees; no float atomics; fixed target CPU in release builds.
+- Pure-Rust `libm` for transcendental functions, in the calibration and the reference model as in the engine (ADR 1108); fixed reduction trees; no float atomics; fixed target CPU in release builds.
 - Dense linear algebra uses the pure-Rust `faer` crate with fixed parallelism by default. Apple Accelerate (faster matrix units, but multithreaded reduction order not guaranteed) is allowed only behind a feature flag for runs that need statistical, not bitwise, reproducibility.
 
 **Tooling**

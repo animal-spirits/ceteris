@@ -63,11 +63,11 @@ fn log_sum(terms: &[(f64, f64)]) -> (f64, f64) {
     let m = terms.iter().fold(f64::NEG_INFINITY, |a, t| a.max(t.0));
     let (mut z, mut zd) = (0.0, 0.0);
     for &(l, d) in terms {
-        let e = (l - m).exp();
+        let e = libm::exp(l - m);
         z += e;
         zd += e * d;
     }
-    (m + z.ln(), zd / z)
+    (m + libm::log(z), zd / z)
 }
 
 impl Cell {
@@ -79,7 +79,7 @@ impl Cell {
                 continue;
             }
             let tau = x.beta + x.slope * r;
-            let ln = va.ln() - self.theta * tau.ln() + ub.ln();
+            let ln = libm::log(va) - self.theta * libm::log(tau) + libm::log(ub);
             if x.air() {
                 air.push((ln, -self.theta * x.slope / tau));
             } else {
@@ -89,7 +89,7 @@ impl Cell {
         let (ln_n, g) = log_sum(&air);
         let (ln_m, _) = log_sum(&other);
         let hi = ln_n.max(ln_m);
-        let ln_d = hi + ((ln_n - hi).exp() + (ln_m - hi).exp()).ln();
+        let ln_d = hi + libm::log(libm::exp(ln_n - hi) + libm::exp(ln_m - hi));
         LogShare {
             ln_s: ln_n - ln_d,
             ln_1s: ln_m - ln_d,
@@ -100,7 +100,7 @@ impl Cell {
     /// The model's air share and its derivative in r.
     pub fn model_share(&self, r: f64) -> (f64, f64) {
         let l = self.log_share(r);
-        let (s, s1) = (l.ln_s.exp(), l.ln_1s.exp());
+        let (s, s1) = (libm::exp(l.ln_s), libm::exp(l.ln_1s));
         (s, s * s1 * l.g)
     }
 
@@ -124,7 +124,7 @@ impl Cell {
     /// [`Self::quasi_loglik`] with ln S and ln (1 - S) at least ln [`PROFILE_CLIP`].
     fn clipped_quasi_loglik(&self, r: f64) -> f64 {
         let l = self.log_share(r);
-        let floor = PROFILE_CLIP.ln();
+        let floor = libm::log(PROFILE_CLIP);
         self.weight * (self.share * l.ln_s.max(floor) + (1.0 - self.share) * l.ln_1s.max(floor))
     }
 
@@ -341,7 +341,7 @@ pub fn trend(earlier: &[Obs], later: &[Obs]) -> [f64; N_TRADED] {
                 sb[1] += y.1;
             }
         }
-        let logit = |s: [f64; 2]| (s[0] / (s[1] - s[0])).ln();
+        let logit = |s: [f64; 2]| libm::log(s[0] / (s[1] - s[0]));
         let d = logit(sa) - logit(sb);
         if d.is_finite() { d } else { 0.0 }
     })
@@ -469,7 +469,7 @@ pub fn eu_hindcast(
         .map(|((importer, origin, good), (air, total))| {
             let s = air / total;
             let shifted = if s > 0.0 && s < 1.0 {
-                1.0 / (1.0 + (-((s / (1.0 - s)).ln() + shift[good])).exp())
+                1.0 / (1.0 + libm::exp(-(libm::log(s / (1.0 - s)) + shift[good])))
             } else {
                 s
             };
@@ -625,7 +625,7 @@ fn cells(
             let g = o.good;
             let (w, lam, th) = (weight[g], TIME_COST[g], theta[g]);
             let (access, crossing) = (&l.access[l.set[g]], &l.crossing[l.set[g]]);
-            let k = |q: &Option<Quantities>| q.map_or(0.0, |q| tau(&q, w, lam, p).powf(-th));
+            let k = |q: &Option<Quantities>| q.map_or(0.0, |q| libm::pow(tau(&q, w, lam, p), -th));
             let (po, pd) = (&l.provinces_of[o.origin], &l.provinces_of[o.importer]);
             let (go, gd) = (&l.gateways_of[o.origin], &l.gateways_of[o.importer]);
             if go.is_empty() || gd.is_empty() {
@@ -802,13 +802,17 @@ pub fn profile_fit(
     let mut evaluations = 1;
     let mut eval = |x: f64| -> Result<Vec<f64>, String> {
         evaluations += 1;
-        Ok(by_cluster(&cells_at(x.exp())?, x.exp(), &clusters))
+        Ok(by_cluster(
+            &cells_at(libm::exp(x))?,
+            libm::exp(x),
+            &clusters,
+        ))
     };
     let total = |q: &[f64]| q.iter().sum::<f64>();
 
     let mut q_grid = vec![total(&by_cluster(&first, grid[0], &clusters))];
     for &r in &grid[1..] {
-        q_grid.push(total(&eval(r.ln())?));
+        q_grid.push(total(&eval(libm::log(r))?));
     }
     let best = first_max(&q_grid);
     if best == 0 || best + 1 == grid.len() {
@@ -817,11 +821,11 @@ pub fn profile_fit(
             grid[best]
         ));
     }
-    let (lo, hi) = (grid[best - 1].ln(), grid[best + 1].ln());
+    let (lo, hi) = (libm::log(grid[best - 1]), libm::log(grid[best + 1]));
 
     // golden section; equal values keep the lower point
     let inv = (5f64.sqrt() - 1.0) / 2.0;
-    let steps = ((GOLDEN_TOL / (hi - lo)).ln() / inv.ln()).ceil() as usize;
+    let steps = (libm::log(GOLDEN_TOL / (hi - lo)) / libm::log(inv)).ceil() as usize;
     let (mut a, mut b) = (lo, hi);
     let (mut c, mut d) = (b - inv * (b - a), a + inv * (b - a));
     let (mut fc, mut fd) = (total(&eval(c)?), total(&eval(d)?));
@@ -837,7 +841,7 @@ pub fn profile_fit(
         }
     }
     // the profile is piecewise where paths switch: keep the grid's best if it is higher
-    let mut candidates = [(c, fc), (d, fd), (grid[best].ln(), q_grid[best])];
+    let mut candidates = [(c, fc), (d, fd), (libm::log(grid[best]), q_grid[best])];
     candidates.sort_by(|x, y| x.0.total_cmp(&y.0));
     let qs: Vec<f64> = candidates.iter().map(|x| x.1).collect();
     let (x_hat, q_hat) = candidates[first_max(&qs)];
@@ -895,9 +899,9 @@ pub fn profile_fit(
     let var = draws.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (draws.len() - 1) as f64;
     let mut sorted = draws.clone();
     sorted.sort_by(f64::total_cmp);
-    let pct = |p: f64| sorted[(p * (sorted.len() - 1) as f64).round() as usize].exp();
+    let pct = |p: f64| libm::exp(sorted[(p * (sorted.len() - 1) as f64).round() as usize]);
 
-    let ratio = x_hat.exp();
+    let ratio = libm::exp(x_hat);
     let at_hat = cells_at(ratio)?;
     evaluations += 1;
     let (informative, model_share, data_share, by_good) = shares_at(&at_hat, ratio);
@@ -909,7 +913,7 @@ pub fn profile_fit(
     Ok(AirEstimate {
         ratio,
         quasi_loglik: q_hat,
-        bracket: (lo.exp(), hi.exp()),
+        bracket: (libm::exp(lo), libm::exp(hi)),
         evaluations,
         se_ln_curvature,
         se_ln_bootstrap: var.sqrt(),
@@ -946,7 +950,7 @@ pub const PROFILE_CLIP: f64 = 1e-12;
 
 /// The profile grid of r = P04d / P04a: 25 points from 0.5 to 32, a quarter octave apart.
 pub fn profile_grid() -> [f64; 25] {
-    std::array::from_fn(|i| 0.5 * 2f64.powf(i as f64 / 4.0))
+    std::array::from_fn(|i| 0.5 * libm::pow(2f64, i as f64 / 4.0))
 }
 
 /// One point of [`profile`]: at r, on the paths solved at r.
@@ -1042,7 +1046,7 @@ mod tests {
         assert_eq!(t[0], 0.0);
         let later = [o(1, 4, 10.0, 100.0), o(2, 4, 10.0, 100.0)];
         let t = trend(&earlier, &later);
-        assert!((t[4] - ((40.0_f64 / 160.0).ln() - (20.0_f64 / 180.0).ln())).abs() < 1e-12);
+        assert!((t[4] - (libm::log(40.0_f64 / 160.0) - libm::log(20.0_f64 / 180.0))).abs() < 1e-12);
     }
 
     #[test]
@@ -1063,7 +1067,7 @@ mod tests {
         assert_eq!((g[0], g[24]), (0.5, 32.0));
         assert!(
             g.windows(2)
-                .all(|w| (w[1] / w[0] - 2f64.powf(0.25)).abs() < 1e-12)
+                .all(|w| (w[1] / w[0] - libm::pow(2f64, 0.25)).abs() < 1e-12)
         );
     }
 
@@ -1157,7 +1161,7 @@ mod tests {
                     let k = wo[o]
                         * wd[d]
                         * k_oa[o][x.a]
-                        * (x.beta + x.slope * r).powf(-4.0)
+                        * libm::pow(x.beta + x.slope * r, -4.0)
                         * k_bd[x.b][d];
                     all += k;
                     if x.slope > 0.0 {
@@ -1231,7 +1235,7 @@ mod tests {
     fn profile_recovers_a_known_ratio() {
         let est = profile_fit(|_| Ok(sample(2.4)), &profile_grid(), BOOT_SEED).unwrap();
         assert!(
-            (est.ratio.ln() - 2.4f64.ln()).abs() < 2.0 * GOLDEN_TOL,
+            (libm::log(est.ratio) - libm::log(2.4f64)).abs() < 2.0 * GOLDEN_TOL,
             "{est:?}"
         );
         assert!(est.se_ln_bootstrap < 1e-2, "exact shares: {est:?}");
@@ -1262,7 +1266,7 @@ mod tests {
         )
         .unwrap();
         assert!(
-            (est.ratio.ln() - truth.ln()).abs() < 2.0 * GOLDEN_TOL,
+            (libm::log(est.ratio) - libm::log(truth)).abs() < 2.0 * GOLDEN_TOL,
             "{est:?}"
         );
     }
