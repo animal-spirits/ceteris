@@ -1005,7 +1005,11 @@ account ends every tick at zero (`foreign_dividends_net_to_zero_worldwide`). The
 pool, the rebate account and every market end the tick at zero, every enterprise at its
 retained losses or zero, and money is conserved exactly; each part is within one minor unit of
 N_k / N_c of the pool (`national_profit_pool_conserves_money_exactly`,
-`limited_liability_keeps_losses_and_repays_them_first`). Wages use the same cumulative-share
+`limited_liability_keeps_losses_and_repays_them_first`). With `section.payouts` on (ADR 1137; `payout.rs`), enterprise e, which
+holds `B_e > 0`, pays `min(u_e, B_e)`, or `B_e` in its first 12 months, where `u_e += (1 - (1 - P274)^(1/12)) (B_e - u_e)`, the mean of
+`B_e` over those 12 months at first. The rest, up to its term loan, stays with it until system 234 repays the loan (`specs/money/SPEC.md`,
+Banks, step 6), and beyond the loan is paid out too. It counts as income of the country in the transfers of E4, as what enterprises
+invest does (RFC 0629). Corporate tax falls on it when it is paid out. Tests: `world/tests/rfc0642.rs`. Wages use the same cumulative-share
 rule (`split`) over the province's pops by employed effective labour.
 
 *E3 package: pay on sales (ADRs 0344, 0345, 0571, RFCs 0342, 0430; `PriceAnchor::e3`, off by default).* E2 ships output to the market without the SALE payment and adds it to the enterprise's consigned units. After clearing (T2b, system 207) each market pays p_o per unit sold (`Markets::sales`): this tick's output first, then the backlog, both pro rata over the cell's enterprises; the backlog of a traded cell is capped at the market's stock and that of a local cell perishes. Traded input orders are not limited by cash (ADR 0571, RFC 0430, withdrawing ADR 0344's credit line of one loss cap): on the 2000 pack at border x1.1 the line stopped import-dependent provinces for good, since a firm at it with no output sells nothing and cannot leave it (`docs/research/e3-credit-line-border-2026-12-05.md`). Consigned units are state. Spike on the fixture at x10 with the chained index of the trade SPEC and the line: 1,500 ticks, Y min 0.989, island enterprise debt held at -2.9e8; ntb 1 exact (`docs/research/p5-e3-mainland-deflation-2026-11-10.md`); without the line the RFC 0378 ensemble keeps 31 of 32, as with it.

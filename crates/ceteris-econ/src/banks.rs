@@ -105,6 +105,10 @@ pub const HOME_LIMIT: f64 = 1.33;
 /// of the first month: fewer people buy, and each borrows less.
 pub const HOME_RATE: f64 = 18.0;
 
+/// P275, the part of what the rate moves of net new mortgages that borrowers take out in cash and spend; the rest are loans to buy
+/// homes, which pass from the buyer to the seller (RFC 0643).
+pub const HOME_CASH: f64 = 0.35;
+
 /// The yearly share of the way there. With [`HOME_RATE`] it lowers mortgages as rises of the short rate did in the four years
 /// after them in 14 rich countries from 1870 to 2010 (Jorda, Schularick and Taylor 2015; RFC 0638).
 pub const HOME_RATE_SPEED: f64 = 0.12;
@@ -475,6 +479,16 @@ pub struct Banks {
 }
 
 impl Banks {
+    /// What enterprise `e` of country `c` can repay of its term loan ahead of time, minor units: all of it once lending for
+    /// investment has begun.
+    pub fn repayable(&self, c: usize, e: usize) -> i64 {
+        if self.leverage.is_empty() || self.books[c].is_none() {
+            0
+        } else {
+            self.loans[e]
+        }
+    }
+
     /// The books of the countries `mine` picks with every amount through `scale`; `account` gives the
     /// balance of a ledger account after it, `country` each enterprise's country and `home` each province's. `None` where an
     /// amount does not fit.

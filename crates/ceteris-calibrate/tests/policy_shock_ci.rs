@@ -15,7 +15,7 @@ mod data;
 use std::sync::Arc;
 use std::time::Instant;
 
-use ceteris_calibrate::policy_shock::{self, Gate, HORIZON, MEMBERS, Responses};
+use ceteris_calibrate::policy_shock::{self, Gate, HORIZON, MEMBERS, OUTPUT_MEAN, Responses};
 use ceteris_core::rng::Seed;
 use ceteris_econ::edit::apply_edit;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
@@ -24,6 +24,9 @@ use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_run::ensemble::register_priors;
 use ceteris_trade::TradeParams;
+
+/// The key of the score's bootstrap.
+const SEED: Seed = Seed(0x0451);
 
 fn mean_at(x: &[Vec<f64>], h: usize) -> f64 {
     x.iter().map(|m| m[h]).sum::<f64>() / x.len() as f64
@@ -43,6 +46,13 @@ fn print(r: &Responses) {
             mean_at(&r.purchases, h)
         );
     }
+    let lower = |m: &&Vec<f64>| m[OUTPUT_MEAN].iter().sum::<f64>() < 0.0;
+    let (mean, met) = policy_shock::purchases_below(r, SEED);
+    eprintln!(
+        "  household purchases, mean of months 6 to 24: {mean:.5} met {met}, lower in {} of {} members (RFC 0640 D3)",
+        r.purchases.iter().filter(lower).count(),
+        r.purchases.len()
+    );
 }
 
 #[test]
@@ -125,7 +135,7 @@ fn scored(
         t.elapsed().as_secs_f64()
     );
     print(&r);
-    let checks = policy_shock::score(&r, Seed(0x0451), gate);
+    let checks = policy_shock::score(&r, SEED, gate);
     for c in &checks {
         eprintln!("  {:?}: {:.5} met {}", c.criterion, c.value, c.met);
     }

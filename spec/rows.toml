@@ -6806,3 +6806,27 @@ rows = "1136"
 topic = "[After a one-off payment to all, the extra income added up over 1, 2, 3 and 5 years is within a tenth of what the model's own households give by their rule alone, which spends 46 to 82% of a lasting rise of income in the year it starts; the reference households stay in the report; amends ADRs 0025 and 1129 (owner, #736)](../rfcs/0640-what-the-household-reference-is-asked.md)"
 sections = "15.3"
 status = "accepted"
+
+[[entry]]
+rows = "1137"
+topic = "[With section.payouts on, off by default, what an enterprise pays its owners follows what it earns after costs, investment and lending, and closes P274 = 30% of the gap in a year, never more than it has (#1838)](../rfcs/0642-enterprises-change-payouts-slowly.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1138"
+topic = "[What it does not pay out repays its term loan the same month, up to the loan, and it borrows again at P225; without banks nothing changes (#1838)](../rfcs/0642-enterprises-change-payouts-slowly.md)"
+sections = "7.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1139"
+topic = "[The rate-shock score with banks runs with section.payouts on (#1838)](../rfcs/0642-enterprises-change-payouts-slowly.md)"
+sections = "14"
+status = "accepted"
+
+[[entry]]
+rows = "1140"
+topic = "[Of what the mortgage rate moves of net new mortgages households spend P275 = 0.35 as income; the rest are loans to buy homes, which pass from the buyer to the seller and are neither income nor spending; amends ADR 1075 (#736)](../rfcs/0643-a-loan-to-buy-a-home-is-not-income.md)"
+sections = "9.10, 9.11, 17.1"
+status = "accepted"

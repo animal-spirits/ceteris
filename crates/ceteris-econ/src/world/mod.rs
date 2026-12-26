@@ -350,6 +350,8 @@ pub struct EconWorld<T: Real = f64> {
     pub housing: Option<crate::housing::Housing>,
     /// What lenders everywhere ask on top of expected losses (system 238, RFC 0620); `None` with `section.risk_appetite` off.
     pub risk: Option<crate::risk::Risk>,
+    /// What enterprises usually earn, while `section.payouts` is on (RFC 0642).
+    pub payouts: Option<crate::payout::Payouts>,
     /// What each market expects to sell, while `section.output_target` is on (RFC 0621).
     pub forecasts: Option<crate::output_target::Forecasts>,
     /// The prices that exporters post abroad, while `section.export_prices` is on (RFC 0625).

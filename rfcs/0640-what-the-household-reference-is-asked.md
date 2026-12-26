@@ -47,22 +47,22 @@ ADR 0025 asks for sizes here as well. In the reference a dearer rate works on wh
 - A. Signs and timing alone, in the P5b configuration of RFC 0635 and with the shock of ADR 0619. Against the reference with sticky expectations: output and household purchases lower on average over months 6 to 24, prices lower over months 24 to 48, and the lowest month of household purchases within a year of the reference's. The reference keeps 93.5% of its households uninformed a quarter (Auclert, Rognlie and Straub 2020, Table 2), prices answer output at 0.0067 a quarter (their Calvo share of 0.926), and the rule is the United States' own with P269. Without sticky expectations consumption is lowest at once, which no estimate shows; with them output turns after six quarters and consumption after nearly eight in their model.
 - B. As ADR 0025, sizes too. The model would need a consumption rule that reads the rate.
 
-Measured on 26 December 2026, after this option was written, with the rate a point above its rule and fading by half in three months. The reference is the set of D1 with sticky expectations, the model is 32 members of the CI pack in the P5b configuration with RFC 0641.
+Measured on 26 December 2026, after this option was written, with the rate a point above its rule and fading by half in three months. The reference is the set of D1 with sticky expectations, the model is 32 members of the CI pack in the P5b configuration with RFC 0641, and then with RFCs 0642 and 0643 too.
 
-| | Reference | Model | A |
-|---|---|---|---|
-| Output, months 6 to 24 | lower, -2.1% at its lowest | -0.11%, -0.14% at its lowest | met |
-| Prices, months 24 to 48 | lower | -0.11% | met |
-| Lowest month of household purchases | quarter 3 | month 2, -0.59% | met |
-| Household purchases, months 6 to 24 | -1.4% on average | +0.07% on average, +0.22% in month 21 | **not met** |
+| | Reference | With RFC 0641 | A | With RFCs 0642 and 0643 | A |
+|---|---|---|---|---|---|
+| Output, months 6 to 24 | lower, -2.1% at its lowest | -0.11%, -0.14% at its lowest | met | -0.11%, -0.21% at its lowest | met |
+| Prices, months 24 to 48 | lower | -0.11% | met | -0.14% | met |
+| Lowest month of household purchases | quarter 3 | month 2, -0.59% | met | month 2, -0.12% | met |
+| Household purchases, months 6 to 24 | -1.4% on average | +0.07% on average, +0.22% in month 21 | **not met** | -0.03% on average, lower in 21 of 32 members | met, by the 90% interval of the score |
 
-Purchases fall for nine months, while households repay mortgages and pay more interest, and then rise above where they would have been. In month 21 the wages of United States households are lower by 0.25% of what they buy. Their dividends are higher by 0.17% and their interest by 0.13%, so their income holds while prices are 0.18% lower. The dividends come from enterprises that invest less and pay out what they save in the same month (#1838). DESIGN 7.4 has investment paid out of kept earnings.
+With RFC 0641 alone purchases fall for nine months, while households repay mortgages and pay more interest, and then rise above where they would have been. In month 21 the wages of United States households are lower by 0.25% of what they buy. Their dividends are higher by 0.17% and their interest by 0.13%, so their income holds while prices are 0.18% lower. The dividends come from enterprises that invest less and pay out what they save in the same month (#1838). DESIGN 7.4 has investment paid out of kept earnings. RFC 0642 has enterprises change what they pay out slowly, and RFC 0643 has households no longer spend loans to buy homes. The fall is still small and early beside the reference.
 
 The sizes differ fifteenfold. In 170 published estimates a rise of a point lowers output by 0.77% at its lowest on average, with a standard deviation of 0.64 (Ridhwan, de Groot, Nijkamp and Rietveld 2010, Appendix A). The model stands at the weak end of them, and the reference beyond their mean by two standard deviations.
 
 Recommendation: A, and the item stays open until #1838 mends household purchases. A takes away part of what ADR 0025 asks, so it is the owner's to decide.
 
-Decision: A, by Antonio, 2026-12-26. The item stays open until household purchases have the right sign too.
+Decision: A, by Antonio, 2026-12-26. The item stayed open until household purchases had the right sign too, which they have since RFC 0643.
 Row: ADR 1134
 
 ### D4. How are prices set in the runs?
