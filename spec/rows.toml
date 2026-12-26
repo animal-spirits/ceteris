@@ -6764,3 +6764,9 @@ rows = "1129"
 topic = "[After a one-off transfer to every household, the extra income added up over 1, 2, 3 and 5 years lies within the reference set's ends widened by a tenth when expected income is foreseen, and with the rule's own expectations is positive each year and largest within a year of the reference's; fixes the tolerance of ADR 0025 (#736)](../rfcs/0640-what-the-household-reference-is-asked.md)"
 sections = "15.3"
 status = "accepted"
+
+[[entry]]
+rows = "1130"
+topic = "[With section.full_cost on, a market with more orders than goods asks at least what the last unit of its orders costs to make: its inputs and the wage over what one more worker adds at the employment that makes the orders, at most normal employment, where it is the full cost; amends ADR 1106 (#1881)](../rfcs/0641-a-seller-short-of-goods-asks-what-the-orders-cost.md)"
+sections = "8.2, 14"
+status = "accepted"

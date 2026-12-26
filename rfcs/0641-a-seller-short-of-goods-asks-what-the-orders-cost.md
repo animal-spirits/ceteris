@@ -1,6 +1,6 @@
 # RFC 0641. A seller short of goods asks what its orders cost to make
 
-Status: proposed
+Status: accepted
 Date: 2026-12-26
 Design sections: 8.2, 14; trade SPEC (Price rule); amends RFC 0626 D1 (ADR 1106)
 Release: 1.0, P5a (#1881)
@@ -44,8 +44,8 @@ B is the price at which the enterprise's own hiring rule makes what is ordered, 
 
 Recommendation: B, if it passes the tests below.
 
-Decision:
-Row:
+Decision: B, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-26.
+Row: ADR 1130
 
 ## Pass criteria
 
@@ -59,7 +59,15 @@ Fixed before the change was run. The CI pack and the small test world, with the 
 
 ## Results
 
-RESULTS
+Small test world and CI pack, 26 December 2026.
+
+1. **Met.** All 32 members run for twenty years. Yearly inflation of the United States has a standard deviation of 0.04 to 0.15 points over them, 0.09 in the middle one, against 1.20 in the record (`swings_report`).
+2. SCORE
+3. CENTURY
+4. **Met.** The world price level is at most 1.1% higher in ten years, against 0.95% more money, and 0.9% higher in the end. It was 4.5% after three months.
+5. **Met.** In a settled world no price moves by 1e-9 in five years.
+
+At payments of 0.5 to 10% of a month's income the extra income is now the same share of the payment to 0.01. Under A it changed with the size, by up to a half (RFC 0640, Correction).
 
 ## Spec changes
 

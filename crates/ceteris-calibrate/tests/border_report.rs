@@ -38,10 +38,11 @@ fn output(w: &EconWorld, base: &[f64]) -> f64 {
         .sum()
 }
 
-/// How far prices moved from `then` to now, in logs: the mean over active markets weighted by the value supplied, and the most.
-fn moves(w: &EconWorld, then: &[f64]) -> [f64; 2] {
+/// How far prices moved from `then` to now, in logs: the mean over active markets weighted by the value supplied, the most, and
+/// the part of the value in markets that moved by more than a hundredth.
+fn moves(w: &EconWorld, then: &[f64]) -> [f64; 3] {
     let m = &w.markets;
-    let (mut sum, mut value, mut most) = (0.0, 0.0, 0.0_f64);
+    let (mut sum, mut value, mut most, mut restless) = (0.0, 0.0, 0.0_f64, 0.0);
     for x in (0..then.len()).filter(|&x| m.active[x]) {
         let (d, v) = (
             libm::log(m.price[x] / then[x]).abs(),
@@ -50,20 +51,22 @@ fn moves(w: &EconWorld, then: &[f64]) -> [f64; 2] {
         sum += d * v;
         value += v;
         most = most.max(d);
+        restless += if d > 0.01 { v } else { 0.0 };
     }
-    [sum / value, most]
+    [sum / value, most, restless / value]
 }
 
 /// One run of `ticks` months, a line at each reported month: the world price index over its start, output over month 1,
 /// households' money and debt over the starting money, the largest monthly step of prices over the last [`WINDOW`] months
-/// (the mean of [`moves`] and the most), how far they moved from the first of those months to the last (the same two), and the
-/// five countries whose households owe most, each with its share of the world's debt.
+/// (the mean of [`moves`] and the most), how far they moved from the first of those months to the last (the same two), the
+/// part of sales in markets that moved by more than a hundredth, and the five countries whose households owe most, each with
+/// its share of the world's debt.
 fn report(name: &str, w: EconWorld, ticks: u32) {
     let (start, base) = (w.world_price_index(), w.markets.price.clone());
     let money = households(&w)[0];
     let mut sim = Sim::new(w, schedule(), SEED);
     let mut first = 0.0;
-    let mut past = std::collections::VecDeque::from([(base.clone(), [0.0; 2])]);
+    let mut past = std::collections::VecDeque::from([(base.clone(), [0.0; 3])]);
     for t in 1..=ticks {
         if let Err(v) = sim.step() {
             println!("{name} {t} stopped: {v}");
@@ -83,7 +86,8 @@ fn report(name: &str, w: EconWorld, ticks: u32) {
         }
         let [held, owed] = households(w);
         let largest = |k: usize| past.iter().skip(1).map(|(_, s)| s[k]).fold(0.0, f64::max);
-        let (mean, most_moved, [moved, farthest]) = (largest(0), largest(1), moves(w, &past[0].0));
+        let (mean, most_moved, [moved, farthest, restless]) =
+            (largest(0), largest(1), moves(w, &past[0].0));
         let inp = w.inputs();
         let mut by_country = vec![(0.0, 0); inp.n_countries()];
         for (k, &a) in w.layout().accounts.pop.iter().enumerate() {
@@ -96,7 +100,7 @@ fn report(name: &str, w: EconWorld, ticks: u32) {
             .map(|(x, c)| format!("{c}:{:.2}", x / owed.max(1.0)))
             .collect();
         println!(
-            "{name} {t} index {:.4} output {:.4} money {:.3} debt {:.3} step {mean:.1e} most {most_moved:.1e} moved {moved:.1e} farthest {farthest:.1e} debtors {}",
+            "{name} {t} index {:.4} output {:.4} money {:.3} debt {:.3} step {mean:.1e} most {most_moved:.1e} moved {moved:.1e} farthest {farthest:.1e} restless {restless:.1e} debtors {}",
             w.world_price_index() / start,
             output(w, &base) / first,
             held / money,
