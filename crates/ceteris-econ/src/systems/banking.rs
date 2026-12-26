@@ -4,8 +4,8 @@
 use super::*;
 use crate::banks::{
     ADJUSTMENT, Banks, Book, CHARGE_OFFS, CREDIT_INVESTMENT, DEBT_ADJUSTMENT, DEBT_PRICE,
-    DEBT_RATE, HOME_BORROWING, HOME_LIMIT, HOME_LOSSES, HOME_RATE, HOME_RENEWAL, HOME_WEIGHT,
-    LOSS_GIVEN_DEFAULT, N_ARCHETYPE, RESCUE_MONTHS, RUN_CHANCE, RUN_KIND, RUN_SIZE,
+    DEBT_RATE, HOME_BORROWING, HOME_LIMIT, HOME_LOSSES, HOME_RATE, HOME_RATE_SPEED, HOME_RENEWAL,
+    HOME_WEIGHT, LOSS_GIVEN_DEFAULT, N_ARCHETYPE, RESCUE_MONTHS, RUN_CHANCE, RUN_KIND, RUN_SIZE,
 };
 use crate::world::{DEPOSIT, INTEREST, LOAN, RESCUE};
 
@@ -488,8 +488,8 @@ pub(super) fn pay_mortgages<T: Real>(w: &mut EconWorld<T>) {
 /// loans to enterprises ([`lend_for_investment`]), and what they repay goes back to them by population. Under the
 /// consumption rule the borrowers spend a loan as they spend income, and the savers spend less only as their wealth falls. Loans are made anew at
 /// [`HOME_RENEWAL`] a year, and at the price of the month. Under a limit on what may be lent on a home they are
-/// [`HOME_LIMIT`] times the limit smaller (RFC 0613), and there are fewer of them by [`HOME_RATE`] times `dearer`, each country's
-/// real mortgage rate over that of the first month (RFC 0631). What households owe falls with the loans in place.
+/// [`HOME_LIMIT`] times the limit smaller (RFC 0613). Households come to owe [`HOME_RATE`] times `dearer` less, each country's real
+/// mortgage rate over that of the first month, at [`HOME_RATE_SPEED`] a year (RFC 0638). What households owe falls with the loans in place.
 pub(super) fn lend_for_homes(w: &mut EconWorld, value: &[f64], homes: &[f64], dearer: &[f64]) {
     let Some(banks) = &mut w.banks else { return };
     let (inp, acc) = (&*w.inputs, &w.layout.accounts);
@@ -504,6 +504,7 @@ pub(super) fn lend_for_homes(w: &mut EconWorld, value: &[f64], homes: &[f64], de
     }
     let monthly = |yearly: f64| 1.0 - libm::pow(1.0 - yearly, 1.0 / 12.0);
     let (gain, renewed) = (monthly(HOME_BORROWING), monthly(HOME_RENEWAL));
+    let answered = monthly(HOME_RATE_SPEED);
     let nc = inp.n_countries();
     // per country: the size of the mortgages in place before and now, and of one made now under the limit alone, since
     // fewer loans at a higher rate do not make those in place safer
@@ -511,9 +512,10 @@ pub(super) fn lend_for_homes(w: &mut EconWorld, value: &[f64], homes: &[f64], de
     for ((size, book), rise) in size.iter_mut().zip(&mut banks.books).zip(dearer) {
         let Some(book) = book else { continue };
         let limited = 1.0 - HOME_LIMIT * book.home_limit;
-        let before = book.home_size;
-        book.home_size += renewed * (limited * libm::exp(-HOME_RATE * rise) - before);
-        *size = [before, book.home_size, limited];
+        let before = book.home_size * libm::exp(book.home_rate);
+        book.home_size += renewed * (limited - book.home_size);
+        book.home_rate += answered * (-HOME_RATE * rise - book.home_rate);
+        *size = [before, book.home_size * libm::exp(book.home_rate), limited];
     }
     let (mut askers, mut repaid) = (vec![Vec::new(); nc], vec![0i128; nc]);
     let mut parts = Vec::new();

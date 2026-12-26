@@ -383,7 +383,7 @@ and equity at `c_a / 2` against it; no balance moves. Everywhere in Banks `W_a =
 3. In system 236, after prices move: `V_r = M_r0 v_r / v_r0` the debt that the homes of the base carry now, `v_r` the consumer price level times `exp(q_r)`, base the first month; `R_r += (1 - (1 - P246)^(1/12)) (V_r - R_r)`, `R_r = M_r0` at the start. The province asks for `(1 - (1 - P244)^(1/12)) (H_r V_r - M_r)`, or repays it by the money its pops hold.
 4. Archetypes lend as in step 6 of Banks, at most `2 (E_a / m - W_a)`, and nothing while `F_a > 0`; loans go to the province's pops by income, flow LOAN, and count as receipts of the consumption rule. The pops of the country pay in the net rise by the money they hold, or get back a net fall by population, flow DEPOSIT, which moves the rule's carried balance.
 
-5. `mortgage_limit.<country>` sets `D_c` in [0, 0.25] (0 until set; ADRs 1077 to 1079). What is lent anew is `n exp(-P268 (r_c - r_c0))` of the base's, `n = 1 - P247 D_c` the size of each loan, `r_c` the real mortgage rate that prices read and `r_c0` its first month's (ADR 1119), and the loans in place `s_c += (1 - (1 - P246)^(1/12)) (n exp(-P268 (r_c - r_c0)) - s_c)`, 1 at the start. In step 3 `R_r` moves toward `n V_r`, the
+5. `mortgage_limit.<country>` sets `D_c` in [0, 0.25] (0 until set; ADRs 1077 to 1079). What is lent anew is `n = 1 - P247 D_c` of the base's, and the loans in place are `s_c = b_c exp(h_c)` of it: `b_c += (1 - (1 - P246)^(1/12)) (n - b_c)`, 1 at the start, and `h_c += (1 - (1 - P273)^(1/12)) (-P268 (r_c - r_c0) - h_c)`, 0 at the start, `r_c` the real mortgage rate that prices read and `r_c0` its first month's (ADR 1126). In step 3 `R_r` moves toward `n V_r`, the
    gap closes toward `s_c H_r V_r`, `s_c` of the month before, and `M_r` moves with `s_c` on top. In Housing `f_r` falls by `P248 D_c`.
 
 A limit on debt over income is not built. Tests: `housing.rs`, `world/tests/rfc0611.rs`, `world/tests/rfc0612.rs`, `world/tests/rfc0613.rs`.
@@ -534,7 +534,8 @@ none changes after seeing results without an RFC (development laws).
 | P249, P250 | Fall of an enterprise's debt target per unit of its banks' premium; investment given up per unit of credit withheld | 15 (ADR 1082); 0.33 (ADR 1083) | literature |
 | P267 | Fall of an enterprise's debt target per unit of the real policy rate | 2.8 (ADR 1113) | literature |
 | P269 | Part of its distance from the rule that a bank's rate keeps a quarter | 0.81 (ADR 1120) | literature |
-| P268 | Fall of what is lent anew on homes per unit of the real mortgage rate | 7 (ADR 1119) | literature |
+| P268 | Fall of what households owe on homes in the end per unit of the real mortgage rate | 18 (ADR 1126) | literature |
+| P273 | Share of the way there in a year | 0.12 (ADR 1126) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
 | P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |
 | P175, P176 | Restructuring options and CAC holdout reduction; reputation period | ADR 0043 | free, calibrated |

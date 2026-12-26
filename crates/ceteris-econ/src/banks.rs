@@ -15,7 +15,7 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the banks section of a snapshot, which follows the consumption one. RFC 0615 gave it a new tag, so earlier
 /// ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F2C;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F30;
 
 /// Global systemic, domestic universal, regional savings and cooperative, state-owned, nonbank
 /// lenders (DESIGN 9.11, ADR 0367).
@@ -101,10 +101,14 @@ pub const HOME_RENEWAL: f64 = 0.35;
 /// in 58 countries (Alam and others 2019).
 pub const HOME_LIMIT: f64 = 1.33;
 
-/// P268, how much less is lent anew on homes of the same price, a log, per unit of the real mortgage rate over that of the first
-/// month: fewer people buy, and each borrows less. With [`HOME_RENEWAL`] it lowers mortgages as rises of the short rate did in
-/// 14 rich countries from 1870 to 2010 (Jorda, Schularick and Taylor 2015; RFC 0631).
-pub const HOME_RATE: f64 = 7.0;
+/// P268, how much less households owe on homes of the same price in the end, a log, per unit of the real mortgage rate over that
+/// of the first month: fewer people buy, and each borrows less.
+pub const HOME_RATE: f64 = 18.0;
+
+/// The yearly share of the way there. With [`HOME_RATE`] it lowers mortgages as rises of the short rate did in the four years
+/// after them in 14 rich countries from 1870 to 2010 (Jorda, Schularick and Taylor 2015; RFC 0638).
+pub const HOME_RATE_SPEED: f64 = 0.12;
+
 /// The tightest limit a scenario may set: Alam and others measure tightenings of up to 25 points.
 pub const MOST_HOME_LIMIT: f64 = 0.25;
 
@@ -185,6 +189,8 @@ pub struct Book {
     pub home_limit: f64,
     /// The size of the mortgages in place over what they would be without limits.
     pub home_size: f64,
+    /// What the mortgage rate has done to the mortgages in place, a log.
+    pub home_rate: f64,
     /// The policy rate of the book's first month, which `terms` go with.
     pub base_rate: Option<f64>,
 }
@@ -211,6 +217,7 @@ impl Book {
             buffer: 0.0,
             home_limit: 0.0,
             home_size: 1.0,
+            home_rate: 0.0,
             base_rate: None,
         }
     }
@@ -548,7 +555,7 @@ impl Banks {
             for &x in &b.rolling {
                 e.u32(x);
             }
-            e.f64s(&[b.buffer, b.home_limit, b.home_size]);
+            e.f64s(&[b.buffer, b.home_limit, b.home_size, b.home_rate]);
             e.u32(u32::from(b.base_rate.is_some()));
             if let Some(r) = b.base_rate {
                 e.f64(r);
@@ -634,7 +641,7 @@ impl Banks {
                 *x = d.u32()?;
             }
             let limits = d.f64s()?;
-            let [buffer, home_limit, home_size] = limits[..] else {
+            let [buffer, home_limit, home_size, home_rate] = limits[..] else {
                 return Err(DecodeError("bank limits".into()));
             };
             let base_rate = if flag(d)? { Some(d.f64()?) } else { None };
@@ -653,6 +660,7 @@ impl Banks {
                 buffer,
                 home_limit,
                 home_size,
+                home_rate,
                 base_rate,
             }));
         }
