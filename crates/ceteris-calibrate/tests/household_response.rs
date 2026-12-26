@@ -161,6 +161,44 @@ fn by_year(months: &[f64]) -> Vec<f64> {
     months.chunks(12).map(|y| y.iter().sum()).collect()
 }
 
+/// The extra income by year of a world in which what is spent this month is income next month and nothing else happens, over a
+/// transfer to all: the households' rule alone, with foresight or with its own expectations.
+fn households_alone(foresight: bool) -> Vec<f64> {
+    let r = LITERATURE;
+    // long enough that the last month, which foresight carries on, does not reach the years read
+    let months = 1200;
+    let run = |ahead: Option<&[f64]>| {
+        let (mut held, mut expected, mut spent) = (0.0, 0.0, 0.0);
+        (0..months)
+            .map(|t| {
+                let income = spent;
+                expected = ahead.map_or(expected + r.g * (income - expected), |e| e[t]);
+                let received = income + f64::from(u8::from(t == 0));
+                spent = r.a1 * (received - expected)
+                    + expected
+                    + r.lambda * (held - r.wstar * expected);
+                held += received - spent;
+                income
+            })
+            .collect::<Vec<f64>>()
+    };
+    let mut income = run(None);
+    if foresight {
+        for _ in 0..60 {
+            let mut next = *income.last().unwrap();
+            let mut ahead: Vec<f64> = (income.iter().rev())
+                .map(|y| {
+                    next += r.g * (y - next);
+                    next
+                })
+                .collect();
+            ahead.reverse();
+            income = run(Some(&ahead));
+        }
+    }
+    by_year(&income)
+}
+
 /// The year of `x` with the largest value.
 fn peak(x: &[f64]) -> usize {
     (0..x.len()).max_by(|&a, &b| x[a].total_cmp(&x[b])).unwrap()
@@ -194,6 +232,12 @@ fn missed(prices: Prices, references: &[Vec<f64>]) -> Vec<String> {
     println!(
         "{prices:?}, foresight after {rounds} rounds: {:.2?}",
         &years[..5]
+    );
+
+    println!(
+        "the households' rule alone: own expectations {:.2?}, foresight {:.2?}",
+        &households_alone(false)[..5],
+        &households_alone(true)[..5]
     );
 
     let sum = |y: &[f64], n: usize| y[..n].iter().sum::<f64>();
@@ -303,4 +347,18 @@ fn a_world_at_rest_does_not_move() {
         .collect();
     assert!(over.iter().all(|&d| d < 1e-6), "{over:?}");
     assert!(over.iter().any(|&d| d > -1e-6), "{over:?}");
+}
+
+/// RFC 0640 D5: with prices that clear every market the world passes on what its households spend. Its extra income after a
+/// payment to all is what their rule gives alone, within the tolerance of D2.
+#[test]
+fn with_clearing_prices_the_world_adds_up_its_households() {
+    let base = run(Prices::Clearing, 0.0, &Expected::Past);
+    let with = run(Prices::Clearing, SHARE, &Expected::Past);
+    let world = by_year(&extra(&base, &with, SHARE * base.income[0]));
+    let alone = households_alone(false);
+    for n in YEARS {
+        let [w, a] = [&world, &alone].map(|y| y[..n].iter().sum::<f64>());
+        assert!((w / a - 1.0).abs() < WIDER, "{n} years: {w} for {a}");
+    }
 }

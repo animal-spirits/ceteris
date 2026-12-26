@@ -53,25 +53,35 @@ Decision: open, the owner's.
 
 ### D4. How are prices set in the runs?
 
-Written after the results. ADR 0025 asks for the sizes "with frictions off". This RFC first said that prices and wages "move as they do in the model", which departs from it. Four settings were then run, and none meets all four sums.
+Written after the results, and again after RFC 0641 changed what sellers ask. ADR 0025 asks for the sizes "with frictions off". This RFC first said that prices and wages "move as they do in the model", which departs from it. Four settings were run, and none meets all four sums.
 
-- A. The settings of the rate-shock score (RFC 0635): the price rule with `section.local_refill` and `section.full_cost`. They meet the sums after 2, 3 and 5 years.
-- B. The frictionless setting of V1, which is what ADR 0025 says. It meets none. Its path is close to that of the price rule alone, where goods run short at first.
-- C. Clearing prices (RFC 0465). They meet the sum after 5 years.
+- A. The settings of the rate-shock score (RFC 0635): the price rule with `section.local_refill` and `section.full_cost`. They meet none.
+- B. The frictionless setting of V1. It meets none. It takes away what slows prices and trade, but goods still run short for months, since enterprises make what paid best last month.
+- C. Clearing prices (RFC 0465): each month every order is filled at the price that is paid. They meet the sum after 5 years.
 
-Recommendation: A. In the reference output is whatever is ordered, and A is the setting in which sellers make what is ordered. It is also the world that the gate's other items are judged in. It replaces a part of ADR 0025 after its result was seen, and it is the setting that meets the most, so it is the owner's to decide.
+Recommendation: C. In the reference every order is made and paid at once, and C is the one setting in which that holds, so it is what "frictions off" means for this comparison. An earlier text recommended A, because it met three of the four sums. That was wrong: they were met by the price jump that RFC 0641 takes out, and only at the size of payment used (Results, Correction).
 
 Decision: open, the owner's.
 
-### D5. What follows from the first year, which is too small?
+### D5. What does the comparison read?
 
-With foresight the extra income of the first year is 1.5 at most, over the four ways to set prices, where 2.0 is asked. A cause is what households do with a rise of income that lasts. The reference households, fitted to windfalls, spend 90 to 93% of it in the year it starts. The model's spend 70% with foresight and 54% with their own expectations, by the rule's arithmetic, since they put money aside until they hold 10.5 months of the new income. In the United States 64% (standard error 9) of a lasting change of income reached spending within the year (Blundell, Pistaferri and Preston 2008, as in Kaplan and Violante 2010), and in models of careful savers 75 to 92% (Carroll 2009).
+With foresight and clearing prices the extra income of the first year is 1.5, where 2.0 is asked. Two things could make it small: the economy may not pass spending on, or the households may spend less of it than the reference's. The households' rule alone tells them apart: a world in which what is spent this month is income next month, and nothing else happens.
 
-- A. Keep the consumption rule, and count the first year as a known difference from the reference: item 3 is met on what is added up after 2, 3 and 5 years and on the signs. The first year and the year of the peak are reported. The peak is late at the gate's prices and not at clearing prices, so it comes from how sellers answer; it is not traced further.
-- B. Change the rule so that households build the larger reserve over many years. The first year then comes nearer the reference and moves away from the survey.
-- C. Keep item 3 open until a reference that also spends 64% of a lasting rise is built.
+| Extra income, clearing prices | Year 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| The households' rule alone, foresight | 1.50 | 1.04 | 1.04 | 1.04 | 1.04 |
+| The model, foresight | 1.53 | 1.13 | 1.13 | 1.14 | 1.14 |
+| The households' rule alone, own expectations | 1.23 | 0.83 | 0.87 | 0.91 | 0.94 |
+| The model, own expectations | 1.21 | 0.87 | 0.92 | 0.97 | 1.01 |
 
-Recommendation: A, with A of D4. The rule is near what the survey measures, and the reference is above it. It changes what the gate asks after a result was seen, so it is the owner's to decide.
+So the economy adds up its households as it should, and the whole gap is between the two kinds of household. The reference's are fitted to windfalls, and spend 90 to 93% of a rise of income that lasts in the year it starts. The model's spend 70% with foresight and 54% with their own expectations, since they put money aside until they hold 10.5 months of the new income. In the United States 64% (standard error 9) of a lasting change of income reached spending within the year (Blundell, Pistaferri and Preston 2008, as in Kaplan and Violante 2010), and in models of careful savers 75 to 92% (Carroll 2009). ADR 0025 asks for the reference "given matched intertemporal MPCs". The windfall's are matched and the lasting rise's are not.
+
+- A. Item 3 reads the economy against its own households: at clearing prices, with foresight, the sums after 1, 2, 3 and 5 years lie within a tenth of what the rule alone gives, the tolerance of D2. The reference stays in the report, and its first year is a known difference. The model is at +2, +5, +6 and +7%.
+- B. Keep the comparison of D2, and count the first years as a known difference.
+- C. Change the rule so that households build the larger reserve over many years. The first year then comes nearer the reference and moves away from the survey.
+- D. Keep item 3 open until a reference that also spends 64% of a lasting rise is built.
+
+Recommendation: A, with C of D4. It holds the economy to matched households in full, which is what ADR 0025 asks, and the rule itself is held to the surveys (ADR 0707, RFC 0634). It changes what the gate asks after a result was seen, so it is the owner's to decide.
 
 Decision: open, the owner's.
 
@@ -84,8 +94,8 @@ The small test world, 26 December 2026: the extra income of all over the transfe
 | Reference, smallest | 2.19 | 1.21 | 0.98 | 0.84 | 0.74 | 2.19 | 3.40 | 4.38 | 5.96 |
 | Reference, largest | 2.77 | 1.79 | 1.50 | 1.31 | 1.17 | 2.77 | 4.56 | 6.06 | 8.54 |
 | Asked | | | | | | 1.97 to 3.05 | 3.06 to 5.02 | 3.94 to 6.67 | 5.36 to 9.40 |
-| **The gate's prices**, foresight | 1.46 | 1.92 | 2.25 | 1.63 | 1.43 | **1.46, not met** | 3.38 | 5.63 | 8.69 |
-| own expectations | 0.69 | 0.81 | 1.33 | 1.00 | 1.03 | | | | |
+| **The gate's prices**, foresight | 0.84 | 0.88 | 1.05 | 1.10 | 1.10 | 0.84, not met | 1.72, not met | 2.77, not met | 4.97, not met |
+| own expectations | 0.63 | 0.63 | 0.80 | 0.89 | 0.93 | | | | |
 | The price rule alone, foresight | 0.68 | 0.72 | 0.82 | 0.91 | 0.98 | 0.68, not met | 1.40, not met | 2.23, not met | 4.11, not met |
 | own expectations | 0.57 | 0.56 | 0.64 | 0.72 | 0.79 | | | | |
 | Frictionless, foresight | 0.62 | 0.69 | 0.81 | 0.91 | 0.99 | 0.62, not met | 1.31, not met | 2.13, not met | 4.03, not met |
@@ -93,8 +103,12 @@ The small test world, 26 December 2026: the extra income of all over the transfe
 | Clearing prices, foresight | 1.53 | 1.13 | 1.13 | 1.14 | 1.14 | 1.53, not met | 2.66, not met | 3.79, not met | 6.07 |
 | own expectations | 1.21 | 0.87 | 0.92 | 0.97 | 1.01 | | | | |
 
-- The extra income is positive in every year. At the gate's prices and with the model's own expectations it is largest in the third year, where the reference has it in the first, so the peak is a year too late. With clearing prices it is in the first.
+- The extra income is positive in every year. With clearing prices it is largest in the first year, as in the reference. At the gate's prices it is largest in the fifth: orders are not all filled at first, and the money is spent later.
 - With the price rule alone, the default today, less than a third of the extra orders of the first month are filled: local goods have no stock and enterprises make what pays best at last month's price. `section.local_refill` and `section.full_cost`, which wait for the next approval of stored results, mend that.
+
+### Correction, 2026-12-26
+
+The first version of this table had the gate's prices at 1.46, 1.92, 2.25, 1.63 and 1.43 with foresight, and called the sums after 2, 3 and 5 years met. They came from the payment's size and from a fault. At 1% of a month's income the random swings of the small world are as large as what the payment does. At 5 to 10% the same runs gave 0.92, 1.0 to 1.06, 1.24 to 1.36, 1.18 to 1.24 and 1.16 to 1.19, and missed the first three sums. `section.full_cost` also lifted the price level by 4.5% after 0.95% more money (#1881). With RFC 0641 the extra income is the same to 0.01 for payments of 0.5 to 10%, and the table has it.
 
 ## Spec changes
 
@@ -102,8 +116,9 @@ The small test world, 26 December 2026: the extra income of all over the transfe
 
 ## Tests
 
-1. `responses_match_hank_given_matched_intertemporal_mpcs`: D2. It is run by hand and fails on the first year and the peak until D4 and D5 are decided.
-2. The rate shock of D3, once decided, from the runs of `policy_shock_ci`.
+1. `responses_match_hank_given_matched_intertemporal_mpcs`: D2. It is run by hand and fails until D4 and D5 are decided.
+2. `with_clearing_prices_the_world_adds_up_its_households`: the table of D5, own expectations. Test 1 prints it with foresight.
+3. The rate shock of D3, once decided, from the runs of `policy_shock_ci`.
 
 ## References
 
