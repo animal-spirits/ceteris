@@ -73,6 +73,34 @@ fn a_run_with_clearing_prices_keeps_its_books() {
     assert!(back.params().clearing_prices && !back.params().fixed_prices);
 }
 
+/// Wages ten times what they were: no market can clear within the month's clip, and every price still goes up to it. Before
+/// #1869 the search kept the first trial, last month's prices, since every trial's widest gap was the same.
+#[test]
+fn prices_move_when_no_market_can_clear() {
+    let (before, w) = a_month_after(10.0, 1);
+    let up: Vec<f64> = (before.iter().zip(&w.markets.price))
+        .filter(|(a, _)| **a > 0.0)
+        .map(|(a, b)| b / a)
+        .collect();
+    let mean = up.iter().sum::<f64>() / up.len() as f64;
+    assert!(mean > 1.2, "{mean} {:?}", w.scratch.clearing);
+}
+
+/// A province where nobody works still finds its prices, and hires again.
+#[test]
+fn prices_clear_where_nobody_works() {
+    let mut s = Sim::new(
+        clearing_world(),
+        crate::systems::schedule(),
+        crate::systems::SEED,
+    );
+    s.run_until(3).unwrap_or_else(|v| panic!("{v}"));
+    let pops = s.world().layout().pops(0);
+    s.world_mut().employed[pops.clone()].fill(0.0);
+    s.run_until(4).unwrap_or_else(|v| panic!("{v}"));
+    assert!(s.world().employed[pops].iter().sum::<f64>() > 0.0);
+}
+
 #[test]
 fn clearing_prices_are_refused_beside_what_sets_prices_another_way() {
     let other = |target: &str| {
