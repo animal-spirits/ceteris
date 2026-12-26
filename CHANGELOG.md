@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: households that save open with the deposits they had (RFC 0634, #217, #1295)
+
+- With `section.consumption` on, households open with 10.5 months of income, the middle of six countries in 2000, and aim to go on holding it. They opened with next to nothing, so every such run began with a boom, and with slow trade prices never settled. The section is off by default.
+
 ### Fixed: slow trade is as slow for an exchange rate as for a price (RFC 0630, #1295)
 
 - With sourcing inertia on (`trade.rho` below 1), buyers answered a change of price over months and the same change of an exchange rate at once. They now answer both alike. Off by default.

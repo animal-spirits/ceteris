@@ -3,14 +3,15 @@
 //! at `B`, with `A` its balance after last month's spending, `y` its receipts since and `ye` its
 //! expected income, adapting at `g` to regular receipts: `y` less the one-off transfers of RFC
 //! 0481. Off by default (`section.consumption`), which is the spend-all point: the pop spends
-//! `B`. Shortcut: one `w*` for every country until the pack has the series (#1346).
+//! `B`. A pop opens with `w*` months of its income, so a run starts at rest (RFC 0634). Shortcut: one `w*` for every country
+//! until the pack has the series (#1346).
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 use crate::world::{to_minor, to_numeraire, to_numeraire_wide};
 
 /// Opens the consumption section of a snapshot, which follows the currencies one.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F29;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F2F;
 
 /// P37 (Section 17): the impact propensity, the wealth correction per month, the speed of expected
 /// income per month and the target balance in months of expected income.
@@ -22,18 +23,20 @@ pub struct Rule {
     pub lambda: f64,
     /// The speed `g` at which expected income adapts, per month.
     pub g: f64,
-    /// The target balance `w*`, in months of expected income.
+    /// The target balance `w*`, in months of expected income, before a pop's own ([`Consumption::target`]).
     pub wstar: f64,
 }
 
 /// The literature start of ADR 0707: a1 and lambda fitted to Fagereng, Holm and Natvik's (2021)
-/// annual iMPCs; g = 1 - exp(-0.4 / 12), Friedman's (1957) 0.4 a year as a continuous rate; w* 0
-/// until the pack has it (#1346).
+/// annual iMPCs; g = 1 - exp(-0.4 / 12), Friedman's (1957) 0.4 a year as a continuous rate; w* the
+/// middle of what households had in deposits in 2000 in Italy (0.83 of a year's disposable income), Germany (0.87), France
+/// (0.89), the United Kingdom (0.99), the United States (0.47) and Japan (2.40), Bartiloro, Coletta and De Bonis (RFC 0634),
+/// until the pack has each country's (#1346).
 pub const LITERATURE: Rule = Rule {
     a1: 0.40,
     lambda: 0.035,
     g: 0.032_783_899_517_994_1,
-    wstar: 0.0,
+    wstar: 10.5,
 };
 
 /// The spend-all point at which the rule spends the whole balance exactly.
@@ -87,6 +90,8 @@ pub struct Consumption {
     pub after: Vec<i64>,
     /// Each pop's expected income `ye`, numeraire per month; set from its first receipts.
     pub expected: Vec<f64>,
+    /// What each pop's opening balance held beyond its month's spending, in months of its income: its target on top of `w*` (RFC 0634).
+    pub target: Vec<f64>,
     /// What each pop saves a month for the debt its government takes on, numeraire; below 0 as the debt is repaid (RFC 0623).
     pub saving: Vec<f64>,
     /// The part of each pop's balance that it saved so and does not spend, minor units: money that stands for the debt it
@@ -103,10 +108,30 @@ impl Consumption {
             rule,
             after: vec![0; n_pops],
             expected: vec![0.0; n_pops],
+            target: vec![0.0; n_pops],
             saving: vec![0.0; n_pops],
             saved: vec![0; n_pops],
             started: false,
         }
+    }
+
+    /// The rule of pop `k`, with its own target.
+    fn rule(&self, k: usize) -> Rule {
+        Rule {
+            wstar: self.rule.wstar + self.target[k],
+            ..self.rule
+        }
+    }
+
+    /// Opens pop `k`, whose balance `minor` is a month's receipts and the part `kept` of it that it does not spend: `w*` months of
+    /// those receipts to add to it, minor units. It then carries both, and aims to go on carrying them (RFC 0634).
+    pub fn open(&mut self, k: usize, minor: i64, kept: f64) -> i64 {
+        let kept = if minor > 0 { kept } else { 0.0 };
+        let receipts = (1.0 - kept) * to_numeraire(minor).max(0.0);
+        self.target[k] = kept / (1.0 - kept);
+        let held = to_minor(self.rule.wstar * receipts);
+        self.after[k] = to_minor(kept * to_numeraire(minor)) + held;
+        held
     }
 
     /// Updates pop `k`'s expected income from its balance `minor` at E3, of which `one_off`
@@ -124,10 +149,10 @@ impl Consumption {
         self.expected[k] = ye;
         let after = to_numeraire(self.after[k]);
         if self.saving[k] == 0.0 && self.saved[k] == 0 {
-            return self.rule.spend(b, y, after, ye);
+            return self.rule(k).spend(b, y, after, ye);
         }
         let held = to_numeraire(self.saved[k]);
-        let spend = self.rule.wants(b - held, y, after - held, ye);
+        let spend = self.rule(k).wants(b - held, y, after - held, ye);
         let (without, with) = (
             spend.clamp(0.0, b.max(0.0)),
             (spend - self.saving[k]).clamp(0.0, b.max(0.0)),
@@ -154,6 +179,7 @@ impl Consumption {
         e.f64s(&[a1, lambda, g, wstar]);
         e.i64s(&self.after);
         e.f64s(&self.expected);
+        e.f64s(&self.target);
         e.f64s(&self.saving);
         e.i64s(&self.saved);
         e.bools(&[self.started]);
@@ -184,14 +210,15 @@ impl Consumption {
         }
         let after = d.i64s()?;
         let expected = d.f64s()?;
+        let target = d.f64s()?;
         let saving = d.f64s()?;
         let saved = d.i64s()?;
         let started = match d.bools()?[..] {
             [s] => s,
             _ => return Err(DecodeError("consumption started flag".into())),
         };
-        let lengths = [expected.len(), saving.len(), saved.len()];
-        if lengths != [after.len(); 3] {
+        let lengths = [expected.len(), target.len(), saving.len(), saved.len()];
+        if lengths != [after.len(); 4] {
             return Err(DecodeError(format!(
                 "consumption pops: {} balances, {lengths:?} expectations and savings",
                 after.len()
@@ -201,6 +228,7 @@ impl Consumption {
             rule,
             after,
             expected,
+            target,
             saving,
             saved,
             started,
@@ -335,7 +363,11 @@ mod tests {
     #[test]
     fn households_save_the_estimated_part_of_a_deficit() {
         let (income, deficit) = (1_000_000_000i64, 10_000_000i64);
-        let mut c = Consumption::new(LITERATURE, 1);
+        let rule = Rule {
+            wstar: 0.0,
+            ..LITERATURE
+        };
+        let mut c = Consumption::new(rule, 1);
         let mut balance = 0i64;
         let mut month = |c: &mut Consumption, deficit: i64| {
             let before = c.saved[0];
@@ -360,11 +392,33 @@ mod tests {
         assert!(c.saved[0].abs() < most / 50, "{} of {most}", c.saved[0]);
     }
 
+    /// RFC 0634: a pop opens with `w*` months of its receipts on top of what it does not spend of them, and on a steady income keeps
+    /// both for good.
+    #[test]
+    fn what_a_pop_opens_with_beyond_a_months_spending_stays() {
+        let (income, kept) = (3_000_000_000i64, 0.25);
+        let mut c = Consumption::new(LITERATURE, 1);
+        let mut balance = 4_000_000_000i64;
+        let held = c.open(0, balance, kept);
+        assert_eq!(held, (LITERATURE.wstar * income as f64) as i64);
+        balance += held;
+        for month in 0..240 {
+            let spend = to_minor(c.step(0, balance, 0));
+            assert!((spend - income).abs() <= 1, "month {month}: {spend}");
+            balance += income - spend;
+            c.after[0] = balance - income;
+            c.started = true;
+        }
+        // a pop in debt opens with nothing
+        assert_eq!(c.open(0, -5, kept), 0);
+    }
+
     #[test]
     fn a_section_round_trips() {
         let mut c = Consumption::new(LITERATURE, 3);
         c.after = vec![1, -2, 3];
         c.expected = vec![0.5, 0.25, 0.125];
+        c.target = vec![0.0, 0.25, 6.0];
         c.saving = vec![0.0, -1.5, 2.5];
         c.saved = vec![4, -5, 6];
         c.started = true;

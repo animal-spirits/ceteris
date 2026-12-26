@@ -6659,3 +6659,9 @@ rows = "1117"
 topic = "[Sourcing inertia (S12) smooths each origin's posted price in the numeraire at the month's exchange rates, so trade answers a fall of a currency as slowly as the same cut of its country's prices; a union entry leaves the smoothed price as it is; amends ADRs 0633 and 0712 (#1295)](../rfcs/0630-slow-trade-and-exchange-rates.md)"
 sections = "8.3, 9.2, 17.2"
 status = "accepted"
+
+[[entry]]
+rows = "1122"
+topic = "[Until the pack has each country's w*, it is 10.5 months of income, the middle of household deposits in six countries in 2000 (Bartiloro, Coletta and De Bonis 2008), and every pop opens with it on top of what it leaves unspent, so a run starts at rest and slow sourcing (S12) settles; amends ADR 0709 (#217, #1295, #1346)](../rfcs/0634-households-open-with-their-deposits.md)"
+sections = "8.6, 17.1, 17.2"
+status = "accepted"
