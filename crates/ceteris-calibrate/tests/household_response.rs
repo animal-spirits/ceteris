@@ -28,15 +28,39 @@ const WIDER: f64 = 0.1;
 /// Largest change of the extra income of any month, over the transfer, at which foresight has settled.
 const SETTLED: f64 = 1e-4;
 
-fn world() -> EconWorld {
+/// How prices are set in a run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Prices {
+    /// The rule and the sections that the rate-shock score runs it with (RFC 0635): the gate's.
+    Gate,
+    /// The rule alone.
+    Rule,
+    /// At what clears every market each month (RFC 0465).
+    Clearing,
+    /// The frictionless setting of V1, which ADR 0025 names.
+    Free,
+}
+
+fn world(prices: Prices) -> EconWorld {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden/p2-fixture/reference");
     let mut w = EconWorld::new(
         Arc::new(small_world()),
-        EconParams::default(),
+        EconParams {
+            clearing_prices: prices == Prices::Clearing,
+            ..match prices {
+                Prices::Free => EconParams::frictionless(),
+                _ => EconParams::default(),
+            }
+        },
         TradeParams::default(),
     );
     w.settle(&Equilibrium::read(&dir).unwrap());
     switch(&mut w, "section.consumption", 1.0).unwrap();
+    if prices == Prices::Gate {
+        for s in ["section.local_refill", "section.full_cost"] {
+            switch(&mut w, s, 1.0).unwrap();
+        }
+    }
     w
 }
 
@@ -55,8 +79,8 @@ struct Run {
 }
 
 /// Runs the world with `share` of a month's income paid to each pop at the start of month [`BEFORE`].
-fn run(share: f64, expected: &Expected) -> Run {
-    let mut sim = Sim::new(world(), schedule(), SEED);
+fn run(prices: Prices, share: f64, expected: &Expected) -> Run {
+    let mut sim = Sim::new(world(prices), schedule(), SEED);
     sim.run_until(BEFORE as u32)
         .unwrap_or_else(|v| panic!("{v}"));
     let pops = sim.world().inputs().n_pops();
@@ -142,8 +166,60 @@ fn peak(x: &[f64]) -> usize {
     (0..x.len()).max_by(|&a, &b| x[a].total_cmp(&x[b])).unwrap()
 }
 
+/// What of RFC 0640 D2 is not met with `prices`, against the extra income by year of each reference household.
+fn missed(prices: Prices, references: &[Vec<f64>]) -> Vec<String> {
+    let base = run(prices, 0.0, &Expected::Past);
+    let transfer = SHARE * base.income[0];
+    let first = run(prices, SHARE, &Expected::Past);
+    let own = extra(&base, &first, transfer);
+    let own_years = by_year(&own);
+    println!(
+        "{prices:?}, own expectations, by year: {:.2?}",
+        &own_years[..5]
+    );
+
+    // foresight: each run expects what the one before received
+    let (mut ahead, mut last) = (foreseen(&first.received), own);
+    let mut change = f64::MAX;
+    let mut rounds = 0;
+    while change > SETTLED {
+        assert!(rounds < 60, "foresight does not settle: {change}");
+        let with = run(prices, SHARE, &Expected::Given(&ahead));
+        let now = extra(&base, &with, transfer);
+        change = (now.iter().zip(&last)).fold(0.0, |m, (a, b)| m.max((a - b).abs()));
+        (ahead, last) = (foreseen(&with.received), now);
+        rounds += 1;
+    }
+    let years = by_year(&last);
+    println!(
+        "{prices:?}, foresight after {rounds} rounds: {:.2?}",
+        &years[..5]
+    );
+
+    let sum = |y: &[f64], n: usize| y[..n].iter().sum::<f64>();
+    let mut missed = Vec::new();
+    for n in YEARS {
+        let ends = (references.iter().map(|y| sum(y, n)))
+            .fold((f64::MAX, f64::MIN), |m, x| (m.0.min(x), m.1.max(x)));
+        let (low, high) = (ends.0 * (1.0 - WIDER), ends.1 * (1.0 + WIDER));
+        let got = sum(&years, n);
+        println!("{prices:?}, {n} years: {got:.2}, asked {low:.2} to {high:.2}");
+        if !(low..=high).contains(&got) {
+            missed.push(format!("{got:.2} after {n} years"));
+        }
+    }
+    if own_years[..5].iter().any(|&y| y <= 0.0) {
+        missed.push(format!("a year without extra income: {own_years:?}"));
+    }
+    let late = |y: &Vec<f64>| peak(&y[..5]).abs_diff(peak(&own_years[..5])) > 1;
+    if references.iter().all(late) {
+        missed.push(format!("largest in year {}", peak(&own_years[..5]) + 1));
+    }
+    missed
+}
+
 #[test]
-#[ignore = "gate measurement of P5b item 3 (#736)"]
+#[ignore = "gate measurement of P5b item 3, a minute in release (#736)"]
 fn responses_match_hank_given_matched_intertemporal_mpcs() {
     let set: Vec<Reference> = references(LITERATURE.wstar).unwrap();
     let years: Vec<Vec<f64>> = (set.iter())
@@ -154,70 +230,17 @@ fn responses_match_hank_given_matched_intertemporal_mpcs() {
         .collect();
     for (r, y) in set.iter().zip(&years) {
         println!(
-            "reference {:?} {:?} spends {:.3?}: {:.2?}",
+            "reference {:?}, kinds {:.3?}, spends {:.2?} of a windfall and {:.2?} of a lasting rise: {:.2?}",
             r.risk,
             r.kinds,
             r.spent,
-            &y[..8]
+            r.spent_of_a_rise(),
+            &y[..5]
         );
     }
-    let sum = |y: &[f64], n: usize| y[..n].iter().sum::<f64>();
-
-    let base = run(0.0, &Expected::Past);
-    let transfer = SHARE * base.income[0];
-    println!(
-        "base income {:.4} to {:.4}",
-        base.income[0],
-        base.income[AFTER - 1]
-    );
-    let own = extra(&base, &run(SHARE, &Expected::Past), transfer);
-    let own_years = by_year(&own);
-    println!("own expectations: {:.2?}", &own_years[..8]);
-
-    // foresight: each run expects what the one before received
-    let mut ahead = foreseen(&run(SHARE, &Expected::Past).received);
-    let mut last = own.clone();
-    let mut change = f64::MAX;
-    for round in 0..60 {
-        let with = run(SHARE, &Expected::Given(&ahead));
-        let now = extra(&base, &with, transfer);
-        change = now
-            .iter()
-            .zip(&last)
-            .fold(0.0, |m, (a, b)| m.max((a - b).abs()));
-        println!(
-            "round {round}: change {change:.5}, {:.2?}",
-            &by_year(&now)[..5]
-        );
-        ahead = foreseen(&with.received);
-        last = now;
-        if change < SETTLED {
-            break;
-        }
+    for other in [Prices::Rule, Prices::Clearing, Prices::Free] {
+        println!("{other:?}: {:?}", missed(other, &years));
     }
-    assert!(change < SETTLED, "foresight does not settle: {change}");
-    let with = by_year(&last);
-    let mut failed = Vec::new();
-    for n in YEARS {
-        let ends = years
-            .iter()
-            .map(|y| sum(y, n))
-            .fold((f64::MAX, f64::MIN), |m, x| (m.0.min(x), m.1.max(x)));
-        let (low, high) = (ends.0 * (1.0 - WIDER), ends.1 * (1.0 + WIDER));
-        let got = sum(&with, n);
-        println!("{n} years: {got:.2} in {low:.2} to {high:.2}");
-        if !(low..=high).contains(&got) {
-            failed.push(format!("{n} years: {got}"));
-        }
-    }
-    if own_years[..5].iter().any(|&y| y <= 0.0) {
-        failed.push(format!("own expectations: {own_years:?}"));
-    }
-    if years
-        .iter()
-        .all(|y| peak(&y[..5]).abs_diff(peak(&own_years[..5])) > 1)
-    {
-        failed.push(format!("peak in year {}", peak(&own_years[..5]) + 1));
-    }
-    assert!(failed.is_empty(), "{failed:?}");
+    let gate = missed(Prices::Gate, &years);
+    assert!(gate.is_empty(), "{gate:?}");
 }

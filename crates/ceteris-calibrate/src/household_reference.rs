@@ -67,6 +67,15 @@ impl Reference {
             .map(|t| y.get(t, 0) - f64::from(u8::from(t == 0)))
             .collect())
     }
+
+    /// The part of a rise of income for good that is spent in the year it starts and the four after.
+    pub fn spent_of_a_rise(&self) -> [f64; 5] {
+        let held = self.held.mul_vec(&[1.0; QUARTERS]);
+        std::array::from_fn(|k| {
+            let before = (4 * k).checked_sub(1).map_or(0.0, |t| held[t]);
+            1.0 - (held[4 * k + 3] - before) / 4.0
+        })
+    }
 }
 
 /// What a windfall that arrives in any quarter of a year adds to spending in that year and the four after.
