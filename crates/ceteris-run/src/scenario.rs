@@ -56,7 +56,7 @@ pub enum ScenarioError {
 
 /// The parameters `params` may set, by register id (Section 17), with the `param` edit target
 /// each becomes: the scalar targets of the edit vocabulary that have an id of their own.
-pub const PARAM_TARGETS: [(&str, &str); 10] = [
+pub const PARAM_TARGETS: [(&str, &str); 11] = [
     ("P03a", "trade.kappa1"),
     ("P03b", "trade.kappa2"),
     ("P03d", "trade.gain_share"),
@@ -67,6 +67,7 @@ pub const PARAM_TARGETS: [(&str, &str); 10] = [
     ("P41", "econ.eta"),
     ("P148", "econ.write_off_months"),
     ("P150", "trade.theta_scale"),
+    ("P153", "econ.drift_half_life"),
 ];
 
 fn param_target(id: &str) -> Option<&'static str> {

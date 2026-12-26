@@ -72,3 +72,24 @@ fn forecasts_survive_a_snapshot() {
     assert_eq!(back.forecasts, w.forecasts);
     assert!(!w.forecasts.unwrap().orders.is_empty());
 }
+
+/// The frictionless wage clears without the forecasts, so a frictionless run with the section on is the one with it off.
+#[test]
+fn a_frictionless_run_does_not_read_the_forecasts() {
+    let state = |on: f64| {
+        let mut w = small_frictionless();
+        switch(&mut w, "section.output_target", on).unwrap();
+        let w = run(w, 24);
+        (w.output.clone(), w.markets.price.clone(), w.wage.clone())
+    };
+    assert_eq!(state(1.0), state(0.0));
+}
+
+fn small_frictionless() -> EconWorld {
+    let params = EconParams {
+        frictionless: true,
+        ..EconParams::default()
+    };
+    let inputs = Arc::new(crate::fixture::invest_world());
+    EconWorld::new(inputs, params, TradeParams::default())
+}

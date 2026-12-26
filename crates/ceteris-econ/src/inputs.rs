@@ -166,8 +166,8 @@ pub struct Countries {
     /// Labour share s_L,c,g of each good (ADRs 0307, 0308): the VA-weighted mean equals
     /// `s_l`. Empty where the inputs have none (a generated world, a pack before ADR 0104).
     pub s_l_good: Rows<f64>,
-    /// WID 2000 shares of net personal wealth of the bottom 50%, middle 40% and top 10% (ADR
-    /// 0104), width 3; empty where the inputs have none, and dividends are paid per person.
+    /// Shares of net personal wealth of the bottom 50%, middle 40% and top 10%, from the 2000
+    /// Gini (ADR 0311), width 3; empty where the inputs have none, and dividends are paid per person.
     pub wealth: Rows<f64>,
     /// 2000 unemployment rate (data; the model runs on `u_star`).
     pub unemployment: Vec<f64>,
@@ -182,8 +182,8 @@ pub struct Countries {
     /// Price level p_c (ADR 0098): the base price of the country's local goods, at which the
     /// data state starts them. See [`EconInputs::set_price_levels`].
     pub price_level: Vec<f64>,
-    /// Transfer share s_c of 2000 (ADR 0100): minus the country's current account, less its GDP
-    /// share of the world discrepancy, over world GDP; D_c = s_c times world income. Empty
+    /// Transfer ratio rho_c of 2000 (ADR 0315): minus the country's current account over its GDP;
+    /// D_c = (rho_c - rho_bar) Y_c, rho_bar what makes the D_c sum to zero. Empty
     /// where the inputs have no current accounts (a generated world, a pack before ADR 0100).
     pub transfer: Vec<f64>,
     /// The share of each year 2000 to 2024 ([`TRANSFER_YEARS`] per country), the observed path

@@ -141,8 +141,8 @@ pub struct Workbench<W> {
     seed: Seed,
     build: Box<dyn Fn(Seed) -> Sim<W>>,
     apply: ApplyDue<W>,
-    /// Replay's events, run on every branch at their ticks before the branch's own edits of the
-    /// tick (RFC 0517).
+    /// Replay's events, run on every branch at their ticks before the scenario's `params` and the
+    /// branch's own edits of the tick (RFC 0517).
     replay: Vec<Edit>,
     store: ChunkStore,
     manifests: BTreeMap<(String, u32), Manifest>,

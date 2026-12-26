@@ -236,7 +236,8 @@ W1 to W4 are the views the gate names. W5 and W6 belong to the lab-UI track afte
 
 ### Task J3: Close
 
-- [ ] Gate items 1 to 5 checked and recorded; 0234 report checked in; `CHANGELOG.md` entries; SPECs as built; ADR statuses (0027, 0116, 0128, 0211, 0212 accepted as built or amended); `spec-reviewer` against `specs/workbench/SPEC.md`.
+- [x] Gate items 1 to 5 checked and recorded; 0234 report checked in; `CHANGELOG.md` entries; SPECs as built; ADR statuses (0027, 0116, 0128, 0211, 0212 accepted as built or amended); `spec-reviewer` against `specs/workbench/SPEC.md`.
+  - Closed 2026-12-26 (#1855). The gate passed on 2026-12-25 (`tests/perf/p3-gate.md`, #171). The core, trade, economy and workbench specs were read against the code and corrected. ADRs 0128, 0211 and 0212 are accepted; ADRs 0027 (built, off by default, ADR 0590) and 0116 (built) stay open by the owner's rulings (ADR 0851).
 
 ---
 

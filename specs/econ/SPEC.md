@@ -16,24 +16,26 @@ Design sections: 3.2, 3.3, 3.4, 4.2, 4.4, 4.6, 6.1, 7.1, 7.2, 7.3, 8.6, 8.7, 9.1
 numeraire money. It assembles the P2 world (`EconWorld`) and its tick schedule from
 `ceteris-core`, `ceteris-geo` and `ceteris-trade` (`specs/trade/SPEC.md`). This spec also
 covers the P2 additions to the pack pipeline (2000 economic data, gateways), the GE reference
-model in `ceteris-reference`, the P2 gate, and what the app shows. Demography,
-investment, finance, the state and politics are later phases.
+model in `ceteris-reference`, the P2 gate, and what the app shows. Demography, investment, finance and the
+state came after P2 as `section.*` switches, off by default, each specified where its section below or
+`specs/money/SPEC.md` says; politics is a later phase. The table under Deviations is P2 as approved: "no X in P2" there says
+why P2 is as it is, not that X is unbuilt.
 
 ## Deviations from DESIGN.md (approved with the spec)
 
 | Design | P2 | Why |
 |---|---|---|
-| Enterprises set output from demand forecasts and inventory coverage (7.3) | Price-taking enterprises move employment toward the profit-maximizing level at expected (current) prices; inventory coverage lives with the province market (trade SPEC) | Province markets absorb all output at the posted price, so firms face prices, not demand curves; this rule nests the GE optimum exactly. The forecast rule can return as a switch when firms get pricing power |
+| Enterprises set output from demand forecasts and inventory coverage (7.3) | Price-taking enterprises move employment toward the profit-maximizing level at expected (current) prices; inventory coverage lives with the province market (trade SPEC) | Province markets absorb all output at the posted price, so firms face prices, not demand curves; this rule nests the GE optimum exactly. The forecast rule is the switch `section.output_target` (RFC 0621, Production below) |
 | PIGL over five categories: food, energy, housing, manufactures, services (8.6) | PIGL over the three categories the form was estimated on, A (goods 0, 3), M (goods 1, 2, 4, 5, 6), S (goods 7, 8, 9), with a CES over goods within each (ADR 0021, controller ruling 2026-10-24) | Alder, Boppart and Mueller (2022) estimate agriculture, manufacturing and services only; crude oil, coal and utilities have no clean counterpart there and are placed by the nearest category |
 | Intermediates Leontief plus a CES energy nest (7.2) | All intermediates Leontief | The energy nest comes with energy and emissions (P8) |
-| Putty-clay intermediates: coefficients per capacity vintage, chosen at investment by a CES at P38, Leontief once installed (7.2, ADR 0020) | Each enterprise runs on its own coefficient vector (`EntData.coef`, `Layout.coef`), one vintage: its country's 2000 ICIO column as cost shares at base delivered prices (row above), filled at load (`EconInputs::set_coefficients`). S09 `Technology::FixedLeontief` reads that base column (`EconInputs::base_column`) instead. With one vintage both settings read the same numbers and run bit for bit alike, state hashes included: the switch enters the static digest only once some enterprise's coefficients differ from its country's (`putty_clay_one_vintage_equals_fixed_leontief`) | No investment in P2, so no vintage beyond the first; the vintage choice and P38 arrive with investment (7.4) |
+| Putty-clay intermediates: coefficients per capacity vintage, chosen at investment by a CES at P38, Leontief once installed (7.2, ADR 0020) | Each enterprise runs on its own coefficient vector (`EntData.coef`, `Layout.coef`), one vintage: its country's 2000 ICIO column as cost shares at base delivered prices (row above), filled at load (`EconInputs::set_coefficients`). S09 `Technology::FixedLeontief` reads that base column (`EconInputs::base_column`) instead. With one vintage both settings read the same numbers and run bit for bit alike, state hashes included: the switch enters the static digest only once some enterprise's coefficients differ from its country's (`putty_clay_one_vintage_equals_fixed_leontief`) | No investment in P2, so no vintage beyond the first; the vintage choice and P38 are not built; investment (`section.capital`) adds capital without vintages |
 | Input-output coefficients a_kg as quantities (7.2) | ICIO coefficients are cost shares at base delivered prices: coef_e,k = a_kg p_o / q_k(base), q_k(base) the base delivered unit price of k at the enterprise's province (`ProvinceData::base_price`: the country's price level p_c for local goods (ADR 0098), sourcing at prices 1 for traded goods, tariffs and iceberg included; coefficient 0 where unreachable), under both S09 settings (owner decision, 2026-10-25; ADR 0020 mapping) | At base prices every enterprise's input cost share equals the ICIO share, a_VA = 1 - sum_k a_kg > 0, and the national IO value structure is exact; read as quantities, delivered prices above 1 made inputs cost more than output for 11.5% of traded VA at prices 1 |
-| Within-tick rationing, inventories as the buffer (8.2, 19.4, ADR 0020) | Local goods (utilities, construction, services): a same-tick chain at E2 per province (`local.rs`, Production below): a shortage of a local good cuts its users' output in the tick it happens. Traded goods keep their stocks and transit lags. Departures from the migration brief's chain, each needed for exact Leontief use: (1) a producer's own use of its good comes out of its output first, since cutting the producer pro rata with its users leaves the ratio of output to need unchanged and with empty stocks drives the pair to zero; (2) each user covers its residue from its own stock (the ledger holds stocks per enterprise), so the stock that counts for a good is sum min(b, n), and output is split so that each user's residue fits its stock; (3) one fill per local good, every user of the good at the smallest fill of its local inputs, solved exactly as the limit of the fill iteration (ADR 0093, Amendment), with no pass bound and no clearing step, so input use always equals coef Y exactly | ADR 0020 Mapping (owner, 2026-10-24): local goods have no transit, so their production, input use and rationing run as one pass within the tick |
+| Within-tick rationing, inventories as the buffer (8.2, 19.4, ADR 0020) | Local goods (utilities, construction, services): a same-tick chain at E2 per province (`local.rs`, Production below): a shortage of a local good cuts its users' output in the tick it happens. Traded goods keep their stocks and transit lags. Departures from the migration brief's chain, each needed for exact Leontief use: (1) a producer's own use of its good comes out of its output first, since cutting the producer pro rata with its users leaves the ratio of output to need unchanged and with empty stocks drives the pair to zero; (2) each user covers its residue from its own stock (the ledger holds stocks per enterprise), so the stock that counts for a good is sum min(b, n), and output is split so that each user's residue fits its stock; (3) one fill per local good, every user of the good at the smallest fill of its local inputs, solved exactly as the limit of the fill iteration (ADR 0093, Amendment), with no clearing step; the passes stop at `local::PASS_CAP` (1,024) at the latest, so input use equals coef Y within the Leontief invariant's allowance (Invariants) | ADR 0020 Mapping (owner, 2026-10-24): local goods have no transit, so their production, input use and rationing run as one pass within the tick |
 | VA over K, effective L by education, land or resources T (7.2) | Normalized CES over one fixed factor F (capital, land and resources together) and effective labour | No investment in P2, so K and T never move separately; one fixed factor keeps the reference model small |
 | Pops keyed by province, ethnic group, education, labour status (6.1) | Province x education (3 levels); labour status as employed and unemployed counts inside each pop | Ethnicity and status transitions are P4 |
 | Wage posting and matching function (8.7) | Wage moves with excess labour demand, with downward rigidity; employment rationed pro rata | Matching and occupational mobility are P4 |
-| Explicit fiat money through banks (A9) | Numeraire-only mode (A9 alternative); every account may run a negative balance at an interest-free clearing facility | No banks before P5 |
-| Final demand split into households, government, investment | One final demander per pop, with country shares from all ICIO final demand | No state or investment in P2 |
+| Explicit fiat money through banks (A9) | Numeraire-only mode (A9 alternative); every account may run a negative balance at an interest-free clearing facility. With `section.banks` on, enterprises' debts are bank loans at interest | No banks in P2 |
+| Final demand split into households, government, investment | One final demander per pop, with country shares from all ICIO final demand; where the inputs split it, three demanders (households, government, investment; ADRs 0099, 0301 to 0306, Final demand below) | No state or investment in P2 |
 | Observed 2000 trade imbalances | Exogenous transfers D_c through a world transfer account (ADR 0100 as amended by ADRs 0299, 0300 and 0318 to 0321, Transfers below): pops spend their income plus their share of D_c; balanced trade is the switch's Off setting | Endogenous current accounts need finance (P5) |
 | Agglomeration in productivity (A5, P09) | Off by default | Ablation rule: on only once it improves a test |
 | Buyers face posted prices (8.6, 7.3) | Traded goods are bought at the buyer price q_d = Gamma_d P_d of the buyer's province, the CES index times a selection constant per cell fixed at the calibration point (trade SPEC, Sourcing; ADR 0200, owner ruling 2026-10-30), in household demand, input orders and the value-added price | Destination sourcing gives no single posted price at a destination; with selection on trade links (Eaton-Kortum) every source delivers at the index, and Gamma keeps q_d at the calibrated point where 1 / alpha_d put it before ADR 0200 (owner decision, 2026-10-24) |
@@ -86,7 +88,7 @@ the P2 digests and golden hashes do not move.
 
 **Coverage.** `TradeParams::coverage` (P02, trade SPEC) is the authoritative value: the model, the
 snapshot digest and the export (`goods.arrow`, which the GE reference reads) all use it. The
-`econ_goods.arrow` column is the pack's copy of the default, never read by Rust; it must equal
+`econ_goods.arrow` column is the pack's copy of the default: the loader refuses a pack whose copy differs from
 `TradeParams::default().coverage`, and a change to one is made to both.
 
 **Factor shares (ADRs 0307, 0308; `econ::factors`).** Labour shares:
@@ -129,7 +131,7 @@ by heat content, federal offshore to the nearest coastal provinces by GEM fields
 GEM extraction assets, flagged imputed in a country where assets with no start or discovery year
 carry more than half of its GEM weight; coal and other mining by GEM coal mines and P1 mineral
 sites; manufacturing goods by DOSE manufacturing GVA where a DOSE region matches a province by
-ISO 3166-2 code or exact name within its country (never through GADM geometry), else by Kummu
+exact name within its country (never through GADM geometry), else by Kummu
 gridded GDP, which serves the manufacturing chain only. Each fallback falls back to population.
 Local goods get a base point only: national VA split by population (their equilibrium output
 follows local demand). Provinces with fewer than 1,000 working-age people get no VA; theirs is
@@ -320,7 +322,7 @@ only its own country's provinces and gateways (from a province) or other countri
 Where a theta class has a bulk freight rate (P154, P155, ADR 0247), the same runs on a copy of
 the graph repriced at that rate give the bulk legs (`Network.bulk`: same endpoints, the bulk
 paths' cost per tonne and hours), which the class's goods use; the export's `legs` table carries
-them as `bulk_cost_per_t` and `bulk_hours` (NaN without bulk legs; export format 12).
+them as `bulk_cost_per_t` and `bulk_hours` (NaN without bulk legs; since export format 12).
 `network_from_graph` is that step alone, and `EconWorld::set_network` installs a rebuilt
 network (system T0 of the trade SPEC; the caller triggers it in P2, through `Sim::intervene` so a
 seek replays it, and shocks arrive in P3).
@@ -336,17 +338,18 @@ the market's price loop, ADR 0263, trade SPEC, Per-market gain),
 education) (money at the start of a tick, income, wage), `econ_calib_pipeline.arrow` (goods in
 flight by buyer, good and ticks ahead), `econ_calib_countries.arrow` (u*, rebate, PIGL
 weights) and the block map, twelve `econ_calib_block_*.arrow` tables of each coupled block's
-parameter-free terms (trade SPEC, Block gain; ADR 0597; calibration format 13). Every table carries `calibration_format` in its schema metadata. Installed into the
+parameter-free terms (trade SPEC, Block gain; ADR 0597), and, where the distance cost is fitted (P158, P179),
+`econ_calib_distance_class.arrow` (ln d_0, epsilon and scale per theta class) and `econ_calib_distance.arrow` (ln d per country pair). Every table carries `calibration_format` in its schema metadata. Installed into the
 pack (copied next to the econ tables; their sha256 then joins `tests/golden/p2-pack.txt`), they are
 read by `EconInputs::from_pack` (`EconInputs::calibrate`, `calibration.rs`) into A, VA0, L0,
 a_VA, the coefficients (both S09 settings), w0, the PIGL weights, E and eps per cell
 (`EconInputs::market_elasticity`, in the inputs digest) and the initial state (State
-components): only at `calibration_format` 6 (5 since ADR 0200 added `gamma`, 6 since ADR 0263
-added E and eps) and only when the
+components): only at the current `calibration_format` (15, `ceteris_econ_io::calibration::FORMAT`, whose comment lists what each
+added) and only when the
 `static_digest` in the `calibration` metadata is that of the uncalibrated inputs under default
 parameters (`EconInputs::from_pack_data`, which `ceteris export` writes), so tables of another pack
-build, another format or other coefficients stop the load with a `PackError`. The one other digest
-accepted is that of the same inputs under the approved storage values, for the P2 goods those
+build, another format or other coefficients stop the load with a `PackError`. The other digests accepted (`CalibrationFiles::calibration_variant`) are those of the same inputs at the
+fitted theta of coal and other mining (`TradeParams::fitted`, #667), alone or with either of the next two; under the approved storage values, for the P2 goods those
 values are set for (`TradeParams::with_storage`; `ceteris calibrate --pack DIR --storage` exports and calibrates under
 them): the inputs then record `storage`, `EconInputs::trade_params` turns storage on, and a run
 under storage-off parameters is refused like any other structural change (ADR 0356, the
@@ -368,7 +371,7 @@ inputs on freight legs refuse (RFC 0530 D1, ADR 0839).
 |---|---|---|---|---|
 | Population, working-age, labour force | pop (province, education) | `f64` | persons | econ pack; static in P2 |
 | Employed | pop | `f64` | persons | (1 - u*) x labour force (natural rate, ADR 0089) |
-| Ownership share | pop | `f64` | share of its country's profit pool | population share N_k / N_c (national ownership) |
+| Ownership share | pop | `f64` | share of its country's profit pool | by wealth where the inputs have it (ADR 0308), else the population share N_k / N_c (national ownership) |
 | Income last tick | pop | `f64` | numeraire | |
 | Sector, productivity A, base VA0, base employment L0, labour share s_L | enterprise (province, sector) | `f64` | | calibration table; in the data state A = 1 / p_o (1 for traded goods, 1 / p_c for local goods, ADR 0098); s_L its country's for its good (`Countries::s_l_good`, ADR 0104), else national |
 | Employment L | enterprise | `f64` | effective labour units | base L0 |
@@ -379,7 +382,7 @@ inputs on freight legs refuse (RFC 0530 D1, ADR 0839).
 | Wage w | province | `f64` | numeraire per effective unit | base w0 = sum_g s_L VA0_ig / ((1 - u*_i) L^s_i) |
 | Wage clip ticks: ticks at which the wage step clip bound | province | `u32` | ticks | zero |
 | Effective labour supply L^s | province | `f64` | effective units | sum_k e_k LF_k |
-| Accounts | pops, enterprises, markets, gateways, transit (per traded good), rebate and profit pool (one each per country), mint, world transfer account (only where S22 is on and some transfer share is nonzero, ADR 0100), world dividend account (only where some foreign-owned share is nonzero, after the transfer account, ADR 0310) | ledger | money in minor units (1 minor unit = 1e-4 numeraire): `i64` for pops and enterprises, `i128` for markets, gateways, rebate and profit pools and the mint (ADR 0106); goods `f64` | |
+| Accounts | pops, enterprises, markets, gateways, transit (per traded good), rebate and profit pool (one each per country), mint, world transfer account (only where S22 is on and some transfer share is nonzero, ADR 0100), world dividend account (only where some foreign-owned share is nonzero, after the transfer account, ADR 0310), one government account per country with the fiscal system on (ADR 0359) | ledger | money in minor units (1 minor unit = 1e-4 numeraire): `i64` for pops and enterprises, `i128` for markets, gateways, rebate and profit pools and the mint (ADR 0106); goods `f64` | |
 
 **Initial state.** A world whose inputs carry the calibration tables (`EconInputs::calibrate`,
 `EconInputs::from_pack` when the pack holds them) starts from the calibrated steady state of ADR
@@ -625,7 +628,8 @@ services at 0.3 and construction and services each other at 0.2 it binds in 482 
 ticks over 120 ticks (483 before the stock floor; ADR 0266: 415 before labour was capped at what
 traded inputs allow, 547 with the cap before the split order rule), each within the passes its
 kinks allow, without a stall
-(`local_chain_terminates_on_cycles`). Where every jump applies (a resolvable fall per cycle, on
+(`local_chain_terminates_on_cycles`). These counts and the ones below are from before B8e; since then the
+chain binds there in 2,972 of the 3,000 province ticks, in at most 2 passes. Where every jump applies (a resolvable fall per cycle, on
 pieces that repeat within 3 passes) the passes are at most 2 + 3 + 2K: one from F = 1, which
 cuts only the goods short there; at most two per kink the fall crosses (the pass across it, and
 one more where that pass straddles it so that its map does not repeat), since each jump from a
@@ -797,7 +801,7 @@ inputs set no cap"). At E1 each enterprise's output cap is min(VA(L*) / a_VA, Y_
 output and its traded-input output, and the province's local chain (`local::fills`, Production) is
 run on those caps. An enterprise whose chain output y is cut below its cap (by more than
 `SCARCEST`) hires min(L*, VA^-1(a_VA y)); every other target is unchanged, so where the chain cuts
-nothing the targets are bit-identical (`systems::local_caps`). The chain is read at the targets and
+nothing the targets are bit-identical (`ChainCaps::at`, `systems/e1_labour.rs`). The chain is read at the targets and
 not again after labour supply rations them (ADR 0967); E2 caps output by it either way. Both rules read these targets: the
 default rule's excess and its slope, and the frictionless wage at each wage it tries. A bound from
 last tick's chain fails both ways it was built (ADR 0266): from the enterprise's last fill, an
@@ -834,8 +838,8 @@ dlnw = pi^e + clip( kappa_w (x_i + u*_i), -c_max, c_max ),  times (1 - delta_w) 
 ```
 
 Unit pass-through of pi^e is a homogeneity restriction, not a parameter; downward rigidity
-applies to nominal cuts, so a real cut that is a nominal rise is not damped. pi^e tracks the
-world price index over buyer prices with base consumption weights; cells whose buyer price is
+applies to nominal cuts, so a real cut that is a nominal rise is not damped. pi^e tracks
+the world price index over buyer prices with base consumption weights, and with the currency layer on each area's own index (ADR 0484); cells whose buyer price is
 infinite (no reachable origin) are left out of the index (owner ruling, MIGRATION Task 6), so a
 change in reachability moves its weights. c_max is the wage clip P191 (0.1; split from the price
 clip P03c by ADR 0543); it bounds the excess-demand term only,
@@ -862,7 +866,7 @@ at a cut, Lambda_i = -dx_i / d ln w its labour-demand slope. The rule is stable 
 for every sign of pi^e and with rigidity and the clip, when kappa_w Lambda_i < 2 (proof:
 [study](../../docs/research/wage-rule-stability-2026-12-01.md), Lemmas 2 and 4); past it the wage
 saws and grows. Each tick E1 reads Lambda_i from the province's own targets by central difference
-(step 1e-6 in ln w, `SLOPE_STEP`) and runs the step at
+(step 1e-6 in ln w, `GAIN_CAP_SLOPE_STEP`) and runs the step at
 
 ```
 kappa_w,i = min( kappa_w, 2 m / Lambda_i )      (P39, P03d)
@@ -897,7 +901,7 @@ the flat stretch on the chain caps; where the chain leaves no enterprise able to
 wage is kept, since the cut binds on an input and no lower wage hires anyone (ADR 0554, RFC 0423;
 halving drove a province's wage to 0 on the fixture at x10). Frictionless unemployment is u* except where input
 caps leave more labour unhired (`frictionless_unemployment_is_the_natural_rate`, which also
-checks the wage there; on the fixture: province 24 at tick 1, whose first tick used up its stocks
+checks the wage there on the fixture before ADR 0299's balance, where labour is rationed in 87 province ticks of the first 24 ticks; when written: province 24 at tick 1, whose first tick used up its stocks
 with its orders in transit, every cap 0 and the wage halved; province 20 at ticks 8 and 9, every
 hiring enterprise held by its stock of good 2 and the caps summing below (1 - u*) L^s, the wage
 cut to w_top at tick 8 and kept at tick 9). The unemployment rate u_i = 1 -
@@ -940,8 +944,8 @@ adjustment of employment above run for each (`specs/pop/SPEC.md`, Skills and swi
 then their mean and a pop's wage its own skill's.
 
 **Income (national profit ownership, owner 2026-10-25; dividends by wealth, ADR 0308).** Labour
-income stays local; profits and rebates are national, rebates paid per person, profits by
-dividend share d_k (N_k / N_c where the inputs have no wealth shares). Pop k of country c in
+income stays local; profits and rebates are national, rebates paid per person, profits by dividend share d_k (N_k / N_c where the inputs have no wealth shares). With the population system
+on, the rebate follows each month's heads. Pop k of country c in
 province i receives, per tick:
 
 ```
@@ -1008,7 +1012,8 @@ rule (`split`) over the province's pops by employed effective labour.
 
 *Currencies (ADRs 0403, 0404; off by default).* With the ADR 0228 closure on, every payment inside a country is in its currency: wages (E2), local goods, pop spending, dividends, rebates and the write-off (E4). An international leg pays the destination gateway in c_d, which pays the c_d financier; the c_o financier pays the origin gateway amount e_d / e_o, rounded half to even per leg. Transfers (ADR 0100) and foreign dividends (ADR 0310) cross the same way. The trade kernel is unchanged: origin costs enter it at e_o and delivered prices leave it at 1 / e_d, at T2 and at the E3 refresh alike (#1357). A union entry converts the entrant's local state at e_X / e_U and its static nominal references follow its unit factor u_c (money SPEC, Exchange rates; ADRs 0712, 0713).
 
-*Loss write-off (E4, ADR 0112).* After the distribution, enterprise e's retained loss beyond
+*Loss write-off (E4, ADR 0112).* In a country whose banks have books the banks bear the losses instead
+(ADR 1021, `specs/money/SPEC.md`). Elsewhere, after the distribution, enterprise e's retained loss beyond
 T_e = M S_e (M P148, 3 months; S_e = VA0_e / a_VA_e its base monthly sales, the calibrated
 steady-state sales value) is written off: per country the excesses E_e = max(0, -balance_e -
 T_e) are credited to their enterprises and debited from the country's pops in proportion to
@@ -1093,7 +1098,7 @@ spent by the three; calibrated in stage 4 (`PiglWeights::gov`, `inv`), else the 
 the country's final demand. The government and investment goods are consumed on arrival like the
 households': in P2 they are demand only (the fiscal and capital blocks, 9.6 and 7.4, replace the
 fixed shares; with `section.fiscal` on, the government buys its share, and with its infrastructure spending part of the investment share, from its own account, ADRs 1014 and 1017; with capital on, pops keep the investment share s_cg M unspent as saving and the
-enterprises buy the pipeline's goods with their input orders, ADR 0615; the accelerator of ADR 0099 waits for P4, ADR 0306). Without the split h_c = 1 exactly and nothing changes
+enterprises buy the pipeline's goods with their input orders, ADR 0615; investment that answers output and its cost is the switch `section.investment_rule`, ADR 0694). Without the split h_c = 1 exactly and nothing changes
 (`households_only_keeps_the_fixture`); at the data state the three buy the final demand shares
 (`three_demanders_spend_the_final_demand_shares_at_the_data_state`, 1e-10) and leave the money
 stock unchanged (`money_stock_unchanged_by_three_demanders`).
@@ -1142,8 +1147,7 @@ with omega and theta renormalized.
 dispersion s = s_w, its country's within-pop dispersion (ADR 0094): s_w^2 = max(0, s_nat^2 -
 Var_k ln m_k), s_nat = sqrt(2) Phi^-1((G + 1) / 2) = 2 erfinv(G) from the country's 2000 Gini
 and the variance population-weighted over its pops' base incomes per person m_k, rebates aside
-(w0 (1 - u*) times the pop's effective labour, plus its population share of the country's
-profit pool, over its population; `world::pop_base_income`). The national Gini contains the
+(w0 (1 - u*) times the pop's effective labour, plus its dividend share d_k of the country's profit pool, over its population; `world::pop_base_income`). The national Gini contains the
 spread between pops, so it is not counted twice. A country whose between-pop variance alone
 exceeds s_nat^2 gets s_w = 0 and is listed in the calibration summary (`within_sigma_zero`;
 none on the fixture). The weights carry s_w (`PiglWeights::sigma`, `pigl_sigma` in the
@@ -1226,7 +1230,7 @@ at E4, and the share `b_e` its bank rolled over. In the last month of a quarter,
 System 201 multiplies A by `J^gamma_g`, `gamma_g = P221 / theta_g` for traded manufactures and 0 for other goods. All state is ratios to the base, so a change of
 currency or a scale of money leaves it. Tests: `entry_exit.rs`, `world/tests/rfc0590.rs`, `world/tests/rfc0605.rs`, `entry_exit_switches_on`.
 
-## Calibration (`ceteris calibrate p2`)
+## Calibration (`ceteris calibrate --pack DIR`)
 
 The 2000 data state is the model's steady state (ADR 0089, owner 2026-10-25; it replaces the
 joint inversion of productivity, whose nominal targets fold and whose real targets have no root,
@@ -1237,11 +1241,16 @@ PLAN Tasks 18b to 18d). Values are held fixed and prices solved first:
    estimated before this, directly by PPML structural gravity on 2000 BACI with least-cost (S05)
    costs between countries (ADR 0022, PLAN Task 18; the goods of a bulk class on the kernel's
    bulk legs, ADR 0247), with provenance "data".
-2. `reference/calibrate.py` (numpy, the source of truth) solves stages 1 to 5 below at the pack's
+2. `ceteris_calibrate::steady` solves stages 1 to 5 below at the pack's
    u* and writes the calibration tables (Pack additions), which Rust reads as the initial state.
    Where the build departs from ADR 0089's text, and why, is in the ADR's "As built (Task 18e)"
    section.
-3. Before the stages, `ceteris calibrate --pack` fits the border friction nu of each friction
+3. Before the stages, `ceteris calibrate --pack` fits the distance cost of ADR 0272
+   (`ceteris_calibrate::epsilon`): the pooled elasticity epsilon (P158) by Brent's method on [0, 2], so that the model's pooled PPML
+   distance coefficient equals the data's, then the scale s_c of each theta class (P179, ADR 0415) on its own coefficient,
+   every trial with nu refitted as below. The fit is written to `epsilon.json`. `--epsilon-from FILE` takes
+   an earlier fit, `--no-epsilon-fit` leaves the distance cost out, and `--no-border-fit` leaves out both fits. Its data-state coefficient is the fit's target; H2
+   on the default run stays a diagnostic. It fits the border friction nu of each friction
    group (P05, ADRs 0092, 0276; `ceteris_calibrate::border`): a group is a theta class (ADR 0408: coal and other mining
    is class 3 with its own theta, fuels class 4, which subsumes ADR 0276's per-good split, where one
    class value set by crude oil had taken mining below its own share). It is fitted so that the cross-border share of the
@@ -1260,7 +1269,8 @@ PLAN Tasks 18b to 18d). Values are held fixed and prices solved first:
    rises, and is retaken at the fitted nu until every group's nu moves by at most 1e-8 between rounds
    (or its share at the fitted nu by at most 1e-13 once the spending is retaken). A group whose
    target is below its share at the bracket's upper end in a round stays at that end for the
-   round, and is an error only if it is still there once the rounds settle. RFC 0364 (ADRs 0398 to 0402, P183; not yet in code, #664)
+   round, and is an error only if it is still there once the rounds settle. A target within `MET_REL` of the share's
+   floor is met at target (1 + MET_REL) instead of at the bracket's end (ADR 0635). RFC 0364 (ADRs 0398 to 0402, P183; not yet in code, #664)
    replaces Brent by a bracketed Newton iteration per group, takes the upper ends in one scaling and
    seeds later rounds from the previous round's roots. Until it lands: within a
    round the roots (five on the 2000 pack) are found by Brent's method per group, its bracket narrowed to 1e-9 in
@@ -1297,8 +1307,8 @@ PLAN Tasks 18b to 18d). Values are held fixed and prices solved first:
 **Stage 1, values.** Output value V_o = VA_o / (1 - sum_k a_kg) per traded enterprise, VA the
 pack's. Destination spending on traded goods E_dg is households' PIGL spending at q_d (stage 4)
 plus sum_g' a_gg' V_dg' of the province's enterprises. Household income follows Income above:
-the province's wages s_L VA by effective labour share, and the country's profits (1 - s_L) VA and
-tariff rebate by population; households also receive the transfer D_c = (rho_c - rho_bar) Y_c
+the province's wages s_L VA by effective labour share, the country's profits (1 - s_L) VA by dividend share d_k after the
+foreign owners' part (ADRs 0308, 0310), and the tariff rebate by population; households also receive the transfer D_c = (rho_c - rho_bar) Y_c
 (ADR 0315) in proportion to income, Y_c = sum of the country's pops' income_k (Transfers, above; 0 where the export has no
 `transfer` column, which it writes only when S22 is on and some share is nonzero) and spend
 income + D_c by PIGL. V and VA stay at the data: ADR 0100 removes the per-good rescale r_g of ADR
@@ -1327,7 +1337,8 @@ traded value added is its generated value times the r_g its calibration solved b
 calibrated state is the one before to rounding. With V fixed the
 fixed point has no free level (ADR 0106's pin of sum_e r_g VA_e is gone with r). Rebates follow from
 sourcing, local output from income and income from local output, so passes of stages 1, 2 and 4
-repeat until rebates, buyer prices and the PIGL weights change by at most 1e-13 relative
+repeat until rebates and buyer prices change by at most 1e-13 relative (the PIGL weights are
+retaken each pass, not tested: they follow from the two)
 (Anderson-mixed; `PASS_TOL`, P159, owner, 2026-10-31; 1e-12 before; at most `MAX_PASSES` 3,000, an
 iteration cap, 300 before #705, 100 before the C6 pack, which was still contracting at pass 100), so the returned state is a fixed
 point to the 1e-12 its checks claim (`sinkhorn_is_unique_up_to_scale`, and stage 5's
@@ -1359,8 +1370,10 @@ w_o sum_d K_od / (1 + t_od) E_d / Phi_d = r_g V_o with Phi_d = sum_o K_od w_o, u
 each good; it is no longer a rescale of output)
 (Sinkhorn 1967). Sweeps run in the log domain (each good's weights shifted by their largest
 before each pass over the kernel), Anderson-accelerated (memory 8), to max |ln(received /
-target)| <= 1e-13, within at most 100,000 sweeps (`MAX_SWEEPS`, an iteration cap, not a
-tolerance; 20,000 before 2026-10-29). The cap was raised because of a slow mode: on the full pack
+target)| <= 1e-13 at the last passes, and earlier to 1e-2 of the last pass's change, clamped to 1e-13 to 1e-6
+(`INNER_PER_OUTER`, `INNER_TOL_MAX`), within at most 1,000,000 sweeps (`MAX_SWEEPS`, an iteration cap, not a
+tolerance; 100,000 before #684, 20,000 before 2026-10-29). A fit's evaluation also takes a residual that has stopped falling within 1e-11
+(`PLATEAU_TOL`, ADR 0393). The cap was first raised because of a slow mode: on the full pack
 with ADR 0101's thetas, coal and other mining (theta 16.91) has an origin, province 3906, about 52
 times its good's cheapest price, which its destinations buy almost only from. Its part of the
 scaling contracts by about 0.99995 a sweep (the residual falls about 5% per 1,000 sweeps), and pass
@@ -1465,7 +1478,7 @@ supply (1 - u*) L^s, has residual at most 1e-10 and reproduces VA0, L0 and Y; lo
 positive and clears; the stage 5 state is stationary under the order rule. In Rust
 (`crates/ceteris-econ/tests/p2_steady_state.rs`), 480 ticks from the calibrated state with every
 friction on hold every quantity to 1e-9 on the fixture. On the full pack, 120 ticks, integer money
-bounds them: real quantities to 2e-6, money to 2e-6 or 4 minor units, world aggregates to 1e-9.
+bounds them: real quantities to 2e-6, money to 2e-6 of monthly income (P156) or 4 minor units, world aggregates to 1e-9.
 On both the drift stays bounded (ADR 0089, As built): its largest value over the second half of
 the run, over its tolerance, is at most twice that over ticks 5 to the half. The fixture run was
 120 ticks until the calibrated nominal level was pinned (ADR 0106, As built): the fixture's
@@ -1545,7 +1558,7 @@ and after numbers (ADR 0257, PLAN C7); a miss stops work and goes to the owner.
 |---|---|---|---|
 | Openness: foreign share within [1/1.5, 1.5] of ICIO 2000, per theta class group and all traded goods | `openness_within_1_5_of_icio` | ratios 1.050, 1.041, 1.057, 0.948; all traded 0.2177 against 0.2115, ratio 1.029 | about 3 times the data |
 | ACR, province-graded (ADR 0268), crossing tau x 1.1, 80 ICIO countries with \|ACR\| > 1e-4 | `acr_formula_holds_under_costlier_borders` | 0 wrong signs, median 1.225 (p10 0.997, p90 1.547), correlation 0.947 | median 0.66, correlation 0.57 |
-| x10 border shock (reported only since 2026-10-31, a P5 criterion, ADR 0090) | `benchmark_cases_are_reported` | panics in the 1,200-tick run: `payment 1.07e15 does not fit the ledger` (world.rs:74) | stopped at tick 45 |
+| x10 border shock (reported only since 2026-10-31, a P5 criterion, ADR 0090) | `border_x10_is_reported` | panics in the 1,200-tick run: `payment 1.07e15 does not fit the ledger` (world.rs:74) | stopped at tick 45 |
 
 The ACR median sits 0.025 below the upper band edge; the country forms read `acr_io` median 1.130
 (p10 0.882, p90 1.452), correlation 0.935 and plain `acr` median 2.628, correlation 0.900, all with
@@ -1559,9 +1572,9 @@ calibrated to the target, so agreement tests nothing; "free" means nothing was f
 | Openness by class and all traded goods | above | ICIO 2000 | fitted (class groups, nu, ADR 0092); free (all traded goods) | 2, passes |
 | ACR-IO x1.1 | above | Costinot and Rodriguez-Clare (2014), eq. (28) | free | 1, passes |
 | Japan, border x1.1 | welfare -0.53% | every country loses (ACR) | free | 1 (sign), passes |
-| GBR, soft Brexit | -0.194% (EU27 -0.039%, JPN +0.0006%) | Dhingra et al. (2017): -1.34% total, -0.53% from the NTB part alone | free | 2, miss: about 0.15 of the headline, about 0.37 of the NTB part. Removal phase P4, ADR 0272 (log-distance crossing friction, built with the 50-goods recalibration); services (ADR 0168) in P5a lifts it further |
-| GBR, hard Brexit | -0.511% (EU27 -0.105%, IRL -0.237%) | Dhingra et al.: -2.66% total, -1.44% from NTB plus tariffs | free | 2, miss: about 0.19 of the headline, about 0.36 of the like-for-like part. Removal phase P4, ADR 0272 |
-| H2 distance elasticity | -0.45 (ADR 0264) | Head and Mayer (2014): -0.89 all, -1.14 structural; the SPEC's own gate -1.1 | free | 2, miss traced to an unbuilt mechanism (iceberg legs give about -0.09 theta per class; ADR 0264). Removal phase P4, ADR 0272 |
+| GBR, soft Brexit | -0.194% (EU27 -0.039%, JPN +0.0006%) | Dhingra et al. (2017): -1.34% total, -0.53% from the NTB part alone | free | 2, miss: about 0.15 of the headline, about 0.37 of the NTB part. The distance cost of ADR 0272 is built and fitted since; services (ADR 0168) in P5a lifts it further |
+| GBR, hard Brexit | -0.511% (EU27 -0.105%, IRL -0.237%) | Dhingra et al.: -2.66% total, -1.44% from NTB plus tariffs | free | 2, miss: about 0.19 of the headline, about 0.36 of the like-for-like part. ADR 0272 is built since |
+| H2 distance elasticity | -0.45 (ADR 0264) | Head and Mayer (2014): -0.89 all, -1.14 structural; the SPEC's own gate -1.1 | free | 2, miss traced to an unbuilt mechanism (iceberg legs give about -0.09 theta per class; ADR 0264); the distance cost of ADR 0272 is built and fitted since |
 | H2 per class | within 2e-8 of theta | Caliendo and Parro (2015) via ADR 0023 | fitted (the model recovers its own theta; a code check, ADR 0264) | 4 (test changed by ADR 0264), passes |
 | US-China 2018, `us-china-2018.shocks` (Fajgelbaum et al. 2020, Table I: US +6.1 points on all imports from China, China +7.6 on US exports, equal on both tariff groups since the model has two and the lists have no value weights; derivation in the file header) | USA welfare +0.003%, CHN -0.087%; pass-through proxy 0.95 | Amiti, Redding and Weinstein (2019); Fajgelbaum et al. (2020): near-complete pass-through, US welfare -0.04% of GDP (all 2018 tariffs and all partners, so the model's China-only case is smaller by construction) | free | 2, reported. Pass-through agrees; the US welfare sign does not. The 28 Oct values (pass-through 0.97, US welfare -0.04%) came from a shock file that was never committed and cannot be recovered, so they are not comparable. The proxy is China's buyer-price change, not an origin-specific import price; from RFC 0411 the band is scored on the US border price of Chinese goods (`benchmark::border_pass_through`, ADR 0518), the proxy reported beside it. Owner 2026-11-06: the sign stays a report-only tier-2 note, not tuned; revisit at the P5a gate (services trade, ADR 0168, and the split price rule). #684 fit (2026-11-29): USA +0.0044%, wrong sign; classified by the decomposition of RFC 0372 (ADR 0416), pinned by `us_china_2018_record_is_the_wrong_sign_miss`, owner Antonio. From RFC 0532 (ADRs 0842 to 0844) the welfare band is per unit of the case's H, [-0.17, +0.30], with buyer-loss and revenue component bands; the record holds until the full pack is read per unit of H |
 | x10 border | panic above | none in P2's range | free | reported; P5a (RFC 0286 and the write-off fix, #216) |
@@ -1583,14 +1596,14 @@ index's weights over its consumer prices, P0_i the same at the base delivered pr
 0568); the floor grows with productivity on the growth path. The equation is
 -phi(ln(w / floor), (N - L*) / N), phi the Fischer-Burmeister function, (L* - N) / N to first
 order above the floor, so where every floor is slack the root is the natural-rate root. Each pop
-spends its income by PIGL (`reference/demand.py`, the mirror of `demand.rs`): its effective
+spends its income by PIGL (`ceteris_reference::demand`, the mirror of `demand.rs`): its effective
 labour share e_k LF_k / L^s of its province's wage bill w L* (w (1 - u*) L^s where labour
-clears), and its population share of its country's
-profits (national ownership, Income) and rebate (market cash flow is zero at a fixed point); the rebate is the tariff share of
+clears), its
+dividend share of its country's profits (Income) and its population share of the rebate (market cash flow is zero at a fixed point); the rebate is the tariff share of
 spending, t p_o (1 + x) a unit, and the export tax x p_o on what the country ships, so income is iterated to a fixed point (relative 1e-15) inside each evaluation; the
 world price index over consumer prices (q_d for traded goods, 2000 final demand weights) equals
 1, in place of the equation of the active market with the largest base output value (households
-paid the wage bill, Walras's law clears it). Solved with Newton-Krylov (scipy; steps capped at 0.3
+paid the wage bill, Walras's law clears it). Solved with Newton-Krylov (`ceteris_reference::solve`; steps capped at 0.3
 and backtracked by a nonmonotone Armijo test on the residual's 2-norm, memory 10, ADR 0599) from the root at
 the natural rate (employment N, households paid w N, no floor: `Model::at_natural_rate`), itself
 solved from the data state (ln p = 0 for traded origins, ln p_c for
@@ -1630,15 +1643,14 @@ added per unit in all four sectors of one Slovenian province reaches zero and it
 (study 2026-12-04, continuation). Under the floor closure (ADRs 0566 to 0568) the continuation
 reaches x3, x5 and x10, with 384, 500 and 531 of 1,340 provinces at their floor (study
 2026-12-04, labour closure). Balanced Sinkhorn on the dense kernel is the S02
-full solve and reproduces the equilibrium's sourcing flows. numpy and scipy only (JAX stays
-optional, 19.1).
+full solve and reproduces the equilibrium's sourcing flows. Dense linear algebra is faer's.
 
 ## System order (monthly unless noted)
 
 | System ID | Name | Reads | Writes | Position (4.4) |
 |---|---|---|---|---|
 | T1 | deliver (trade) | pipeline | pops' consumption, enterprise input stocks | first |
-| E1 | labour | prices, last tick's buyer prices (with energy wedges, 233), wages, pi^e, A, traded input stocks (after T1) | L*, L, wages, wage clip counts, unemployment; for E3 the inputs that bound each enterprise's labour and its notional employment | labour market |
+| E1 | labour | prices, last tick's buyer prices (with energy wedges, 233), wages, pi^e, A, input stocks (after T1; local ones for the chain's caps) | L*, L, wages, wage clip counts, unemployment; for E3 the inputs that bound each enterprise's labour and its notional employment | labour market |
 | E2 | produce | L, input stocks, local output (same-tick chain per province) | input use (local inputs drawn from this tick's output first, paid at the posted price), output to the province's market (Q), wages paid | production |
 | E3 | demand | pop money, prices (buyer prices with energy wedges, 233), output, pipeline, E2 local draws, E1's binding inputs and notional employment | buyer prices q and leads L, household demand and enterprise input orders on top of the local draws | consumption demand |
 | T2 | source (trade) | traded spending, prices, kernel, exchange rates e (currencies) | orders at origin markets | inter-province trade |
@@ -1648,11 +1660,15 @@ optional, 19.1).
 | E4 | distribute | enterprise and market cash flow, rebates, pop money, last tick's income, the tick, exchange rates e | profit pools (positive enterprise balances, signed market cash flow), pop money for next tick, the transfers D_c (ADR 0100), corporate tax and state-cell dividends to the government account, then the loss write-off (ADR 0112) | payouts |
 | E5 | assert | ledger, state | | accounting assertions |
 
-System IDs 201 to 209 in this order, then the population systems (220 to 229, ADR 0665; annual 223 first, ADR 0791), money and FX (230, 231), fiscal (232), energy policy (233), investment (234) and the order rule's quarterly refresh (243, ADR 0790), then 210 last.
+System IDs 201 to 209 in this order, then the population systems (220 to 229, ADR 0665; annual 223 first, ADR 0791), money
+(230), risk appetite (238), FX (231), fiscal (232), energy policy (233), investment (234), housing (236), the order rule's quarterly refresh
+(243, ADR 0790) and firms (244), then 210 last (`systems::schedule`).
 
 Pops spend at E3 the money they hold: this tick's wages plus last tick's dividends and rebates.
 
-Snapshots every 12 ticks (core). No RNG draws in P2; streams are reserved per system ID.
+Snapshots every 12 ticks (core). Four systems draw random numbers, each on its own stream and only with its section on: 227
+(migration), 230 (regime hazards), 234 (bank runs) and 238 (risk appetite) (`systems::SEED`). A run without them
+draws none.
 
 ## Invariants
 
@@ -1661,10 +1677,14 @@ Snapshots every 12 ticks (core). No RNG draws in P2; streams are reserved per sy
 | Money | Sum of balances zero; every flow tagged | exact | `Ledger::check`, every tick |
 | Goods | Created - destroyed = change in holdings (incl. transit). The transit part is true by construction right after T2b, which brings each transit account to the goods in flight (ADR 0200); the Selection invariant below does the real check | 1e-9 relative; transit 1e-9 relative plus 1e-12 of the good's market turnover, since markets fill it by differences of their holdings | every tick |
 | Selection | What T2b creates less what it destroys, per traded good (selection at home purchases and in transit, the melt), equals `dispatch`'s selection term less its melt (ADR 0200; trade SPEC, Invariants) | 1e-9 of the good's delivered and shipped units, plus 1e-12 of its market turnover | every tick; `goods_invariant_holds_with_selection` (120 ticks of the fixture) |
-| Population | Pops unchanged | exact | every tick |
+| Currency money | With currencies on, each currency's balances sum to zero | exact | every tick |
+| Population | With the population system off, pops unchanged; on, each province's cohorts change by births less deaths plus net migration (`cohort conservation`) | exact | every tick |
+| Price bounds | Prices and wages finite and positive | exact | every tick |
+| Inventory | Stock >= 0 and equal to what the market account holds | 1e-9 of S + Q + D | every tick |
+| Gateways | Each gateway's money and goods net to zero | exact money, 1e-9 goods | every tick |
 | Spend-all | With `section.consumption` on at `a1 = 1, lambda = 1, w* = 0` and capital off, every balance, the ledger and the price index equal the section off | exact (bits) | `consumption_switches_on_and_spends_the_balance_at_the_spend_all_point`; `the_spend_all_point_spends_the_balance_bit_for_bit` |
 | One-off | A `one_off.<country>` transfer pays `round_half_even(v x population x MINOR_PER_UNIT)` from the government account by population under ONE_OFF, is spent `a1` at impact, and leaves `ye` where the run without it has it | exact (bits; impact 1e-12) | `a_one_off_transfer_pays_by_population_and_leaves_expected_income`; `a_one_off_transfer_is_spent_a1_at_impact_and_leaves_expected_income` |
-| Labour | 0 <= employed <= labour force; sum L <= L^s | 1e-12 relative | every tick |
+| Labour | 0 <= employed <= labour force; sum L <= L^s | `LABOUR_TOLERANCE` relative | every tick |
 | Leontief | Inputs used = coef_k Y, traded from stock, local through the same-tick chain | 1e-12 of max(coef_k Y, available); a local good (1e-12 + 2 FIT) of max(coef_k Y, available) plus 2 (N_GOODS + 1) eps D_k, D_k the units of k drawn at the province market that tick: where the passes stop short (U - R <= FIT (U + R)) a user drawing pro rata misses (n - b)(1 - R / U) < 2 FIT of its own need, and the draws from the market account round its balance M up to 2 (N_GOODS + 1) times by eps / 2, which the user at which it runs dry absorbs, with M <= D_k / (1 - (N_GOODS + 1) eps) < 2 D_k since it ends empty (ADR 0093, amendment of 2026-10-30) | every tick; `conservation_over_120_ticks` seed of tick 43, good 7; `a_tiny_local_user_left_without_its_input_breaks_leontief` |
 | Local fit | Each local good's uncovered need at most what its producer leaves, U_k <= R_k (exact where the passes end on a pass that changes nothing; to 1e-12 of the flows where they stop at what f64 resolves, ADR 0093 bounded work, seed 7778631857305059895) | 1e-12 of U_k + R_k | `fits_up_to_rounding` in the fill tests of `p2_properties.rs` |
 | Payments | Each buyer pays its share of its class's filled spending, half to even per good; gateways net to zero | exact in ledger | property test |
@@ -1769,7 +1789,7 @@ market whose price rule has a stock term, D last tick's demand and S* = coverage
 wherever the price rule reads none (a local market, which keeps no stock, and a traded good with
 coverage 0 or whose origin stores, ADR 0091), capped at the province's labour supply
 and by the input caps (ADRs 0266, 0578), employment moving at eta. Refused with `trade.anchor`,
-`frictionless` or `section.re_storage` on, either order. With `econ.technology` 1 and a
+`frictionless`, `section.re_storage` or `econ.price_formation` on, either order. With `econ.technology` 1 and a
 `final_demand` edit (ADR 0910), the settled gross output moves by `(I - A)^-1 df`, df all
 measured final demand: Z19, within 0.02 of the largest predicted move at a 1% shock and 0.10 at
 10% (`zoo_statics.rs`). Z19 runs as a SIM economy (Godley and Lavoie 2007, ch. 3; ADRs 0925 to
@@ -1825,10 +1845,10 @@ with theta the trade elasticity (the paper's 1/theta),
     rho(B Gamma^-1) = (1 + beta (theta - 1)) / (1 + beta theta) < 1   for theta > 0, 0 < beta <= 1
 
 (the paper's (beta + theta' - beta theta') / (beta + theta'), theta' = 1 / theta, p. 9).
-`reference/uniqueness.py` applies A.3 to each traded good on its own, at its theta_g (P01) and
+`ceteris_reference::uniqueness` applies A.3 to each traded good on its own, at its theta_g (P01) and
 beta_g, the smallest value-added share 1 - sum_k a_kg over countries (the radius falls with
-beta), and takes the largest: `spectral_bound(theta, value_added_share=value_added_share(inp))`.
-`v1_mode(bound)` is `"tolerance"` for a bound at most 1 (parts i and ii.b), else `"report"`.
+beta), and takes the largest (`spectral_bound`). `v1_mode(bound)` is `V1Mode::Tolerance` for a
+bound at most 1 (parts i and ii.b), else `V1Mode::Report`.
 
 Why this case, and what it leaves out: (1) goods are coupled through the Leontief input-output
 table and PIGL demand, while A.3's only intermediate is the tradeables aggregate; a joint A over
@@ -1848,13 +1868,11 @@ spillovers, pp. 3-6) has rho(A) <= 1 only without spillovers, and A.6 (forward-l
 pp. 12-15) is unique when alpha + beta <= 0 but has no trade costs. `spectral_bound` raises for a
 nonzero agglomeration or a migration elasticity until the phase that adds one derives its A.
 
-At the P2 defaults (P01 class values 7.68, 16.91, 16.91, 2.91, 7.68, 2.91, 4.14, ADR 0101; the
-fixture's value-added shares, 0.46 to 0.73) the bound is 0.946 (coal and other mining: theta
-16.91, beta 0.66); with labour the only input (beta = 1) it is 16.91 / 17.91 = 0.944. Before ADR
+At the defaults (P01 values 7.68, 16.91, 9.27, 2.91, 7.68, 2.91, 4.14, ADRs 0101 and 0408; the
+fixture's value-added shares, 0.46 to 0.73) the bound is 0.945 (crude oil, gas and refined fuels: theta 16.91, beta 0.73); with labour the only input (beta = 1) it is 16.91 / 17.91 = 0.944. Before ADR
 0101 (10.57, 5.19, 2.62) it was 0.922 on the fixture and 0.967 on the 2000 pack (smallest
 value-added shares over countries 0.040 to 0.252 for the traded goods; machinery, electronics and
-vehicles: theta 5.19, beta 0.040); the pack value is recomputed when the pack is rebuilt with the
-four classes. All run V1 in tolerance mode (Task 20). The restatement above was checked against the January 2024 version in Task 20
+vehicles: theta 5.19, beta 0.040); the pack value is recomputed when the pack is rebuilt. All run V1 in tolerance mode (Task 20). The restatement above was checked against the January 2024 version in Task 20
 (Theorem 1 p. 6, Remarks 4 and 5 pp. 10 to 11, Online Appendix A.3 pp. 6 to 9 with Gamma, B and
 the radius on p. 9, footnote 10 p. 7).
 
@@ -1884,7 +1902,7 @@ fixture cell past 2 / J and checks that it alone is left out and reported.
   `model.data_state`, and the test reports which equilibrium each reaches (index-normalized
   prices, wages and flows of each, and their largest gaps) instead of a pass or fail at 1%.
   On the calibrated pack the reference is the calibrated root, read from the calibration tables
-  (`calibrate.read_reference`, residual 5.6e-12): a solve from `model.data_state` is infeasible
+  (`ceteris_calibrate::write::read_reference`, residual 5.6e-12): a solve from `model.data_state` is infeasible
   there (Newton-Krylov moved the residual from 53.6 to 51.7 in 7 steps of 35 s, Task 20).
   Comparisons with the perfect-foresight references (Caliendo-Dvorkin-Parro, Kleinman-Liu-Redding)
   are sign and rank only: agents with heuristic expectations cannot match their transition paths.
@@ -1895,8 +1913,8 @@ fixture cell past 2 / J and checks that it alone is left out and reported.
   to -0.7 and fails the test only when not finite or not negative (ADR 0264; it blocked the gate
   until then). Nothing is fitted to it: costs come from P04 and the literature time cost P43.
   With iceberg leg costs each class's coefficient is about -0.09 theta_c, against about -0.8 in
-  the data; the log-distance cost that ADR 0022 says the data prefer is built in P4 as a
-  crossing friction beside nu, not in the legs (ADR 0272 on main, replacing ADR 0264 Decision 3).
+  the data; the log-distance cost that ADR 0022 says the data prefer is a crossing cost beside nu, not
+  in the legs (ADR 0272), fitted to the pooled coefficient at the data state (Calibration).
 - H2 per theta class (ADRs 0018, 0092 and 0264): PPML of each class's simulated country-pair
   trade, valued at what the importer pays (`run_flows.value` times 1 + t), on ln(1 + tariff) and
   the ln of the model's country-pair kernel net of tariffs at the calibrated point
@@ -1954,7 +1972,7 @@ fixture cell past 2 / J and checks that it alone is left out and reported.
     trade stays inside the 30 ms of 19.2. The gateway count, which sets the crossing count and
     the access it buys, moves to the ADR 0092 rework after the gate.
 - Measured on the 2000 pack (Task 20 and its fix rounds; limited liability of enterprises and the
-  loss write-off of ADR 0112; `p2_acceptance.rs` and `test_p2_gate.py`; owner review pending):
+  loss write-off of ADR 0112; `p2_acceptance.rs` and, for the runs against the reference, `crates/ceteris-cli/tests/p2_gate.rs`):
   - V1, tolerance mode (bound 0.967), against the calibrated root. From the steady state
     perturbed by 10% (seed 20; prices, wages and stocks, though frictionless mode re-solves wages
     every tick, so this start tests prices and stocks): price 9.085e-3 (São Tomé and Príncipe light
@@ -1976,7 +1994,7 @@ fixture cell past 2 / J and checks that it alone is left out and reported.
     1,200; before limited liability 0.88 and 4.0e-2 at 1,200, 0.82 and 8.1e-3 at 4,800.
   - Gate decision (owner, 2026-10-26): P2's V1 is the run from the perturbed steady state, now
     that the data state is the steady state (ADR 0089). The run from the shocked data state is a
-    stress test, `xfail(strict=True)` in `test_p2_gate.py`. Two pre-gate trials did not cure it
+    stress test, expected to miss (`v1_full_pack_from_the_data_state_stays_open`, `p2_gate.rs`). Two pre-gate trials did not cure it
     and are parked on local branches: producers holding inventory and planning output (ADR 0112,
     second decision, `p2-r3-producer-stock`; frictionless mode pins employment at the natural
     rate), and ADR 0090's split price rule (`p2-adr0090`; its nominal anchor turns a local real
@@ -2068,7 +2086,8 @@ fixture cell past 2 / J and checks that it alone is left out and reported.
       -0.753 line, `h2_theta_by_class` one line per class.
     - 100 years and 1 vs 8 threads (`hundred_years_without_violation`,
       `full_pack_one_vs_eight_threads`, with V0's determinism and replay):
-      `CETERIS_PACK=$PACK cargo test -p ceteris-econ --release --test p2_acceptance`.
+      `CETERIS_PACK=$PACK cargo test -p ceteris-econ --release --test p2_acceptance -- --ignored hundred_years_without_violation` (the 100 years) and
+      without what follows `--` (the rest).
     - The data-state census behind the write-off figures:
       `CETERIS_PACK=$PACK cargo test -p ceteris-econ --release --test p2_acceptance -- --ignored data_state_write_off_census`.
     - Benchmark medians (tick, `source_dispatch_parallel` and the per-system rows): `cargo bench -p ceteris-econ`
@@ -2100,8 +2119,7 @@ texture fed from core columns.
   good before households, and Priority fills intermediate orders first at origins
   (`local_chain_respects_intermediate_priority`); cutting coal output leaves downstream output
   unchanged in that tick and lowers it once stocks run out (`traded_shortage_still_lags`); cycles
-  among local goods settle within the passes their kinks allow (at most 14, against its bound of 25;
-  smallest margin 11; `local_chain_terminates_on_cycles`); a user whose stock covers its local needs runs at
+  among local goods settle within the passes their kinks allow (at most 2; `local_chain_terminates_on_cycles`); a user whose stock covers its local needs runs at
   its cap when a local producer makes nothing, while the users without stock are cut to nothing
   (`a_stocked_user_is_not_cut_by_the_fill`, `local::tests::stock_is_a_floor_under_the_fill`);
   the exact fills equal
@@ -2118,9 +2136,11 @@ texture fed from core columns.
   transfers Off and FixedShares run bit for bit alike, state hashes included, and Off on inputs
   with shares leaves the dynamic state of the balanced run unchanged
   (`off_switch_reproduces_balanced_trade`); the observed path takes the year's share and fades
-  after 2024 (`observed_path_fades_after_2024`); the pack's shares sum to zero with missing
-  current accounts at 0 (`transfer_shares_spread_the_discrepancy_by_gdp`, pack crate); calibration
+  after 2024 (`observed_path_fades_after_2024`); a country's ratio is minus its
+  current account over its GDP, 0 where that is missing (`transfer_ratios_are_minus_the_current_account_over_gdp`, pack crate); calibration
   reports the column factors and the balance residual and has no r column
+  (`r_g_removed_and_residual_reported`, `steady_state.rs`); the GE reference spends D_c
+  (`reference_spends_the_transfers`).
 - Foreign dividends (ADRs 0309, 0310): every positive payout of goods 1 to 6 sends round(f x
   payout) to the world dividend account, which pays each host's total to its owners' pools and ends
   every tick at zero, as the pools do; money is conserved over 24 ticks and the base point counts
@@ -2129,8 +2149,6 @@ texture fed from core columns.
   (`shares_owners_donors_and_the_rest_of_the_world`, pack crate). Open: the calibration's stability
   blocks (`block.rs`) still treat each country's pool as wholly its own enterprises' (no foreign
   part, no inflow), to be revisited with the C6 recalibration.
-  (`r_g_removed_and_residual_reported`, `steady_state.rs`); the GE reference spends D_c
-  (`reference_spends_the_transfers`).
 - Unit per equation: Leontief binding input, normalized CES and the closed-form L* against
   numerical maximization, wage step and clip, rigidity on nominal cuts
   (`wage_rigidity_applies_to_nominal_cuts`), frictionless wage root, income split, rounding of payments. PIGL (`demand.rs`): pop
@@ -2199,7 +2217,6 @@ texture fed from core columns.
 - Tariffs: WDI applied rates are effectively applied rates, preferences included, so the
   rate charged outside agreements understates each importer's MFN rate; rescaling it so the
   trade-weighted mean over all partners matches the WDI rate, or the MFN series, would correct it.
-- Sector-specific labour shares (P2 uses the PWT country share for every sector).
 - DOSE region matching rate to Natural Earth provinces without GADM geometry; if too low,
   manufacturing falls back to gridded GDP for those countries.
 - 2000 tariff detail beyond importer x two groups (WTO IDB is closed-source only, fetch).
@@ -2269,17 +2286,16 @@ rev 226 (Task 21); re-grep again before editing.
     and P07 stays the S03 row, so DESIGN 1955 ("P06 and P07 become the PIGL price and Engel
     parameters") changes.
   - P03 splits into P03a kappa1 (start 0.05), P03b kappa2 (start 0) and P03c the step clip (0.1);
-    P01 takes its class values 2.91, 4.14, 7.68 and 16.91 (ADRs 0023 and 0101; DESIGN 1061 says
+    P01 takes its class values 2.91, 4.14, 7.68, 9.27 and 16.91 (ADRs 0023, 0101 and 0408; DESIGN 1061 says
     "centre 5"). P150 theta scale (ADR 0101; 1, lane {0.6, 1, 1.4} in tariff experiments).
     P03c's row says the clip bounds the gap terms and expected inflation passes through, and P151
     is the step clip c_max_storable of the storable commodities, goods 0, 1, 2, 5 (ADR 0106; 0.3 in
     log per month, oil fell about 30% in one month in late 2008). ADR 0543 makes P03c the price
     clip of every good at 0.3, retires P151 and moves the wage clip to P191 (0.1).
   - P148 loss write-off threshold M, 3 months of base sales (ADR 0112, accepted), and P149 input stock
-    cover, 1 month (owner decision, 2026-10-24; the `cover` of the order rule). Held or proposed, not
-    built in P2: P143 kappa_n of ADR 0090 (proposed; the split price rule is parked on `p2-adr0090`),
-    P147 M_F of ADR 0112's second decision (reserved, held; `p2-r3-producer-stock`) and P56 storage
-    cost and convenience yield (ADRs 0029 and 0091, proposed; 0090 reads it).
+    cover, 1 month (owner decision, 2026-10-24; the `cover` of the order rule). Held, not built: P143 kappa_n of ADR 0090 (P177 took its
+    place, ADR 0338) and P147 M_F of ADR 0112's second decision (`p2-r3-producer-stock`). Built since, off by default: ADR 0091's
+    competitive storage (P56, P144 to P146).
   - DESIGN 2133 says P44 to P49 stay free for P2 work in progress; P44 to P47 are now taken.
 - Section 21 and 22.1 (ADR 0012): the development-slice paragraph (DESIGN 1329) and the Map scope row
   (1394, "Full globe from P4") become the full globe from P2, with `dev_slice` kept in the pack for
@@ -2302,14 +2318,15 @@ rev 226 (Task 21); re-grep again before editing.
 - P2 acceptance (DESIGN 1338, "ADRs 0015 to 0022 implemented"): 0015 to 0023, 0089 and 0112, plus the
   gate decision below.
 - What P2 as built adds, one line each:
-  - Trade elasticity in 4 classes (2.91, 4.14, 7.68, 16.91), harmonic means of the OECD key's line
+  - Trade elasticity in 4 classes (2.91, 4.14, 7.68, 16.91; five since ADR 0408, which gives coal and other mining
+    its own 9.27), harmonic means of the OECD key's line
     thetas on the Caliendo-Parro replication vector, drawn by ADR 0023's rule (ADR 0101), with a
     per-class H2 prior band of two standard errors (1.02 to 4.81, -3.97 to 12.26, 5.94 to 9.42, 8.33
     to 25.50). Refined petroleum (ICIO C19) is in good 1 (ADR 0092).
   - Calibration to a data state that is the steady state, and a natural rate u* in the wage rule
     (ADR 0089), replacing full employment; the productivity A is calibrated, not estimated.
   - National profit ownership (owner, 2026-10-25; ADR 0089): the enterprises' profits go to the pops of
-    their country by population, wages stay local.
+    their country (by population then, by wealth since ADR 0308), wages stay local.
   - Limited liability of enterprises and the loss write-off beyond M = 3 months of base sales
     (ADR 0112, P148); markets keep the signed rule.
   - The `source_dispatch` budget re-set to 8 ms and the whole tick to 35 ms on the full pack (owner,
@@ -2317,5 +2334,5 @@ rev 226 (Task 21); re-grep again before editing.
     at 30 ms with `source_dispatch` at 8 ms; the snapshot takes this SPEC's values (controller ruling,
     2026-10-26, following the owner's re-budget). The gateway count and rule move to the ADR 0092 rework.
   - The gate decision on V1 (owner, 2026-10-26): V1 is the run from the perturbed steady state; the run
-    from the shocked data state is a stress test (`xfail(strict)`), and ADR 0090's price rule is
+    from the shocked data state is a stress test that is expected to miss, and ADR 0090's price rule is
     redesigned after the gate.
