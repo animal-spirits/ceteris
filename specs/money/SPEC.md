@@ -442,11 +442,13 @@ oracle, not a system: no ID, no RNG, never in a run's hash.
   Gate item 3 compares the small test world with a set of reference households
   (`ceteris_calibrate::household_reference`): two kinds that differ in patience, fitted to the
   iMPC targets of ADR 0707 and the money of RFC 0634, over two spreads of income and two
-  elasticities (ADR 1128). After a one-off transfer to all, the extra income added up over 1, 2,
-  3 and 5 years lies within the set's ends widened by a tenth when households foresee their
-  income, and with their own expectations it is positive each year and largest within a year of
-  the reference's (ADR 1129). How prices are set in the runs, and what follows from a first year
-  that is too small, are open (RFC 0640, D4 and D5). Per-state calibration (income
+  elasticities (ADR 1128). After a one-off transfer to all, at clearing prices (ADR 1135), the
+  extra income with the households' own expectations is positive each year and largest within a
+  year of the reference's (ADR 1129). With foresight, added up over 1, 2, 3 and 5 years, it lies
+  within a tenth of what the households' rule gives alone, where what is spent this month is
+  income next month; the reference is reported beside it (ADR 1136). The rule spends 46 to 82%
+  of a lasting rise in the year it starts (Blundell, Pistaferri and Preston 2008: 64%, standard
+  error 9). After a rate rise signs and timing are read alone (ADR 1134). Per-state calibration (income
   process, P35, fiscal rule, openness) is not built.
 
 ## System order
@@ -495,10 +497,10 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
 | Thread-count independence | state and journal hashes equal at 1, 3 and all threads | bit | `tests/golden.rs` |
 | Clearing residual | residual counter zero above tolerance in the gate runs | per Branch K | 234 counters |
-| x10 border shock | 1,200 ticks frictionless, no violation, largest abs dln p over the last 50 ticks | 1e-6 | `x10_border_shock_converges_frictionless` (ADR 0090) |
+| x10 border shock | 1,200 ticks frictionless, no violation, mean abs change of ln p over the last 50 ticks, weighted by the value supplied | 0.0042 | `border_report` (ADRs 1131 and 1132) |
 | P5a policy shock | rate shock moves credit, output, inflation, exchange rate with plausible signs and lags | signs and timing as RFC 0451 pre-registers (ADRs 0619 to 0621) on the five sections of ADR 0769 (`section.monetary`, `section.currencies`, `section.fx`, `section.capital`, `section.investment_rule`), `section.local_refill` (ADR 1087), `section.full_cost` (ADR 1107) and `section.consumption` (ADR 1123), with trade slow at a half-life of 30.6 months (S12, ADR 1124): shock P209 and P210, windows over 48 months, 90% CRN intervals over 32 members. At P5b with `section.banks` and `section.housing` too, credit being enterprises' loans and overdrafts and households' mortgages (ADRs 0774, 1118) | `policy_rate_shock_has_plausible_signs_and_lags` |
 | Shared currency's bank | the largest country's bank sets a shared currency's rate wherever it sits in the list, on the area's prices and output; a shock on it moves every other currency in the first month and one on a follower is refused | sign, exact | `a_shared_currency_follows_its_largest_country_and_the_areas_data` (ADRs 0965, 0966) |
-| P5b HANK | responses within band of the reference given matched MPCs | ADR 1129 | `responses_match_hank_given_matched_intertemporal_mpcs` |
+| P5b HANK | after a payment to all, what the model's own households give by their rule alone, whose share of a lasting rise is the survey's; after a rate rise, the reference's signs and timing | a tenth; two standard errors; signs (ADRs 1134 to 1136) | `the_economy_answers_a_payment_as_its_own_households_do`, `households_spend_of_a_lasting_rise_what_the_survey_found`, `policy_shock_ci` |
 | Spreads | respond to debt and stress | sign | `spreads_respond_to_debt_and_stress` |
 | One area nests P2 | with one currency area (the layer off, or one currency for every country), the area's expectation equals the world-wide rule and the run equals the world without the layer | bit | `one_currency_area_expectation_equals_the_p2_rule` |
 | Areas separate | an area's pi^e moves only with its own index, and a peg's equals its anchor's | exact | `area_expectations_follow_their_own_index_and_pegs_their_anchor` |

@@ -2,10 +2,11 @@
 //! `ceteris_reference::hank`, who spend a windfall over the years as the consumption rule is calibrated to (ADR 0707) and hold
 //! as many months of income (RFC 0634). A period is a quarter, money earns nothing, and income is one a quarter.
 
+use ceteris_econ::monetary::SMOOTHING;
 use ceteris_reference::hank::grid::{IncomeChain, asset_grid};
 use ceteris_reference::hank::household::Household;
 use ceteris_reference::hank::jacobian::{HouseholdJacobians, fake_news};
-use ceteris_reference::hank::matrix::Mat;
+use ceteris_reference::hank::matrix::{Mat, ge_response};
 
 /// What households spend of a windfall in the year it comes and the four after (ADR 0707).
 pub const SPENT: [f64; 5] = [0.52, 0.18, 0.11, 0.07, 0.05];
@@ -42,6 +43,48 @@ pub struct Reference {
     pub spent: [f64; 5],
     /// Money held at the end of each quarter per unit of income in each.
     pub held: Mat,
+    /// Money held at the end of each quarter per unit of the real rate in each.
+    pub held_for_rate: Mat,
+}
+
+/// The central bank and the sellers that the reference households live with, a quarter.
+#[derive(Clone, Copy, Debug)]
+pub struct Economy {
+    /// What the rule adds to the yearly rate per point of yearly inflation, and per percent of output.
+    pub rule: (f64, f64),
+    /// The part of its distance from the rule that the rate keeps.
+    pub smoothing: f64,
+    /// What a percent of output adds to a quarter's prices, percent.
+    pub slope: f64,
+    /// The sellers' discount factor.
+    pub patience: f64,
+    /// The part of households that does not hear of news in a quarter.
+    pub unaware: f64,
+}
+
+/// The United States' rule of the model (Taylor 1993) with P269, prices that answer output at 0.0067 (Calvo share 0.926) and
+/// 93.5% of households unaware of news in a quarter (Auclert, Rognlie and Straub 2020, Table 2; RFC 0640 D3).
+pub const STICKY: Economy = Economy {
+    rule: (1.5, 0.5),
+    smoothing: SMOOTHING,
+    slope: 0.0067,
+    patience: 0.99,
+    unaware: 0.935,
+};
+
+/// `after` where a part `unaware` of households hears of a later date's change only when it comes, and `1 - unaware` of those
+/// left hear of it in each quarter before.
+fn with_late_news(after: &Mat, unaware: f64) -> Mat {
+    let n = after.rows;
+    let mut late = Mat::zeros(n, n);
+    for t in 0..n {
+        late.set(t, 0, after.get(t, 0));
+        for s in 1..n {
+            let before = if t == 0 { 0.0 } else { late.get(t - 1, s - 1) };
+            late.set(t, s, unaware * before + (1.0 - unaware) * after.get(t, s));
+        }
+    }
+    late
 }
 
 impl Reference {
@@ -66,6 +109,51 @@ impl Reference {
         Ok((0..QUARTERS)
             .map(|t| y.get(t, 0) - f64::from(u8::from(t == 0)))
             .collect())
+    }
+
+    /// Output, which households buy whole, and the price level by quarter after the yearly policy rate is `shock` above its rule in each, all as
+    /// parts of one.
+    ///
+    /// # Errors
+    ///
+    /// The solver's, where the system is singular.
+    pub fn after_a_rate_rise(
+        &self,
+        e: Economy,
+        shock: impl Fn(usize) -> f64,
+    ) -> Result<(Vec<f64>, Vec<f64>), String> {
+        let n = QUARTERS;
+        let (id, lag, lead) = (Mat::identity(n), Mat::shift(n, 1), Mat::shift(n, -1));
+        // the rate a quarter: i = s i(-1) + (1 - s) (a pi + b / 4 y) + v / 4
+        let mut kept = Mat::zeros(n, n);
+        for t in 0..n {
+            for s in 0..=t {
+                kept.set(t, s, libm::pow(e.smoothing, (t - s) as f64));
+            }
+        }
+        let rule = kept.scale(1.0 - e.smoothing);
+        // the real rate that last quarter's money earns
+        let real_y = lag.mul(&rule).scale(e.rule.1 / 4.0);
+        let real_pi = lag.mul(&rule).scale(e.rule.0).sub(&id);
+        let real_v = lag.mul(&kept).scale(0.25);
+        let held = with_late_news(&self.held, e.unaware);
+        let for_rate = with_late_news(&self.held_for_rate, e.unaware);
+        let h_u = Mat::block(&[
+            vec![held.add(&for_rate.mul(&real_y)), for_rate.mul(&real_pi)],
+            vec![id.scale(-e.slope), id.sub(&lead.scale(e.patience))],
+        ]);
+        let h_v = Mat::block(&[vec![for_rate.mul(&real_v)], vec![Mat::zeros(n, n)]]);
+        let v: Vec<f64> = (0..n).map(shock).collect();
+        let answer = ge_response(&h_u, &h_v)?;
+        let y = answer.row_block(0, n).mul_vec(&v);
+        let mut level = 0.0;
+        let prices = (answer.row_block(1, n).mul_vec(&v).into_iter())
+            .map(|pi| {
+                level += pi;
+                level
+            })
+            .collect();
+        Ok((y, prices))
     }
 
     /// The part of a rise of income for good that is spent in the year it starts and the four after.
@@ -154,6 +242,7 @@ fn two_kinds(spread: f64, eis: f64, months: f64) -> Result<Reference, String> {
         kinds: (low.beta, high.beta, share),
         spent: std::array::from_fn(|k| mix(low.spent[k], high.spent[k])),
         held: (low.after.a_z.scale(share)).add(&high.after.a_z.scale(1.0 - share)),
+        held_for_rate: (low.after.a_r.scale(share)).add(&high.after.a_r.scale(1.0 - share)),
     })
 }
 
@@ -213,5 +302,28 @@ mod tests {
         }
         assert!(set.len() >= 2);
         assert!(set.iter().all(|r| (r.spent[0] - SPENT[0]).abs() < 0.03));
+    }
+
+    /// After a rise of the rate that fades by half a quarter, output and prices fall. News that spreads slowly puts the lowest
+    /// output later than the first quarter, where it is when all hear at once.
+    #[test]
+    fn slow_news_puts_the_trough_of_the_reference_later() {
+        for r in references(10.5).unwrap() {
+            let shock = |t: usize| 0.01 * libm::pow(0.5, t as f64);
+            let lowest = |unaware| {
+                let e = Economy { unaware, ..STICKY };
+                let (y, p) = r.after_a_rate_rise(e, shock).unwrap();
+                println!(
+                    "unaware {unaware}: output {:.3?}, prices {:.3?} %",
+                    y[..16].iter().map(|x| 100.0 * x).collect::<Vec<_>>(),
+                    p[..16].iter().map(|x| 100.0 * x).collect::<Vec<_>>()
+                );
+                assert!(y[..8].iter().chain(&p[..16]).all(|&x| x < 0.0));
+                (0..y.len()).min_by(|&a, &b| y[a].total_cmp(&y[b])).unwrap()
+            };
+            let (at_once, slowly) = (lowest(0.0), lowest(STICKY.unaware));
+            println!("lowest in quarter {at_once}, with slow news {slowly}");
+            assert!(at_once <= 1 && slowly > at_once);
+        }
     }
 }
