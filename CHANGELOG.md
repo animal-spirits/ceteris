@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: mortgages stay low for years after a rise of the rate (RFC 0638, #1871)
+
+- With `section.banks` and `section.housing` on (off by default), what households owe goes 12% of the way in a year to where the mortgage rate brings it, as in 14 rich countries since 1870. It came back at 35% a year when the rate fell. With `section.output_target` on too, the rate-shock score now meets every criterion.
+
 ### Fixed: clearing prices survive a month without an answer (#1869)
 
 - With `econ.price_formation` = 1 (off by default), a province that starts to hire where nobody works stopped the run, and one market that could not clear kept every price in the world at last month's. Both are fixed: with doubled border costs prices clear again from the third month.
