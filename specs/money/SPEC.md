@@ -336,7 +336,7 @@ ensemble sampled quarterly; the model's pooled coefficient must lie in the surve
 coefficient's 90% interval (Newey-West, four lags). Report-only until P9 (RFC 0314 D3). No new
 system: the update stays where ADR 0019 put it. Built with P5a after the freeze (#629).
 
-**Banks (9.11; ADRs 1019 to 1023, 1028, 1029, 1040 to 1043, 1045 to 1047, 1051 to 1053, 1061 to 1064, 1067, 1068, 1113; `banks.rs`, `systems/banking.rs`).** `section.banks` opens one ledger account per country, empty,
+**Banks (9.11; ADRs 1019 to 1023, 1028, 1029, 1040 to 1043, 1045 to 1047, 1051 to 1053, 1061 to 1064, 1067, 1068, 1113, 1138; `banks.rs`, `systems/banking.rs`).** `section.banks` opens one ledger account per country, empty,
 and a book per archetype a: term loans `L_a`, deposits `T_a`, equity `E_a`, with `account = sum_a (E_a + T_a - L_a)` exact. An overdraft `O` is
 an enterprise's negative balance; archetypes share a country's loans, overdrafts and bad debt in fixed proportions. In E4, for a month:
 
@@ -350,7 +350,7 @@ an enterprise's negative balance; archetypes share a country's loans, overdrafts
 5. Dividends join the profit pool before corporate tax, outlays after it. ADR 0112's write-off against pops stays for countries without a book.
 6. With capital on, at the end of system 234 (ADRs 1040 to 1042): `V_e` is the value of enterprise e's capital at its buyer prices, `lambda_e = L_e / V_e` of the first month, and e asks for or
    repays `g (exp(-P249 q) lambda_e V_e - L_e)`, `g = 1 - (1 - P225)^(1/12)` and `q = sum_a share_a q_a` (ADR 1082). `V_e` is taken here and in step 7 times `exp(-P267 (r - r_0))`, `r` the policy rate less a year's expected inflation and `r_0` that of the first month (ADR 1113). Archetype a lends the demand times its 2000 share, at most `E_a / m - W_a` after repayments, and enterprises get what is lent in proportion to what they
-   asked. Deposits `T_a` move with the loans, then fall by the archetype's idle money `max(E_a + T_a - L_a, 0)` (ADR 1053). Pops pay in the net rise of the deposits, by money held, and get back a net fall, by population. Flows LOAN and DEPOSIT, no row of the transactions-flow matrix.
+   asked. Deposits `T_a` move with the loans, then fall by the archetype's idle money `max(E_a + T_a - L_a, 0)` (ADR 1053). Pops pay in the net rise of the deposits, by money held, and get back a net fall, by population. With `section.payouts` on, what enterprise e did not pay out in E4 comes off what it asks for or adds to what it repays, up to `L_e` (ADR 1138). Flows LOAN and DEPOSIT, no row of the transactions-flow matrix.
 7. Each month `min(max(-B_e, 0), I_e)` is investment not covered, `B_e` the balance before payouts and `I_e` the value of the work put in place. From the order rule's fifth refresh the quarter's sum over the
    quarter's work is taken off the next orders (ADR 1043). `S_e`, 0 at the start, is the credit withheld: with `F = L_e + S_e` before step 6, `S_e = max(F + max(g (lambda_e V_e - F), -F) - L_e, 0)` after it, and `D_e` its rise over the quarter.
    What comes off is the larger of the uncovered sum and `P250 D_e`, or `P250 D_e` alone, either sign, where nothing is uncovered; orders stay within 0 and twice the rule's (ADR 1083).
@@ -360,7 +360,7 @@ an enterprise's negative balance; archetypes share a country's loans, overdrafts
    the bank lends nothing new in step 6 and takes back `min(L_a / P235, F_a)` a month from the enterprises of its country, by what they owe, paid out like any repayment; `F_a` falls by every fall of `T_a` (ADRs 1061 to 1064). Without capital on nothing repays it.
 
 A scale of money, a union entry and a redenomination restate the book with the ledger, the rounding on the largest archetype. Tests: `world/tests/rfc0589.rs`,
-`world/tests/rfc0591.rs`, `world/tests/rfc0597.rs`, `world/tests/rfc0599.rs`, `world/tests/rfc0600.rs`, `world/tests/rfc0603.rs`, `world/tests/rfc0608.rs`, `world/tests/rfc0610.rs`, `world/tests/rfc0615.rs`, `world/tests/rfc0628.rs`, `banks_switch_on`.
+`world/tests/rfc0591.rs`, `world/tests/rfc0597.rs`, `world/tests/rfc0599.rs`, `world/tests/rfc0600.rs`, `world/tests/rfc0603.rs`, `world/tests/rfc0608.rs`, `world/tests/rfc0610.rs`, `world/tests/rfc0615.rs`, `world/tests/rfc0628.rs`, `world/tests/rfc0642.rs`, `banks_switch_on`.
 
 **Contagion (9.11, not built).** Up to five archetypes per state with risk-weighted capital,
 leverage and liquidity ratios; lending tightens as buffers shrink and eligibility terms push
@@ -384,9 +384,9 @@ and equity at `c_a / 2` against it; no balance moves. Everywhere in Banks `W_a =
 4. Archetypes lend as in step 6 of Banks, at most `2 (E_a / m - W_a)`, and nothing while `F_a > 0`; loans go to the province's pops by income, flow LOAN, and count as receipts of the consumption rule. The pops of the country pay in the net rise by the money they hold, or get back a net fall by population, flow DEPOSIT, which moves the rule's carried balance.
 
 5. `mortgage_limit.<country>` sets `D_c` in [0, 0.25] (0 until set; ADRs 1077 to 1079). What is lent anew is `n = 1 - P247 D_c` of the base's, and the loans in place are `s_c = b_c exp(h_c)` of it: `b_c += (1 - (1 - P246)^(1/12)) (n - b_c)`, 1 at the start, and `h_c += (1 - (1 - P273)^(1/12)) (-P268 (r_c - r_c0) - h_c)`, 0 at the start, `r_c` the real mortgage rate that prices read and `r_c0` its first month's (ADR 1126). In step 3 `R_r` moves toward `n V_r`, the
-   gap closes toward `s_c H_r V_r`, `s_c` of the month before, and `M_r` moves with `s_c` on top. In Housing `f_r` falls by `P248 D_c`.
+   gap closes toward `s_c H_r V_r`, `s_c` of the month before, and `M_r` moves with `s_c` on top. In Housing `f_r` falls by `P248 D_c`. Of what the rate moves, `M_r (exp(dh_c) - 1)`, the part `1 - P275` is a loan to buy a home or one not made: the consumption rule's carried balance takes it, by income, so it counts as neither receipts nor spending (ADR 1140).
 
-A limit on debt over income is not built. Tests: `housing.rs`, `world/tests/rfc0611.rs`, `world/tests/rfc0612.rs`, `world/tests/rfc0613.rs`.
+A limit on debt over income is not built. Tests: `housing.rs`, `world/tests/rfc0611.rs`, `world/tests/rfc0612.rs`, `world/tests/rfc0613.rs`, `world/tests/rfc0643.rs`.
 
 **Sovereign debt (9.4; ADR 0043).** Spread `s = f(debt / revenue, deficit, foreign-currency
 share, reserves, institutions, default history, lender of last resort)` tied to the default
@@ -543,6 +543,7 @@ none changes after seeing results without an RFC (development laws).
 | P267 | Fall of an enterprise's debt target per unit of the real policy rate | 2.8 (ADR 1113) | literature |
 | P269 | Part of its distance from the rule that a bank's rate keeps a quarter | 0.81 (ADR 1120) | literature |
 | P268 | Fall of what households owe on homes in the end per unit of the real mortgage rate | 18 (ADR 1126) | literature |
+| P275 | Part of what the rate moves of net new mortgages that is spent | 0.35 (ADR 1140) | literature |
 | P273 | Share of the way there in a year | 0.12 (ADR 1126) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
 | P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |

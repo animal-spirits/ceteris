@@ -40,6 +40,7 @@ pub mod monetary;
 mod money_scale;
 pub mod output_target;
 pub mod params;
+pub mod payout;
 pub mod people;
 pub mod pop;
 pub mod production;

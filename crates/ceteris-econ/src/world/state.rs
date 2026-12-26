@@ -27,6 +27,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || firms_next(d)
         || housing_next(d)
         || risk_next(d)
+        || payouts_next(d)
         || forecasts_next(d)
         || export_prices_next(d)
         || markdowns_next(d)
@@ -55,6 +56,10 @@ fn export_prices_next(d: &Decoder) -> bool {
 
 fn forecasts_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::output_target::SNAPSHOT_TAG as usize)
+}
+
+fn payouts_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::payout::SNAPSHOT_TAG as usize)
 }
 
 fn risk_next(d: &Decoder) -> bool {
@@ -605,6 +610,12 @@ impl State for EconWorld {
         } else {
             None
         };
+        let payouts = if payouts_next(d) {
+            let n = self.inputs.n_enterprises();
+            Some(crate::payout::Payouts::decode(d, n)?)
+        } else {
+            None
+        };
         let forecasts = if forecasts_next(d) {
             let markets = self.markets.demand.len();
             Some(crate::output_target::Forecasts::decode(d, markets)?)
@@ -819,6 +830,7 @@ impl State for EconWorld {
             firms,
             housing,
             risk,
+            payouts,
             forecasts,
             export_prices,
             gradual_refill,

@@ -115,6 +115,9 @@ impl EconWorld {
             if let Some(rule) = self.capital.as_mut().and_then(|k| k.rule.as_mut()) {
                 rule.restate(e, r);
             }
+            if let Some(p) = &mut self.payouts {
+                p.restate(e, r);
+            }
         }
         if let Some(p) = &mut self.monetary {
             if let Some(l) = p.level.get_mut(country) {

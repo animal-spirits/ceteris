@@ -47,7 +47,7 @@ pub const SECTIONS: [&str; 8] = [
 ];
 /// What the P5b gate switches on besides [`SECTIONS`]: the banks whose loans it reads (RFC 0504), and the homes that most of
 /// those loans are for (RFC 0631).
-pub const BANKS: [&str; 2] = ["section.banks", "section.housing"];
+pub const BANKS: [&str; 3] = ["section.banks", "section.housing", "section.payouts"];
 
 /// Months scored after the shock month.
 pub const HORIZON: usize = 48;
@@ -180,6 +180,12 @@ pub fn score(r: &Responses, seed: Seed, gate: Gate) -> Vec<Check> {
         .into_iter()
         .filter(|c| gate == Gate::P5b || c.criterion != Criterion::CreditBelow)
         .collect()
+}
+
+/// Whether households of the shocked country buy less on average over [`OUTPUT_MEAN`], read as [`Criterion::OutputBelow`] is
+/// (RFC 0640 D3), and the mean.
+pub fn purchases_below(r: &Responses, seed: Seed) -> (f64, bool) {
+    sign(&r.purchases, &OUTPUT_MEAN, seed, -1.0)
 }
 
 fn edit(tick: u32, kind: EditKind, target: String, value: f64) -> Edit {

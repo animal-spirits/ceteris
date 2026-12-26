@@ -49,6 +49,9 @@
 //!
 //! `section.output_target` keeps enterprises from making more than they expect to sell ([`crate::output_target`], RFC 0621).
 //!
+//! `section.payouts` has enterprises change what they pay out slowly and repay their banks with the rest ([`crate::payout`],
+//! RFC 0642), over `section.banks`.
+//!
 //! `section.risk_appetite` switches on the premium that lenders everywhere ask ([`crate::risk`], RFC 0620) over
 //! `section.investment_rule`.
 //!
@@ -373,6 +376,18 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             }
             if on && w.forecasts.is_none() {
                 w.forecasts = Some(crate::output_target::Forecasts::default());
+            }
+            Ok(())
+        }
+        "payouts" => {
+            if on && w.banks.is_none() {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.banks".into(),
+                });
+            }
+            if on && w.payouts.is_none() {
+                w.payouts = Some(crate::payout::Payouts::new(w.profit.len()));
             }
             Ok(())
         }

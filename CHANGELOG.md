@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### BEHAVIOUR: enterprises can change what they pay out slowly and repay their banks with the rest, and loans to buy homes are not income (RFCs 0642 and 0643, #1838, #736)
+
+- `section.payouts`, off by default and on in the rate-shock gate with banks. An enterprise that invested less paid what it saved to its owners in the same month, and households spent it, so a rise of the policy rate raised household purchases in its second year. What it pays now follows what it earns, 30% of the gap in a year, and the rest repays its loan.
+- Households spent every new mortgage as income. Of what the mortgage rate moves of them they now spend the 35% that is taken out in cash, and the rest passes to the seller of the home (RFC 0643, #736).
+
 ### BEHAVIOUR: a seller short of goods asks what its orders cost to make (RFC 0641, #1881)
 
 - With `section.full_cost` on (off by default), one order more than goods lifted a price at once to the cost of a fully staffed enterprise. In the small test world a payment of 1% more money raised prices by 4.5% in three months. The price now rises with the orders up to that cost, and prices rise by at most 1.1%.

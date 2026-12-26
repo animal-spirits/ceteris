@@ -37,7 +37,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     // the markets' payments, and what a pop receives and pays
     w.ledger
         .reserve(2 * w.profit.len() + inp.n_provinces() + 4 * acc.pop.len());
-    let work = work_due(w);
+    let mut work = work_due(w);
     let mut months = banking::charge_interest(w);
     let bt = &mut w.balance_t;
     let mut parts = Vec::new();
@@ -87,6 +87,16 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             let cash_t = held_t(bt, ent, i128::from(cash));
             w.profit[e] = cash_t;
             let mut paid = cash.max(0);
+            if let Some(p) = &mut w.payouts {
+                assert!(
+                    !T::TANGENTS,
+                    "slow payouts carry no tangents (lift rejects them)"
+                );
+                let owed = (w.banks.as_ref()).map_or(0, |b| b.repayable(c, e));
+                let left = paid - to_minor(p.pay(e, to_numeraire(cash))).min(paid);
+                p.kept[e] = left.min(owed);
+                paid -= p.kept[e];
+            }
             let paid_t = if cash > 0 { cash_t } else { T::cst(0.0) };
             if let Some(cells) = &w.state_cells {
                 assert!(
@@ -164,6 +174,13 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
         }
     }
     banking::settle_banks(w, &mut months);
+    if let Some(p) = &mut w.payouts {
+        p.months += 1;
+        // what an enterprise repays its banks with is earned as much as what it invests
+        for (cost, &kept) in work.iter_mut().zip(&p.kept) {
+            *cost += to_numeraire(kept);
+        }
+    }
     if let Some(government) = &mut w.fiscal {
         assert!(
             !T::TANGENTS,
