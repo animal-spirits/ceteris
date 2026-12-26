@@ -6,8 +6,10 @@
 # The epsilon fit is off: hosted runners have no BACI/CEPII cache (#609).
 # PART splits the work over jobs, each calibrating on its own: `gate` runs gate items 1 to 3,
 # `bench` the benchmark, the x10 restart and the sector matrices, `reference` the run limits,
-# gate item 6, the short-run fit and the border refit; `all` (the default) runs every part. The
-# PR workflow runs `gate` and `bench`, the nightly all three parts as three jobs (#1055).
+# gate item 6 and the border refit; `all` (the default) runs every part. The PR workflow runs
+# `gate` and `bench`, the nightly all three parts as three jobs (#1055). The short-run fit, 51
+# minutes in a job that takes two hours with it, runs in the nightly's `gate`, which has the room
+# (#1834).
 set -euo pipefail
 
 logs=${1:?usage: scripts/pack-ci.sh LOG_DIR [FIT_CACHE_DIR [all|gate|bench|reference]]}
@@ -43,6 +45,9 @@ if runs gate; then
   step p3-gate cargo test --release -p ceteris-calibrate --test p3_gate_ci -- --nocapture \
     --test-threads=1
 fi
+if [ "$part" = all ] || { [ "$part" = gate ] && [ "${GITHUB_WORKFLOW:-}" = nightly ]; }; then
+  step short-run cargo test --release -p ceteris-calibrate --test short_run_ci -- --nocapture
+fi
 if runs bench; then
   # border x10 is reported on the full pack only: on this pack it ends in the ledger overflow of
   # #975, and since the wage floor it takes longer than the job's timeout to get there (#1009);
@@ -66,11 +71,10 @@ fi
 # The PR workflow's jobs do not hold this part: RFC 0438's run limits (member 3's blocks stable
 # at its draws, the run measuring its own limits) take about 14 minutes on 4 threads on top of
 # ADR 0598's segment check (calibration 1,025 s to 1,273 s on 4 threads, #1053), gate item 6
-# about 7 minutes and RFC 0435's short-run fit about 5; it runs nightly and locally
+# about 44 minutes on the runners (2026-12-25); it runs nightly and locally
 if runs reference; then
   step run-limits cargo test --release -p ceteris-calibrate --test run_limits -- --nocapture
   step p3-reference cargo test --release -p ceteris-compare --test p3_reference_ci -- --nocapture
-  step short-run cargo test --release -p ceteris-calibrate --test short_run_ci -- --nocapture
   # RFC 0490 D1: the pack's own border fit at the full pack's distance cost (--refit-border),
   # about 2 minutes; reads the fixture, not the calibrated pack
   step refit-border cargo test --release -p ceteris-calibrate --test refit_border_ci -- \
@@ -78,8 +82,7 @@ if runs reference; then
   # Z14's bullwhip measure, report-only until C4 is graded on it (#1169), about 3 minutes
   step bullwhip cargo test --release -p ceteris-calibrate --test bullwhip_ci -- --nocapture
   # RFC 0373's switch-on tests, which law 9a relies on (#1454); the RE and iceberg ones need
-  # packs calibrated under their switches (scripts/pack-ci-re.sh, scripts/pack-ci-iceberg.sh),
-  # and monetary needs econ_monetary, which this fixture predates (cut again with #949)
+  # packs calibrated under their switches (scripts/pack-ci-re.sh, scripts/pack-ci-iceberg.sh)
   step section-switches cargo test --release -p ceteris-calibrate --test section_switches -- \
-    --skip re_storage --skip iceberg_paths --skip monetary_switches_on --nocapture
+    --skip re_storage --skip iceberg_paths --nocapture
 fi

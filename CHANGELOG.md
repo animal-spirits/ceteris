@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed: the nightly run can reach its last checks (#1604, #1834)
+
+- The small test pack has `econ_monetary`, the central banks of its currencies, cut from the full pack for the branch of #1708. The accounting check with money on, which stopped every nightly for want of it, passes: every state's matrices close every month for two years. `monetary_switches_on` runs again.
+- The short-run fit runs in the nightly's `gate` job, not in `reference`, which it carried past two hours.
+
 ### Added: export prices that stay put in dollars or euros (RFC 0625, #1847)
 
 - `section.export_prices`, off by default: countries price their exports in dollars or in euros and change 9% of the prices a month, as in United States data. Import prices then follow a currency over a year and not at once, and the exporter keeps or bears the difference.
