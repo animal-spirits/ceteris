@@ -70,6 +70,22 @@ fn a_write_off_closes_firms() {
     assert!(b.size < a.size - DEATH);
 }
 
+/// An enterprise with a tenth less of firm size makes that much less a month, to the power of its good's returns to firms.
+#[test]
+fn an_enterprise_with_fewer_firms_makes_less() {
+    let mut fewer = world(false, true);
+    let firms = fewer.firms.as_mut().unwrap();
+    let e = (0..firms.scale.len())
+        .max_by(|&a, &b| firms.scale[a].total_cmp(&firms.scale[b]))
+        .unwrap();
+    assert!(firms.scale[e] > 0.0);
+    firms.cells[e].size = 0.9;
+    let factor = firms.factor(e);
+    let made = |w: EconWorld| run(w, 1).output[e];
+    let less = made(fewer) / made(world(false, true));
+    assert!(less < 1.0 && less > factor - 0.05, "{less} at {factor}");
+}
+
 #[test]
 fn entry_and_exit_survive_a_snapshot() {
     let mut w = world(true, true);

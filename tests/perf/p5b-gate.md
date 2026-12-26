@@ -1,0 +1,38 @@
+# P5b gate report (specs/p5/PLAN.md)
+
+**Open.** Measured so far, all on the CI pack or the small test world, on a 4-core Linux host.
+
+| Item | Asked | Measured | Commit | Met |
+|---|---|---|---|---|
+| 3 | Households answer as in the reference of unequal households (ADRs 0025, 1128, 1129) | After a transfer, the extra income over 2, 3 and 5 years is in the range at the price settings of the rate-shock score; the first year is 1.46 where 1.97 to 3.05 is asked. With the frictionless setting none is in the range. After a rate rise: not asked yet (RFC 0640) | RFC 0640 | no; D3 to D5 are the owner's |
+| 4 | Spreads answer debt and stress | not built (Branch G) | | no |
+| ADR 0774 | A rise of the policy rate lowers real private credit over months 12 to 36, 32 members, beside the P5a criteria | -0.18%, and every other criterion holds with banks on (RFC 0638) | 8221b82c | yes |
+| ADR 0080 | Every coupling in the tick has a test (`specs/COUPLINGS.md`) | `cargo run -p ceteris-rows -- check` (#1878) | #1878 | yes |
+| ADR 1081 | How often crises start, reported, no limit before P9 | far too seldom, below | 30766d70 | reported |
+| 19.2 | The tick within its budgets with the P5b sections on | not measured | | |
+
+Still to come: the full pack, and the budgets, both on the Mac.
+
+## Crises (26 December 2026)
+
+`crises_start_as_often_as_in_the_data`: members 0 to 3 for 20 years on the CI pack, 32 countries, with the sections of the
+rate-shock score, banks, homes, risk appetite and firms that open and close. Starts a year per 100 countries. The run of
+25 December is the one in RFC 0614, before the fixes of runaway prices (RFC 0626) and of the opening boom (RFCs 0628, 0629).
+
+| Kind | By member | 25 December | Data, the same countries | Data, all |
+|---|---|---|---|---|
+| Banking | 0.00, 0.00, 0.00, 0.00 | 0.00, 0.16, 0.00, 0.47 | 2.28 | 1.10 |
+| Currency | 0.00, 0.00, 0.00, 0.00 | 0.00, 0.00, 0.00, 0.16 | 0.00 | 1.31 |
+| Housing | 0.62, 0.31, 0.47, 0.47 | 0.16, 0.32, 0.16, 1.41 | - | 4.36 |
+
+| | Part of the time falling | Mean quarters of a fall | Median fall |
+|---|---|---|---|
+| Real credit, model | 40%, 34%, 44%, 31% | 7.8, 6.7, 7.0, 6.6 | 0.9%, 0.6%, 0.6%, 0.6% |
+| Real credit, data | 30% | 5.5 | 4.0% |
+| Real house prices, model | 20%, 24%, 31%, 25% | 12.6, 18.3, 22.8, 16.6 | 0.5%, 2.2%, 3.3%, 1.3% |
+| Real house prices, data | 41% | 8.5 | 6.0% |
+
+The model is now calm: no bank or currency fails in 20 years, where on 25 December banks failed
+in two of the four runs, in Malta for one, whose runaway prices have since been fixed. What else changed was not traced. What sets crises off in the data is still missing: banks that lend to each other's
+countries (#575) and governments that can default (Branch G, #217). Every house price bust is in Bulgaria, Romania or
+Czechia, most of them within the first six years.
