@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: a seller short of goods asks what its orders cost to make (RFC 0641, #1881)
+
+- With `section.full_cost` on (off by default), one order more than goods lifted a price at once to the cost of a fully staffed enterprise. In the small test world a payment of 1% more money raised prices by 4.5% in three months. The price now rises with the orders up to that cost, and prices rise by at most 1.1%.
+
 ### Fixed: transfers between countries scale with income before tax (RFC 0639, #1860)
 
 - With the fiscal system on (off by default), royalties, duties and the tax on profits left the income that the transfers scale with, so they were too small, by 5% in the small test world. National income now counts what the government receives.

@@ -3,8 +3,8 @@
 Status: proposed
 Date: 2026-12-26
 Design sections: 8.2, 14; trade SPEC (Price rule); amends RFC 0626 D1 (ADR 1106)
-Release: 1.0, P5a (#736, #1848)
-Research: none of its own
+Release: 1.0, P5a (#1881)
+Research: none of its own; the source is read below
 
 ## Summary
 
@@ -38,6 +38,8 @@ Options:
 - B. The cost of the last unit that its orders take: the inputs at the buyers' prices, and the wage over what one more worker adds at the employment at which the enterprise makes its orders, `w / MPL(L)`, `L = min(L(D), L0)`, with production's own function. Each enterprise of a market takes its part of the orders by its part of the market's output. At normal employment and above this is the cost of A. The greater of this and the rule's price counts, within the clip, as before.
 - C. As A, a tenth of the gap a month. RFC 0626 ran it: the prices of one member still run away.
 
+In 21 industries of the United States from 1972 to 2011 a seller's price answers orders little where capacity is idle and more the fuller the plant: the inverse elasticity of supply is 0.26 (standard error 0.09) at average utilization, 0.41 at two standard deviations above it, and not different from zero at low utilization (Boehm and Pandalai-Nayar 2020). A gives the steepest answer to an idle plant and none to a full one. B rises with orders as they find it.
+
 B is the price at which the enterprise's own hiring rule makes what is ordered, so a small excess moves the price a little and a large one brings it to A. It adds no number. An enterprise that is far short, as the makers of electricity in Malta are in RFC 0626, asks nearly what A asks.
 
 Recommendation: B, if it passes the tests below.
@@ -54,3 +56,22 @@ Fixed before the change was run. The CI pack and the small test world, with the 
 3. Members 0 to 3 run for a hundred years with everything of the gate on.
 4. After the payment above, the world price level is at no time in ten years more than 1.9% higher, twice the rise of money. It is 4.5% today.
 5. A world at rest does not move.
+
+## Results
+
+RESULTS
+
+## Spec changes
+
+- 8.2: what a market with more orders than goods asks.
+- Trade SPEC, Price rule: the full cost block.
+
+## Tests
+
+1. `the_cost_is_the_price_at_which_the_orders_are_made`: at the price asked the enterprise hires what makes its orders; the price rises with them and stops at the full cost.
+2. `a_payment_to_all_moves_prices_no_more_than_twice_the_money`: criterion 4.
+3. `the_opening_price_is_the_full_cost` and the other tests of RFC 0626 hold unchanged: criterion 5.
+
+## References
+
+- Boehm, C. and N. Pandalai-Nayar (2020). Convex supply curves. ECB Working Paper 2460. Table 3 and the text below it.
