@@ -381,6 +381,15 @@ impl Capital {
             out.iter_mut().zip(&one).for_each(|(o, x)| *o += x);
         }
     }
+    /// What [`Capital::need`] costs enterprise `e` at the buyer prices `price` of its province, goods without a
+    /// finite price left out; `need` is scratch.
+    pub fn need_cost(&self, e: usize, price: &[f64], need: &mut [f64]) -> f64 {
+        self.need(e, need);
+        (need.iter().zip(price))
+            .filter(|(_, p)| p.is_finite())
+            .map(|(n, p)| n * p)
+            .sum()
+    }
 
     fn pipeline_need(&self, e: usize, out: &mut [f64]) {
         let p = &self.pipelines[e];

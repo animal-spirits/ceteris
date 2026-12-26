@@ -4,8 +4,8 @@
 use super::*;
 use crate::banks::{
     ADJUSTMENT, Banks, Book, CHARGE_OFFS, CREDIT_INVESTMENT, DEBT_ADJUSTMENT, DEBT_PRICE,
-    HOME_BORROWING, HOME_LIMIT, HOME_LOSSES, HOME_RENEWAL, HOME_WEIGHT, LOSS_GIVEN_DEFAULT,
-    N_ARCHETYPE, RESCUE_MONTHS, RUN_CHANCE, RUN_KIND, RUN_SIZE,
+    DEBT_RATE, HOME_BORROWING, HOME_LIMIT, HOME_LOSSES, HOME_RENEWAL, HOME_WEIGHT,
+    LOSS_GIVEN_DEFAULT, N_ARCHETYPE, RESCUE_MONTHS, RUN_CHANCE, RUN_KIND, RUN_SIZE,
 };
 use crate::world::{DEPOSIT, INTEREST, LOAN, RESCUE};
 
@@ -266,16 +266,22 @@ pub(super) fn bank_runs(w: &mut EconWorld, ctx: &Ctx) {
 /// Lending for investment (RFC 0597), at the end of system 234 with capital and banks on; `worth` is the value of
 /// each enterprise's capital and `spent` of the work it put in place this month, numeraire. An enterprise borrows or repays
 /// [`DEBT_ADJUSTMENT`] a year of the gap between its term loan and its leverage of the first month times `worth`, less
-/// what its banks' premium takes off, with risk appetite's on top ([`DEBT_PRICE`], RFCs 0615 and 0620). New
+/// what its banks' premium takes off, with risk appetite's on top ([`DEBT_PRICE`], RFCs 0615 and 0620), and what a rise of the
+/// real policy rate does ([`DEBT_RATE`], RFC 0628). New
 /// loans stop where the banks' capital does ([`crate::banks::Book::lend`]), in proportion to what each asked for. The country's
 /// pops deposit what the loans grow by beyond the money the banks hold idle, out of their own money and in proportion to it, and
 /// get back what the loans shrink by and what the banks hold idle, by population, so lending makes no money. What an enterprise is overdrawn by after its month, up to `spent`, is investment nobody covered
 /// ([`crate::banks::Banks::uncovered`]).
 pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64]) {
+    if w.banks.is_none() {
+        return;
+    }
+    let real_rate = super::policy::real_policy_rate(w);
     let Some(banks) = &mut w.banks else { return };
     let (inp, acc) = (&*w.inputs, &w.layout.accounts);
     let first = banks.leverage.is_empty();
     if first {
+        banks.real_rate.clone_from(&real_rate);
         banks.leverage = (banks.loans.iter().zip(worth))
             .map(|(&l, &v)| if v > 0.0 { to_numeraire(l) / v } else { 0.0 })
             .collect();
@@ -287,6 +293,13 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
             *x = vec![0; banks.loans.len()];
         }
     }
+    // the capital that each enterprise borrows against at the real policy rate
+    let worth: Vec<f64> = (worth.iter().zip(&inp.enterprises.province))
+        .map(|(v, &i)| {
+            let c = inp.country_of(i as usize);
+            v * libm::exp(-DEBT_RATE * (real_rate[c] - banks.real_rate[c]))
+        })
+        .collect();
     // what each enterprise owed, and the part of its debt target that its banks' premium leaves
     let owed = if first {
         Vec::new()
@@ -391,7 +404,7 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
             }
         }
     }
-    withhold(banks, &owed, worth, gain);
+    withhold(banks, &owed, &worth, gain);
 }
 
 /// What each enterprise's credit fell short by in a month in which its loans went from `owed` to today's, at the end of

@@ -14,7 +14,8 @@ use crate::fiscal::{ROYALTIES, TARIFFS};
 /// parts add up to the pool exactly. With foreign owners (ADR 0310) the foreign-owned share f
 /// of each positive enterprise payout goes to the world dividend account instead ([`split`]
 /// of the payout by 1 - f and f), which pays each host's total over its owners' pools by its
-/// parent vector before the pools pay their pops. With the fiscal system on (ADR 0870), an
+/// parent vector before the pools pay their pops; with capital on, f is of the profit before the month's
+/// investment (RFC 0629). With the fiscal system on (ADR 0870), an
 /// enterprise of an extractive good first pays its royalty on the tick's sales, the rebate
 /// account's receipts go to the government, and the pool pays corporate tax before it pays out. With
 /// banks on (RFC 0589), enterprises first pay their interest, and the banks' dividends and what they pay
@@ -36,6 +37,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     // the markets' payments, and what a pop receives and pays
     w.ledger
         .reserve(2 * w.profit.len() + inp.n_provinces() + 4 * acc.pop.len());
+    let work = work_due(w);
     let mut months = banking::charge_interest(w);
     let bt = &mut w.balance_t;
     let mut parts = Vec::new();
@@ -98,7 +100,12 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                 .map_or(0.0, |&f| f);
             match acc.foreign {
                 Some(account) if paid > 0 && f > 0.0 => {
-                    let [home, away] = split_two(paid, [1.0 - f, f]);
+                    let [mut home, mut away] = split_two(paid, [1.0 - f, f]);
+                    if let Some(&cost) = work.get(e) {
+                        let more = to_minor(f * cost).min(home);
+                        home -= more;
+                        away += more;
+                    }
                     into.pay(DIVIDEND, ent, 0, home);
                     let received = match &w.currencies {
                         Some(cur) => cur.cross(into.ledger(), FOREIGN_DIVIDEND, ent, account, away),
@@ -208,11 +215,25 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             }
         }
     }
-    transfer(w, tick);
+    transfer(w, tick, &work);
     let income: Vec<T> = (0..w.income.len()).map(|k| w.income_paid(k)).collect();
     w.income = income;
     banking::pay_mortgages(w);
     write_off(w);
+}
+
+/// What the work due this month on each enterprise's pipelines costs at its province's buyer prices, numeraire
+/// ([`crate::investment::Capital::need_cost`]); empty with capital off.
+fn work_due<T: Real>(w: &EconWorld<T>) -> Vec<f64> {
+    let Some(capital) = &w.capital else {
+        return Vec::new();
+    };
+    let ng = w.inputs.n_goods();
+    let price: Vec<f64> = w.price_index.iter().map(|p| p.value()).collect();
+    let mut need = vec![0.0; ng];
+    (w.inputs.enterprises.province.iter().enumerate())
+        .map(|(e, &i)| capital.need_cost(e, &price[i as usize * ng..][..ng], &mut need))
+        .collect()
 }
 
 /// A tax of one payment, `x` minor units.
@@ -297,28 +318,30 @@ pub fn check_calendar_blind(
 
 /// E4 transfers (ADR 0100 as amended by ADRs 0299, 0300, 0315 and 0318 to 0321): each country's D_c =
 /// (rho_c - rho_bar) Y_c, Y_c its pops' income of the previous tick (`EconWorld::income`; the
-/// tick's own where the world has none, at the first tick of a data-state start) and rho_bar =
+/// tick's own where the world has none, at the first tick of a data-state start), or with capital on its pops'
+/// income of this tick and what its enterprises keep of it for their investment, `work` (RFC 0629), and rho_bar =
 /// sum_c rho_c Y_c / Y, Y = sum_c Y_c, so the transfers net to zero. With s_c = D_c / Y, each
 /// paying country (s_c < 0) puts round_half_even(|s_c| Y) minor units into the world transfer
 /// account, its pops in proportion to the income credited to them this tick; the account pays
 /// their total out over the receiving countries in proportion to s_c, and each over its pops the
 /// same way ([`split`]), so it ends at zero. Nothing without the account
 /// (`world::transfers_on`).
-pub fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32) {
+fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32, work: &[f64]) {
     let Some(account) = w.layout.accounts.transfer else {
         return;
     };
     if w.params.transfers == Transfers::Off {
         return;
     }
-    let income_k: Vec<T> =
-        if fixed_sum(&w.income.iter().map(|x| x.value()).collect::<Vec<_>>()) > 0.0 {
-            w.income.clone()
-        } else {
-            (0..w.scratch.income_paid.len())
-                .map(|k| w.income_paid(k))
-                .collect()
-        };
+    let income_k: Vec<T> = if work.is_empty()
+        && fixed_sum(&w.income.iter().map(|x| x.value()).collect::<Vec<_>>()) > 0.0
+    {
+        w.income.clone()
+    } else {
+        (0..w.scratch.income_paid.len())
+            .map(|k| w.income_paid(k))
+            .collect()
+    };
     // the tangents of the weights by income paid: a pop's income where positive
     let weight_t: Vec<T> = if T::TANGENTS {
         (0..w.scratch.income_paid.len())
@@ -342,6 +365,10 @@ pub fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             .as_ref()
             .map_or(1.0, |cur| cur.e[cur.of_country[c] as usize])
     };
+    let mut kept = vec![0.0; inp.n_countries()];
+    for (&x, &i) in work.iter().zip(&inp.enterprises.province) {
+        kept[inp.country_of(i as usize)] += x;
+    }
     // in the numeraire: the incomes are in each country's currency; the tangents beside the
     // values, which a sum's order does not change
     let national: Vec<f64> = lay
@@ -350,12 +377,13 @@ pub fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32) {
         .enumerate()
         .map(|(c, pops)| {
             rate(c)
-                * fixed_sum(
-                    &pops
-                        .iter()
-                        .map(|&k| income_k[k as usize].value())
-                        .collect::<Vec<_>>(),
-                )
+                * (kept[c]
+                    + fixed_sum(
+                        &pops
+                            .iter()
+                            .map(|&k| income_k[k as usize].value())
+                            .collect::<Vec<_>>(),
+                    ))
         })
         .collect();
     let world = fixed_sum(&national);
