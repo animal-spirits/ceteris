@@ -367,7 +367,16 @@ fn population_switches_on() {
         .clone()
         .expect("the pack's tables");
     let (_, start) = world.pop.clone().expect("section.population is on");
-    assert_eq!(start.counts(), &tables.cohorts[..]);
+    // the tables hold ages 0 to 4 in one band, the kernel the first year of life apart
+    let province = start.counts().len() / start.n_provinces();
+    let (cells, old) = (province / 22, province / 22 * 2);
+    let merged: Vec<u64> = (start.counts().chunks(province))
+        .flat_map(|n| {
+            let young = (0..cells).map(|k| n[k] + n[cells + k]);
+            young.chain(n[old..].iter().copied()).collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(merged == tables.cohorts, "other people than the tables'");
     let mut sim = Sim::new(world, schedule(), SEED);
     for _ in 0..TICKS {
         sim.step().expect("invariants hold");
