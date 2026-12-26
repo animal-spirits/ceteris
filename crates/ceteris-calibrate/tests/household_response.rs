@@ -161,6 +161,44 @@ fn by_year(months: &[f64]) -> Vec<f64> {
     months.chunks(12).map(|y| y.iter().sum()).collect()
 }
 
+/// The extra income by year of a world in which what is spent this month is income next month and nothing else happens, over a
+/// transfer to all: the households' rule alone, with foresight or with its own expectations.
+fn households_alone(foresight: bool) -> Vec<f64> {
+    let r = LITERATURE;
+    // long enough that the last month, which foresight carries on, does not reach the years read
+    let months = 1200;
+    let run = |ahead: Option<&[f64]>| {
+        let (mut held, mut expected, mut spent) = (0.0, 0.0, 0.0);
+        (0..months)
+            .map(|t| {
+                let income = spent;
+                expected = ahead.map_or(expected + r.g * (income - expected), |e| e[t]);
+                let received = income + f64::from(u8::from(t == 0));
+                spent = r.a1 * (received - expected)
+                    + expected
+                    + r.lambda * (held - r.wstar * expected);
+                held += received - spent;
+                income
+            })
+            .collect::<Vec<f64>>()
+    };
+    let mut income = run(None);
+    if foresight {
+        for _ in 0..60 {
+            let mut next = *income.last().unwrap();
+            let mut ahead: Vec<f64> = (income.iter().rev())
+                .map(|y| {
+                    next += r.g * (y - next);
+                    next
+                })
+                .collect();
+            ahead.reverse();
+            income = run(Some(&ahead));
+        }
+    }
+    by_year(&income)
+}
+
 /// The year of `x` with the largest value.
 fn peak(x: &[f64]) -> usize {
     (0..x.len()).max_by(|&a, &b| x[a].total_cmp(&x[b])).unwrap()
@@ -194,6 +232,12 @@ fn missed(prices: Prices, references: &[Vec<f64>]) -> Vec<String> {
     println!(
         "{prices:?}, foresight after {rounds} rounds: {:.2?}",
         &years[..5]
+    );
+
+    println!(
+        "the households' rule alone: own expectations {:.2?}, foresight {:.2?}",
+        &households_alone(false)[..5],
+        &households_alone(true)[..5]
     );
 
     let sum = |y: &[f64], n: usize| y[..n].iter().sum::<f64>();
@@ -243,4 +287,78 @@ fn responses_match_hank_given_matched_intertemporal_mpcs() {
     }
     let gate = missed(Prices::Gate, &years);
     assert!(gate.is_empty(), "{gate:?}");
+}
+
+/// RFC 0641: money that stays raises the world's prices by about as much as the money of all rises, at no time in ten years by
+/// more than twice that. A seller that asked the cost of a full plant for one order too many took them to five times it.
+#[test]
+fn a_payment_to_all_moves_prices_no_more_than_twice_the_money() {
+    let path = |share: f64| {
+        let mut sim = Sim::new(world(Prices::Gate), schedule(), SEED);
+        sim.run_until(BEFORE as u32)
+            .unwrap_or_else(|v| panic!("{v}"));
+        let w = sim.world_mut();
+        let acc = w.layout().accounts.clone();
+        let mut minted = 0.0;
+        for (k, &a) in acc.pop.iter().enumerate() {
+            let minor = (w.income[k] * share * MINOR_PER_UNIT).round() as i64;
+            if minor > 0 {
+                w.ledger.transfer(MINT, acc.mint, a, minor);
+            }
+            minted += to_numeraire(minor);
+        }
+        let money: f64 = (acc.pop.iter().chain(&acc.enterprise))
+            .map(|&a| to_numeraire_wide(w.ledger.money_wide(a)))
+            .sum();
+        let levels: Vec<f64> = (1..=120)
+            .map(|month| {
+                sim.run_until((BEFORE + month) as u32)
+                    .unwrap_or_else(|v| panic!("{v}"));
+                sim.world().world_price_index()
+            })
+            .collect();
+        (minted / (money - minted), levels)
+    };
+    let ((_, base), (more, with)) = (path(0.0), path(0.1));
+    let rise = base.iter().zip(&with).map(|(a, b)| b / a - 1.0);
+    let most = rise.fold(0.0, f64::max);
+    assert!(more > 0.005 && most > 0.5 * more, "{more} {most}");
+    assert!(most < 2.0 * more, "prices {most}, money {more}");
+}
+
+/// RFC 0641: at rest no seller's price is below the cost of what is ordered, so a settled world stays where it is with the section on.
+#[test]
+fn a_world_at_rest_does_not_move() {
+    let mut w = world(Prices::Free);
+    switch(&mut w, "section.consumption", 0.0).unwrap();
+    switch(&mut w, "section.full_cost", 1.0).unwrap();
+    let start = w.markets.price.clone();
+    let mut sim = Sim::new(w, schedule(), SEED);
+    sim.run_until(60).unwrap_or_else(|v| panic!("{v}"));
+    let w = sim.world();
+    let far = (start.iter().zip(&w.markets.price))
+        .zip(&w.markets.active)
+        .filter(|(_, on)| **on)
+        .fold(0.0f64, |m, ((a, b), _)| m.max((b / a - 1.0).abs()));
+    assert!(far < 1e-9, "{far}");
+    // an enterprise that employs more than normal sells above the full cost, where the asked cost stops
+    let over: Vec<f64> = (ceteris_econ::full_cost::unit_costs(w).into_iter())
+        .map(|(x, cost)| cost / w.markets.price[x] - 1.0)
+        .collect();
+    assert!(over.iter().all(|&d| d < 1e-6), "{over:?}");
+    assert!(over.iter().any(|&d| d > -1e-6), "{over:?}");
+}
+
+/// RFC 0640 D5: with prices that clear every market the world passes on what its households spend. Its extra income after a
+/// payment to all is what their rule gives alone, within the tolerance of D2.
+#[test]
+fn with_clearing_prices_the_world_adds_up_its_households() {
+    let base = run(Prices::Clearing, 0.0, &Expected::Past);
+    let with = run(Prices::Clearing, SHARE, &Expected::Past);
+    let world = by_year(&extra(&base, &with, SHARE * base.income[0]));
+    let alone = households_alone(false);
+    for n in YEARS {
+        let [w, a] = [&world, &alone].map(|y| y[..n].iter().sum::<f64>());
+        assert!((w / a - 1.0).abs() < WIDER, "{n} years: {w} for {a}");
+    }
 }

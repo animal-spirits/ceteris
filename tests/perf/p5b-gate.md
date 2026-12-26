@@ -4,7 +4,7 @@
 
 | Item | Asked | Measured | Commit | Met |
 |---|---|---|---|---|
-| 3 | Households answer as in the reference of unequal households (ADRs 0025, 1128, 1129) | After a transfer, the extra income over 2, 3 and 5 years is in the range at the price settings of the rate-shock score; the first year is 1.46 where 1.97 to 3.05 is asked. With the frictionless setting none is in the range. After a rate rise: not asked yet (RFC 0640) | RFC 0640 | no; D3 to D5 are the owner's |
+| 3 | Households answer as in the reference of unequal households (ADRs 0025, 1128, 1129) | After a transfer to all, with clearing prices, the extra income added up over 1, 2, 3 and 5 years is 1.53, 2.66, 3.79 and 6.07 of the transfer, where the reference asks at least 1.97, 3.06, 3.94 and 5.36. It is within 7% of what the model's own households give by their rule alone, so the gap is between the two kinds of household. At the price settings of the rate-shock score it is 0.84, 1.72, 2.77 and 4.97. After a rate rise: not asked yet (RFC 0640) | RFC 0640 | no; D3 to D5 are the owner's |
 | 4 | Spreads answer debt and stress | not built (Branch G) | | no |
 | ADR 0774 | A rise of the policy rate lowers real private credit over months 12 to 36, 32 members, beside the P5a criteria | -0.18%, and every other criterion holds with banks on (RFC 0638) | 8221b82c | yes |
 | ADR 0080 | Every coupling in the tick has a test (`specs/COUPLINGS.md`) | `cargo run -p ceteris-rows -- check` (#1878) | #1878 | yes |
