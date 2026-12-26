@@ -14,8 +14,8 @@ The figures behind the verdict are in the section after next. Later sections are
 
 `mac-p3-payouts.sh` at 8015a091, same Mac and pack as below, load 1.7 to 2.0 at each start. All 27
 comparisons and all seven budgets are within. A default run and the tariff branch (seed 0, 60 months)
-end in the same state hash with the same outcomes as at f8538b1b, the commit before #1851, and as at
-5dcf87a2. Flatness and the thread check did not run again.
+end in the same state hash with the same outcomes as at f8538b1b, the commit before #1851. The hash is
+also 5dcf87a2's. Flatness and the thread check did not run again.
 
 One thread, baseline to measured, ms, limit 1.2:
 
