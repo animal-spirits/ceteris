@@ -14,6 +14,7 @@ use ceteris_core::sim::Sim;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::CalibrationFiles;
 use ceteris_reference::io::{self, Inputs};
 use ceteris_reference::model::Model;
 use ceteris_trade::TradeParams;

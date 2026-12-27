@@ -48,7 +48,8 @@ pub enum Technology {
 pub enum Transfers {
     /// No transfers: balanced trade, each pop spends its income.
     Off,
-    /// Each country's 2000 share of world income, `Countries::transfer` (default).
+    /// Each country's 2000 current-account deficit over its own GDP times its national income,
+    /// less its income share of the world discrepancy (ADR 0315), `Countries::transfer` (default).
     FixedShares,
     /// The share of the tick's year, 2000 to 2024, `Countries::transfer_path`, fading with a
     /// 10-year half-life after it (lab profile; holdout scores are conditional forecasts).
@@ -91,14 +92,14 @@ pub struct EconParams {
     /// S09 input coefficients: `PuttyClay` (default) or `FixedLeontief`.
     pub technology: Technology,
     /// P148 loss write-off threshold M (ADR 0112): an enterprise keeps retained losses up to M
-    /// months of its base sales; the rest is written off. Province markets keep the signed
+    /// months of its base sales, as failed firms did (ADR 1054); the rest is written off. Province markets keep the signed
     /// rule. An infinite M turns the write-off off.
     pub write_off_months: f64,
     /// S22 trade-imbalance transfers (ADR 0100): `FixedShares` (default), `Off` or
     /// `ObservedPath`. Inputs without transfer shares run alike under all three.
     pub transfers: Transfers,
-    /// S23 initial drift (ADR 0103): A and F of each enterprise grow by its country's drift,
-    /// `Countries::drift_a` and `Countries::drift_f`, fading from the first tick. Inputs
+    /// S23 initial drift (ADR 0103): A of each enterprise grows by its country's drift,
+    /// `Countries::drift_a`, fading from the first tick. Inputs
     /// without drifts run alike either way.
     pub drift: bool,
     /// P153 half-life h of the initial drift, years, prior 3 to 15 (ADR 0103).
@@ -107,6 +108,15 @@ pub struct EconParams {
     /// Leontief; `true` caps it at each input by its weight phi, `Countries::phi`. Inputs
     /// without weights refuse it at load.
     pub critical_inputs: bool,
+    /// The fixprice nesting of ADR 0911 (`econ.fixed_prices`, a tick-0 switch, off by default,
+    /// an instrument): no market reprices, no wage moves and pi^e stays 0, and E1 sets demand-led
+    /// labour targets ([`crate::systems::labour`]). Refused with the money anchor, frictionless
+    /// settings or the rational-expectations storage switch.
+    pub fixed_prices: bool,
+    /// S01's Walrasian option (`econ.price_formation`, a tick-0 switch, off by default): the prices of a month clear its markets
+    /// ([`crate::clearing`]) and the price rule is off. Refused with fixed prices, the money anchor, the output target or the
+    /// rational-expectations storage switch.
+    pub clearing_prices: bool,
 }
 
 impl Default for EconParams {
@@ -127,11 +137,69 @@ impl Default for EconParams {
             drift: true,
             drift_half_life: 7.0,
             critical_inputs: false,
+            fixed_prices: false,
+            clearing_prices: false,
         }
     }
 }
 
+/// Whether the rule that reads the parameter `name` is defined at `v` (#1449): NaN never; an
+/// elasticity positive, and `sigma_demand` not 1, where the category price index divides by
+/// 1 - sigma; a speed or gain non-negative and finite; the rigidity `delta_w` in [0, 1]; the
+/// gain share in (0, 1], which divides the block limits; the write-off threshold and the drift
+/// half-life non-negative and positive, each infinite to turn its rule off. An edit
+/// ([`crate::edit`]) and [`EconParams::validate`] both hold a value to it.
+pub(crate) fn in_domain(name: &str, v: f64) -> bool {
+    match name {
+        "sigma_demand" => v.is_finite() && v > 0.0 && v != 1.0,
+        "sigma_fl" => v.is_finite() && v > 0.0,
+        "kappa_w" | "eta" | "kappa1" | "kappa2" => v.is_finite() && v >= 0.0,
+        "delta_w" => (0.0..=1.0).contains(&v),
+        "gain_share" => v > 0.0 && v <= 1.0,
+        "write_off_months" => v >= 0.0,
+        "drift_half_life" => v > 0.0,
+        _ => false,
+    }
+}
+
 impl EconParams {
+    /// Every parameter in its rule's domain ([`in_domain`]), each education efficiency finite
+    /// and positive and every PIGL parameter finite (#1449). [`crate::world::EconWorld::new`]
+    /// and a restored snapshot refuse parameters that fail.
+    ///
+    /// # Errors
+    ///
+    /// The first parameter out of its domain, by name and value.
+    pub fn validate(&self) -> Result<(), String> {
+        let scalars = [
+            ("sigma_demand", self.sigma_demand),
+            ("sigma_fl", self.sigma_fl),
+            ("kappa_w", self.kappa_w),
+            ("delta_w", self.delta_w),
+            ("eta", self.eta),
+            ("write_off_months", self.write_off_months),
+            ("drift_half_life", self.drift_half_life),
+        ];
+        if let Some((name, v)) = scalars.into_iter().find(|&(n, v)| !in_domain(n, v)) {
+            return Err(format!(
+                "econ parameter {name} = {v} is outside its rule's domain"
+            ));
+        }
+        if let Some(v) = self.edu_eff.iter().find(|v| !(v.is_finite() && **v > 0.0)) {
+            return Err(format!(
+                "education efficiency {v} is not finite and positive"
+            ));
+        }
+        let p = &self.pigl;
+        let pigl = [p.sigma_b, p.phi, p.gamma, p.eps]
+            .into_iter()
+            .chain(p.theta);
+        if let Some(v) = pigl.into_iter().find(|v| !v.is_finite()) {
+            return Err(format!("PIGL parameter {v} is not finite"));
+        }
+        Ok(())
+    }
+
     pub fn frictionless() -> Self {
         Self {
             frictionless: true,
@@ -139,5 +207,37 @@ impl EconParams {
             delta_w: 0.0,
             ..Self::default()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_refuses_a_nan_a_negative_and_an_out_of_range_parameter() {
+        assert_eq!(EconParams::default().validate(), Ok(()));
+        assert_eq!(EconParams::frictionless().validate(), Ok(()));
+        let bad: [fn(&mut EconParams); 9] = [
+            |p| p.sigma_demand = f64::NAN,
+            |p| p.sigma_demand = 1.0,
+            |p| p.kappa_w = -0.1,
+            |p| p.delta_w = 1.5,
+            |p| p.eta = f64::INFINITY,
+            |p| p.drift_half_life = 0.0,
+            |p| p.edu_eff[1] = -1.0,
+            |p| p.edu_eff[2] = f64::NAN,
+            |p| p.pigl.gamma = f64::NAN,
+        ];
+        for (i, edit) in bad.into_iter().enumerate() {
+            let mut p = EconParams::default();
+            edit(&mut p);
+            assert!(p.validate().is_err(), "case {i}");
+        }
+        let p = EconParams {
+            write_off_months: f64::INFINITY,
+            ..EconParams::default()
+        };
+        assert_eq!(p.validate(), Ok(()));
     }
 }

@@ -90,19 +90,19 @@ pub(crate) fn pack_index(codes: &[String], iso: &IsoCodes) -> BTreeMap<String, u
 /// which puts each line wholly in one good. Key lines that are not numbers (the EU aggregates)
 /// match no BACI line.
 pub fn baci_flows(
-    cache: &Path,
+    cache: &ceteris_pack::cache::Cache,
     codes: &[String],
     iso: &IsoCodes,
     year: i64,
 ) -> Result<Vec<f64>, String> {
-    let hs_cpa = read_hs_cpa(&cache.join(HS_KEY))?;
+    let hs_cpa = read_hs_cpa(&cache.open(HS_KEY)?)?;
     let good_of: BTreeMap<i64, usize> = hs_goods(&hs_cpa)
         .into_iter()
         .filter(|(k, _)| !k.is_empty() && k.bytes().all(|c| c.is_ascii_digit()))
         .map(|(k, g)| (k.parse().expect("digits"), g))
         .collect();
     let index = pack_index(codes, iso);
-    let baci = cache.join(BACI);
+    let baci = cache.open(BACI)?;
     let lookup: BTreeMap<i64, usize> = country_codes(&baci)?
         .into_iter()
         .filter_map(|(k, v)| Some((k, *index.get(&v)?)))
@@ -265,13 +265,13 @@ pub fn with_good_tariffs(s: &Sample, rate: &[f64], nc: usize) -> Sample {
 /// countries that are ICIO economies (`va_basis` icio); NaN elsewhere and where exports exceed
 /// output.
 pub fn icio_domestic(
-    cache: &Path,
+    cache: &ceteris_pack::cache::Cache,
     codes: &[String],
     iso: &IsoCodes,
     va_basis: &[String],
     year: i64,
 ) -> Result<Vec<[f64; N_TRADED]>, String> {
-    let icio = cache.join(ICIO);
+    let icio = cache.open(ICIO)?;
     let output = aggregate(&icio, year)?;
     let sold = exports(&icio, year)?;
     codes
@@ -887,10 +887,13 @@ pub struct Estimates {
 /// The international sample (every pair of different pack countries connected by S05, zeros
 /// kept) and the sample with domestic flows (ICIO economies only, both ends), and counts for the
 /// report.
-pub fn samples(pack: &Path, cache: &Path) -> Result<(Sample, Sample, Notes), String> {
+pub fn samples(
+    pack: &Path,
+    cache: &ceteris_pack::cache::Cache,
+) -> Result<(Sample, Sample, Notes), String> {
     let read = |name: &str| Table::open(&pack.join(name));
     let codes = read("countries.arrow")?.strings("code")?;
-    let (iso, _) = read_codes(&cache.join(ADMIN0))?;
+    let (iso, _) = read_codes(&cache.open(ADMIN0)?)?;
     let nc = codes.len();
     let year = ceteris_pack::manifest::year(pack)?;
     let flows = baci_flows(cache, &codes, &iso, year)?;
@@ -1010,17 +1013,16 @@ pub fn samples(pack: &Path, cache: &Path) -> Result<(Sample, Sample, Notes), Str
 
 /// The estimates, every fit on [`MACMAP`]'s good-level tariffs when the cache holds it, else on
 /// the pack's two groups with a stop rule firing.
-pub fn estimate(pack: &Path, cache: &Path) -> Result<Estimates, String> {
+pub fn estimate(pack: &Path, cache: &ceteris_pack::cache::Cache) -> Result<Estimates, String> {
     let (mut international, mut with_domestic, notes) = samples(pack, cache)?;
     let trade = &notes.class_trade_usd;
     let total = trade.iter().fold(0.0, |a, b| a + b);
     let shares: Vec<f64> = trade.iter().map(|x| x / total).collect();
     let p = Transport::default();
-    let macmap = cache.join(MACMAP);
-    let (tariffs, theta) = if macmap.exists() {
+    let (tariffs, theta) = if let Some(macmap) = cache.open_optional(MACMAP)? {
         let codes = Table::open(&pack.join("countries.arrow"))?.strings("code")?;
-        let (iso, _) = read_codes(&cache.join(ADMIN0))?;
-        let t = good_tariffs(&macmap, &hs2007_goods(&cache.join(HS_KEY))?, &codes, &iso)?;
+        let (iso, _) = read_codes(&cache.open(ADMIN0)?)?;
+        let t = good_tariffs(&macmap, &hs2007_goods(&cache.open(HS_KEY)?)?, &codes, &iso)?;
         international = with_good_tariffs(&international, &t.rate, codes.len());
         with_domestic = with_good_tariffs(&with_domestic, &t.rate, codes.len());
         (

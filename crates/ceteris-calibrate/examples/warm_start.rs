@@ -19,13 +19,22 @@ fn main() {
     };
     let (pack, cache) = (PathBuf::from(pack), PathBuf::from(cache));
     let tmp = tempfile::tempdir().unwrap();
-    export_pack(&pack, tmp.path(), ceteris_calibrate::StorageMode::Off).unwrap();
+    export_pack(
+        &pack,
+        tmp.path(),
+        ceteris_calibrate::StorageMode::Off,
+        ceteris_geo::graph::PathChoice::Freight,
+    )
+    .unwrap();
     let inp = reference_io::load(tmp.path()).unwrap();
     let n_traded = inp.traded.iter().filter(|&&t| t).count();
     let theta = &inp.theta_class[..n_traded];
     let groups = border::friction_groups(theta);
     let (target, icio) = border::target_shares(&pack, &groups).unwrap();
-    let data = pack_data(&pack, &cache).unwrap();
+    let root = ceteris_pack::sources::workspace_root();
+    let mut entries = ceteris_pack::fetch::entries(&root).unwrap();
+    entries.extend(ceteris_pack::fetch::validation_entries(&root).unwrap());
+    let data = pack_data(&pack, &ceteris_pack::cache::Cache::new(cache, &entries)).unwrap();
     let ln_d0 = class_offsets(&inp, theta, &data.ln_d);
     let scale = vec![1.0; border::N_CLASSES];
     let limits = Limits::default();

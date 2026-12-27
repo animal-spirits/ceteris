@@ -8,10 +8,11 @@ use std::sync::Arc;
 
 use ceteris_calibrate::{steady, write};
 use ceteris_core::sim::Sim;
-use ceteris_econ::export::write_inputs;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::CalibrationFiles;
+use ceteris_econ_io::export::write_inputs;
 use ceteris_reference::io;
 use ceteris_trade::{Kernel, TradeParams};
 
@@ -195,11 +196,12 @@ fn re_storage_calibration_runs_with_the_switch_on() {
 #[test]
 fn ci_pack_export_carries_the_switch() {
     use ceteris_calibrate::{StorageMode, export_pack};
+    use ceteris_geo::graph::PathChoice;
 
     let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/pack-ci");
     let export = |mode| {
         let dir = tempfile::tempdir().unwrap();
-        export_pack(&pack, dir.path(), mode).unwrap();
+        export_pack(&pack, dir.path(), mode, PathChoice::Freight).unwrap();
         io::load(dir.path()).unwrap()
     };
     let (sigma, normal_gain) = export(StorageMode::Re).storage.re.unwrap();

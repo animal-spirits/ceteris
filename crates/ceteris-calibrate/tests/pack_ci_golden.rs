@@ -5,6 +5,9 @@
 //! Skips when `CETERIS_PACK` is unset or its source tables are not the CI pack's
 //! (`tests/golden/pack-ci.txt`). Run with `--release`.
 
+#[path = "common/data.rs"]
+mod data;
+
 use std::path::{Path, PathBuf};
 
 use ceteris_calibrate::benchmark;
@@ -39,11 +42,15 @@ fn not_ci_pack(pack: &Path) -> Option<String> {
 
 #[test]
 fn ci_pack_run_matches_golden_hashes() {
-    let Some(pack) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
         return;
     };
     if let Some(table) = not_ci_pack(&pack) {
+        assert!(
+            std::env::var_os("CETERIS_REQUIRE_DATA").is_none(),
+            "{} is not the CI pack where CETERIS_REQUIRE_DATA requires it",
+            pack.display()
+        );
         eprintln!(
             "skipping: {} is not the CI pack ({table} differs from tests/golden/pack-ci.txt)",
             pack.display()

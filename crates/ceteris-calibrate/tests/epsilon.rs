@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use ceteris_calibrate::border;
 use ceteris_calibrate::epsilon::{self, Gravity, Targets};
 use ceteris_calibrate::steady::{self, CalibrationError, Limits};
+use ceteris_econ_io::PackInputs;
 use ceteris_reference::io::{self, Inputs};
 
 fn fixture() -> PathBuf {
@@ -168,9 +169,9 @@ fn data_at_epsilon_zero_keeps_zero() {
 fn run_and_calibration_apply_the_same_distance_cost() {
     use ceteris_calibrate::write::{self, Distance};
     use ceteris_econ::EconParams;
-    use ceteris_econ::distance::read_pair_distance;
-    use ceteris_econ::export::write_inputs;
     use ceteris_econ::fixture::small_world;
+    use ceteris_econ_io::distance::read_pair_distance;
+    use ceteris_econ_io::export::write_inputs;
     use ceteris_trade::{Kernel, PairDistance, TradeParams};
 
     let mut econ = small_world();
@@ -876,14 +877,14 @@ fn live_progress_is_emitted_per_line_with_stamp_and_epsilon_and_keeps_the_result
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// The committed 71832ee fit (flagship run-20261211T202605Z) is what a pack calibration applies
+/// The committed 993bcdd fit (flagship run-20261219T150318Z) is what a pack calibration applies
 /// (#667, #940): its theta_2 is
 /// `GOOD2_THETA_FITTED`, which `TradeParams::fitted` carries while the default keeps the fixture's
 /// 9.27, and its epsilon switches the distance cost on, moving the crossings of the fixture off
 /// the frictionless ones.
 #[test]
 fn committed_fit_theta_2_is_the_fitted_one_and_epsilon_switches_the_cost_on() {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fits/epsilon-71832ee.json");
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fits/epsilon-993bcdd.json");
     let fit = epsilon::read_fit(&file).unwrap();
     assert_eq!(fit.theta2, Some(ceteris_trade::params::GOOD2_THETA_FITTED));
     assert_eq!(
@@ -894,7 +895,7 @@ fn committed_fit_theta_2_is_the_fitted_one_and_epsilon_switches_the_cost_on() {
         ceteris_trade::TradeParams::default().theta[epsilon::THETA_GOOD],
         ceteris_trade::params::GOOD2_THETA
     );
-    assert_eq!((fit.epsilon * 1e5).round(), 39_017.0);
+    assert_eq!((fit.epsilon * 1e5).round(), 39_019.0);
     assert_eq!(fit.ln_d0.len(), border::N_CLASSES);
     let w = world();
     let at = |epsilon: f64| {
@@ -1062,6 +1063,41 @@ fn pack_tariffs_read_a_pack_without_tariff_group_columns() {
     let n = econ.n_countries();
     assert_eq!(tariff.len(), n * n * 2);
     assert!(tariff.iter().any(|&t| t > 0.0));
+}
+
+/// The epsilon fit takes its legs from the inputs it fits, which `calibrate --iceberg-paths`
+/// exports on least-iceberg legs (ADR 0839, #1560): what it reads from the pack beside them, the
+/// country-pair distance and the tariffs (`epsilon::pack_data`), is the same on either legs.
+#[test]
+fn the_epsilon_fit_reads_its_legs_from_the_inputs_alone() {
+    use ceteris_geo::graph::{PathChoice, TransportParams};
+    let pack = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/pack-ci");
+    let params = |paths| TransportParams {
+        path_choice: paths,
+        ..TransportParams::default()
+    };
+    let pack_side = |paths| {
+        let graph = ceteris_geo::pack::Pack::load(&pack, &params(paths)).unwrap();
+        let econ = ceteris_econ::EconInputs::from_pack_data(&graph, &pack).unwrap();
+        let tariffs = epsilon::pack_tariffs(&pack, &econ).unwrap();
+        format!("{:?}{tariffs:?}", econ.country_distw(&graph))
+    };
+    assert_eq!(
+        pack_side(PathChoice::Freight),
+        pack_side(PathChoice::Iceberg)
+    );
+    let inputs = |paths| {
+        let tmp = tempfile::tempdir().unwrap();
+        ceteris_calibrate::export_pack(
+            &pack,
+            tmp.path(),
+            ceteris_calibrate::StorageMode::Off,
+            paths,
+        )
+        .unwrap();
+        format!("{:?}", io::load(tmp.path()).unwrap())
+    };
+    assert_ne!(inputs(PathChoice::Freight), inputs(PathChoice::Iceberg));
 }
 
 /// #973: targets made at epsilon 0.4 with class 0 at s_c 0 and group 4 at nu 9.9. Group 4's share

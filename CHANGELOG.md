@@ -2,22 +2,622 @@
 
 ## Unreleased
 
-### BEHAVIOUR: the CI pack is cut again at pack format 4 (#1555, #1529)
-
-- `tests/fixtures/pack-ci` is re-cut with `pack subset` from a full format 4 build of the look-back branch (27 tables, 32 countries, 1,373 provinces, 9.7 MB of the 25 MB cap), and `tests/golden/pack-ci.txt` takes its digests (owner decision). Against the format 3 fixture of #1396 it adds `econ_headship` and `econ_monetary` and moves values in `econ_countries` (131 of 161 columns, up to 27% relative), `econ_provinces`, `econ_tariffs`, `row_members`, `econ_io`, `econ_progression` and smaller ones, from the five-year look-back (ADR 0812) and the main changes since #1396. `pack-ci-state.txt` is unchanged.
-- The manifest now carries a per-table `lineage`, so the export notice lists the lineage's fetch-only sources: BoC-BoE, FAOSTAT, Holston-Laubach-Williams and PRIMAP-hist as well as geoBoundaries. `an_export_carries_the_notice_of_its_pack` asserts the list against `sources::restricted` instead of the first line. The lineage is the econ build's whole source union, not per table.
-
-### BEHAVIOUR: the P2 pack golden moves for the five-year look-back (RFC 0518, ADR 0812, #1529)
-
-- `tests/golden/p2-pack.txt` re-blesses nine econ tables from a full `pack build` on the look-back branch: `econ_countries` (226 of 371 columns differ, `gdp` by up to 75%), `econ_provinces` (19 of 33), `econ_progression` (6 of 9), `econ_mortality` (4 of 10), `econ_pops` (3 of 6), `econ_fertility` (2 of 6), `econ_io` (2 of 5), `econ_tariffs` (2 of 6) and `econ_cohorts` (1 of 5). A 2000 value that was missing and filled from 2001 to 2005 is now filled from 1995 to 2000 only, or stays missing. Geography tables and the other econ tables are unchanged. Owner decision, second of two events. Detail: `ceteris pack compare` of the two builds, ~/ceteris-logs/pack-1529/compare-base.log on the Mac.
-
-### BEHAVIOUR: the P1 and P2 pack goldens move for pack format 4 (#1529)
-
-- `tests/golden/p1-pack.txt` and `p2-pack.txt` take the digests of a full `pack build` with only the format 3 to 4 bump (ADR 0814) at the branch's main base 3f89d155. Every table's digest moves through its `pack_format` metadata; no value moves (`ceteris pack compare` against the format 3 build shows no value difference). Owner decision, first of two events; the look-back (ADR 0812) follows. The six `econ_calib*` lines keep their format 3 digests until `calibrate` rewrites those tables.
-
 ### Changed: a gap in a series fills from the five years before the origin only (RFC 0518, ADR 0812, #226)
 
-- `read::latest`, `latest_year` and `latest_entry` take a series' value from the latest year in [origin - 5, origin], never a later year; `read::nearest` is gone. The WDI tables, the WDI tariff rates, the EIA energy balances, ICIO's industry accounts, DOSE's manufacturing GVA and the price levels read this way. `nearest_year` stays for validation data only (WID). Headship census years (ADR 0721) and ICIO's income years are unchanged. The 2000 pack reads differently wherever a country's 2000 value was missing and a later year filled it, so its rebuild and golden move are owner-side; no golden moves in this PR.
+- `read::latest`, `latest_year` and `latest_entry` take a series' value from the latest year in [origin - 5, origin], never a later year; `read::nearest` is gone. The WDI tables, the WDI tariff rates, the EIA energy balances and motor fuel use, ICIO's industry accounts, DOSE's manufacturing GVA, the Penn World Table and inequality series and the price levels read this way. `nearest_year` stays for validation data only (WID). Headship census years (ADR 0721) and ICIO's income years are unchanged (#1530).
+- The pack format goes from 3 to 4 (RFC 0519, ADR 0814), so a build from before the origin year refuses the new packs. The full 2000 pack, the CI pack and their goldens are taken again owner-side before this lands (#1555).
+
+### BEHAVIOUR: central banks start with foreign reserves (RFC 0647, #1894)
+
+- With `section.monetary` and `section.fx` both on (off by default, on in the rate-shock gate), every central bank but the one of the largest currency starts with reserves of 9.4% of a year's output. They had none, so a currency tied to the dollar or the euro let go in the first month in which it was sold on balance, China's in month 1.
+
+### BEHAVIOUR: companies order fewer machines and buildings when these get dear (RFC 0646, #1887)
+
+- With `section.investment_rule` on (off by default, on in the rate-shock gate), orders now answer the price of capital goods over that of what a country makes. In the end companies want about 1.5% less capital for each 1%, equipment at a faster pace than structures. Orders ignored that price before.
+
+### BEHAVIOUR: with slow trade on, buyers leave a dear seller as they leave a taxed one (RFC 0645, #1188)
+
+- With S12 on (off by default, on in the rate-shock gate), the orders of an origin fell by at most 2.2% a month whatever its price. A small country that the world wants more from could then raise its prices without end. Orders now answer a price as they answer a tariff of the same size.
+
+### BEHAVIOUR: without banks, enterprises do not invest what they cannot pay for (RFC 0644, #1188)
+
+- With `section.investment_rule` on and `section.banks` off, an enterprise could order capital goods without end on an overdraft that costs nothing. A country that wanted more than it could make bid up its prices thousands of times. An enterprise now cuts its orders by the part of the last quarter's investment that it could not pay for, as it does with banks.
+- `border_report` says whether prices are at rest by ADR 1131 and which countries' prices move (#985).
+
+### BEHAVIOUR: enterprises can change what they pay out slowly and repay their banks with the rest, and loans to buy homes are not income (RFCs 0642 and 0643, #1838, #736)
+
+- `section.payouts`, off by default and on in the rate-shock gate with banks. An enterprise that invested less paid what it saved to its owners in the same month, and households spent it, so a rise of the policy rate raised household purchases in its second year. What it pays now follows what it earns, 30% of the gap in a year, and the rest repays its loan.
+- Households spent every new mortgage as income. Of what the mortgage rate moves of them they now spend the 35% that is taken out in cash, and the rest passes to the seller of the home (RFC 0643, #736).
+
+### BEHAVIOUR: a seller short of goods asks what its orders cost to make (RFC 0641, #1881)
+
+- With `section.full_cost` on (off by default), one order more than goods lifted a price at once to the cost of a fully staffed enterprise. In the small test world a payment of 1% more money raised prices by 4.5% in three months. The price now rises with the orders up to that cost, and prices rise by at most 1.1%.
+
+### Fixed: transfers between countries scale with income before tax (RFC 0639, #1860)
+
+- With the fiscal system on (off by default), royalties, duties and the tax on profits left the income that the transfers scale with, so they were too small, by 5% in the small test world. National income now counts what the government receives.
+
+### BEHAVIOUR: mortgages stay low for years after a rise of the rate (RFC 0638, #1871)
+
+- With `section.banks` and `section.housing` on (off by default), what households owe goes 12% of the way in a year to where the mortgage rate brings it, as in 14 rich countries since 1870. It came back at 35% a year when the rate fell. With `section.output_target` on too, the rate-shock score now meets every criterion.
+
+### Fixed: clearing prices survive a month without an answer (#1869)
+
+- With `econ.price_formation` = 1 (off by default), a province that starts to hire where nobody works stopped the run, and one market that could not clear kept every price in the world at last month's. Both are fixed: with doubled border costs prices clear again from the third month.
+
+### BEHAVIOUR: the stored run of the small test pack is taken again (#1604)
+
+- `tests/golden/pack-ci-state.txt` holds the hashes that the pack fitted on today's trade elasticity (#1646) gives, equal on two kinds of processor since #1856. The stored ones were from before that elasticity. Wages and output move by about 0.001%, single cells by up to 3.1%. Approved by the owner on 2026-12-26.
+
+### BEHAVIOUR: a currency out of line with prices is expected to come back (RFC 0636, #1864)
+
+- With `section.fx` and `section.monetary` on, the expected exchange rate goes back to purchasing power, half the way in three years as in the data. It followed the rate's own past, so with slow trade a currency could rise without end, and every run of 100 years stopped. The sections are off by default.
+
+### BEHAVIOUR: households that save open with the deposits they had (RFC 0634, #217, #1295)
+
+- With `section.consumption` on, households open with 10.5 months of income, the middle of six countries in 2000, and aim to go on holding it. They opened with next to nothing, so every such run began with a boom, and with slow trade prices never settled. The section is off by default.
+
+### Fixed: slow trade is as slow for an exchange rate as for a price (RFC 0630, #1295)
+
+- With sourcing inertia on (`trade.rho` below 1), buyers answered a change of price over months and the same change of an exchange rate at once. They now answer both alike. Off by default.
+
+### BEHAVIOUR: central banks move slowly and investment answers its cost a year later (RFCs 0632 and 0633, #217)
+
+- With `section.monetary` on, a floating bank's rate goes a fifth of the way to what its rule asks for in a quarter, as in the studies that the rules come from. It went the whole way every month, so banks reversed a rise within half a year.
+- With `section.investment_rule` on, a dearer cost of capital lowers investment from the second year. The study behind the rule finds nothing in the first, and the model had it start at once. Both sections are off by default.
+
+### BEHAVIOUR: dearer mortgages are fewer, and the rate-shock score counts them (RFC 0631, #217)
+
+- With banks and housing on, 7% less is lent anew per point of the real mortgage rate on homes of the same price, as rises of the short rate did in 14 rich countries over 140 years. The P5b rate-shock score switches `section.housing` on and counts mortgages in private credit, which are four times what enterprises owe in the United States. With the changes of RFCs 0632, 0633 and 0635 the score meets every criterion at both gates: a rise of a point takes output down by 0.16% after six months, and prices and real credit by 0.10% in the years after. Both sections are off by default.
+
+### BEHAVIOUR: a run with investment starts steady (RFC 0629, #1848)
+
+- With capital on, enterprises open with the materials their investment needs, a country's transfers count what its enterprises keep for investment, and owners abroad receive their share of profits before investment. Every such run opened with a boom and a bust, and the United States lost 1% of its output a month abroad. In calm runs on the small test pack inflation in the United States now moves by 0.19 points, not 0.53, and in Germany by 0.25, not 0.72. After a rate rise prices meet their target with banks on, and what companies owe does not (#217). Capital is off by default.
+
+### BEHAVIOUR: enterprises borrow less when the central bank's rate is higher (RFC 0628, #217)
+
+- With banks on, the debt an enterprise aims for falls by 2.8% per point of the real policy rate, as loans did in the euro area. It answered only what banks added to their rates, so lending hardly fell after a rise. Banks are off by default.
+
+### Added: how far the model moves beside the record (#1848)
+
+- `swings_report`: the standard deviations of inflation, growth and the policy rate over 20-year runs without a shock, beside those of the record. On the small test pack the middle of 32 runs moves less than the record in every country it reads.
+
+### Fixed: `blame` keeps the edits of the baseline, and freely set wages read no forecasts (#1855)
+
+- `ceteris blame` ran a branch with only its own edits, so on a branch of a branch each edit was ranked in a world without what the baseline did. It now runs the whole branch and leaves out one of its own edits at a time.
+- With `section.output_target` on, a run with frictionless wages computed forecasts of orders that T4 then read, so its prices moved. It no longer does.
+- `econ.drift_half_life` (P153) can be set by name in a scenario's `params`, like the other registered parameters.
+- The core, trade, economy and workbench specs describe what is built: the distance cost of trade and its fit, export taxes, five trade-elasticity classes, dividends by wealth, the order of the systems and what is checked every month.
+
+### Fixed: a calibration computes the same bits on every machine (RFC 0627, #1604)
+
+- The calibration, the reference model and the inference crate take `exp`, `ln`, `pow` and the rest from the pure-Rust `libm`, as the engine does. The platform's differ in the last bit between processors and systems, so the stored state of the small test pack, which the nightly calibrates again, could only match on the machine that stored it.
+- A calibrated pack moves in its last digits when it is next cut. The reference model's solves take up to 1.9 times as long.
+
+### Added: prices that clear every market, as a second way to set prices (RFC 0465, S01, #207)
+
+- `econ.price_formation` at tick 0: 0 for the stock-flow rule, the default, 1 for clearing prices. Before a month's hiring a search finds the prices and outputs at which every enterprise's marginal cost is its price and its orders are its output, to 0.1%.
+- The state a calibration starts from, where the rule rests, clears at its own prices. `clearing_report` compares the two over twenty years.
+
+### Added: a seller short of goods asks at least what they cost (RFC 0626, #1848)
+
+- `section.full_cost`: a market with more orders than goods asks at least the full cost of a unit, its inputs, wages and normal return on capital. The price rule reads no cost, so in one ensemble member electricity in Malta sold below cost for ten years, its makers closed, nothing that needs electricity could be made, and prices ran away until the ledger overflowed.
+- `policy_shock_ci`, `crisis_report`, `member_report`, `pass_through` and `spending_multiplier` run with it on. It stays off by default until the goldens are next approved.
+- `member_report` has `the_country_whose_prices_run_away`: the country whose prices rise most in a member's run, month by month, with and without the section.
+
+### Fixed: the nightly run can reach its last checks (#1604, #1834)
+
+- The small test pack has `econ_monetary`, the central banks of its currencies, cut from the full pack for the branch of #1708. The accounting check with money on, which stopped every nightly for want of it, passes: every state's matrices close every month for two years. `monetary_switches_on` runs again.
+- The short-run fit runs in the nightly's `gate` job, not in `reference`, which it carried past two hours.
+
+### Added: export prices that stay put in dollars or euros (RFC 0625, #1847)
+
+- `section.export_prices`, off by default: countries price their exports in dollars or in euros and change 9% of the prices a month, as in United States data. Import prices then follow a currency over a year and not at once, and the exporter keeps or bears the difference.
+
+### BEHAVIOUR: currencies answer policy rates as strongly as in the data (RFC 0624, #1843)
+
+- With `section.fx` and `section.monetary` on, a surprise rise of a policy rate by a point strengthens the currency by 2.45% at once; it was 0.08%. The currency follows how tight the bank is, the rate less inflation less the neutral rate, so a rate that only makes up for inflation moves nothing.
+
+### Added: households that save part of what governments borrow (RFC 0623, #1657)
+
+- With `section.fiscal` and `section.consumption` on, households save 19% of a lasting deficit within a year and 41% in the end, as in the euro area, and keep that money out of their spending. Deficits raise prices less, and government spending keeps nearly all of its effect on output.
+- Snapshots of runs with the consumption rule on from earlier builds are refused.
+
+### Added: the public debt of 2000 (RFC 0622, #1657)
+
+- With `section.fiscal` on, each country starts with the debt it had at the end of 1999 and pays interest on it. Its account and the account of those who hold the debt open with the section, so runs without it do not change.
+- A government pays its interest rate less last year's inflation and trend growth, which shrink a debt in the data and are left out of a run at rest. A steady debt now stays steady. Packs get a new column, `inflation`, in `econ_monetary`; older packs still load and use the inflation target.
+- Snapshots of runs with the fiscal system on from earlier builds are refused.
+
+### Added: enterprises that produce what they expect to sell (RFC 0621, #1839)
+
+- `section.output_target` keeps an enterprise from hiring for more than the orders it expects and the stock it wants. Falls in demand now cost output and jobs, not prices alone, and idle capacity lowers prices. Off by default.
+
+### Changed: investment answers its cost within years (RFC 0619, #1837)
+
+- With `section.investment_rule` on, enterprises order the change in the capital they want over about two years, as the study behind the rule measures it, where they left it to follow as capital wears out. A dearer loan or a fall in sales now cuts investment more at first and as much as before in the end. Loan rates follow the policy rate in part, as long yields do. Snapshots of runs with the rule on from earlier builds are refused.
+
+### Added: a price of risk shared by the whole world (RFC 0620, #217)
+
+- `section.risk_appetite` adds a premium that lenders everywhere ask, high in bad years for risk and low in good ones, to the cost of capital, mortgage rates and company debt. Its swings are those of United States bond markets since 1973, and it rises with surprise rate rises and bank losses in the largest economy. Off by default; it needs `section.investment_rule`.
+
+### Changed: the rate-shock gate refills stocks of local services over months (RFC 0618, #1188)
+
+- `policy_shock_ci`, `crisis_report`, `member_report` and `spending_multiplier` run with `section.local_refill` on. Refilled at once, building and services in Malta swing up and down until the ledger overflows in one of four 20-year runs. The switch stays off by default until the goldens are next approved.
+
+### Added: budgets that answer debt and the output gap (RFC 0617, #1829)
+
+- With `section.fiscal` on, a government spends more when its country's output falls below potential and less as its debt grows, by estimates on 56 countries. It spent a fixed share of the month's revenue before. Snapshots of runs with governments on from earlier builds are refused.
+
+### Added: cycles of credit and house prices against the data (RFC 0616, #217)
+
+- `crisis_report` also prints how often, how long and how far real credit and house prices fall, beside the record of 21 rich countries. The model falls about as often and much less far.
+
+### Added: companies borrow and invest less when banks withhold credit (RFC 0615, #575)
+
+- With `section.banks` and `section.capital` on, enterprises aim for less debt where banks short of capital charge more, and give up a third of the credit they lose in investment. Snapshots of runs with banks on from earlier builds are refused.
+
+### Added: a count of crises against the data (RFC 0614, #217)
+
+- `crisis_report` counts how often banking, currency and housing crises start in runs of any calibrated pack, beside the database of Laeven and Valencia. The model has fewer than the data so far.
+
+### Added: limits on what may be lent on a home (RFC 0613, #217)
+
+- The scenario edit `mortgage_limit.<country>` takes points off the part of a home's value that banks may lend, from 0 to 25, until set again. Mortgages, house prices and banks' losses in a fall are then lower. It needs `section.housing` and `section.banks`.
+
+### Changed: the labour and production steps run faster (#1832)
+
+- The local goods of a province, the wage check and the monthly goods totals take much less time. No result changes: state hashes are the same.
+
+### Added: the P3 gate passes (#171)
+
+- Antonio passed it on 25 December 2026, on the full pack, with two known limits. The speed limit on payouts was cleared the next day (#1851). The figures are in `tests/perf/p3-gate.md`.
+
+### Changed: payouts to owners run faster (#1832)
+
+- Companies' payments into the profit pools and the loss write-off take about a sixth less time at 45 goods, and clearing the markets does a little less work. No result changes: state hashes are the same.
+
+### Changed: shipping, pricing and payouts run faster (#1473)
+
+- Each good's crossings between countries are stored by field and share what no good changes, and the pricing and payout steps do less work per market and payment. No result changes: state hashes are the same.
+
+### Added: mortgages (RFC 0612, #217)
+
+- With `section.housing` and `section.banks` on, households owe the mortgages of 2000, borrow more as their homes gain value, and default when homes are worth less than they were when the loans were made. Banks take the losses.
+- The bank table `econ_banks` has a new column `mortgages`. Off by default; no golden moves. Snapshots of runs with banks on from earlier builds are refused.
+
+### Added: house prices and home building (RFC 0611, #217)
+
+- `section.housing` gives every province a house price that follows income, homes and mortgage rates, overshoots as prices do in United States cities, and drives how many homes enterprises build. It needs `section.investment_rule`.
+
+### Added: a capital buffer for a country's banks (RFC 0610, #575)
+
+- The scenario edit `capital_buffer.<country>` raises the capital that a country's banks must build, until it is released. Loans cost 0.16 points more for each point of buffer. It needs `section.banks`.
+
+### Added: interest on public debt follows the central bank's rate (RFC 0609, #546)
+
+- With `section.fiscal` and `section.monetary` on, the rate a government pays on its debt moves with its central bank's rate as old debt is replaced, 35% of the gap a year. Before, every government paid the rate of 2000 for the whole run.
+- Off by default; no golden moves. Snapshots of runs with the fiscal system on from earlier builds are refused.
+
+### Added: depositors run on weak banks (RFC 0608, #575)
+
+- With `section.banks` on, a bank that has lost much of its capital may lose a fifth of its deposits. The central bank fills the gap, and with `section.capital` on the bank stops lending and renewing loans until its loans have shrunk by as much. Sound banks are not run.
+- Off by default; no golden moves. Snapshots of runs with banks on from earlier builds are refused, and new ones carry the event log.
+
+### Fixed: central banks no longer loosen in a calm run (RFC 0606, #1818)
+
+- With `section.monetary` on, constant prices now count as inflation at the target. Before, every central bank saw inflation about 2 points under its target after a year and cut its rate for good, which made companies invest more without any shock.
+- Off by default; no golden moves. Snapshots of runs with monetary policy on from earlier builds are refused.
+
+### Added: interest rates move how many companies start (RFC 0605, #535)
+
+- With `section.entry_exit` on, a higher real cost of capital lowers what a new company is worth, so fewer start. A short rise passes on in part, a lasting one in full.
+- Off by default; no golden moves.
+
+### Added: banks lose part of their loans in ordinary years (RFC 0603, #575)
+
+- With `section.banks` on, banks lose 0.75% of their loans a year, as United States banks do on average, and more when more companies close (`section.entry_exit`). Before, they lost nothing until a company collapsed.
+- Banks pay deposits back with money they cannot lend. Before, it stayed idle in the banks, and with yearly losses prices would have fallen 14% over ten calm years.
+- Off by default; no golden moves.
+
+### Added: companies refill their reserve of local services over months (RFC 0602, #1188)
+
+- With `section.local_refill` on, a company that drew on its two-month reserve of utilities, construction or services orders 40% of the gap each month. Before, it ordered all of it at once, and local prices could jump by 30% a month for years. After a large border shock it moves price jumps from the first year to the second.
+- Off by default; no golden moves.
+
+### Fixed: local prices no longer swing when companies invest (RFC 0601, #1188)
+
+- With `section.capital` on, companies kept a two-month stock of construction and services for their building projects and reordered all of it after any shortage, so local prices rose and fell every eight months. They now buy what the month's work uses.
+- Off by default; no golden moves.
+
+### Added: banks lose part of a loan when the borrower fails (RFC 0600, #535)
+
+- With `section.banks` on, a bank that writes off a failed company's overdraft also loses 24% of the company's part of the term loan, the mean loss in 10,737 defaults. Before, it lost nothing on it.
+- Off by default; no golden moves.
+
+### Added: governments rescue banks that cannot write off their bad loans (RFC 0599, #575)
+
+- With `section.banks` and `section.fiscal` on, a bank that has kept bad loans alive for twelve months gets the capital to write them off from its government, whose debt rises by it. Before, it could do so for ever.
+- Off by default; no golden moves.
+
+### Changed: investment follows output within a year (RFC 0598, ADR 1044, #1188)
+
+- With `section.investment_rule` on, companies took over nine years to see half of a change in their country's output, because the rule borrowed the speed of inflation expectations. They now take in 60% of each quarter's news, the weight measured on professional forecasts. Off by default; no golden moves.
+
+### Added: companies borrow for their investment (RFC 0597, #575)
+
+- With `section.capital` and `section.banks` on, a company's loans follow the value of its buildings and machines. Households' deposits pay for them.
+- Banks stop lending at their legal minimum capital. A company that cannot pay for its investment orders less the next quarter.
+- On the test map with doubled border costs, prices are 24% up after ten years in place of 64%, since companies no longer invest on unlimited overdrafts. No golden moves.
+
+### Changed: countries' capital no longer drifts towards a steady state (RFC 0596, ADR 1039, #1715)
+
+- The initial drift moved each country's capital to a steady state read off its growth of 1995 to 2000. 29 of the test map's 32 states lost capital, Latvia 98% of it, and on the full pack Iraq kept 1/32,000. Tested on 1960 to 1990 origins, the rule doubles the error of assuming no change, and no variant does better than no change. It is removed; the drift of productivity stays. Runs with the drift on move; no golden does.
+
+### Fixed: the long-run reference pays an export tax to the exporter (#1712)
+
+- `ceteris explain --reference` gave the revenue of an `export_tax` edit to the importing country. The taxing country now gets it.
+- On a calibrated pack it left a branch's export taxes out of the reference without saying so. It now uses them, and refuses them in the baseline as it does tariffs.
+- Runs without an export tax are unchanged, and no golden moves.
+
+### Fixed: the tariff comparison's reference has the model's wage floors (#1808)
+
+- On a calibrated pack the reference set each province's wage floor from the wages before calibration. On the CI pack 169 of 1,340 provinces, most in Slovenia and Malta, sat at a floor above their own wage, with too few people in work. The model has no such floor.
+- Both now take 0.47 of the calibrated wage, at the same base prices. The model's runs do not change, and no golden moves.
+
+### Changed: central banks react to twelve months of inflation (RFC 0595, ADRs 1037 and 1038, #1188)
+
+- With `section.monetary` on, a bank read one month's price change as if it lasted a year. Rates of some countries swung between 0% and 250% every month and moved their currencies by 20%, and two members of the rate-shock ensemble overflowed. The rule now reads the last twelve months, as Taylor (1993) defines it. No golden moves; monetary snapshots of older builds are refused.
+
+### Fixed: the tariff comparison's reference solves an economy where a country loses its capital (RFC 0593, #1702)
+
+- The full pack's growth drift takes 99.98% of Iraq's capital by month 204, and the reference stopped there. Rounding in sectors whose prices are almost all input cost stalled it.
+- The labour of such sectors is now solved for directly. The economy and the tolerance are the same. No golden moves.
+
+### Added: `section.markdowns` lets sellers cut the price of stock they cannot sell (RFC 0592, #985)
+
+- A seller with more than twice the stock it needs lowers its price by up to 2.75% a month until it clears, the pace of US firms that ran down their stock in 2008.
+- On the test map, border costs ten times higher no longer send prices and household debt up without limit. No golden moves.
+
+### Added: banks short of capital charge more, and companies invest less (RFC 0591, #575)
+
+- With `section.banks` on, a bank adds 16 basis points to its loan rate for each percentage point its capital is below target, the median estimate of the Basel Committee's models. Investment reads it with `section.investment_rule` on.
+- On the test map, doubled border costs raise the rate by up to 1.6 points in the worst-hit country, whose investment orders fall by 2%.
+
+### Changed: the population of a run is that of 1 January 2000 (RFC 0594, ADR 1036, #1695, #1703)
+
+- `econ_cohorts` read WPP's 1 July 2000 counts, so a run started half a year too old and an ageing country's first year had too many deaths: 0.11 per 1000 on average in 31 countries. It now reads WPP's 1 January file. The tables move at the next full build.
+
+### Changed: the next CI pack has no county table (#1764)
+
+- `pack subset` leaves `counties.arrow` out, takes an earlier cut's copy away and drops geoBoundaries from the manifest: ten of its files are share-alike. The committed pack changes when it is next cut.
+
+### Added: `section.entry_exit` lets firms open and close (RFC 0590, #535)
+
+- Every quarter firms die, close when they no longer cover their fixed costs, or fail when their debt is written off. New ones enter where the return is above the cost of entry.
+- More firms make a manufacturing industry more productive, at the elasticity that Bartelme and others (2025) estimate.
+- On the test map, doubled border costs bring 5% more manufacturing firms in 15 years, and fewer firms in local services. No golden moves.
+
+### Added: `section.banks` gives each country banks that bear its enterprises' losses (RFC 0589, #575)
+
+- Enterprises pay interest on their loans, and what they cannot repay comes out of the banks' capital. Before, households paid for it at once as their owners.
+- A bank writes bad loans off only as far as its capital stays above the 1988 Basel minimum, and rolls the rest over. On the test map, doubled border costs leave three countries with bad loans that take five to ten years to clear.
+- It needs a pack with the `econ_banks` table, which no pack has yet. No golden moves.
+
+### Changed: infrastructure spending buys construction and equipment (RFC 0588, #1793)
+
+- With the fiscal system on, a government's infrastructure budget buys investment goods from its own account. Before, the money went to people, who spent it on consumption.
+- On the test map, 3% of revenue more on infrastructure raises a country's construction by 4% and all its output by 1% within three years.
+- With capital on, enterprises invest only the private part.
+
+### Changed: with the fiscal system on, governments buy their own goods (RFC 0587, #1792)
+
+- Health, education, defence and general services buy goods from the government's account. Pensions, social transfers and infrastructure still reach people as money. Before, all of it did, and people bought the government's goods for it.
+- A scenario's `spending` edit now differs by category: 3% of revenue more on defence raises a country's sales by 2.3% within three years on the test map, the same on pensions by 2.1%.
+- A `final_demand` edit on fuel no longer stops a run that has fuel taxes on.
+- Only runs with `section.fiscal` change. No golden moves.
+
+### Added: scenarios can change fuel taxes (RFC 0586, #1781)
+
+- With `section.energy_policy` on, `energy_tax.<country>.1` sets a country's tax on refined fuels as a share of their price in 2000, or multiplies the tax in force. Below 0 it is a subsidy. `.0` is crude oil and gas, `.2` electricity.
+- Buyers answer the price with tax, and the government keeps the receipts. No golden moves.
+
+### Changed: with population on, money grows with the workforce (RFC 0585, #211)
+
+- Each country's money grows every month with what its workforce adds to output. On fixed money a growing population meant years of falling prices, with people buying up to 2% less than they made.
+- Over 25 years of births and ageing on the test world, wages and prices stay within 1% of the textbook equilibrium of the population at each date.
+- Runs without population do not change.
+
+### Added: `section.skills` and `section.sector_switching` split the labour market (RFC 0584, #733)
+
+- `run --switch sector_switching`: each sector of a province has its own wage. Workers move to better paid sectors slowly, 22% of a sector in a year, so an import or demand shock costs its workers wages first and jobs there later.
+- `run --switch skills`: graduates and other workers earn wages of their own, from two pack tables that a later build adds; without them the switch is refused by name.
+- The wage grid, a side state that nothing read, is deleted. Off by default; no golden moves.
+
+### Changed: with population on, people change the economy (RFC 0583, #1293)
+
+- Every month opens by reading each group's labour force and head count off the cohorts, so births, ageing, schooling and migration change wages, output, spending per person and transfers.
+- Potential output, which central banks read, moves with the labour force.
+- Population stays off by default; runs without it do not change.
+
+### Added: `section.energy_policy` switches the fuel taxes of 2000 on (RFC 0582, #629)
+
+- `pack build` writes `econ_energy_wedges`: each country's fuel taxes less fuel subsidies over GDP, from pump prices, VAT and litres used. It is written once the two World Bank price files are in the cache (`scripts/fetch_table_sources.py`).
+- `run --switch energy_policy` opens the government accounts with those taxes, paid by whoever buys fuel. They are part of the starting prices, so nothing moves on the switch itself. Off by default; no golden moves.
+
+### Added: `section.settlement` switches rural, town and city populations on (RFC 0581, #732)
+
+- `run --switch population --switch migration --switch settlement` splits each province's people into rural areas, towns and cities, and carries on the change of 1995 to 2000. People return to the country as often as censuses find in each region.
+- `pack build` writes `econ_settlement` from the Joint Research Centre's population and settlement layers, when they are in the cache.
+- Nothing reads the classes yet. Off by default; no golden moves.
+
+### Added: `section.migration` switches migration on (RFC 0580, #730)
+
+- `run --switch population --switch migration` moves people between provinces and countries. The first year reproduces the pack's flows, and after that they answer wages as strongly as published estimates say: a lasting 1% raise brings about 0.5% more arrivals after five years.
+- `econ_migrants` also counts the moves inside each country, from censuses.
+- A country has no cap on admissions unless a scenario sets one. Movers do not change wages yet (#1293). Off by default; no golden moves.
+
+### Added: `pack build` writes the migrants table (RFC 0579, #1778)
+
+- `econ_migrants`: for each pair of countries, how many people of one live in the other at the origin and how many move each year in the five years before it. - Written when the UN's migrant stock workbook and Abel and Cohen's flow file are in the cache (`scripts/fetch_table_sources.py`). No golden moves.
+
+### Added: `pack build` writes the 2000 fiscal tables (RFC 0578, #1776)
+
+- `econ_revenue`, `econ_fiscal` and `econ_spending`: each country's taxes by instrument, debt, balance, interest rate and spending by category over GDP, with a flag on every value that is not its own. They are written when the OECD, Eurostat, World Bank and military spending files are in the cache; `scripts/fetch_table_sources.py` downloads and pins them.
+- `pack subset` combines them by the rules of ADRs 0891, 0893 and 0904 (`mean_by`, `mean_if`, `unrated_unless`).
+- Defence spending no longer comes from WDI, whose series carries SIPRI's terms (ADR 0984).
+- No pack changes until the files are fetched. No golden moves.
+
+### Added: infrastructure spending builds public capital, which raises productivity (RFC 0577, #1775)
+
+- With the fiscal system on, a `spending.<country>.5` edit moves the country's public capital by 7% of the gap a year, and productivity by the stock to the power 0.106 (ADRs 0977 to 0979). Doubling the share raises output 2.3% after four years on the fixture.
+- Without that edit no number of a run changes. No golden moves.
+
+### Added: `section.fiscal` opens government accounts from the pack (RFC 0576, #1651)
+
+- `run --switch fiscal` sets each country's tax rates to meet its 2000 revenue on the run's own first month, with its spending shares and interest rate from three pack tables. The debt of 2000 follows with its holders' account (#1657). Without the tables, which the pack does not hold yet (#949), it is refused by name.
+- It goes on last: a section switched on after it is refused (ADR 0976).
+- No golden moves.
+
+### Added: tax rates, spending shares and monthly transfers as scenario edits (RFC 0575, #1651)
+
+- `tax_rate.<country>.<instrument>`, `spending.<country>.<category>` and `transfer.<country>` need the fiscal system, as `one_off` does; from a pack they wait for its tables (#949).
+- Spending reads revenue at the rates the run started with, so a tax cut moves the deficit and not spending (ADR 0972).
+- Fixed: a country that entered a currency union at another rate kept its standing purchases (`final_demand`) as amounts of its old money.
+- No golden moves.
+
+### Changed: each tax is paid by its own payer, and the budget is checked against the ledger (RFCs 0542, 0545 and 0574, #1657)
+
+- With the fiscal system on: tariff and export-tax receipts go to the government instead of the rebate, excises come from pops by spending, and royalties from the producers of extractive goods on their sales (`Government::extractive`, ADR 0970). Seigniorage is zero and a rate on it is refused. These four were a head tax on a supplied base.
+- Interest is charged on the debt at the start of the tick (ADR 0871). Spending shares and the interest rate are per country, and spending has eight categories (ADRs 0887 to 0889).
+- The end of every tick checks each government's taxes, transfers and interest on the ledger against its budget, and its balance against the tick's postings (ADR 0873). Test: `government_budget_equals_its_ledger_postings_every_tick`.
+- No golden moves: the fiscal system is off by default. Snapshots with it on take a new tag. The debt holders' account (ADRs 0869 and 0874) is not in this change, since it moves every golden.
+
+### Added: HLW's quarterly model for the annual neutral-rate update (RFCs 0543, 0544 and 0573, #1314)
+
+- `hlw.rs` runs Holston, Laubach and Williams' (2023) quarterly stage-3 filter, each country's bank from its own `Estimate` (parameters, trend growth, start covariance). `monetary::Quarters` builds the quarters from the bank's monthly output, price level and rate; the update runs a year's four quarters each January, and a broken peg restarts after the year's own quarters.
+- Checked against an independent writing of the model (`docs/research/spikes/hlw-quarterly/reference.py`) to 1e-12 over 24 quarters. The update stays off until HLW's estimates are in the pack (#1677).
+- RFC 0573 (ADR 0969): output before the origin lies on the bank's trend.
+- The regime hazards' inflation is again that since the last January when the neutral-rate update is off; it read the whole run's.
+- No golden moves. Snapshots with the update on change form; without it they are unchanged byte for byte.
+
+### Fixed: a money scale made before a run opens survives a seek to its start (#1721)
+
+- A snapshot carries the `MONEY_SCALE` postings that wait for the next tick, in a section written only while some do; stepping again from tick 0 gives the same journal, matrices and state. Other snapshots are unchanged byte for byte.
+- RFC 0572 (ADRs 0967 and 0968) records two readings, code unchanged: the local chain caps labour at the targets and is not read again after rationing (`a_province_short_of_labour_holds_none_idle_while_local_stocks_last`), and ONE_OFF, gateway payments and the export-tax leg are split by cumulative shares. No golden moves.
+
+### Added: Z13's price-specie flow on a world where Marshall-Lerner holds, reported (RFC 0541, #1643)
+
+- `zoo_dynamics.rs` grades T1's rules, unchanged, on the zoo's two countries that both make every traded good; a test checks first that their import demand elasticities sum above 1 (15.95, against 0 on the two islands). Country 0 runs the deficit, the gap's half-life is 15 ticks and output stays above 0.95 of the twin; the gap changes sign 2 or 3 times where the rule allows one. Reported until P39 and P40 are fitted. No golden moves.
+
+### Fixed: a shared currency's rate comes from its largest country's bank, reading the whole area (RFC 0571, ADRs 0965 and 0966, #1433)
+
+- The bank was the currency's first country by index: American Samoa for the dollar on the full pack, so a United States rate shock moved no exchange rate (0.00000 over months 0 to 2 in the P5a gate run). It is now the largest country by base nominal GDP, in the currency layer and in `section.monetary` alike, and after a union entry the largest country left.
+- A bank reads its currency area's price level, output and potential (`systems::observe_areas`). A currency with one country reads what it did. A union entry rescales the banks' remembered levels to the new membership.
+- `rate_shock.<country>` is refused with `EditError::FollowsRate` where the country's bank pegs to or follows another; it moved nothing before.
+- On the recut CI pack with Malta also on the dollar, the shock's effective rate at month 0 goes from 0 to +0.000784, against +0.000785 with the United States alone. `policy_shock_fx.rs` (ignored, needs a calibrated pack) splits the response into its three terms.
+- `section.monetary`, `section.currencies` and `section.fx` are off by default and in every golden: no golden moves.
+
+### Fixed: the refit-border test reads the current committed fit (#1768)
+
+- `refit_border_ci` read `epsilon-71832ee.json`, whose theta_2 `calibrate` refuses since #1646, and failed in the nightly. It reads `epsilon-993bcdd.json`; the old file, which nothing else read, is removed.
+
+### Changed: the carried split's residuals are bounded whatever the length of a run (RFC 0570, ADR 0964, #1729)
+
+- Documentation and a test; the rule is unchanged. With `n` entries and carries summing to zero an entry stays within `H_n - 1` persons of its share, a bound that is reached and that no rule blind to the coming weights beats.
+
+### Changed: new entrants to 15-19 carry their education split (RFC 0569, ADRs 0961 to 0963, #1723)
+
+- `Cohorts::die_and_age` splits each month's exits of group 10-14 over the education levels by carried totals over a country's provinces, those reaching level 1 or above, then 2, then 3, in place of a largest remainder per (province, sex) that forgot what it rounded away. The new entry carries, six a province, start spread and follow the birth carries in the snapshot.
+- On the CI pack over ten years (criteria fixed before the runs, one of them reset openly after the first): every country's entrants at each level within one person of expected, where Slovenia had 3,028 too few at level 1 and Italy a tenth of its 1,000 at level 3; the provinces' gaps sum to 3,231 persons against 88,026.
+- System 220's month on the CI pack is as before. Population is off in every golden run: no golden moves.
+
+### Changed: each econ table's lineage names the sources read for it, and FAOSTAT and the New York Fed are credited in their terms' forms (RFC 0568, ADRs 0959, 0960, #1737)
+
+- `Cache::only_for` marks the files a builder reads for named tables; the manifest's `lineage` and an export's `NOTICE.txt` follow it. The pack hash and format are unchanged.
+
+### Changed: the builder's rate gap compares the rates the kernel dies at (RFC 0567, ADR 0958, #1710)
+
+- `econ_mortality`'s `rate_gap` and the build's log line take each age group's 2000 death rate as the kernel does, the education levels' Brass hazards times the group's `m / h` averaged over the 2000 cohorts, against WPP's `m`, in place of twelve times the monthly risk. `mortality::rate_gap` takes the national tables and their rows of ages 0 and 1.
+- No run or criterion reads the figure. The column changes when a pack is next built.
+
+### Changed: a country's deaths are split over age and sex first, and death and departure carries start spread (RFC 0566, ADRs 0955 to 0957, #1756)
+
+- `Cohorts::die_and_age` shares each country's deaths of a month over its 44 (age group, sex) groups, then each group's over its cells by the new `rounding::carried_share`; the country total, the cell carries and the snapshot are as before.
+- `rounding::spread_start` starts a run's death carries (`Cohorts::spread_carries`, called by `Cohorts::from_bands`) and departure carries (`Migration::spread_carries`) at evenly spread values that sum to zero in each group, instead of at zero. Exits and births keep the zero start: spreading them gained nothing (RFC 0566 D2). A member of a carried total that expects nothing takes nothing, so a province without mothers bears nobody.
+- On the CI pack over five years (`deaths_fall_on_the_right_ages_and_provinces`, criteria fixed before the code): deaths at 0-14, 15-49, 50-69, 70-89 and 90+ within 2.2 persons of expected in six countries and ten small copies (limit 5; 266 in Slovenia before); the smaller half of the provinces 45 deaths short of 13,992 in Slovenia and 3 over 2,960 in Malta (limits 118 and 54; 205 and 118 short before); each year's CDR within 0.002 per 1000 of `f64` unscaled (0.108 in Malta before).
+- Departures (`departures_leave_from_the_right_ages`): the first year's age gaps in Slovenia sum to 126 persons against 791 from zero at a leaving share of 0.0002 a month, and to 151 against 410 at 0.002. RFC 0562's ten-year limits hold (worst country LUX -0.0002%, worst pair EST to FIN +0.041%).
+- System 220's month on the CI pack: 31 ms, as before (release without LTO, a shared 4-core host).
+- Population and migration are off in every golden run: no golden moves.
+
+### Changed: deaths, births and exits are carried totals one level above the cell (RFC 0563 D1 to D3, D5 to D7, ADRs 0934 to 0936, 0938 to 0940, #1743)
+
+- `Cohorts::die_and_age` takes each country's deaths of a month as one `rounding::carried_total` over its cells, each expecting `N min(m / 12 + extra, 1)` and capped at its count, then the exits of each (country, age group, sex) as one over its (province, education) cells, each capped at its count less its deaths. `Cohorts::bear` takes the provinces' countries and shares each (country, sex)'s births over the provinces, with no cap. The entry split of 10-14 is as before.
+- The age, death and birth carries are each member's exact cumulative flow less its integer one, no longer clamped; the layout of the snapshot is unchanged. A decode refuses a carry that is not finite, a column beyond `rounding::CARRY_LIMIT`, and birth carries beyond `2^53` persons in all.
+- Rates that set a carried flow are held to their domain at step and decode, as #1747 does for migration: exit rates in [0, 12] a year, births a woman a month in [0, 1], rate factors finite and non-negative, death rates and added risks not negative or NaN (`min` read a NaN risk as everyone dying). The pack reader holds `exit_{sex}_{a}` to [0, 12] and the TFR to [0, 60].
+- Against the same years in `f64` on the CI pack (`cdr_integer_against_float`, criteria 2 and 3 of ADR 0939, fixed before the code): Malta's 2000 CDR 7.977 per 1000 against 8.002 (6.801 before), Slovenia 9.607 against 9.617, Latvia 13.817 against 13.820, every other country within 0.001 (limit 0.05); the copies of five countries by 36 and by 100 within 0.141, Malta/36 the worst (limit 0.5). Reported, not held: years 2 and 3 are below `f64` in every small copy, Malta -0.108 and -0.074, Malta/36 -0.540 and -0.611, Latvia/100 -0.346 and -0.595.
+- `mortality_wpp` passes a country whose CDR band holds no whole number of deaths at the whole number nearest the band (ADR 0940).
+- System 220's month on the CI pack (1,340 provinces, release without LTO, one thread, a shared 4-core host): 30 ms against 17.6 ms before.
+- Population is off in every golden run: no golden moves.
+
+### Fixed: tariff and barrier edits refuse values that are no rate or no factor (#1692, #1718)
+
+- A `tariff.*` edit at or below -1, not finite, or beyond the table's `f32` is refused with `EditError::OutOfRange` before anything changes, as `export_tax.*` is (ADR 0908); such a value made the duty factor `1 + t` zero, negative or not a number. An `ntb.*` edit is also refused when its factor overflows `f32`. Edits in range are unchanged, so no golden moves.
+- A snapshot whose standing government purchases (ADR 0910) are negative, are not one amount per country and good, or have no government buyers in the pipeline fails with a decode error. The engine writes none.
+
+### Changed: the carried split picks its units from a heap, every split unchanged (RFC 0563 fast stage, #1755)
+
+- `rounding::carried_split_with` keeps the entries in a heap by residual, ties to the lower index, in place of a scan of every entry for each unit left after the floors: only the entry given a unit changes its residual, so the picks are the scan's. `the_heap_picks_what_the_scan_picks` and `the_kept_scratch_and_the_held_floor_change_no_split` hold allocations and carries to the scan bit for bit, for units short and units over, with ties and caps. The buffers are `rounding::Targets`.
+- A split over 41,184 entries, Great Britain's cells on the CI pack, takes 5.2 ms against 1,995 ms; the migration step on the CI pack over two years takes 332 and 347 ms a tick against 369 and 376 ms at one thread, its printed tables identical (release without LTO, a shared 4-core host, back to back). It is what RFC 0563's deaths need, one split a country a month (#1743). No golden moves.
+
+### Changed: each origin province's migration departures are one carried total over its cells (RFC 0563 D4, ADRs 0937 and 0938, #1742)
+
+- `Migration::step` departs each origin `U = min(S, max(0, round(e + R)))`, `e = sum_c mu_move N_c (1 - s_oo)` on the pre-tick counts, `S` its persons and `R` the sum of its cells' departure carries, and shares `U` over its cells by `rounding::carried_split` with weights by expectation, each capped at its count; the destination split, the drawn allocation, the admissions and the moves after them are as before. Each origin still reads only its own state and stream, so the parallel loop over origins stays and the results do not depend on the thread count.
+- New `rounding::carried_total`, the carried total of a group of members (`specs/pop/SPEC.md`, Equations, carried totals), for the departures now and the deaths, births and exits of RFC 0563 later.
+- Carries (ADR 0938): `Migration::departure` holds each cell's exact cumulative departures less its integer ones, no longer clamped; an origin's carry is its cells' sum and is not stored. The snapshot layout is unchanged; a decode now refuses only a departure carry that is not finite (ADR 0933's [-0.5, 0.5] for departures is lifted).
+- Bounds, from zero carries, held to ADR 0939 as fixed before the code: 1,000 members each expecting 0.001 a month, and six origins of 168 cells each at 0.001, stay within one half of their cumulative expectation every month for 120 months, where per-cell carries from zero would send nobody (0.12 a cell in the run); members whose caps bind keep the total's bound, the largest member deviation reported (D5's case 10). RFC 0563 D6 criterion 5 through the kernel (four provinces of 168 cells, exponential with mean 60 on a Philox stream, leave share 0.002): 474 departures against 474.5 exact, each province within one half, against 438 (-7.7%) with per-cell carries from zero on the same cells.
+- On the CI pack over 10 years (`migration_rounding_meets_its_limits_on_the_ci_pack`, RFC 0562's limits unchanged; release, a shared 4-core host, back to back with main 97da4f2d): world departures +0.00000% (+0.00020% on main), Malta +0.0006% (+0.0282%), LTU to POL -0.0730% the worst of 66 country pairs (-0.0738%), cross-border flows by sex and education within 0.0123%; every origin's carry within one half, a cell's up to 0.9733; the step 389 ms a tick at one thread and 122 ms at four against 351 ms and 115 ms on main; output identical at 1, 3 and 4 threads. The test's carry check is now on each origin's sum.
+- Population, migration and settlement are off in every golden run: no golden moves.
+- `the_walk_matches_the_first_walk` also rounds a table of another shape on the reused buffer, and `a_reused_buffer_rounds_a_table_of_another_shape` rounds 40 x 16, 3 x 2, 7 x 11 and 40 x 16 on one buffer, each against the first walk on fresh buffers (review of #1741).
+
+### Changed: migration's controlled rounding is faster, every draw and result unchanged (RFC 0562 fast stage, #1728)
+
+- `rounding::Controlled` keeps each row's and each column's fractional entries as linked lists, so the walk's next step is a list's first or second instead of a scan, keeps the entries along the walk so a cycle is read off it, and divides in `u64` where the product fits. The walk, its cycles, its draws and the table are the same: `the_walk_matches_the_first_walk` checks steps, every `(alpha, beta)` and the table against the walk of #1725 kept in the tests.
+- `Migration::step` runs its origins in parallel (rayon), each with its own departure and destination carries and its own stream, gathered in origin order; the admissions and the moves after them stay serial. `Migration::step` and `systems::migration` take `draws: impl Fn(usize) -> Stream + Sync`.
+- On the CI pack over 10 years (`migration_rounding_meets_its_limits_on_the_ci_pack`, release, a shared 4-core host, back to back): the step takes 408 ms a tick at one thread and 129 ms at four, against 631 ms and 636 ms on main 4b33d6a2; every move, carry and count is bit-identical to main at 1 and 4 threads over the run (and at 1, 3 and 4 over two years), and the printed tables are unchanged. The rounding of the first tick's 1,333 tables takes 1.65e9 instructions against 2.73e9 (callgrind). N7 of RFC 0562 (at most twice the fix-up's 93 ms, one thread) is still not met at one thread. No golden moves.
+
+### Changed: migration, admissions and settlement carry their margins and draw who goes where (RFC 0562, #1725)
+
+- Departures (ADR 0928): `Migration::step` sends each (origin province, cell) `R = min(N, max(0, round(mu N (1 - s_oo) + k)))`, `round` half away from zero, with its departure carry `k` kept as the target less `R` held to [-0.5, 0.5]; the stay is implicit, no longer rounded. A reconsidering share above one can no longer take more than a cell holds.
+- Destination totals (ADR 0929): the origin's departures are split over its destinations other than itself by `rounding::carried_split`, a largest remainder of the targets `U w_d + r_d - R w_d` with a carry per choice-set entry (the exact cumulative flow less the integer one); floors are never below zero, a surplus comes back only from a positive allocation, ties to the lowest index.
+- Who goes where (ADR 0930): the (cell, destination) table `R_c C_d / U` is rounded by `rounding::Controlled`, unbiased controlled rounding in exact integer arithmetic, one integer draw per cycle step by rejection (`rounding::below`) from system 227's stream per (tick, origin), kind `migration::KIND` (`0x2271`). The system now draws: `systems::migration` takes the origin's stream, and `Migration::step` returns its `Moves`, each move and the net arrivals per province.
+- Capped admissions (ADR 0931): `admission::ration` takes `admission::Carries`. Where a destination country's room binds, the room is the carried split of the entries' exact rationed admissions, each capped at its applications; the irregular total is `min(R, max(0, round(z R + k)))` of the rejected, carried per destination country, split over the entries capped at their rejected count; within each entry the admitted, irregular and staying persons are drawn back to its cells by the same controlled rounding, on the origin's stream after its own table. The entries rationed are those applying that month.
+- Settlement (ADR 0932): `Settlement::step` departs each (province, class) with a carry and splits it over the other two classes with a carry per pair, returning the moves; `Settlement::sync_totals` is the carried split of the province total over its classes by their counts, equal weights for an empty province, every month; `Settlement::shares` gives the class logit.
+- State (ADR 0933): `Migration` holds `departure`, `destination`, `admitted`, `irregular` and `irregular_total`, `Settlement` holds `departure`, `split` and `rescale`, all `f64` and zero at the start of a run, appended to the 227 and 229 snapshot sections; a decode refuses a carry column of the wrong length, a carry that is not finite, and a departure or irregular-total carry beyond one half. The snapshot format stays 3, as for RFC 0555's carries; the state hash of a run with migration or settlement on moves with the new fields.
+- On the CI pack over 10 years at the stand-ins of `pop_rounding_bias.rs`, through the kernels: world departures +0.0002% of their exact flow (limit 0.001%), Malta +0.028% the worst country of at least 100,000 persons (0.05%), LTU to POL -0.074% the worst of 66 country pairs of at least 1,000 exact persons (0.1%), cross-border flows by sex and education within 0.012% (0.05%); `|r_d - R w_d|` at most 1.047 (#1729). The migration step takes 619 ms a tick (release, one thread; #1728). Migration and settlement are off in every golden run, so none moves.
+
+### Added: export taxes, a money-stock scale, government purchases and fixed prices (RFC 0553, #1691)
+
+- Export tax (ADR 0908): the Policy edit `export_tax.<exporter>.<importer>.<group>`, ad valorem on the origin price, above -1 (a negative value a subsidy), `set` only, sets `Wedges::export_tax` (the tariff's index, empty meaning 0). The crossing's duty is `(1 + t)(1 + x)`: `Crossing::inv_duty` is the share of what the importer pays that reaches the origin and the new `Crossing::inv_tariff` the share that is not tariff, so the importer's gateway pays the exporter's `p_o (1 + x)` and `Sourced::export_tax` holds what each origin gateway keeps. With a table, each gateway has two `EXPORT_TAX` legs with its country's rebate account (the tax out after its split, a subsidy in before it), which E4 pays out by population. Tariff and export-tax edits at one tick share one kernel rebuild, `tariff_inputs` carries them, and the snapshot writes the NTB and export-tax blocks only when an export tax is set. Refused: an index out of range, exporter equal to importer, a value not finite or at most -1, `mul`, a query.
+- Money-stock scale (ADR 0909): the State edit `money_scale.<country>`, lambda finite and above 0, multiplies every balance of the currency the country uses but its mint's by lambda, exactly to the nearest minor unit ties to even (`exact::scale`), the mint paying each change under `MONEY_SCALE`, with each pop's `Consumption::after` and a pending one-off; the money anchor's base is taken first if not yet taken and never re-taken. `Ledger::begin_tick_carrying` keeps the scale's postings in the next tick's journal, and the sector matrices count them as other changes in volume (`TickMatrices::revalued`). Refused before anything changes: a country out of range, lambda not finite or not above 0, a scaled amount beyond its type, `mul`, a query.
+- Government purchase (ADR 0910): the Policy edit `final_demand.<country>.<good>`, model money a month, finite, at least 0 and within the ledger, standing until set again; needs the fiscal system. At E3 the amount is split over the country's provinces by population and the government buys with the household class: a traded good through the sourcing of the ADR 0099 share, paying its destination market under `FINAL_DEMAND` for what is filled and consuming the units delivered (one pipeline buyer per province, opened at the first purchase), a local good at its posted price. `Government::final_demand` is written to the fiscal snapshot only when one is nonzero.
+- Fixed prices (ADR 0911): the tick-0 switch edit `econ.fixed_prices` (`EconParams::fixed_prices`, ruled an instrument in `specs/SWITCHES.md`) holds every posted price, wage and pi^e (set to 0) and sets each enterprise's E1 labour target to its base-output share of `Q*` on its origin market, capped by labour supply and the input caps. Refused with the money anchor, frictionless settings or the rational-expectations storage switch, either order (`EditError::Excludes`). Written to the snapshot and digests only when on.
+- Toy tests (`zoo_statics.rs`, pass numbers SMALL 0.02 and LARGE 0.10 as RFC 0553 fixes them): Z10 passes (the tariff-against-export-tax gap is 2.6e-6 and 3.6e-7 of the largest move at 1% and 10%) and Z17 passes (prices and wages within 6.3e-8 of ln lambda, real outcomes within 2.0e-6 of it, at lambda 1.01, 1.1 and 2). Z19 fails as fixed and is ignored with its reason: the purchase is money-financed and pops spend their whole balance, so nominal demand grows every tick and the labour supply binds from tick 5 at the 1% shock; it waits on an RFC (#1691).
+- Every new table empty, no golden moves.
+
+### Changed: the population kernel dies at life-table rates, ages every month and holds infants apart (RFC 0556, #1695, #1671)
+
+- Age groups (ADR 0919): the kernel has 22, age 0, ages 1 to 4, the five-year bands 5-9 to 95-99 and 100 and over (`pop::N_AGE`, `OPEN`); the pack keeps its 21 bands (`N_BANDS`, `PACK_CELLS`, `band_of`, `age_of`). Every band constant keeps its ages: `CHILD_BANDS` 0..4, `FERT_BANDS` 4..11, `ENTRY_BAND` 3, `PROGRESS_BANDS` 4..8, `STUDENT_BANDS` 3..8, disease's working groups 4..14. `PackTables::cohorts` is by pack band; `Cohorts::from_bands` starts a run, each country's age-0 target by sex its 2000 births times `L_0` times the sex's share of 105 to 100, rounded and capped at its band-0 persons, apportioned over its provinces by their band-0 persons by largest remainder and held to each province's count.
+- Deaths (ADR 0917): a cell's annual rate is the hazard `-12 ln(1 - q)` of its Brass monthly risk times its group's rate factor `m / h` of the national 2000 table (`Brass::factor`, `Brass::annual_rate`), the open group at `1 / e100`; a month takes `N m / 12` with RFC 0555's carry.
+- Ageing (ADR 0918): every month, in system 220, each group below the open one moves `min(N - D, max(0, round(N x / 12 + g)))` to the next at its exit rate `l_{x+n} / L_x` (`pop::Ageing`), deaths and exits both on the month-start stock (`Cohorts::die_and_age`); 10-14's exits are split across levels on entry to 15-19 every month at the year's shares. The `u8` age residue is replaced by an `f64` age carry per cell, in equality by bit pattern and in the snapshot (a restore refuses a carry column of the wrong length or beyond one half, and exit rates not one per country). System 223 is now `education` (progression only, on the education tick). The snapshot format stays 3.
+- Pack: `section.population` reads `econ_mortality`'s life-table columns (the entry below), `ceteris_econ_io::population::read` into `PackTables::life` (`pop::LifeTables`: factors, exits, births and `L_0`), each range-checked; a table with some of the columns and not others is refused naming the first missing.
+- `section.population` is refused by name (`econ_mortality life-table columns (RFC 0556)`) on a pack without the columns; the committed CI pack has none until it is rebuilt owner-side, so `population_ci::population_switches_on_from_the_ci_pack` (and the `CETERIS_PACK` section-switch tests) wait for that rebuild. Population is off in every golden, so none moves.
+- Tests: the kernel's year on a stationary life table gives its CDR within 1e-9 (4.6e-3 off with exits at a fixed share); a newborn cohort reaches ages 1 to 4 at the monthly flows' share; the start split; ageing moves at most one group a month; the age carry's half-person bound; zero mortality.
+
+### Added: `econ_mortality` carries the life table's rates, exits, infant rows and births (RFC 0556 pack side, #1695)
+
+- Reader: `read::wpp::read_infant_rows` reads WPP's rows of ages 0 and 1 by sex (`Infant`: `m_0`, `l_1`, `L_0`, `m_{1-4}`, `L_{1-4}`), the World's apart; `read::wpp::read_rates` reads an indicator column, `Births` in thousands.
+- Builder (ADRs 0917 to 0920): `mortality::life` gives each kernel age group (0, 1 to 4, 5-9 .. 95-99, 100 and over) its rate factor `m / h` of the national 2000 table (h the hazard of its Brass monthly risk, the open group 1) and its exit rate `l_{x+n} / L_x`; where m is zero the factor is 1 and the exit `1 / n`. `econ_mortality` gains by sex `m_over_h_{sex}_{0..21}`, `exit_{sex}_{0..20}`, `m0`, `l1`, `big_l0`, `m1`, `big_l1`, and `births`. A `PARTS` country's rows of ages 0 and 1 are its parts' weighted by their persons of each sex (`country_infant`, ADR 0920); each country's births are those of the WPP rows its cohorts use times its share of their persons aged 0 to 4 (`births_share`). ADR 0898's identity check is unchanged. The World line takes the World's rows.
+- CI subset: the rest of world's flows keep its members' deaths and exits by group (their rates weighted by persons in the group), its infant rows weighted by their births and its births summed; a pack without the columns is refused by name.
+
+### Fixed: the reference follows a country whose output dies out (RFC 0559, #1702)
+
+- `ceteris_reference::model::Model::near_shutdown`: the continuation reads a cell with less than a hundredth of its base employment as ln(MC(D) / p), price against marginal cost, in place of ln(D / Q). The root is the same; near the price where supply stops ln Q has no bound, and the step in t shrank with the distance to it. A point is accepted only when ln(D / Q) is within the tolerance in every market. The full pack stopped so on the way to month 204.
+
+### Fixed: the tariff comparison's drifted reference is followed from the calibration's own equilibrium (#1702)
+
+- `ceteris_reference::continuation` moves productivity, fixed factors and wage floors as well as the crossings' k, inv_loss and inv_duty, starts from a given first step, keeps a point's preconditioner for its corrector, and shortens the step where the predictor would leave a cell without output. `with_slack_floors` gives the economy whose exact root is a calibration's own prices and wages.
+- `ceteris_compare::comparison::Experiment` replaces `solve_pair`: P3 gate item 6 and `ceteris explain --reference` solve each month's baseline from the last month's, and the branch from the baseline. The direct solve started from undrifted prices, which leave some cells without output once productivity has moved, and stuck there. Tolerance and pass criteria are unchanged.
+- `the_reference_solves_at_every_month_read` (`p3_reference_ci.rs`, ignored) solves item 6's references alone, before a long full-pack run.
+
+### Changed: the population kernel's monthly deaths and births carry their rounding remainders (RFC 0555, #1696)
+
+- Mortality (ADR 0914): `Cohorts::die_with` rounds each (province, band, sex, education) cell on its own, `D = min(N, max(0, round(N min(q + extra, 1) + k)))` with k the cell's death carry and `round` half away from zero, and the carry keeps `clamp(N min(q + extra, 1) + k - D, -0.5, 0.5)`; an emptied cell keeps its carry, so a cell refilled by arrivals stays on its cumulative bound. The largest remainder split per (province, band) is gone for deaths, so a cell expecting under one half a month no longer records nothing all year: every cell's cumulative deaths stay within one half of their expectation, except across months where the cap or the zero floor binds.
+- Fertility (ADR 0915): `Cohorts::bear` rounds each sex on its own, `max(0, round(B r_s + k_s))` with r_s the sex's share of 105 to 100 and k_s the province's birth carry of the sex, held to [-0.5, 0.5]; a small province's single monthly birth no longer goes to the male cell every month.
+- State (ADR 0916): `Cohorts` holds `death_carry` (one `f64` per cell) and `birth_carry` (two per province), zero in `Cohorts::new` and `Cohorts::from_counts`, part of equality by bit pattern. The population snapshot section encodes them after the age residues; a restore refuses carries whose lengths do not fit the cohort layout or that lie beyond one half. The snapshot format stays 3, as for earlier changes to this section.
+- On the CI pack's first year with `section.population` on, deaths go from 44,849,170 to 44,855,875 and births from 107,090,095 to 107,089,862 (7.27 and 17.36 per 1000 either way). Population is off in every golden, so none moves.
+
+### Changed: each country's mortality is built on its own WPP 2000 table, with education levels that keep its 2000 deaths (RFC 0547, #1673)
+
+- Pack builder (`ceteris_pack::econ::mortality`): each country's standard is its own WPP 2024 abridged table for 2000 by sex to 15 (ADR 0895), beta 1 and national alpha 0, and above 15 a reference table solved with the levels by education (ADR 0896): education 0 at alpha 0, education 1 to 3 at e15 gaps of 1, 3 and 5 years, and each edge from 20 to 100 placed so the 2000 cohorts' education mix dies at the national table's monthly risk in its band, iterated to a fixed point (levels within 1e-10). The build stops naming the country unless every band's risk is within 1e-9 relative and the e15 gaps within 1e-9 years (ADR 0898), and logs the largest `rate_gap` against WPP's mx. The fallbacks of ADRs 0734, 0735 and 0742 take the whole row, standard included; the World table is the last line. Education progression's survival (ADR 0720) uses each country's own standard. On a synthetic country the identities hold to 2.8e-13 and 2.3e-11 years in 7 rounds.
+- Pack tables (ADR 0897): `econ_mortality_standard` is keyed (country, sex, age) with `l` and WPP's national `e`; `econ_mortality` has `rate_gap` in place of `residual`. The WPP life-table reader reads `mx` and `Lx` (band 0-4's rate joins rows 0 and 1-4) and `read_crude_death_rates` reads the indicators' CDR. The pack format stays 3: no ADR changes it for this, and ADR 0814's bump to 4 rides #1529's rebuild.
+- CI subset: the rest of world's mortality is built by the builder's functions from its members' summed cohorts and person-weighted national monthly risks, so its 2000 deaths are theirs; its `rate_gap` is its members' largest. `config/subset_ci.toml` drops the `econ_mortality` mean rules, and a pack whose standard predates RFC 0547 is refused by name.
+- Kernel and reader: `pop::Brass::std_l` and `PackTables::std_l` hold one standard per country; the population snapshot section stores them per country and a restore refuses a count other than the world's countries. The reader takes a standard keyed (sex, age) alone, which the committed CI pack holds until the owner-side build cuts it again, as every country's (marked shortcut, #1673). Population is off in every golden, so none moves.
+- Tests: ADR 0898's criterion against WPP (CDR within 0.5 per 1000, e0 by sex within 0.5 years, bands 45-49 and 85-89 within 15% of mx) in `ceteris-calibrate/tests/mortality_wpp.rs`, run on each pack built with the new builder where the pinned WPP files are in the fetch cache, skipped otherwise.
+
+### Changed: `section.population` turns mortality and education progression on, per country (#1653)
+
+- Brass mortality is per country: `pop::Brass` holds the standard survivorship and one `CountryMortality` per country (slope, national level, level by education, e100 by sex), and bands 0-4 to 10-14 die at the national level whatever their education (ADR 0718), which `econ_mortality`'s `alpha` column now fills. `Cohorts::die_with`, `Demography::month_with` and the new `Demography::step_in` take each province's country; `Cohorts::die` and `Demography::step` keep every province in country 0 for the kernel outside a world. `CauseGroups::mortality` replaces `CauseGroups::brass`.
+- `Progression.rate` is one table per country (`pop::ProgressionRates`) and `shares(c)` and `entry(c)` read country c's. `pop::toy` takes the number of countries.
+- `section.population` builds mortality from `econ_mortality_standard` and `econ_mortality`, and progression from `econ_progression` with P164's elasticities at zero, the register's prior (marked shortcut, #209). In the CI pack's first year the switched-on crude birth rate is 17.36 per 1000 (17.84 before; the pack's fertility on the 2000 women gives 17.21) and the crude death rate 7.27 per 1000.
+- The population snapshot section stores mortality and progression as one row per country; a restore refuses rows not one per country of the world. The section exists only with population on, so no golden moves. `specs/SWITCHES.md` rules the switch dated under #1293.
+
+### Fixed: `scripts/flagship_score.sh` runs under macOS awk
+
+- The two `printf` lines that ended in a bare `? :` (the pass and miss lines and the not-printed line) are parenthesised: the macOS awk (20200816) refused the program ("syntax error ... why == \"\" ? ..."), so a flagship run's scoring failed after all its steps had passed. Scores are unchanged.
+
+### Added: `section.population` builds the population section from the pack (#729)
+
+- The tick-0 switch edit `section.population` turns systems 223 and 220 on with each run province's `econ_cohorts` counts (age residues zero) and fertility at its country's `econ_fertility` TFR and mean age by education, tempo drift zero; a pack without `econ_cohorts` refuses it by name. Mortality and education progression stay off, a marked shortcut (#1653): their kernels hold one Brass level and one progression table for the whole run, where the pack's tables are per country. Labour supply still comes from the pack inputs (#1293). Off, every golden is unchanged: the tables are not in the inputs digest.
+- `ceteris_econ_io::population::read` reads `econ_cohorts`, `econ_mortality_standard`, `econ_mortality`, `econ_fertility`, `econ_progression` and, where the pack has it, `econ_headship` into `EconInputs::population` (`pop::PackTables`), each at its key in order with its values range-checked. A run's provinces are the economy's: on the CI pack the 28,954 persons of pack provinces outside the economy are not carried, as their econ pops are not. `ceteris_geo::pack::u64s` reads a `u64` column.
+- `specs/SWITCHES.md` rules the switch dated under #1653; wire-or-park counts 10 against the cap of three.
+
+### Fixed: a snapshot whose education drivers do not have one entry per country is refused on restore (#1652 review)
+
+- `EconWorld::restore` now requires every non-empty column of the education drivers (`pop::Drivers`) to have one entry per country of the world and returns a `DecodeError` naming the column otherwise; empty columns, a world before system 220 first adds a month, stay valid. A one-entry column in a world of two countries used to pass restore and panic at the next population step.
+
+### Changed: education progression responds to income and education spending per country (#1647)
+
+- System 223 now updates each country's progression response from the year just ended: real household income per person (E4 income deflated by the country's consumer price level) and, with fiscal on, real education spending per person in bands 10-14 to 30-34, each against the country's first-year value as its 2000 reference. Without fiscal the spending ratio stays 1. Each province's progression and entry split take its own country's response. The population snapshot section gains the drivers (sums, references and ratios). Population is not yet wired into runs (#729), so no run output or golden moves.
+
+### Changed: good 2's fitted theta_2 is 8.9075 from flagship run-20261219T150318Z
+
+- `GOOD2_THETA_FITTED` goes from 8.925084926004098 to 8.907480159099475, the theta_2 of the epsilon fit of run-20261219T150318Z (epsilon 0.39019, 9 evaluations, main 993bcdd8), saved as `crates/ceteris-calibrate/fits/epsilon-993bcdd.json`; `calibrate` refuses a saved fit whose theta_2 is not this constant. The default `GOOD2_THETA` and the fixture are untouched. The committed-fit test reads the new file. No golden in the workspace test run moves (the failures there are the same on main); runs on the pack take the new value through `TradeParams::fitted`. The earlier fit file stays for the refit-border test. Owner decision.
+
+### Changed: pack reading and run output are their own crate, `ceteris-econ-io` (ADRs 0865 to 0867, #1462)
+
+- `ceteris_econ::{pack, export, history, block_tables}` move to `ceteris_econ_io::`, with the calibration file reads (`ceteris_econ_io::calibration`, its `FORMAT` included), the reader of `econ_calib_distance*.arrow` (`ceteris_econ_io::distance::read_pair_distance`) and `Equilibrium::read`. `ceteris-econ` keeps the model and no longer depends on the Arrow crates; `Steady`, `Equilibrium` and `CURRENCY_DATE` (now `ceteris_econ::currency::CURRENCY_DATE`) stay there.
+- The methods the I/O adds to model types keep their names as extension traits: `EconInputs::from_pack` and its kin need `use ceteris_econ_io::PackInputs`, `has_calibration`, `calibration_variant` and `calibrate` need `CalibrationFiles`, and `Equilibrium::read` needs `EquilibriumFile`. The pack-reading tests stay in `ceteris-econ` (`cargo test -p ceteris-econ --test golden`), which takes the new crate as a dev-dependency. Formats, hashes and run output are unchanged.
+
+### Changed: inference and the speed estimates are their own crate, `ceteris-inference` (#1463)
+
+- `ceteris_calibrate::{inference, face, rho, rho_panel, speeds, speed_series, speed_shocks, speed_search}` move to `ceteris_inference::`, with their tests and examples (`cargo test -p ceteris-inference`). `ceteris-calibrate` keeps the steady-state calibration, the epsilon and border fits, the benchmarks and the validation runs.
+
+### Changed: the tariff comparison is its own crate, `ceteris-compare` (#1463)
+
+- `ceteris_calibrate::compare` and `ceteris_calibrate::comparison` move to `ceteris_compare::compare` and `ceteris_compare::comparison`, with `p3_reference_ci` (`cargo test -p ceteris-compare --test p3_reference_ci`). The app depends on `ceteris-compare` and no longer names `ceteris-calibrate`. Three logarithms in the comparison now use the pure-Rust `libm` (ADR 0097), as the rest of that module did; readings can move in the last bits.
+
+### Added: a halt of `ceteris run FILE` writes a repro bundle with the scenario file (ADR 0214, #1448)
+
+- A member run of a scenario that halts (an invariant violation, a panic or the new `--inject-halt TICK`) writes `OUT/bundle/` with `bundle.txt` and a copy of the scenario as `scenario.toml`, and `ceteris replay` runs that copy again. The CLI keeps no log, so its bundles have no log tail.
+
+### Changed: an origin pack in the sealed window builds only under the sealed-gate flag (ADRs 0107, 0846, #1573)
+
+- `ceteris pack build --year Y` with Y from 2019 to 2024 is refused unless it is given `--sealed-gate NAME --date YYYY-MM-DD`, which writes the gate's changelog entry before the build, as `ceteris scorecard` does. The flag is refused for any other origin. `ceteris pack build --econ-only` on a pack whose origin is in the window needs the same flag, opened once the fetch cache and the pack's manifest check out.
+
+### Changed: the scorecard takes ensembles from the 2019 and 2022 origins (RFC 0533, #1573)
+
+- `ceteris_score::external::ORIGINS` is 2000, 2005, 2010, 2015, 2019 and 2022, so `ceteris scorecard` reads forecasts from the sealed window's origins; a file with any other origin is still refused.
+
+### Added: central-bank policy rules at the 2019 and 2022 origins (RFC 0533, #1573)
+
+- `policy_rules_2019.toml` (45 banks) and `policy_rules_2022.toml` (47) give each currency's inflation target in force on 1 January of the origin and its rule estimate. The inflation targeters are the IMF AREAER's (2018 and 2021 editions), each target read from the bank's or government's own document; the ECB and the SNB keep their numeric definitions and the Fed has its 2 percent goal (2012, revised 2020), the Bank of Japan its 2 percent target (2013). New targeters since 2010 (Russia, Ukraine, Kazakhstan, Moldova, Paraguay, the Dominican Republic, Costa Rica, Jamaica, Uganda; Kenya and Sri Lanka at 2022) take Taylor (1993); the 2010 file's estimates are reused, as no nearer current-inflation rule was read at source. The 2000 to 2010 files and their packs do not change.
+
+### Added: disputed areas at the 2019 and 2022 origins (RFC 0533, RFC 0534, #1573)
+
+- `disputed_2019.toml` and `disputed_2022.toml` list every Natural Earth disputed feature with its situation on 1 January of the origin. Crimea (held by Russia), the Donetsk and Luhansk entities and Abyei become areas Ukraine or Sudan and South Sudan claim; Scarborough Shoal is held by China; South Sudan takes up Sudan's Ilemi claim; Nicaragua drops out of the Bajo Nuevo and Serranilla claims after the 2012 ICJ judgment; Tiran and Sanafir (agreed Saudi in 2016) and the Dragonja strip (2017 award) leave the list. The 2000 to 2010 tables and their packs do not change.
+
+### Changed: the US-China 2018 case is scored per unit of its Harberger scale (RFC 0532, ADRs 0842 to 0844, #1571)
+
+- `us_china_2018_is_reported` prints the case's Harberger scale H (US imports from China over US income times the tariff change, `benchmark::harberger`) and, per unit of H, US welfare, the buyer loss on goods from China and the change in tariff revenue on them. `bands.toml` scores them in [-0.17, 0.30], [0.60, 2.40] and [0.41, 1.62]; `scripts/flagship_score.sh` reads the new line and voids the case on a log without it. The #684 record keeps its RFC 0350 verdict until the next full-pack run is read.
+
+### Added: `ceteris scorecard`, the out-of-sample scorecard (#1486)
+
+- `ceteris scorecard --ensembles FILE --source ID` scores the model's ensemble forecasts of GDP growth, inflation and unemployment (the long format of `ceteris_score::external`) against each country's and variable's held-out vintage file, opened through the register, and writes the report: per window and variable the pooled coverage of the 90% band (pass in [0.80, 0.97]), the median CRPS over the AR(1) benchmark's at horizon 1 (pass below 1), and the mean CRPS against first and latest release and the mean PIT, reported (PREREGISTRATION.md section 4). Report-only: a target that does not open, a year with no release and an AR(1) that cannot be fitted are miss rows. `ceteris-cli` is the first crate to depend on `ceteris-score`. No 1.0 origin reaches the sealed window at horizons 1 to 3 (#1567).
+
+### Changed: the anchored block scale moves a_o, kappa_b and kappa_m together (RFC 0531, ADRs 0840, 0841, #1561)
+
+- Under the money-anchored rule a block's gain scale multiplies the whole anchored step, not a_o alone. The calibration stores the block limit of kappa_b beside that of a_o (`good_block_limit_default`, `good_block_limit_frictionless`, calibration format 15, `MarketElasticity::good_limit`); a run caps kappa_b,g at m times the smallest of its good's cells, and kappa_m's scan starts from the joint scale times P177 at those caps, then checks every block at the run's gains. Packs need recalibrating at format 15. No fixture or CI-pack block has an anchored scale below 1, so no calibrated number or hash moves; the factor-shares test world, which has such blocks, now runs at kappa_m 0.0024 (default mode) where it ran at 0.076. The fixture with good 0's psi at 120, which stopped with no stable kappa_m, now calibrates.
 
 ### Added: `pack build --year` and config files dated by the origin (RFC 0518, ADR 0811, #226)
 

@@ -492,7 +492,9 @@ fn data() -> Option<&'static Data> {
             pack_table("provinces.arrow")?,
         );
         let admin0 = cached("ne_10m_admin_0_countries.zip").unwrap();
-        let obs = load_observed(admin0.parent().unwrap(), &admin0, ORIGIN).unwrap();
+        let cache = ceteris_pack::cache::Cache::workspace(&ceteris_pack::sources::workspace_root())
+            .unwrap();
+        let obs = load_observed(&cache, &admin0, ORIGIN).unwrap();
         let (iso, _) = read_codes(&admin0).unwrap();
         let pairs: Vec<(String, String)> = strings(&countries, "code")
             .into_iter()

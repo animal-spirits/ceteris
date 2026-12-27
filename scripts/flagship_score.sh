@@ -9,12 +9,36 @@ bands=${CETERIS_BANDS:-$(dirname "$0")/../crates/ceteris-calibrate/bands.toml}
 [ -f "$bands" ] || { echo "no bands file $bands" >&2; exit 2; }
 # a missing log voids its moments rather than failing the score
 { cat "$run/h2.log" "$run/benchmark.log" "$run/radius.log" 2>/dev/null || true; } | awk -v bf="$bands" '
-# the bands file: one table per moment, `min` and `max` inclusive, `below` strict
+# the bands file: one table per moment, `min` and `max` inclusive, `below` strict. The rule of
+# ceteris_calibrate::bands (#1534): a table holds a string `name` and finite float bounds, at
+# least one, and no other key; any line this reader cannot parse stops the score.
+function bands_error(msg) { print "bands file " bf ": " msg > "/dev/stderr"; bands_bad = 1; exit 2 }
 FILENAME == bf {
-  if (match($0, /^\[[A-Za-z0-9_]+\]/)) id = substr($0, 2, RLENGTH - 2)
-  else if ($1 == "min" && $2 == "=") lo[id] = $3 + 0
-  else if ($1 == "max" && $2 == "=") hi[id] = $3 + 0
-  else if ($1 == "below" && $2 == "=") lt[id] = $3 + 0
+  line = $0; sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line)
+  if (line == "" || line ~ /^#/) next
+  if (match(line, /^\[[A-Za-z0-9_-]+\]/)) {
+    if (substr(line, RLENGTH + 1) !~ /^[ \t]*(#.*)?$/) bands_error("unparsed line: " $0)
+    id = substr(line, 2, RLENGTH - 2)
+    if (id in ids) bands_error("table " id " twice")
+    ids[id] = 1; next
+  }
+  if (!match(line, /^[A-Za-z0-9_-]+[ \t]*=[ \t]*/)) bands_error("unparsed line: " $0)
+  val = substr(line, RLENGTH + 1); key = line; sub(/[ \t]*=.*/, "", key)
+  if (id == "") bands_error("key " key " outside a table")
+  if ((id, key) in seen) bands_error("key " id "." key " twice")
+  seen[id, key] = 1
+  if (key == "name") {
+    if (val !~ /^"([^"]|\\")*"[ \t]*(#.*)?$/) bands_error(id ".name is not a basic string")
+    next
+  }
+  if (key != "min" && key != "max" && key != "below") bands_error(id "." key " is not a band key")
+  sub(/[ \t]*#.*$/, "", val)
+  if (val !~ /^[-+]?(0|[1-9](_?[0-9])*)(\.[0-9](_?[0-9])*([eE][-+]?[0-9](_?[0-9])*)?|[eE][-+]?[0-9](_?[0-9])*)$/)
+    bands_error(id "." key " is not a finite float")
+  gsub(/_/, "", val)
+  if (key == "min") lo[id] = val + 0
+  else if (key == "max") hi[id] = val + 0
+  else lt[id] = val + 0
   next
 }
 function in_band(id, v) {
@@ -38,19 +62,19 @@ function after(s, label,   t, i) {
 }
 function row(id, name, bnd, value, ok) {
   if (bad[id]) ok = 0
-  printf "| %s | %s | %s | %s | %s |\n", id, name, bnd, value, ok ? "pass" : "miss"
+  printf "| %s | %s | %s | %s | %s |\n", id, name, bnd, value, (ok ? "pass" : "miss")
   if (!ok) miss++
   scored++
 }
 function void(id, name, bnd, why) {
-  printf "| %s | %s | %s | %s | void |\n", id, name, bnd, why == "" ? "not printed" : why; voids++
+  printf "| %s | %s | %s | %s | void |\n", id, name, bnd, (why == "" ? "not printed" : why); voids++
   scored++
 }
 # libtest on one thread prints the first output of a test after "test NAME ... " on its line
 { sub(/^test [^ ]+ \.\.\. /, "") }
 /^hard Brexit: GBR/        { nonfinite = 0; hard = num($4); bad["F1"] = nonfinite; has_hard = 1 }
 /^soft Brexit: GBR/        { nonfinite = 0; soft = num($4); bad["F2"] = nonfinite; has_soft = 1 }
-/^border x1\.1: JPN/       { nonfinite = 0; jpn = num($4); eu = num($8); bad["F3"] = nonfinite; has_x11 = 1 }
+/^border x1\.1: JPN/       { nonfinite = 0; jpn = num(after($0, "JPN")); eu = num(after($0, "EU27")); bad["F3"] = nonfinite; has_x11 = 1 }
 /^H2 distance \(diagnostic/ { nonfinite = 0; h2 = num($6); bad["G1"] = nonfinite; has_h2 = 1 }
 /^openness class group .*ratio/ { n_open++; nonfinite = 0; r = num($NF); if (nonfinite) bad["G2"] = 1; if (!in_band("G2", r)) open_out++
                              if (n_open == 1 || r < rmin) rmin = r; if (n_open == 1 || r > rmax) rmax = r }
@@ -64,6 +88,9 @@ function void(id, name, bnd, why) {
 /^base scorable x10:/      { x10_base = $4 ~ /^Ok/ }
 /^US-China 2018: USA/      { nonfinite = 0; w_usa = num($5); t = after($0, "border pass-through")
                              pass = t == "" ? "" : num(t); bad["USC"] = nonfinite; bad["usa"] = nonfinite; has_usa = 1 }
+# RFC 0532: welfare and its two components per unit of the case Harberger scale H
+/^US-China 2018 per H/     { nonfinite = 0; per_w = num(after($0, "welfare")); per_loss = num(after($0, "buyer loss"))
+                             per_rev = num(after($0, "revenue")); bad["per_h"] = nonfinite; has_per_h = 1 }
 /^US-China 2018 USA terms/ { terms = $0; nonfinite = 0; tot = num($NF); bad["tot"] = nonfinite; has_tot = 1 }
 /^PPML theta spread/       { nonfinite = 0; spread = num($4); bad["PPML"] = nonfinite; has_ppml = 1 }
 /^base scorable:/          { base = $0 }
@@ -71,7 +98,11 @@ function void(id, name, bnd, why) {
 /^stability radius:/       { radius = $0 }
 /^  tick length:/           { tick = substr($0, 3) }
 END {
-  split("F1 F2 F3 G1 G2 G3_wrong_sign G3_median G3_correlation x10_ticks x10_index x10_welfare_acr us_china_pass_through us_china_welfare theta_spread", need, " ")
+  if (bands_bad) exit 2
+  for (i in ids) if (!((i in lo) || (i in hi) || (i in lt))) {
+    print "bands file " bf ": " i " has no bound" > "/dev/stderr"; exit 2
+  }
+  split("F1 F2 F3 G1 G2 G3_wrong_sign G3_median G3_correlation x10_ticks x10_index x10_welfare_acr us_china_pass_through us_china_welfare us_china_buyer_loss us_china_revenue theta_spread short_run_elasticity long_over_short", need, " ")
   for (k in need) if (!((need[k] in lo) || (need[k] in hi) || (need[k] in lt))) {
     print "bands file " bf ": no band " need[k] > "/dev/stderr"; exit 2
   }
@@ -104,10 +135,13 @@ END {
   else if (!x10_base) void("x10", "Border x10", b, sprintf("%d ticks; base not stationary or not printed", x10_ticks))
   else row("x10", "Border x10", b, sprintf("%d ticks, index %.4f, welfare / ACR %.3f", x10_ticks, x10_index, x10_w),
            in_band("x10_ticks", x10_ticks) && in_band("x10_index", x10_index) && in_band("x10_welfare_acr", x10_w))
-  b = "pass-through " band("us_china_pass_through", 1, "") ", US welfare " band("us_china_welfare", 100, "%")
+  b = "pass-through " band("us_china_pass_through", 1, "") "; per H: US welfare " band("us_china_welfare", 1, "") \
+      ", buyer loss " band("us_china_buyer_loss", 1, "") ", revenue " band("us_china_revenue", 1, "")
   if (!has_usa || pass == "") void("USC", "US-China 2018", b)
-  else row("USC", "US-China 2018", b, sprintf("pass-through %.3f, US welfare %.4f%%", pass, 100 * w_usa),
-           in_band("us_china_pass_through", pass) && in_band("us_china_welfare", w_usa))
+  else if (!has_per_h) void("USC", "US-China 2018", b, sprintf("pass-through %.3f; per H not printed", pass))
+  else { bad["USC"] = bad["USC"] || bad["per_h"]
+         row("USC", "US-China 2018", b, sprintf("pass-through %.3f; per H: US welfare %.3f, buyer loss %.3f, revenue %.3f", pass, per_w, per_loss, per_rev),
+             in_band("us_china_pass_through", pass) && in_band("us_china_welfare", per_w) && in_band("us_china_buyer_loss", per_loss) && in_band("us_china_revenue", per_rev)) }
   b = band("theta_spread", 1, "")
   if (has_ppml) row("PPML", "PPML theta class spread", b, sprintf("%.3f", spread), in_band("theta_spread", spread))
   else void("PPML", "PPML theta class spread", b)

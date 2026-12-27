@@ -141,8 +141,8 @@ pub struct Workbench<W> {
     seed: Seed,
     build: Box<dyn Fn(Seed) -> Sim<W>>,
     apply: ApplyDue<W>,
-    /// Replay's events, run on every branch at their ticks before the branch's own edits of the
-    /// tick (RFC 0517).
+    /// Replay's events, run on every branch at their ticks before the scenario's `params` and the
+    /// branch's own edits of the tick (RFC 0517).
     replay: Vec<Edit>,
     store: ChunkStore,
     manifests: BTreeMap<(String, u32), Manifest>,
@@ -362,7 +362,15 @@ impl<W: State> Workbench<W> {
             },
         };
         let retention = self.retention(branch);
-        let log: Vec<Edit> = self.replay.iter().chain(&b.edits).cloned().collect();
+        // A root runs the scenario's `params` before its own edits, as `Scenario::edits_of` does.
+        let params = b.parent.is_none().then(|| self.scenario.param_edits());
+        let log: Vec<Edit> = self
+            .replay
+            .iter()
+            .cloned()
+            .chain(params.into_iter().flatten())
+            .chain(b.edits.iter().cloned())
+            .collect();
         while sim.tick() < tick {
             let t = sim.tick();
             if retention.keeps_snapshot(t) {

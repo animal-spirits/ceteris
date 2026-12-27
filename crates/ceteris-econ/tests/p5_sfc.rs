@@ -102,7 +102,7 @@ fn government(nc: usize) -> Government {
     Government::uniform(
         nc,
         fiscal,
-        [0.3, 0.2, 0.2, 0.2, 0.1, 0.05, 0.05],
+        [0.3, 0.2, 0.2, 0.2, 0.1, 0.05, 0.05, 0.0],
         capacity,
         0.004,
     )
@@ -118,13 +118,13 @@ fn full() -> EconWorld {
         regime: Regime::HardPeg {
             anchor: 2,
             fallback: RULE,
-            defence_premium: 0.0,
         },
         short_term_external_debt: 1.0,
     };
     let mut w = w
         .with_monetary(policy)
         .with_fiscal(government(nc))
+        .with_debt(&vec![5_000_000; nc])
         .with_currencies(vec![0, 0, 1, 2])
         .with_fx(1.0, 12.0)
         .with_reserves(3, i64::MAX);

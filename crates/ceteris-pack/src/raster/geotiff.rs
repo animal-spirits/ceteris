@@ -1,7 +1,8 @@
-//! Single-band Float32 GeoTIFF read by row windows, georeferenced as GDAL reads it: the affine
-//! transform from ModelTransformation or from ModelTiepoint and ModelPixelScale, nodata from the
-//! GDAL_NODATA tag. Chunks (tiles or strips) are uncompressed, LZW or deflate, without predictor
-//! or with the floating point predictor.
+//! Single-band GeoTIFF of Float32, Float64, Int16 or Byte samples read by row windows as Float32,
+//! georeferenced as GDAL reads it: the affine transform from ModelTransformation or from
+//! ModelTiepoint and ModelPixelScale, nodata from the GDAL_NODATA tag. Chunks (tiles or strips) are
+//! uncompressed, LZW or deflate, without predictor, with the floating point predictor or, for
+//! integers, with the horizontal one.
 
 use std::fs::File;
 use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
@@ -14,7 +15,10 @@ use tiff::tags::{ByteOrder, Tag};
 /// GTRasterTypeGeoKey, and its value for rasters whose tiepoints mark pixel centres.
 const RASTER_TYPE_KEY: u16 = 1025;
 const PIXEL_IS_POINT: u16 = 2;
+const UNSIGNED: u16 = 1;
+const SIGNED: u16 = 2;
 const IEEE_FLOAT: u16 = 3;
+const HORIZONTAL_PREDICTOR: u16 = 2;
 const FLOATING_POINT_PREDICTOR: u16 = 3;
 
 // The full 21,600 × 10,800 ETOPO band used by Elevation::open takes about 890 MiB.
@@ -27,6 +31,46 @@ enum Compression {
     Deflate,
 }
 
+/// How a band stores a value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Sample {
+    F32,
+    F64,
+    I16,
+    U8,
+}
+
+impl Sample {
+    fn bytes(self) -> usize {
+        match self {
+            Sample::F64 => 8,
+            Sample::F32 => 4,
+            Sample::I16 => 2,
+            Sample::U8 => 1,
+        }
+    }
+
+    /// The value of its bytes, most significant first.
+    fn value(self, b: &[u8]) -> f32 {
+        match self {
+            Sample::F32 => f32::from_be_bytes([b[0], b[1], b[2], b[3]]),
+            Sample::F64 => {
+                f64::from_be_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]) as f32
+            }
+            Sample::I16 => f32::from(i16::from_be_bytes([b[0], b[1]])),
+            Sample::U8 => f32::from(b[0]),
+        }
+    }
+}
+
+/// The predictor a chunk's rows were stored with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Predictor {
+    None,
+    Horizontal,
+    Float,
+}
+
 /// An open GeoTIFF; `transform` is `(a, b, c, d, e, f)` in rasterio's order, mapping
 /// (col, row) to `(a * col + b * row + c, d * col + e * row + f)`.
 pub struct Raster<R: Read + Seek> {
@@ -37,7 +81,8 @@ pub struct Raster<R: Read + Seek> {
     pub transform: [f64; 6],
     pub nodata: Option<f64>,
     compression: Compression,
-    float_predictor: bool,
+    sample: Sample,
+    predictor: Predictor,
     little_endian: bool,
     chunk_width: usize,
     chunk_height: usize,
@@ -72,12 +117,22 @@ impl<R: Read + Seek> Raster<R> {
             number(&mut decoder, Tag::BitsPerSample, 1)?,
             number(&mut decoder, Tag::SampleFormat, 1)?,
         );
-        if format != (1, 32, IEEE_FLOAT) {
-            return Err(format!("{origin}: not a single-band Float32 raster"));
-        }
-        let float_predictor = match number(&mut decoder, Tag::Predictor, 1)? {
-            1 => false,
-            FLOATING_POINT_PREDICTOR => true,
+        let sample = match format {
+            (1, 32, IEEE_FLOAT) => Sample::F32,
+            (1, 64, IEEE_FLOAT) => Sample::F64,
+            (1, 16, SIGNED) => Sample::I16,
+            (1, 8, UNSIGNED) => Sample::U8,
+            _ => {
+                return Err(format!(
+                    "{origin}: not a single-band Float32, Float64, Int16 or Byte raster"
+                ));
+            }
+        };
+        let float = matches!(sample, Sample::F32 | Sample::F64);
+        let predictor = match number(&mut decoder, Tag::Predictor, 1)? {
+            1 => Predictor::None,
+            FLOATING_POINT_PREDICTOR if float => Predictor::Float,
+            HORIZONTAL_PREDICTOR if !float => Predictor::Horizontal,
             p => return Err(format!("{origin}: predictor {p} is not supported")),
         };
         let compression = match number(&mut decoder, Tag::Compression, 1)? {
@@ -121,7 +176,8 @@ impl<R: Read + Seek> Raster<R> {
             transform,
             nodata,
             compression,
-            float_predictor,
+            sample,
+            predictor,
             little_endian,
             chunk_width: if tiled {
                 chunk_width as usize
@@ -194,7 +250,7 @@ impl<R: Read + Seek> Raster<R> {
         let fail = |e: &dyn std::fmt::Display| format!("{} chunk {index}: {e}", self.origin);
         let row_bytes = self
             .chunk_width
-            .checked_mul(4)
+            .checked_mul(self.sample.bytes())
             .ok_or_else(|| fail(&"chunk row byte count overflow"))?;
         let expected = rows
             .checked_mul(row_bytes)
@@ -221,24 +277,22 @@ impl<R: Read + Seek> Raster<R> {
             .and_then(|_| reader.read_exact(&mut encoded))
             .map_err(|e| fail(&e))?;
         let mut bytes = decode(self.compression, encoded, expected).map_err(|e| fail(&e))?;
-        if self.float_predictor {
+        let (sample, size) = (self.sample, self.sample.bytes());
+        if self.predictor == Predictor::Float {
             return Ok(bytes
                 .chunks_exact_mut(row_bytes)
-                .flat_map(undo_float_predictor)
+                .flat_map(|row| undo_float_predictor(row, sample))
                 .collect());
         }
-        Ok(bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|&b| {
-                if self.little_endian {
-                    f32::from_le_bytes(b)
-                } else {
-                    f32::from_be_bytes(b)
-                }
-            })
-            .collect())
+        if self.little_endian {
+            bytes.chunks_exact_mut(size).for_each(<[u8]>::reverse);
+        }
+        if self.predictor == Predictor::Horizontal {
+            bytes
+                .chunks_exact_mut(row_bytes)
+                .for_each(|row| undo_horizontal_predictor(row, size));
+        }
+        Ok(bytes.chunks_exact(size).map(|b| sample.value(b)).collect())
     }
 }
 
@@ -291,16 +345,38 @@ fn decode(
     Ok(bytes)
 }
 
-/// The float32 values of one row stored with the floating point predictor (Adobe Photoshop TIFF
+/// Undoes the horizontal predictor on one row of big-endian integers of one or two bytes: each was
+/// stored as its difference from the one before, wrapping.
+fn undo_horizontal_predictor(row: &mut [u8], size: usize) {
+    let mut sum = 0i16;
+    for b in row.chunks_exact_mut(size) {
+        if let [high, low] = b {
+            sum = sum.wrapping_add(i16::from_be_bytes([*high, *low]));
+            [*high, *low] = sum.to_be_bytes();
+        } else {
+            sum = i16::from((sum as u8).wrapping_add(b[0]));
+            b[0] = sum as u8;
+        }
+    }
+}
+
+/// The values of one row stored with the floating point predictor (Adobe Photoshop TIFF
 /// Technical Note 3): the bytes are differenced across the row, after the values' bytes were
 /// regrouped most significant first, whatever the file's byte order.
-fn undo_float_predictor(row: &mut [u8]) -> Vec<f32> {
+fn undo_float_predictor(row: &mut [u8], sample: Sample) -> Vec<f32> {
     for i in 1..row.len() {
         row[i] = row[i].wrapping_add(row[i - 1]);
     }
-    let n = row.len() / 4;
+    let size = sample.bytes();
+    let n = row.len() / size;
+    let mut b = [0; 8];
     (0..n)
-        .map(|i| f32::from_be_bytes([row[i], row[n + i], row[2 * n + i], row[3 * n + i]]))
+        .map(|i| {
+            for (k, x) in b[..size].iter_mut().enumerate() {
+                *x = row[k * n + i];
+            }
+            sample.value(&b)
+        })
         .collect()
 }
 
@@ -389,6 +465,50 @@ mod tests {
         assert!(r.window(5, 0).unwrap().is_empty());
         assert!(r.window(4, 2).is_err());
         assert!(r.window(usize::MAX, 1).unwrap_err().contains("overflows"));
+    }
+
+    /// Every sample type the reader takes, with the predictors libtiff writes them with.
+    #[test]
+    fn doubles_and_integers_read_as_float32() {
+        use tiff::encoder::colortype::{ColorType, Gray8, Gray64Float, GrayI16};
+        use tiff::encoder::{Compression, TiffValue};
+        use tiff::tags::Predictor;
+
+        fn read<C: ColorType>(values: &[C::Inner], predictor: Predictor) -> Vec<f32>
+        where
+            [C::Inner]: TiffValue,
+        {
+            let mut bytes = Cursor::new(Vec::new());
+            let mut tiff = TiffEncoder::new(&mut bytes)
+                .unwrap()
+                .with_compression(Compression::Uncompressed)
+                .with_predictor(predictor);
+            let mut image = tiff.new_image::<C>(3, 4).unwrap();
+            image.rows_per_strip(2).unwrap();
+            let dir = image.encoder();
+            dir.write_tag(Tag::ModelPixelScaleTag, &[1.0f64, 1.0, 0.0][..])
+                .unwrap();
+            dir.write_tag(Tag::ModelTiepointTag, &[0.0f64; 6][..])
+                .unwrap();
+            image.write_data(values).unwrap();
+            let mut r = from_bytes(bytes.into_inner(), "t.tif").unwrap();
+            r.window(1, 3).unwrap()
+        }
+
+        let doubles: Vec<f64> = (0..12).map(|v| f64::from(v) * 0.1 - 200.0).collect();
+        let want: Vec<f32> = doubles[3..].iter().map(|&v| v as f32).collect();
+        assert_eq!(read::<Gray64Float>(&doubles, Predictor::None), want);
+        // class codes with nodata, and steps past the byte and the sign
+        let codes: Vec<i16> = vec![10, 30, -200, 11, 21, 30, 32767, -32768, 255, 256, -1, 23];
+        let want: Vec<f32> = codes[3..].iter().map(|&v| f32::from(v)).collect();
+        for p in [Predictor::None, Predictor::Horizontal] {
+            assert_eq!(read::<GrayI16>(&codes, p), want, "{p:?}");
+        }
+        let bytes: Vec<u8> = vec![0, 255, 1, 128, 127, 30, 0, 0, 255, 7, 6, 5];
+        let want: Vec<f32> = bytes[3..].iter().map(|&v| f32::from(v)).collect();
+        for p in [Predictor::None, Predictor::Horizontal] {
+            assert_eq!(read::<Gray8>(&bytes, p), want, "{p:?}");
+        }
     }
 
     #[test]

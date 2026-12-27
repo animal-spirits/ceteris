@@ -2,6 +2,7 @@
 //! readers of the econ sources.
 
 pub mod build;
+pub mod cache;
 pub mod compare;
 pub mod credits;
 pub mod econ;

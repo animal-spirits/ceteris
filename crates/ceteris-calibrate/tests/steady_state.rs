@@ -21,9 +21,10 @@ use ceteris_calibrate::{block, border, elasticity};
 use ceteris_core::entity::{EntityId, Kind};
 use ceteris_core::rng::Seed;
 use ceteris_core::schedule::SystemId;
+use ceteris_econ_io::PackInputs;
 use ceteris_pack::compare::{self, Tolerance};
 use ceteris_reference::demand;
-use ceteris_reference::io::{self, Inputs, Mat, Trends};
+use ceteris_reference::io::{self, Inputs, Mat};
 use ceteris_reference::model::{self, Factors, Model, max_abs};
 use ceteris_trade::TradeParams;
 
@@ -268,31 +269,17 @@ fn aggregate_data_state_shares_match_omega() {
     }
 }
 
-/// ADR 0106: the passes reach the same fixed point from eight starts, every traded buyer price
-/// of the data state times a factor uniform in [0.5, 1.5] (Philox seeds 0 to 7, one stream per
-/// province). A failure means several steady states, not a flake.
-/// ADR 0243: every trend zero is ADR 0089's steady state. The trends are explicit zeros here,
-/// so the run goes through the trend path, not the default.
+/// ADR 1012: the calibration is the steady state of 2000; growth rates are the path solver's.
 #[test]
-fn zero_trends_equal_the_steady_state_calibration() {
-    let w = &worlds()[0];
-    let mut inp = w.inp.clone();
-    inp.trends = Trends::zero(inp.u_star.len());
-    let s = steady::calibrate(&inp, &inp.u_star.clone(), &mut quiet()).unwrap();
-    assert_eq!(s.price.data, w.s.price.data);
-    assert_eq!(s.consumer.data, w.s.consumer.data);
-    assert_eq!(s.output, w.s.output);
-    assert_eq!(s.value, w.s.value);
-    assert_eq!(s.w0, w.s.w0);
-}
-
-#[test]
-fn nonzero_trends_are_refused_until_stage_5_carries_them() {
+fn nonzero_trends_are_refused() {
     let mut inp = worlds()[0].inp.clone();
     inp.trends.n[0] = 1e-3;
     assert!(steady::calibrate(&inp, &inp.u_star.clone(), &mut quiet()).is_err());
 }
 
+/// ADR 0106: the passes reach the same fixed point from eight starts, every traded buyer price
+/// of the data state times a factor uniform in [0.5, 1.5] (Philox seeds 0 to 7, one stream per
+/// province). A failure means several steady states, not a flake.
 #[test]
 fn calibration_unique_from_eight_starts() {
     let inp = io::load(fixture()).unwrap();
@@ -1124,7 +1111,7 @@ fn calibration_tables_have_the_documented_layout() {
     .into_iter()
     .map(str::to_owned)
     .chain(
-        ceteris_econ::block_tables::TABLES
+        ceteris_econ_io::block_tables::TABLES
             .iter()
             .map(|t| format!("{t}.arrow")),
     ) {
@@ -1172,7 +1159,7 @@ fn block_map_round_trips_through_the_tables() {
     let tmp = tempfile::tempdir().unwrap();
     let provinces: Vec<usize> = (0..w.inp.n_provinces()).collect();
     write::write(tmp.path(), &w.inp, &w.s, &provinces).unwrap();
-    let maps = ceteris_econ::block_tables::decode(|name| {
+    let maps = ceteris_econ_io::block_tables::decode(|name| {
         ceteris_geo::pack::read_table(&tmp.path().join(format!("{name}.arrow")))
     })
     .unwrap();
@@ -1198,6 +1185,7 @@ fn read_reference_round_trips_the_fixture_tables() {
     assert_eq!(got.ent_va0, want.ent_va0);
     assert_eq!(got.ent_l0, want.ent_l0);
     assert_eq!(got.w0, want.w0);
+    assert_eq!(got.nonemployment, want.nonemployment);
     assert_eq!(got.u_star, want.u_star);
     assert_eq!(got.calibrated_coef, want.calibrated_coef);
     assert_eq!(got.calibrated_a_va, want.calibrated_a_va);
@@ -1956,11 +1944,13 @@ fn anchored_block_expectation_follows_the_whole_step() {
     assert!(stored > 0, "no stored cell");
 }
 
-/// #1375: with good 0's psi at 120 the fixture's default mode has a block with no stable
-/// kappa_m, and the error names what holds it out (`block::nominal_limits`): its radius at
-/// kappa_m 0, with the expectation gain 0 and with kappa_b 0.
+/// #1375, RFC 0531: with good 0's psi at 120 the fixture's default mode had a block with no
+/// stable kappa_m while a_o alone took the scale (radius outside the region at kappa_m 0, with
+/// the expectation gain 0 and with kappa_b 0). Scaled jointly, the anchored map stays inside
+/// (radius 1.0002 to 1.0015 below scale 0.1, the study of 2026-12-18), so the fixture calibrates
+/// at psi 120, and the joint scan caps a_o and kappa_b in the blocks that need it.
 #[test]
-fn psi_120_stops_the_fixture_and_names_the_mode() {
+fn psi_120_calibrates_under_the_joint_scale() {
     let on = TradeParams::default().with_storage();
     let mut inp = io::load(fixture()).unwrap();
     inp.storage_loss = on.storage_loss.to_vec();
@@ -1973,28 +1963,15 @@ fn psi_120_stops_the_fixture_and_names_the_mode() {
         gain: on.storage_gain,
         re: None,
     };
-    let err = steady::calibrate(&inp, &inp.u_star.clone(), &mut quiet())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        err.contains("the anchored nominal block of cell 0 is unstable at every gain scale"),
-        "{err}"
+    let s = steady::calibrate(&inp, &inp.u_star.clone(), &mut quiet()).unwrap();
+    let finite = |m: &Mat| m.data.iter().filter(|x| x.is_finite()).count();
+    let (own, good, nominal) = (
+        finite(&s.anchored_block_limit[0]),
+        finite(&s.good_block_limit[0]),
+        finite(&s.nominal_block_limit[0]),
     );
-    let radius = |label: &str| -> f64 {
-        let rest = err.split(label).nth(1).expect(label);
-        rest.split(',').next().unwrap().trim().parse().expect(label)
-    };
-    let (base, still, flat) = (
-        radius("radius at kappa_m 0 "),
-        radius("with g_s 0 "),
-        radius("with kappa_b 0 "),
-    );
-    eprintln!("kappa_m 0: {base}, g_s 0: {still}, kappa_b 0: {flat}");
-    let limit = 1.0 + ceteris_econ::block::TOLERANCE;
-    // outside with no anchor gain, and no nearer with the good-level gain off too: the storage
-    // loop's own momentum holds it out, which every expectation rule keeps (RFC 0495)
-    assert!(base > limit && flat > limit, "{err}");
-    assert!(still < base, "{err}");
+    eprintln!("finite limits, default mode: a_o {own}, kappa_b {good}, kappa_m {nominal}");
+    assert!(own > 0 && good > 0, "a_o {own}, kappa_b {good}");
 }
 
 /// ADR 0267: the measured radius against the Gelfand limit of the map's matrix, ||M^k||^(1/k)

@@ -368,7 +368,9 @@ dependencies = [
  "arrow-schema",
  "ceteris-core",
  "ceteris-econ",
+ "ceteris-econ-io",
  "ceteris-geo",
+ "ceteris-numerics",
  "ceteris-pack",
  "ceteris-reference",
  "ceteris-run",
@@ -393,16 +395,36 @@ dependencies = [
  "arrow-schema",
  "arrow-select",
  "ceteris-calibrate",
+ "ceteris-compare",
  "ceteris-core",
  "ceteris-econ",
+ "ceteris-econ-io",
  "ceteris-geo",
+ "ceteris-inference",
  "ceteris-pack",
  "ceteris-reference",
  "ceteris-run",
+ "ceteris-score",
  "ceteris-trade",
  "mimalloc",
  "serde_json",
  "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "ceteris-compare"
+version = "0.0.1"
+dependencies = [
+ "ceteris-calibrate",
+ "ceteris-core",
+ "ceteris-econ",
+ "ceteris-econ-io",
+ "ceteris-geo",
+ "ceteris-reference",
+ "ceteris-run",
+ "ceteris-trade",
+ "libm",
  "tempfile",
 ]
 
@@ -423,17 +445,33 @@ dependencies = [
 name = "ceteris-econ"
 version = "0.0.1"
 dependencies = [
- "arrow-array",
- "arrow-ipc",
- "arrow-schema",
  "ceteris-core",
+ "ceteris-econ-io",
  "ceteris-geo",
+ "ceteris-numerics",
  "ceteris-run",
  "ceteris-trade",
  "criterion",
  "libm",
  "mimalloc",
  "proptest",
+ "rayon",
+ "tempfile",
+]
+
+[[package]]
+name = "ceteris-econ-io"
+version = "0.0.1"
+dependencies = [
+ "arrow-array",
+ "arrow-ipc",
+ "arrow-schema",
+ "ceteris-core",
+ "ceteris-econ",
+ "ceteris-geo",
+ "ceteris-run",
+ "ceteris-trade",
+ "libm",
  "rayon",
  "tempfile",
 ]
@@ -470,12 +508,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "ceteris-inference"
+version = "0.0.1"
+dependencies = [
+ "ceteris-calibrate",
+ "ceteris-core",
+ "ceteris-econ",
+ "ceteris-econ-io",
+ "ceteris-geo",
+ "ceteris-numerics",
+ "ceteris-pack",
+ "ceteris-run",
+ "ceteris-trade",
+ "libm",
+ "rayon",
+ "sha2",
+ "statrs",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "ceteris-notices"
 version = "0.0.1"
 dependencies = [
  "serde_json",
  "tempfile",
 ]
+
+[[package]]
+name = "ceteris-numerics"
+version = "0.0.1"
 
 [[package]]
 name = "ceteris-pack"
@@ -487,7 +550,10 @@ dependencies = [
  "arrow-schema",
  "arrow-select",
  "calamine",
+ "ceteris-core",
+ "ceteris-geo",
  "ceteris-geos-coverage",
+ "ceteris-numerics",
  "ceteris-run",
  "csv",
  "directories",
@@ -531,10 +597,11 @@ dependencies = [
  "arrow-cast",
  "arrow-ipc",
  "arrow-schema",
+ "ceteris-numerics",
+ "libm",
  "proptest",
  "rayon",
  "serde_json",
- "statrs",
 ]
 
 [[package]]
@@ -570,8 +637,10 @@ version = "0.0.1"
 dependencies = [
  "arrow-array",
  "arrow-ipc",
+ "ceteris-core",
  "ceteris-pack",
  "libm",
+ "statrs",
  "tempfile",
  "toml",
 ]

@@ -105,6 +105,26 @@ closed_source_only = true
         assert!(!open.contains("Keep them"));
     }
 
+    /// RFC 0568 D2: FAOSTAT and the New York Fed's estimates are credited as their terms ask and
+    /// are not among the sources to keep for one's own use.
+    #[test]
+    fn the_registered_faostat_and_new_york_fed_credits_travel_with_an_export() {
+        let used = ids(&["faostat", "geoboundaries", "ny-fed-hlw"]);
+        let t = text(SOURCES_TOML, &used).unwrap();
+        let (_, kept) = t.split_once("Keep them for your own use:\n").unwrap();
+        let (kept, credits) = kept.split_once("\nSources\n").unwrap();
+        assert!(kept.starts_with("  geoBoundaries gbOpen"), "{kept}");
+        assert_eq!(kept.lines().count(), 1, "{kept}");
+        for line in [
+            "Licence: CC-BY-4.0. Changed:",
+            "(c) 2026 Federal Reserve Bank of New York. Content from the New York Fed subject to \
+             the Terms of Use at newyorkfed.org.",
+            "Available under the same Terms of Use.",
+        ] {
+            assert!(credits.contains(line), "{line}");
+        }
+    }
+
     #[test]
     fn a_source_missing_from_the_register_is_refused() {
         assert!(text(TOML, &ids(&["x"])).unwrap_err().contains('x'));

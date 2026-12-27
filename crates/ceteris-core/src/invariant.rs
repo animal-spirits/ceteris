@@ -29,3 +29,15 @@ impl fmt::Display for Violation {
 }
 
 impl std::error::Error for Violation {}
+
+/// A value that left its exact range: a payment beyond the ledger's `i64`, a tally or balance
+/// past its width, a non-finite amount. [`overflow`] raises it as a panic payload, which unwinds
+/// to `Sim::step`, and the step returns it as a [`Violation`] of kind `overflow` (ADR 0214), so
+/// the run halts with a repro bundle where it used to abort. Every other panic stays one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Overflow(pub String);
+
+/// Halts the tick with an [`Overflow`].
+pub fn overflow(detail: String) -> ! {
+    std::panic::panic_any(Overflow(detail))
+}

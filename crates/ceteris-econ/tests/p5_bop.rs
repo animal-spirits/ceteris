@@ -14,6 +14,7 @@ use ceteris_econ::params::Transfers;
 use ceteris_econ::systems::{self, SEED};
 use ceteris_econ::world::TRADE;
 use ceteris_econ::{EconParams, EconWorld};
+use ceteris_econ_io::EquilibriumFile;
 use ceteris_trade::TradeParams;
 use ceteris_trade::goods::p2::N as N_GOODS;
 use proptest::prelude::*;

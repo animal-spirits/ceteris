@@ -33,10 +33,14 @@ pub fn out_for(root: &Path, year: i64) -> PathBuf {
     root.join("data/packs").join(year.to_string())
 }
 
+/// The origin year of `pack.toml` under `root`, which a build without `--year` uses.
+pub fn configured_year(root: &Path) -> Result<i64, String> {
+    origin_year(&read_table(&root.join(CONFIG_DIR).join("pack.toml"))?)
+}
+
 /// Where a build writes by default: [`out_for`] the year of `pack.toml`.
 pub fn default_out(root: &Path) -> Result<PathBuf, String> {
-    let config = read_table(&root.join(CONFIG_DIR).join("pack.toml"))?;
-    Ok(out_for(root, origin_year(&config)?))
+    Ok(out_for(root, configured_year(root)?))
 }
 
 /// An H3 resolution of `pack.toml`.
@@ -98,7 +102,7 @@ pub fn colour_countries(
 }
 
 /// Country names: admin-0 ADMIN by ADM0_A3 (a later row overriding an earlier one), then `extra`
-/// (the 2000 short names `borders_2000.toml` gives, overriding ADMIN). None where admin-0 leaves
+/// (the origin's short names `borders_Y.toml` gives, overriding ADMIN). None where admin-0 leaves
 /// ADMIN blank.
 pub fn country_names(
     admin0: &Path,
@@ -232,6 +236,7 @@ mod full {
         Sampled, cell_columns, colour_countries, country_names, origin_year, resolution, round_int,
         sample, sample_counties, terrain_class,
     };
+    use crate::cache::Cache;
     use crate::econ::build::BuildReport;
     use crate::geo::counties::Clipped;
     use crate::geo::overlay::{to_geo, to_multipolygon};
@@ -357,7 +362,7 @@ mod full {
 
     fn world(
         root: &Path,
-        cache: &Path,
+        cache: &crate::cache::Cache,
         config: &toml::Table,
         centres: &Centres,
     ) -> Result<World, String> {
@@ -370,8 +375,8 @@ mod full {
             .collect();
 
         let year = origin_year(config)?;
-        let units = counties::load(root)?;
-        let provs = provinces::build(&cache.join(ADMIN1), &cache.join(ADMIN0), year)?;
+        let units = counties::load(root, cache)?;
+        let provs = provinces::build(&cache.open(ADMIN1)?, &cache.open(ADMIN0)?, year)?;
         let n = provs.len();
         // Counties: each in the province it overlaps most, clipped to it (ADR 0009).
         let clipped = counties::clip(&units, &provs)?;
@@ -382,7 +387,7 @@ mod full {
             .collect::<Result<Vec<_>, _>>()?;
         let canchor: Vec<(f64, f64)> = cty.iter().map(|c| (c.lon, c.lat)).collect();
         let cty_area: Vec<f64> = cgeoms.iter().map(sphere::area_km2).collect();
-        let z = Elevation::open(&cache.join(ETOPO))?;
+        let z = Elevation::open(&cache.open(ETOPO)?)?;
         let cs = sample_counties(&cgeoms, &canchor, resolution(config, "county_res")?, &z)?;
         let pgeoms: Vec<MultiPolygon> = provs.iter().map(|p| provinces::parts(&p.geom)).collect();
         let panchor: Vec<(f64, f64)> = provs.iter().map(|p| (p.lon, p.lat)).collect();
@@ -394,7 +399,7 @@ mod full {
             SAMPLE_DEPTH,
         )?;
         drop(z);
-        let res = resources::counts(&cache.join(resources::MRDS), &pgeoms)?;
+        let res = resources::counts(&cache.open(resources::MRDS)?, &pgeoms)?;
         let t = transport::build(
             &provs,
             &ps.means.tri_m,
@@ -435,7 +440,7 @@ mod full {
             }
         }
         let colour = colour_countries(&codes, &borders)?;
-        let names = country_names(&cache.join(ADMIN0), &provinces::borders(year)?.names)?;
+        let names = country_names(&cache.open(ADMIN0)?, &provinces::borders(year)?.names)?;
         let name_or_code = |c: &str| name_of(&names, c).map(str::to_owned);
         let mut sovereign: BTreeMap<&str, &str> = BTreeMap::new();
         for p in &provs {
@@ -742,8 +747,11 @@ mod full {
             fetch::fetch(e, &cache).map_err(|e| e.to_string())?;
         }
         fetch::verify_cached(&entries, &cache)?;
-        // a missing or different headship file stops the build before it writes anything
-        crate::read::dyb::verified(&entries, &cache)?;
+        let cache = Cache::new(cache, &entries);
+        // a missing or different headship file stops the build before it writes anything; the
+        // check opens it apart from the build's record, so the world's lineage leaves it out and
+        // the econ stage records it when it reads it
+        crate::read::dyb::verified(&entries, &Cache::new(cache.dir(), &entries))?;
         // pack.toml is read once: the build and the manifest it publishes use the same text, and
         // a bad year stops the build before it writes anything
         let config_path = root.join(CONFIG_DIR).join("pack.toml");
@@ -765,6 +773,7 @@ mod full {
         // existing pack as it was (ADR 0811)
         econ::monetary::parse(&dated_config(&root, econ::monetary::RULES, year)?)?;
         let w = world(&root, &cache, &config, &Centres::H3o)?;
+        let world_sources = cache.sources_opened();
 
         std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
         let web = out.join("web");
@@ -779,25 +788,49 @@ mod full {
         let written = write_web(&web, &w)?;
         pack.tables.extend(written.tables.clone());
         write_attributes(&mut pack, &w)?;
+        let geo_tables: BTreeSet<&str> = pack
+            .tables
+            .keys()
+            .map(String::as_str)
+            .filter(|n| n.ends_with(".arrow"))
+            .collect();
+        if geo_tables != crate::table::GEO_TABLES.into_iter().collect() {
+            return Err(format!("the geography build wrote {geo_tables:?}"));
+        }
 
         let report = econ::build::build_at(out, out, &cache, year)?;
         for line in &report.summary {
             eprintln!("{line}");
         }
         let econ_tables: BTreeSet<&str> = report.tables.iter().map(|(n, _)| n.as_str()).collect();
-        if econ_tables != econ::build::TABLES.into_iter().collect() {
+        let required = econ::build::TABLES.iter().all(|t| econ_tables.contains(t));
+        if !required || !econ_tables.iter().all(|t| econ::build::is_table(t)) {
             return Err(format!("the econ build wrote {econ_tables:?}"));
         }
         pack.tables
             .extend(report.tables.iter().map(|(name, d)| (name.clone(), hex(d))));
 
         let stats = stats(&w, &written, &report)?;
-        let lineage = lineage(pack.tables.keys(), &econ_sources(&entries))?;
+        let opened = cache.opened();
+        let lineage = lineage(
+            pack.tables.keys(),
+            &world_sources,
+            &report.lineage,
+            &econ_sources(&opened),
+        )?;
+        let extra = crate::manifest::Extra {
+            tools: crate::manifest::tools(
+                Some(&web::tiles::version()?),
+                crate::manifest::linked_geos().as_deref(),
+            ),
+            imputation: crate::manifest::imputation(out, pack.tables.keys())?,
+        };
         let text = manifest(
             &config_text,
-            &entries,
+            &opened,
             &pack.tables,
             &lineage,
+            extra,
             stats.clone(),
         )?
         .pretty()

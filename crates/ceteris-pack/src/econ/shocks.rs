@@ -5,7 +5,7 @@
 //! origin (1999 for 2000), one row per good
 //! with the series it measures.
 
-use std::path::Path;
+use crate::cache::Cache;
 use std::sync::Arc;
 
 use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array, UInt32Array};
@@ -166,10 +166,10 @@ fn weighted(parts: &[(f64, Vec<f64>)]) -> Vec<f64> {
 
 /// Good 5's world metal production at the unit values of the origin `year` (a Laspeyres quantity
 /// index in dollars): each metal's tons times its unit value that year.
-fn metals(cache: &Path, year: i64) -> Result<Vec<f64>, String> {
+fn metals(cache: &Cache, year: i64) -> Result<Vec<f64>, String> {
     let mut parts = Vec::new();
     for (metal, file, sheet) in DS140 {
-        let c = ds140::read(&cache.join(file), sheet)?;
+        let c = ds140::read(&cache.open(file)?, sheet)?;
         let price = *c
             .unit_value
             .get(&year)
@@ -182,10 +182,10 @@ fn metals(cache: &Path, year: i64) -> Result<Vec<f64>, String> {
 
 /// Good 0's world production in kcal, on the window ending in `last` and on the literature
 /// check's sample.
-fn calories(cache: &Path, last: i64) -> Result<(Vec<f64>, Vec<f64>), String> {
+fn calories(cache: &Cache, last: i64) -> Result<(Vec<f64>, Vec<f64>), String> {
     let items: Vec<&str> = CROPS.iter().map(|(_, item, _)| *item).collect();
     let crops = faostat::series(
-        &cache.join(faostat::QCL),
+        &cache.open(faostat::QCL)?,
         faostat::WORLD,
         &items,
         faostat::PRODUCTION,
@@ -208,10 +208,10 @@ fn calories(cache: &Path, last: i64) -> Result<(Vec<f64>, Vec<f64>), String> {
 
 /// The shocks of goods 0, 1, 2 and 5 from the sources in `cache` for the origin `year`, and
 /// agriculture's check.
-pub fn shocks(cache: &Path, year: i64) -> Result<Measured, String> {
+pub fn shocks(cache: &Cache, year: i64) -> Result<Measured, String> {
     let last = last(year);
     let (food, food_check) = calories(cache, last)?;
-    let fuels = eia::world_production(&cache.join(INTL))?;
+    let fuels = eia::world_production(&cache.open(INTL)?)?;
     let fuel = |f: Fuel| -> Result<Vec<f64>, String> {
         let s = fuels
             .get(&f)

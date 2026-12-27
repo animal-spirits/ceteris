@@ -143,8 +143,8 @@ slope, which is what the cap is.
 ```
 cp -R tests/fixtures/pack-ci PACK
 cargo run --release --bin ceteris -- calibrate --pack PACK --out CAL --no-epsilon-fit && cp CAL/* PACK/
-CETERIS_PACK=PACK KAPPA2=0 cargo run --release -p ceteris-calibrate --example identification -- growth 32 > growth.txt
+CETERIS_PACK=PACK KAPPA2=0 cargo run --release -p ceteris-inference --example identification -- growth 32 > growth.txt
 cargo run --release -p ceteris-calibrate --example block_region -- PACK growth.txt
 cargo run --release -p ceteris-calibrate --example block_region -- PACK kappa_w
-CETERIS_PACK=PACK cargo run --release -p ceteris-calibrate --example identification -- probe X1 ... X8
+CETERIS_PACK=PACK cargo run --release -p ceteris-inference --example identification -- probe X1 ... X8
 ```

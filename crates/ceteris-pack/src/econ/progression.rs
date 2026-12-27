@@ -12,7 +12,7 @@ use arrow_array::{ArrayRef, Float64Array, UInt8Array, UInt32Array};
 
 use super::mortality::{self, CountryMortality};
 use crate::read::people::{COHORT_EDU, CohortCells};
-use crate::read::wpp::{BANDS, Table};
+use crate::read::wpp::BANDS;
 
 pub const TABLE: &str = "econ_progression.arrow";
 /// The start band of the entry split, 10-14.
@@ -54,15 +54,16 @@ pub fn at_or_above(levels: &Levels) -> Option<Levels> {
     Some(out)
 }
 
-/// Five-year survival by education of one sex under `row`'s Brass tables (ADR 0718), band a
-/// into a + 1 as the ratio of their person-years, each the trapezoid of its edges.
+/// Five-year survival by education of sex `s` under `row`'s Brass tables (its own standard,
+/// ADRs 0895, 0896), band a into a + 1 as the ratio of their person-years, each the trapezoid
+/// of its edges.
 ///
 /// Estimate: ADR 0720 names the tables of 2000, so 2000 survival stands for 1995 to 2000, and
 /// the person-years rule is the one the tables' e15 uses.
-pub fn survival(row: &CountryMortality, standard: &Table) -> Survival {
+pub fn survival(row: &CountryMortality, s: usize) -> Survival {
     let l = row
         .alpha_edu
-        .map(|alpha| mortality::survivors(alpha, row.fit.beta, standard));
+        .map(|alpha| mortality::survivors(alpha, row.beta, &row.standard[s]));
     std::array::from_fn(|i| {
         let a = FIRST + i;
         std::array::from_fn(|e| (l[e][a + 1] + l[e][a + 2]) / (l[e][a] + l[e][a + 1]))

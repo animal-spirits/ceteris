@@ -40,6 +40,11 @@ pub fn set_tick(tick: u32) {
     TICK.store(tick, Ordering::Relaxed);
 }
 
+/// The tick the run last started, for a halt recorded outside the tick loop (a panic, ADR 0214).
+pub fn tick() -> u32 {
+    TICK.load(Ordering::Relaxed)
+}
+
 /// Every span recorded so far, in completion order, leaving none.
 pub fn take() -> Vec<Span> {
     std::mem::take(&mut *SPANS.lock().expect("timing lock"))

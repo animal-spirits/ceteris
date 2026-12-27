@@ -27,6 +27,7 @@ Each phase starts only when the previous gate passes; the highlighted workbench 
    - **App shell** (ADR 0207): ADR 0088 stages 1 and 2, the wgpu map at parity with P1 and a Slint panel host. Accept: ADR 0088's exit criteria.
 4. **P3 Counterfactual workbench.** Branches, interventions (all types in 14.2), common random numbers, ensembles of lone members run one after another (ADR 0662; lanes stay a tested API, ADRs 0024, 0288), difference maps, fan charts, CLI and scenario files with Arrow exports (ADR 0113), the replay loader (ADR 0241). Ensemble members differ by draws of the uncertain parameters from their register priors, shared with the baseline under common random numbers (ADR 0322). P3 ships the workbench views the gate needs; the rest of the lab UI is a track that follows the gate (ADR 0323).
    - Accept: null intervention reproduces parent; relabelling the start year leaves the golden hash unchanged (ADR 0241); a tariff intervention yields paired effects with tighter intervals under CRN than with independent seeds.
+   - Gate decision (owner, 25 Dec 2026): passed, with two known limits, one cleared on 26 Dec 2026 (`tests/perf/p3-gate.md`).
 5. **P4 Population.** Demography with Brass mortality and fertility, education, occupational mobility, migration with dynamic discrete choice, and the detrended calibration that replaces the steady state once population grows. Culture and religion stay at their 2000 shares until P6 (ADR 0207).
    - Accept: fertility, mortality and urbanization within the tolerances of ADR 0335 against UN data for 2000-2010, WPP 2024 and WUP 2025's degree of urbanisation (cities plus towns and semi-dense areas, the national-definition share reported; ADRs 0610, 0611) (total fertility rate within 0.3 births per woman and life expectancy at birth within 1.5 years for 90% of population-weighted countries, urbanization share within 3 percentage points, total population within 3% in 2010); population conservation holds.
 6. **P5 Money, finance and state**, in two gates (ADR 0207).
@@ -44,7 +45,7 @@ Each phase starts only when the previous gate passes; the highlighted workbench 
 11. **P10 AI layers and Steward mode** (2.0-alpha for economic levers, full Steward and Tier 1b in 2.x; ADR 0239). Learned state policies and playable single-state control; LLM leaders are deferred beyond v1.
     - Accept: Tier 1b compared with Tier 1a on historical base rates; Steward mode exposes the full state action space.
 
-CI runs the benchmark on a small calibrated pack, a committed subset of the full pack (ADR 0370) that CI calibrates (ADR 0371). It is report-only for 4 weeks of merged PRs, then gates the moments that validated against the full pack in every setting (ADR 0372); it uses no EXIOBASE or ETH/EPR data (ADR 0374). The full pack decides every phase gate.
+CI runs the benchmark on a small calibrated pack, a committed subset of the full pack (ADR 0370) that CI calibrates (ADR 0371). It is report-only for 4 weeks of merged PRs, then gates the moments that validated against the full pack in every setting (ADR 0372), settings within a relative 1e-3 of each other ranking as tied (ADR 0837) and the welfare / ACR statistics needing 10 graded countries (ADR 0838); it uses no EXIOBASE or ETH/EPR data (ADR 0374). The full pack decides every phase gate.
 
 ### 21.2 Agent execution protocol
 

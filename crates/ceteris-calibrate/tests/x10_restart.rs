@@ -5,8 +5,10 @@
 //! (RFC 0371) removes the trap. Needs `CETERIS_PACK` set to the calibrated CI pack
 //! (`scripts/pack-ci.sh`); run with `--release`.
 
+#[path = "common/data.rs"]
+mod data;
+
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
 
 use ceteris_calibrate::{benchmark, shock};
 use ceteris_core::sim::Sim;
@@ -18,8 +20,7 @@ const BAND: f64 = 0.05;
 
 #[test]
 fn border_x10_output_restarts_under_one_price_clip() {
-    let Some(pack) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
         return;
     };
     let codes = benchmark::codes(&pack).unwrap();

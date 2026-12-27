@@ -24,6 +24,9 @@ writes it into the spec):
    `spec/rows.toml`, edit only the sections they change, then run `render` and `check`.
    Fill in the research index outcome and the RFC's `Row:` lines and index row.
    Codes in spec tables (P, S, A, H, V) come from `cargo run -p ceteris-rows -- next-code P`.
+   Each entry has a `status`; an RFC that accepts, defers or replaces an earlier decision sets
+   that entry's `status` and `status_by` instead of rewriting its file (ADR 0850). Code may cite a
+   proposed decision only where its entry gives a `pending` reason.
 5. Merge: threads merge spec PRs on green once each decision is recorded (ADR 0355). Rejected and deferred RFCs are merged too.
 6. Collision: if another PR merged the same ids first, the append conflicts or `check` fails;
    merge main and renumber.

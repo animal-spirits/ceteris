@@ -10,7 +10,7 @@ The CI small pack keeps every country the benchmark and shock files name, aggreg
 
 ### 5.2 Provinces
 
-Provinces are first-level administrative regions from Natural Earth (public domain; 4,594 units at mixed levels), remapped to 1 January 2000: South Sudan in Sudan, Serbia and Montenegro in Yugoslavia, Crimea in Ukraine. Regions are kept whole, whatever their area (ADR 0251; ADRs 0006 and 0009 split those over 250,000 km²). A county layer from geoBoundaries of 53,084 units is drawn on the map and carries raster statistics; it is not simulated. The post-2000 sovereignty changes (Timor-Leste, Montenegro, Kosovo, South Sudan) remain validation events, not scripted ones.
+Provinces are first-level administrative regions from Natural Earth (public domain; 4,594 units at mixed levels), remapped to 1 January of the origin year by `borders_Y.toml` (ADR 0811): at 2000, South Sudan in Sudan, Serbia and Montenegro in Yugoslavia, Crimea in Ukraine. A country merged from Natural Earth units keeps one code at every origin where it exists, named for the origin (YUG is Yugoslavia at 2000 and Serbia and Montenegro at 2005); other countries and sovereigns follow Natural Earth where its record matches the origin, so Serbia, Montenegro and Kosovo stand separately at 2010 (ADR 0816), and South Sudan (SDS), Curacao and Sint Maarten at 2019 and 2022, when Crimea is in Russia, which administered it, and Donetsk and Luhansk are whole in Ukraine (ADRs 0847, 0848). Regions are kept whole, whatever their area (ADR 0251; ADRs 0006 and 0009 split those over 250,000 km²). A county layer from geoBoundaries of 53,084 units is drawn on the map and carries raster statistics; it is not simulated. The post-2000 sovereignty changes (Timor-Leste, Montenegro, Kosovo, South Sudan) remain validation events, not scripted ones.
 
 | Attribute | Source | Dynamic? |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Provinces are first-level administrative regions from Natural Earth (public doma
 | Output by broad sector | Subnational output datasets (DOSE), gridded GDP, night lights; reconciled to national ICIO totals | Yes |
 | Arable land and yields | GAEZ v4, land cover | Yields yes; area by land conversion |
 | Energy and mineral resources | Open energy-asset trackers, geological deposit data | Discovery, depletion |
-| Infrastructure (roads, rail, ports, airports, pipelines, power) | OpenStreetMap (ODbL) and open infrastructure datasets | Built by investment |
+| Infrastructure (roads, rail, ports, airports, pipelines, power) | Natural Earth and OurAirports for the transport graph (ADR 0007); OpenStreetMap (ODbL) fetched with no reader yet (#1470, ADR 0854) | Built by investment |
 | Ethnic settlement areas | GeoEPR | Shares evolve |
 | Owner, controller, claims | Borders as of 2000 | Yes |
 | Local institutions (autonomy, property security) | National institutions plus subnational indicators where available | Slowly |
@@ -67,5 +67,5 @@ States and enterprises propose projects (highways, rail lines, ports, pipelines)
 
 ### 5.6 Licensing note
 
-OpenStreetMap is licensed under ODbL, whose share-alike terms attach to derived databases. OSM-derived tables are built by each user's pipeline or, where shipped, ship as a separate artifact under ODbL, attributed. Every source's licence is recorded in the pack manifest (Section 16).
+OpenStreetMap is licensed under ODbL, whose share-alike terms attach to derived databases. OSM-derived tables, once a reader exists (#1470), are built by each user's pipeline or, where shipped, ship as a separate artifact under ODbL, attributed. Every source's licence is recorded in the source manifest and reaches exports through each table's lineage (Section 16, ADRs 0499 and 0854).
 

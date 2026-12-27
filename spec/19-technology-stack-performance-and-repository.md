@@ -51,7 +51,8 @@ ceteris/
   crates/
     ceteris-core/         entity storage, scheduler, RNG, ledger, snapshots, events
     ceteris-geo/          provinces, transport graph, trade costs
-    ceteris-econ/         production, enterprises, labour, demand, productivity
+    ceteris-econ/         production, enterprises, labour, demand, productivity; model code only
+    ceteris-econ-io/      pack reading, calibration files, run output and block tables for the economy (ADR 0865)
     ceteris-trade/        province markets, two-level entropic OT, shipments
     ceteris-finance/      money, central banks, banks, sovereign debt, FX, fiscal
     ceteris-demo/         demography, education, identity, migration
@@ -62,7 +63,10 @@ ceteris/
     ceteris-pack/         data pipeline (any start year 1995-2022); config/ holds the licence manifest
     ceteris-geos-coverage/  GEOS coverage simplification, owner-side map build only
     ceteris-reference/    GE hat-algebra reference model
-    ceteris-calibrate/    calibration, estimation, SBI, MSM, emulators
+    ceteris-numerics/     numerical kernels written once (bincount, Cholesky), shared with the reference model
+    ceteris-calibrate/    steady-state calibration, epsilon and border fits, benchmarks
+    ceteris-inference/    SBI, MSM, emulators, the V5 review, rho and speed estimates
+    ceteris-compare/      the tariff experiment against the reference model, the app's only calibration dependency
     ceteris-score/        held-out scorer: the one reader of held-out files, scoring metrics (ADR 0796)
     ceteris-cli/          the ceteris binary: pack, reference, calibrate, runs, branch and ensemble runners
   app/                    native app (winit, Slint, wgpu), its own cargo workspace (ADR 0088)
@@ -108,7 +112,7 @@ These are binding rules for the coding agent: the speed comes from layout and al
 - Goods sharing a (theta class, weight class) pair share a kernel, so kernel products are matrix-matrix (provinces x goods), not one matrix-vector product per good; 3 to 5 theta classes (register P01).
 - Tariffs are constant within a country pair: apply them as blockwise scaling of per-block products; never materialize per-good kernels.
 - The gravity kernel tau^(-theta) is bounded and dimensionless, so no log-domain stabilization is needed. Route-choice solves (I - A)x = b, off in P2 (5.4), use sparse iterative methods warm-started from the previous solve and run only when A changes. Anderson acceleration on every remaining fixed-point loop (Walrasian mode, full within-tick Sinkhorn test mode, GE reference model, Koijen-Yogo clearing). The GE reference model's fallback keeps an accelerated iterate only where the step it leads to is no larger, in the max-norm, than the plain step it replaced (ADR 0631).
-- Never invert the Leontief matrix in the agent model: shortages propagate one sparse matrix-vector product per tick. The GE reference model applies the global IO system matrix-free and solves with Krylov methods, Newton steps backtracked by a nonmonotone Armijo test (ADR 0599); a counterfactual it cannot reach from the data state, such as a large border shock, is solved by continuation from the solved base economy (ADR 0565).
+- Never invert the Leontief matrix in the agent model: shortages propagate one sparse matrix-vector product per tick. The GE reference model applies the global IO system matrix-free and solves with Krylov methods, Newton steps backtracked by a nonmonotone Armijo test (ADR 0599); a counterfactual it cannot reach from the data state, such as a large border shock, is solved by continuation from the solved base economy (ADR 0565), and the tariff comparison's drifted reference from the calibration's own root (ADR 0922); where a price is almost all input cost, or near the price where supply stops, the enterprise's labour is an unknown with zero profit at the margin as its equation (ADR 1032).
 - Exponential distributed lags (climate boxes, adaptive expectations, depreciation) are O(1) state updates; cohort aging is an array shift.
 - Correlated weather from k spatial principal components (O(P x k) per draw); route-choice solves from gateways (5.4), updated only when edges change; contagion by fictitious-default rounds on sparse exposures; bounded-confidence neighbours by sort-and-sweep.
 
@@ -150,11 +154,11 @@ These are binding rules for the coding agent: the speed comes from layout and al
 
 **Determinism rules**
 
-- Pure-Rust `libm` for transcendental functions; fixed reduction trees; no float atomics; fixed target CPU in release builds.
+- Pure-Rust `libm` for transcendental functions, in the calibration and the reference model as in the engine (ADR 1108); fixed reduction trees; no float atomics; fixed target CPU in release builds.
 - Dense linear algebra uses the pure-Rust `faer` crate with fixed parallelism by default. Apple Accelerate (faster matrix units, but multithreaded reduction order not guaranteed) is allowed only behind a feature flag for runs that need statistical, not bitwise, reproducibility.
 
 **Tooling**
 
-- criterion benchmark per system in CI; regressions over 20% block merges, against the baseline of ADRs 0601 to 0605.
+- criterion benchmark per system; regressions over 20% against the baseline of ADRs 0601 to 0605 block a merge once a dedicated benchmark runner exists (ADR 0004). Until then CI compiles the benchmarks and the gate is run by hand on the quiet host (#202, ADR 0857).
 - Profile with samply and Instruments; release builds with `lto = "fat"` and `codegen-units = 1`.
 

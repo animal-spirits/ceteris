@@ -15,7 +15,26 @@ use arrow_ipc::writer::FileWriter;
 use arrow_schema::{ArrowError, Field, Schema};
 use sha2::{Digest, Sha256};
 
-pub const PACK_FORMAT: &str = "4";
+pub use ceteris_geo::pack::PACK_FORMAT;
+
+/// The geography tables `pack build` writes.
+pub const GEO_TABLES: [&str; 8] = [
+    "provinces.arrow",
+    "countries.arrow",
+    "cells.arrow",
+    "counties.arrow",
+    "nodes.arrow",
+    "edges.arrow",
+    "sea_zones.arrow",
+    "chokepoints.arrow",
+];
+
+/// Every table of a built pack: the geography tables, then the economy's
+/// (`econ::build::TABLES`). The build checks it wrote these and no other; `subset` reads them
+/// (#1466).
+pub fn pack_tables() -> impl Iterator<Item = &'static str> {
+    GEO_TABLES.into_iter().chain(crate::econ::build::TABLES)
+}
 
 /// Lowercase hex of a digest, as `hexdigest()` writes it.
 pub fn hex(digest: impl AsRef<[u8]>) -> String {
@@ -45,6 +64,46 @@ pub fn arrays<A: Array + Clone + 'static>(path: &Path, name: &str) -> Result<Vec
         out.push(a.clone());
     }
     Ok(out)
+}
+
+/// Whether `column` is an imputation flag by its name (ADR 0862): `imputed`, or a name ending in
+/// `_imputed` or `_estimated`.
+pub fn is_flag(column: &str) -> bool {
+    column == "imputed" || column.ends_with("_imputed") || column.ends_with("_estimated")
+}
+
+/// The rows of the table at `path` and, for each boolean imputation flag column ([`is_flag`]) in
+/// schema order, the rows it marks true.
+pub fn flag_counts(path: &Path) -> Result<(u64, Vec<(String, u64)>), String> {
+    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let reader =
+        FileReader::try_new(File::open(path).map_err(|e| fail(&e))?, None).map_err(|e| fail(&e))?;
+    let schema = reader.schema();
+    let flags: Vec<usize> = (schema.fields().iter().enumerate())
+        .filter(|(_, f)| is_flag(f.name()) && *f.data_type() == arrow_schema::DataType::Boolean)
+        .map(|(i, _)| i)
+        .collect();
+    let mut counts = vec![0_u64; flags.len()];
+    let mut rows = 0_u64;
+    for batch in reader {
+        let batch = batch.map_err(|e| fail(&e))?;
+        rows += batch.num_rows() as u64;
+        for (count, &i) in counts.iter_mut().zip(&flags) {
+            let column = batch.column(i);
+            let a = (column.as_any())
+                .downcast_ref::<arrow_array::BooleanArray>()
+                .ok_or_else(|| fail(&"a flag column is not boolean"))?;
+            *count += a.true_count() as u64;
+        }
+    }
+    Ok((
+        rows,
+        flags
+            .iter()
+            .map(|&i| schema.field(i).name().clone())
+            .zip(counts)
+            .collect(),
+    ))
 }
 
 /// One primitive column of a table, every batch in order.
@@ -141,6 +200,18 @@ pub fn batch(columns: Vec<(String, ArrayRef)>) -> Result<RecordBatch, String> {
 mod tests {
     use super::*;
     use arrow_array::{Float64Array, Int64Array};
+
+    #[test]
+    fn the_pack_lists_each_table_once() {
+        let names: Vec<&str> = pack_tables().collect();
+        let distinct: std::collections::BTreeSet<&str> = names.iter().copied().collect();
+        assert_eq!(names.len(), distinct.len(), "{names:?}");
+        assert_eq!(
+            names.len(),
+            GEO_TABLES.len() + crate::econ::build::TABLES.len()
+        );
+        assert!(names.iter().all(|n| n.ends_with(".arrow")));
+    }
 
     fn batch() -> RecordBatch {
         let cols: Vec<(&str, ArrayRef)> = vec![

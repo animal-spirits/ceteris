@@ -4,6 +4,9 @@
 //! not landed are unknown. `section.re_storage`, the rational-expectations storage switch, is
 //! built with the world, whose block limits are calibrated under it (RFC 0419 D7): a world
 //! from inputs calibrated under it has it on, and on any other world it is refused.
+//! `section.iceberg_paths`, least-iceberg legs per good (ADR 0279), is the same kind: a world
+//! from inputs calibrated on those legs (`calibrate --iceberg-paths`) has them, and on any other
+//! world it is refused.
 //!
 //! `section.monetary` builds one central bank per country from the pack's `econ_monetary` and
 //! `econ_currencies` tables ([`central_banks`]); without them it is refused by name.
@@ -11,7 +14,8 @@
 //! `section.currencies` opens the currency layer from the pack's `econ_currencies` table, the
 //! currency each country holds on 2000-01-01 (ADRs 0525 to 0527); without the table it is
 //! refused by name. `section.fx` switches on the exchange-rate rule with [`FX_GAMMA`] and
-//! [`FX_HALF_LIFE`] and is refused unless `section.currencies` is on.
+//! [`FX_HALF_LIFE`] and is refused unless `section.currencies` is on. With `section.monetary` on too, central banks start with
+//! foreign reserves ([`crate::fx::RESERVES_START`], RFC 0647).
 //!
 //! `section.capital` switches capital on (#534, ADRs 0204, 0617, 0618) with two asset classes: structures,
 //! built from the `Construction` good on [`STRUCTURES`], and equipment, built from every other
@@ -19,28 +23,71 @@
 //! without investment demand. `section.investment_rule` switches on the 7.4 order rule over it
 //! (RFC 0477) and is refused unless `section.capital` is on.
 //!
+//! `section.fiscal` opens the government accounts from the pack's fiscal tables
+//! ([`crate::fiscal_start`]): tax rates that meet each country's 2000 revenue on the run's own
+//! first bases, its spending shares, interest rate and debt. It goes on last, since the other
+//! sections move those bases, and without the tables it is refused by name.
+//!
+//! `section.population` builds the cohorts and demography of system 220 from the pack's
+//! population tables ([`population`], ADRs 0716 to 0721); without `econ_cohorts` it is refused
+//! by name.
+//!
+//! `section.skills` and `section.sector_switching` split the labour market of E1 by skill and by
+//! sector ([`crate::segments`], RFC 0584), the first from the pack's skill
+//! tables, without which it is refused by name.
+//!
+//! `section.banks` opens each country's banks from the pack's `econ_banks` table
+//! ([`crate::banks`], RFC 0589), without which it is refused by name; a country without a row has none.
+//!
+//! `section.entry_exit` switches on firm entry and exit ([`crate::entry_exit`], RFC 0590), which
+//! reads the banks' bad loans where `section.banks` is on.
+//!
+//! `section.housing` switches on house prices and home building ([`crate::housing`], RFC 0611) over
+//! `section.investment_rule`. It is refused by name on a world without a `Services` good, whose
+//! enterprises own the homes.
+//!
+//! `section.export_prices` has exporters post prices in dollars or euros and seldom change them ([`crate::export_prices`], RFC 0625).
+//!
+//! `section.output_target` keeps enterprises from making more than they expect to sell ([`crate::output_target`], RFC 0621).
+//!
+//! `section.payouts` has enterprises change what they pay out slowly and repay their banks with the rest ([`crate::payout`],
+//! RFC 0642), over `section.banks`.
+//!
+//! `section.risk_appetite` switches on the premium that lenders everywhere ask ([`crate::risk`], RFC 0620) over
+//! `section.investment_rule`.
+//!
+//! `section.markdowns` lets sellers with far more stock than they need cut its price until it clears
+//! ([`ceteris_trade::market::MARKDOWN`], RFC 0592).
+//!
+//! `section.local_refill` has enterprises refill their stock of local goods over months, not in one
+//! ([`crate::systems::LOCAL_REFILL`], RFC 0602).
+//!
+//! `section.full_cost` has sellers with more orders than goods ask at least their full cost ([`crate::full_cost`], RFC 0626).
+//!
 //! `section.consumption` switches on the buffer-stock consumption rule of 8.6 at the literature
 //! start of P37 (RFC 0480, [`crate::consumption::LITERATURE`]); off, each pop spends its whole
 //! balance. Parameter edits `econ.consume.<a1|lambda|g|wstar>` set P37 under it.
 
+use crate::currency::largest_in;
 use crate::edit::EditError;
 use crate::inputs::EconInputs;
 use crate::investment::Schedule;
 use crate::monetary::{CentralBank, Policy, Regime, Rule};
+use crate::pop::{Ageing, Brass, Cohorts, Demography, Drivers, Fertility, N_EDU, Progression};
 use crate::world::EconWorld;
 
 /// One bank per country from the pack's `econ_monetary` (RFC 0473, ADRs 0677 to 0682), `None`
-/// without it or without `econ_currencies`. The first country of each currency by index sets its
-/// rate, as the currency layer's bank (ADR 0676), and the currency's other countries follow it.
-/// A pegged currency's bank defends its anchor currency's bank with its own rule as fallback and
-/// a zero defence premium (FX pressure on pegs is zero, system 230); any other bank, freely
+/// without it or without `econ_currencies`. The largest country of each currency by base nominal
+/// GDP sets its rate, as the currency layer's bank, and the currency's other countries follow it.
+/// A pegged currency's bank defends its anchor currency's bank with its own rule as fallback;
+/// any other bank, freely
 /// falling included, floats on its rule. The annual HLW update stays off (ADR 0681, #1314).
 pub fn central_banks(inputs: &EconInputs) -> Option<Policy> {
     let (map, starts) = (inputs.currencies.as_ref()?, inputs.monetary.as_ref()?);
-    let mut bank = vec![usize::MAX; map.codes.len()];
-    for (k, &c) in map.of_country.iter().enumerate().rev() {
-        bank[c as usize] = k;
-    }
+    let gdp = inputs.base_gdp();
+    let bank: Vec<usize> = (0..map.codes.len() as u32)
+        .map(|c| largest_in(&map.of_country, &gdp, c).unwrap_or(usize::MAX))
+        .collect();
     let banks = map
         .of_country
         .iter()
@@ -61,7 +108,6 @@ pub fn central_banks(inputs: &EconInputs) -> Option<Policy> {
                 Some(a) => Regime::HardPeg {
                     anchor: bank[a as usize],
                     fallback: rule,
-                    defence_premium: 0.0,
                 },
                 None => Regime::Float(rule),
             };
@@ -74,6 +120,58 @@ pub fn central_banks(inputs: &EconInputs) -> Option<Policy> {
     Some(Policy::new(banks))
 }
 
+/// Elasticity of the education response f to spending per student and to household income
+/// (P164): zero, the register's prior (the fitted rates at f = 1), until Branch A calibrates
+/// the response (marked shortcut, #209).
+const PROGRESSION_ELASTICITY: f64 = 0.0;
+
+/// What `section.population` is refused without: `econ_cohorts`, or the life-table columns
+/// RFC 0556 adds to `econ_mortality` (a pack built before them, the committed CI pack until it
+/// is cut again).
+pub const LIFE_COLUMNS: &str = "econ_mortality life-table columns (RFC 0556)";
+
+/// The population section from the pack's tables (`specs/pop/SPEC.md`, Run switch), or the
+/// table it lacks: `econ_cohorts`, else [`LIFE_COLUMNS`]. Each run province's `econ_cohorts`
+/// counts in the kernel's 22 age groups, band 0 split between age 0 and ages 1 to 4 by each
+/// country's 2000 births times `L_0` (ADR 0919, [`Cohorts::from_bands`]), its death carries spread (ADR 0956);
+/// ageing at each country's exit rates (ADR 0918); mortality at each country's
+/// `econ_mortality_standard` survivorship, `econ_mortality` row (slope, national level below
+/// 15, level by education, e100) and rate factors (ADR 0917); fertility at its country's
+/// `econ_fertility` TFR and mean age by education with tempo drift zero (P165 is not built);
+/// education progression at each country's `econ_progression` rows, with P164's elasticities
+/// at their prior, zero.
+pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static str> {
+    let t = inputs.population.as_ref().ok_or("econ_cohorts")?;
+    let life = t.life.as_ref().ok_or(LIFE_COLUMNS)?;
+    let np = inputs.n_provinces();
+    let country: Vec<usize> = (0..np).map(|p| inputs.country_of(p)).collect();
+    let cohorts = Cohorts::from_bands(&t.cohorts, &country, &life.start);
+    assert_eq!(cohorts.n_provinces(), np, "one cohort block per province");
+    let fertility = Fertility {
+        tfr: country.iter().map(|&c| t.tfr[c]).collect(),
+        mu: country.iter().map(|&c| t.mu[c]).collect(),
+        mu_rate: vec![[0.0; N_EDU]; np],
+    };
+    let demography = Demography {
+        ageing: Some(Ageing {
+            exit: life.exit.clone(),
+        }),
+        mortality: Some(Brass {
+            std_l: t.std_l.clone(),
+            country: t.mortality.clone(),
+            factor: life.factor.clone(),
+        }),
+        fertility: Some(fertility),
+        education: Some(Progression {
+            rate: t.progression.clone(),
+            eps_spend: PROGRESSION_ELASTICITY,
+            eps_income: PROGRESSION_ELASTICITY,
+            drivers: Drivers::default(),
+        }),
+    };
+    Ok((demography, cohorts))
+}
+
 pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditError> {
     let unknown = || EditError::UnknownTarget(target.to_string());
     let name = target.strip_prefix("section.").ok_or_else(unknown)?;
@@ -82,13 +180,32 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         1.0 => true,
         _ => return Err(EditError::OutOfRange(target.to_string())),
     };
+    if on && name != "fiscal" && w.scratch.fiscal.on_bases {
+        return Err(EditError::AfterFiscal(target.to_string()));
+    }
     match name {
+        "fiscal" => {
+            if on && w.fiscal.is_none() {
+                w.scratch.notes = crate::fiscal_start::open(w, target, false)?;
+            }
+            Ok(())
+        }
+        // opens the fiscal system with it, whose excises are what the fuel taxes leave
+        "energy_policy" => {
+            if on && w.energy.is_none() {
+                w.scratch.notes = crate::fiscal_start::open(w, target, true)?;
+            }
+            Ok(())
+        }
         "monetary" => {
             if on && w.monetary.is_none() {
                 w.monetary = Some(central_banks(w.inputs()).ok_or_else(|| EditError::NoTable {
                     target: target.to_string(),
                     table: "econ_monetary".into(),
                 })?);
+                if w.currencies.as_ref().is_some_and(|c| c.fx.is_some()) {
+                    crate::fx::fund_reserves(w);
+                }
             }
             Ok(())
         }
@@ -117,15 +234,21 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     needs: "section.currencies".into(),
                 }),
                 Some(c) if c.fx.is_some() => Ok(()),
-                Some(_) => w.open_fx(FX_GAMMA, FX_HALF_LIFE).map_err(|c| {
-                    let codes = w.inputs().currencies.as_ref().map(|m| &m.codes);
-                    EditError::NoOutput {
-                        target: target.to_string(),
-                        currency: codes
-                            .and_then(|m| m.get(c as usize).cloned())
-                            .unwrap_or_else(|| c.to_string()),
+                Some(_) => {
+                    w.open_fx(FX_GAMMA, FX_HALF_LIFE).map_err(|c| {
+                        let codes = w.inputs().currencies.as_ref().map(|m| &m.codes);
+                        EditError::NoOutput {
+                            target: target.to_string(),
+                            currency: codes
+                                .and_then(|m| m.get(c as usize).cloned())
+                                .unwrap_or_else(|| c.to_string()),
+                        }
+                    })?;
+                    if w.monetary.is_some() {
+                        crate::fx::fund_reserves(w);
                     }
-                }),
+                    Ok(())
+                }
             }
         }
         "capital" => {
@@ -169,6 +292,140 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                 }
             }
         }
+        "population" => {
+            if on && w.pop.is_none() {
+                let pop = population(w.inputs()).map_err(|table| EditError::NoTable {
+                    target: target.to_string(),
+                    table: table.into(),
+                })?;
+                w.people.follow(&pop.1);
+                w.pop = Some(pop);
+            }
+            Ok(())
+        }
+        "migration" => {
+            if on && w.migration.is_none() {
+                crate::migration_start::open(w, target)?;
+            }
+            Ok(())
+        }
+        "settlement" => {
+            if on && w.settlement.is_none() {
+                crate::settlement_start::open(w, target)?;
+            }
+            Ok(())
+        }
+        "skills" | "sector_switching" => {
+            let (skills, sectors) = (name == "skills", name == "sector_switching");
+            let done = w
+                .segments
+                .as_ref()
+                .is_some_and(|s| if skills { s.by_skill() } else { s.by_sector() });
+            if on && !done {
+                crate::segments::open(w, target, skills, sectors)?;
+            }
+            Ok(())
+        }
+        "banks" => {
+            if on && w.banks.is_none() {
+                let start = w.inputs().banks.clone().ok_or_else(|| EditError::NoTable {
+                    target: target.to_string(),
+                    table: "econ_banks".into(),
+                })?;
+                w.open_banks(&start);
+            }
+            Ok(())
+        }
+        "entry_exit" => {
+            if on && w.firms.is_none() {
+                w.open_entry_exit();
+            }
+            Ok(())
+        }
+        "housing" => {
+            if !on || w.housing.is_some() {
+                return Ok(());
+            }
+            if !w.capital.as_ref().is_some_and(|c| c.rule.is_some()) {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.investment_rule".into(),
+                });
+            }
+            let services = (w.inputs().goods.name.iter())
+                .position(|g| g == "Services")
+                .ok_or_else(|| EditError::NoInvestment {
+                    target: target.to_string(),
+                    missing: "`Services` good".into(),
+                })?;
+            w.open_housing(services);
+            Ok(())
+        }
+        "export_prices" => {
+            // the shares abroad would follow a posted price and those at home a smoothed one
+            if on && w.trade().rho.iter().any(|&r| r < 1.0) {
+                return Err(EditError::Excludes {
+                    target: target.to_string(),
+                    other: "trade.rho".into(),
+                });
+            }
+            if on && w.export_prices.is_none() && !w.open_export_prices() {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.currencies".into(),
+                });
+            }
+            Ok(())
+        }
+        "output_target" => {
+            if on && w.params().clearing_prices {
+                return Err(EditError::Excludes {
+                    target: target.to_string(),
+                    other: "econ.price_formation".into(),
+                });
+            }
+            if on && w.forecasts.is_none() {
+                w.forecasts = Some(crate::output_target::Forecasts::default());
+            }
+            Ok(())
+        }
+        "payouts" => {
+            if on && w.banks.is_none() {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.banks".into(),
+                });
+            }
+            if on && w.payouts.is_none() {
+                w.payouts = Some(crate::payout::Payouts::new(w.profit.len()));
+            }
+            Ok(())
+        }
+        "risk_appetite" => {
+            if !on || w.risk.is_some() {
+                return Ok(());
+            }
+            if !w.capital.as_ref().is_some_and(|c| c.rule.is_some()) {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.investment_rule".into(),
+                });
+            }
+            w.open_risk_appetite();
+            Ok(())
+        }
+        "markdowns" => {
+            w.markets.markdowns |= on;
+            Ok(())
+        }
+        "local_refill" => {
+            w.gradual_refill |= on;
+            Ok(())
+        }
+        "full_cost" => {
+            w.full_cost |= on;
+            Ok(())
+        }
         "consumption" => {
             if on && w.consumption.is_none() {
                 let n_pops = w.inputs().n_pops();
@@ -180,6 +437,10 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             Ok(())
         }
         RE_STORAGE => match (on, w.trade().re_storage.is_some()) {
+            (true, false) => Err(EditError::NotCalibratedUnder(target.to_string())),
+            _ => Ok(()),
+        },
+        ICEBERG_PATHS => match (on, w.inputs().network.good_legs.is_some()) {
             (true, false) => Err(EditError::NotCalibratedUnder(target.to_string())),
             _ => Ok(()),
         },
@@ -217,6 +478,9 @@ pub const EQUIPMENT: Schedule = Schedule {
 
 /// The name of the storage switch's section (RFC 0419).
 pub const RE_STORAGE: &str = "re_storage";
+
+/// The name of the least-iceberg legs' section (ADR 0279).
+pub const ICEBERG_PATHS: &str = "iceberg_paths";
 
 #[cfg(test)]
 mod tests {
@@ -333,12 +597,11 @@ mod tests {
             p.banks.iter().map(|b| b.regime).collect::<Vec<_>>(),
             vec![
                 Regime::Float(rule(&own)),
+                Regime::Follower { anchor: 2 },
                 Regime::Float(rule(&TAYLOR_1993)),
-                Regime::Follower { anchor: 1 },
                 Regime::HardPeg {
-                    anchor: 1,
+                    anchor: 2,
                     fallback: rule(&peg),
-                    defence_premium: 0.0,
                 },
             ]
         );
@@ -606,9 +869,19 @@ mod tests {
             for k in 0..inp.n_pops() {
                 let i = inp.pops.province[k] as usize;
                 let at = lay.pigl_at(inp, &w.params, i, &price);
-                let money = lay.spend_in_full(inp, k, c, true);
+                let money = lay.spend_in_full(inp, k, c, true, [0.0; 2]);
                 assert!(money > c, "{k}: no investment share kept");
-                lay.pop_demand_at(inp, k, &at, &price, money, true, &mut out);
+                lay.pop_demand_at(
+                    inp,
+                    k,
+                    &at,
+                    &price,
+                    money,
+                    true,
+                    [0.0; 2],
+                    inp.pops.population[k],
+                    &mut out,
+                );
                 let spent: f64 = out.iter().zip(&price).map(|(q, p)| q * p).sum();
                 assert!((spent - c).abs() <= 1e-9 * c, "{k}: spent {spent}");
             }
@@ -665,5 +938,141 @@ mod tests {
             apply_edit(&mut w, &edit("econ.consume.nope", 0.5)),
             Err(EditError::UnknownTarget("econ.consume.nope".into()))
         );
+    }
+
+    /// Pack tables for the fixture: every cell of province p holds `100 + p` persons more than
+    /// its cell index; country c's Brass level is `0.1 c` (national and every education), its
+    /// rate factors `1 + 0.01 c`, its exit rates `0.2 + 0.01 c` a year, its 2000 births
+    /// `1000 (c + 1)` and `L_0` 0.95, its TFR and mean age are `2 + c` and `27 + c` at every
+    /// level, and its progression rates `0.1 (c + 1)`.
+    fn with_population_tables() -> EconWorld {
+        use crate::pop::{
+            CountryMortality, InfantStart, LifeTables, N_AGE, N_SEX, OPEN, PACK_CELLS,
+            PROGRESSION_ROWS, PackTables,
+        };
+        let mut inputs = small_world();
+        let (np, nc) = (inputs.n_provinces(), inputs.n_countries());
+        inputs.population = Some(Arc::new(PackTables {
+            cohorts: (0..np * PACK_CELLS)
+                .map(|k| (100 + k / PACK_CELLS + k % PACK_CELLS) as u64)
+                .collect(),
+            outside: 0,
+            std_l: (0..nc)
+                .map(|c| {
+                    [core::array::from_fn(|a| 1.0 - (0.04 + 0.001 * c as f64) * a as f64); N_SEX]
+                })
+                .collect(),
+            mortality: (0..nc)
+                .map(|c| CountryMortality {
+                    beta: 1.0,
+                    national: 0.1 * c as f64,
+                    alpha: [0.1 * c as f64; N_EDU],
+                    e100: [2.0; N_SEX],
+                })
+                .collect(),
+            life: Some(LifeTables {
+                factor: (0..nc)
+                    .map(|c| [[1.0 + 0.01 * c as f64; N_AGE]; N_SEX])
+                    .collect(),
+                exit: (0..nc)
+                    .map(|c| [[0.2 + 0.01 * c as f64; OPEN]; N_SEX])
+                    .collect(),
+                start: (0..nc)
+                    .map(|c| InfantStart {
+                        births: 1000.0 * (c + 1) as f64,
+                        big_l0: [0.95; N_SEX],
+                    })
+                    .collect(),
+            }),
+            tfr: (0..nc).map(|c| [2.0 + c as f64; N_EDU]).collect(),
+            mu: (0..nc).map(|c| [27.0 + c as f64; N_EDU]).collect(),
+            progression: (0..nc)
+                .map(|c| [[[0.1 * (c + 1) as f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX])
+                .collect(),
+            headship: None,
+        }));
+        banked(inputs)
+    }
+
+    /// Without `econ_cohorts`, or without `econ_mortality`'s life-table columns (a pack built
+    /// before RFC 0556), the switch is refused by name and builds nothing: no ageing at a
+    /// fixed share, no deaths at the old band risk.
+    #[test]
+    fn population_needs_the_table() {
+        let mut w = world();
+        assert_eq!(
+            switch(&mut w, "section.population", 1.0),
+            Err(EditError::NoTable {
+                target: "section.population".into(),
+                table: "econ_cohorts".into(),
+            })
+        );
+        assert!(w.pop.is_none());
+        let w = with_population_tables();
+        let mut inputs = (*w.inputs()).clone();
+        let mut t = (**inputs.population.as_ref().unwrap()).clone();
+        t.life = None;
+        inputs.population = Some(Arc::new(t));
+        let mut w = banked(inputs);
+        assert_eq!(
+            switch(&mut w, "section.population", 1.0),
+            Err(EditError::NoTable {
+                target: "section.population".into(),
+                table: LIFE_COLUMNS.into(),
+            })
+        );
+        assert!(w.pop.is_none());
+    }
+
+    /// `section.population` builds what `with_population` builds from the tables: the pack
+    /// counts in 22 age groups, band 0 split by each country's births (ADR 0919), every carry
+    /// zero, ageing, mortality and progression at every country's rows (#1653, RFC 0556), and
+    /// each province's fertility at its country's row. Births add persons and deaths remove
+    /// them, conserved per province (the run's own check), and a second switch changes nothing.
+    #[test]
+    fn population_switches_on_from_the_tables() {
+        let mut w = with_population_tables();
+        switch(&mut w, "section.population", 0.0).unwrap();
+        assert!(w.pop.is_none());
+        switch(&mut w, "section.population", 1.0).unwrap();
+        let t = w.inputs().population.clone().unwrap();
+        let (d, c) = w.pop.clone().unwrap();
+        let life = t.life.as_ref().unwrap();
+        let country: Vec<usize> = (0..w.inputs().n_provinces())
+            .map(|p| w.inputs().country_of(p))
+            .collect();
+        assert_eq!(c, Cohorts::from_bands(&t.cohorts, &country, &life.start));
+        assert_eq!(c.total(), t.cohorts.iter().sum::<u64>());
+        let b = d.mortality.as_ref().unwrap();
+        assert_eq!(
+            (&b.std_l, &b.country, &b.factor),
+            (&t.std_l, &t.mortality, &life.factor)
+        );
+        assert_eq!(d.ageing.as_ref().unwrap().exit, life.exit);
+        let e = d.education.as_ref().unwrap();
+        assert_eq!(e.rate, t.progression);
+        assert_eq!((e.eps_spend, e.eps_income), (0.0, 0.0));
+        let f = d.fertility.as_ref().unwrap();
+        for p in 0..w.inputs().n_provinces() {
+            let k = w.inputs().country_of(p);
+            assert_eq!(
+                (f.tfr[p], f.mu[p], f.mu_rate[p]),
+                (t.tfr[k], t.mu[k], [0.0; N_EDU])
+            );
+        }
+        let built = with_population_tables().with_population(d, c.clone());
+        assert_eq!(w.pop, built.pop);
+        let mut sim = Sim::new(w, schedule(), SEED);
+        sim.run_until(3).unwrap_or_else(|v| panic!("{v}"));
+        let (_, after) = sim.world().pop.as_ref().unwrap();
+        assert_ne!(
+            after.counts(),
+            c.counts(),
+            "births and deaths move the cohorts"
+        );
+        let mut w = sim.world().clone();
+        let again = w.pop.clone();
+        switch(&mut w, "section.population", 1.0).unwrap();
+        assert_eq!(w.pop, again);
     }
 }

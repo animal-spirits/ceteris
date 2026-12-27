@@ -11,11 +11,11 @@ pub const N_CLASSES: usize = 5;
 /// 8.0 gave shares 0.2057, 0.2209 and 0.2780 against 0.2583), within two s.e. of the Mining
 /// estimate 13.53 (3.67). A Mac fit refines it.
 pub const GOOD2_THETA: f64 = 9.27;
-/// theta of good 2 as the Mac fit of run-20261211T202605Z (epsilon 0.39017, commit 71832eee) refined it;
-/// the run-20261202T185252Z fit (epsilon 0.38952, commit 5dcc661) gave 8.9658 and the earlier d5e2 fit 9.0531. The P01 default and the fixture keep
+/// theta of good 2 as the Mac fit of run-20261219T150318Z (epsilon 0.39019, commit 993bcdd8) refined it;
+/// the run-20261211T202605Z fit (epsilon 0.39017, commit 71832eee) gave 8.9251, the run-20261202T185252Z fit (epsilon 0.38952, commit 5dcc661) gave 8.9658 and the earlier d5e2 fit 9.0531. The P01 default and the fixture keep
 /// [`GOOD2_THETA`]: the x10 border shock test of the fixture is a knife-edge in theta_2 (#673), so
 /// moving the default would be a coin flip. Runs on the pack take this value ([`TradeParams::fitted`]).
-pub const GOOD2_THETA_FITTED: f64 = 8.925_084_926_004_098;
+pub const GOOD2_THETA_FITTED: f64 = 8.907_480_159_099_475;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TradeParams {
@@ -28,7 +28,7 @@ pub struct TradeParams {
     /// as in the authors' replication vector, harmonic means over the HS lines of the good with
     /// BACI 2000 trade weights: agriculture 9.11, crude oil, gas and refined fuels 17.64, coal and
     /// other mining 13.53, food 2.62, light manufacturing 7.46, chemicals and metals 3.00,
-    /// machinery, electronics and vehicles 4.14; grouped into 4 classes within a factor 1.5, each
+    /// machinery, electronics and vehicles 4.14; grouped into 4 classes within a factor 1.5 (good 2 later in a fifth of its own, ADR 0408), each
     /// at the harmonic mean over its lines, to two decimals. The test
     /// `fixture_theta_defaults_follow_the_estimator` (ceteris-pack) keeps these and `theta_class`
     /// equal to the estimator's output.
@@ -46,7 +46,7 @@ pub struct TradeParams {
     /// from 0.05 by owner decision, 2026-10-24, for stability), default 0.05 (owner decision,
     /// 2026-10-24, MIGRATION Task 6: at 0.02 the expectation loop of ADR 0019 breaks V1 for
     /// every gain in the P45 prior). The derived stability region (`specs/trade/SPEC.md`,
-    /// Stability region) bounds it at 0.101 to 0.110 for the theta-16.91 goods, 0.191 to 0.222
+    /// Stability region) bounds it at 0.102 to 0.110 at theta 16.91, 0.165 to 0.189 at theta 9.27, 0.191 to 0.222
     /// at theta 7.68, 0.287 to 0.366 at theta 4.14 and 0.307 to 0.473 at theta 2.91. Growth
     /// factor per tick of a small deviation from the fixture's GE equilibrium between ticks 300
     /// and 600 at the per-good thetas before ADR 0101 (10.57, 5.19, 2.62), kappa2 = 0
@@ -94,8 +94,8 @@ pub struct TradeParams {
     pub expectation_gain: f64,
     /// P05 non-tariff border friction nu per good, ad valorem equivalent (ADRs 0092, 0276): the
     /// default is the prior's start; a calibrated pack carries the values that match the ICIO
-    /// 2000 cross-border share of each friction group, a theta class or, in class 3, a good
-    /// (`ceteris_calibrate::border`), which `EconInputs::trade_params` puts here. Local goods
+    /// 2000 cross-border share of each theta class (ADR 0408,
+    /// `ceteris_calibrate::border`), which `EconInputs::trade_params` puts here. Local goods
     /// never cross a border.
     pub border_nu: Vec<f64>,
     /// P43 ad valorem cost of a day in transit, lambda_g.
@@ -107,14 +107,14 @@ pub struct TradeParams {
     /// `Network::route_taus` stays `None`.
     pub theta_r: f64,
     /// P154 bulk freight rate (ADR 0247): multiplier on the sea cost per tonne-km (P04c, sea and
-    /// canal edges) for the legs of each theta class. 1 for classes 0 to 2; class 3 (fuels and
-    /// mining) 0.017, the slope of 2000 tanker and dry-bulk voyage rates per tonne against sea
+    /// canal edges) for the legs of each theta class. 1 for classes 0 to 2; classes 3 (coal and
+    /// other mining) and 4 (fuels) 0.017, the slope of 2000 tanker and dry-bulk voyage rates per tonne against sea
     /// km, 2.05e-4 USD (UNCTAD Review of Maritime Transport 2001 and 2002; trade SPEC,
     /// Parameters), over P04c's 0.0121 (ADR 0269, owner ruling 2026-10-31). On by default by
     /// owner ruling (2026-10-30). It reaches the kernel only through `Network::bulk`.
     pub bulk_sea: [f64; N_CLASSES],
     /// P155 bulk freight rate (ADR 0247): multiplier on the listed and minor port fees (P04m)
-    /// per theta class. 1 for classes 0 to 2; class 3 0.40, half the fixed part of the same
+    /// per theta class. 1 for classes 0 to 2; classes 3 and 4 0.40, half the fixed part of the same
     /// rates over the listed-port fee (on by default, as P154).
     pub bulk_port: [f64; N_CLASSES],
     /// P56 physical storage loss delta_g per month at the origin markets of the storable goods
@@ -129,7 +129,7 @@ pub struct TradeParams {
     /// 5.82% a year) plus physical storage: 0.009, 0.011, 0.007, 0.0067 (DESIGN 17, P56; weak).
     pub storage_cost: Vec<f64>,
     /// P144 speculation intensity psi_g in months (ADR 0091), 0 by default (storage off); the
-    /// approved values ([`TradeParams::with_storage`]) are 20, 1.0, 3.571, 5.714, derived as
+    /// approved values ([`TradeParams::with_storage`]) are 10.42 (ADR 0732), 1.0, 3.571, 5.714, derived as
     /// lambda s_g / (zeta (k + delta)) from the stock-persistence target lambda = 1 - rho of
     /// Gorton, Hayashi and Rouwenhorst (2013, Table 2); not estimated (DESIGN 17). Good 5's
     /// 5.714 is the source sheet's 40 at zeta 0.5 rescaled to zeta 3.5 (40 x 0.5 / 3.5), where
@@ -174,7 +174,9 @@ impl TradeParams {
         }
     }
 
-    /// Refuses a per-good field without one entry per good of `goods`.
+    /// Refuses a per-good field without one entry per good of `goods`, a traded good's theta
+    /// that is not finite and positive, and a border friction or transit cost that is not
+    /// finite and non-negative (#1449): a negative one makes tau < 1, which creates goods.
     pub fn check_goods(&self) -> Result<(), String> {
         let n = self.goods.n();
         let lens = [
@@ -188,10 +190,32 @@ impl TradeParams {
             ("speculation", self.speculation.len()),
             ("convenience", self.convenience.len()),
         ];
-        match lens.iter().find(|(_, l)| *l != n) {
-            Some((field, l)) => Err(format!("trade parameter {field} has {l} goods, not {n}")),
-            None => Ok(()),
+        if let Some((field, l)) = lens.iter().find(|(_, l)| *l != n) {
+            return Err(format!("trade parameter {field} has {l} goods, not {n}"));
         }
+        if let Some(g) = (self.goods.traded_goods())
+            .find(|&g| !(self.theta[g].is_finite() && self.theta[g] > 0.0))
+        {
+            return Err(format!(
+                "trade parameter theta of good {g} is {}, not finite and positive",
+                self.theta[g]
+            ));
+        }
+        for (field, v) in [
+            ("border_nu", &self.border_nu),
+            ("time_cost", &self.time_cost),
+        ] {
+            if let Some((g, x)) = v
+                .iter()
+                .enumerate()
+                .find(|(_, x)| !(x.is_finite() && **x >= 0.0))
+            {
+                return Err(format!(
+                    "trade parameter {field} of good {g} is {x}, not finite and non-negative"
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// The border friction of good `g`.
@@ -230,6 +254,14 @@ impl TradeParams {
             return self;
         }
         let (td, nl) = (self.goods.traded, self.goods.n_local());
+        assert!(
+            goods.traded == 0 || td > 0,
+            "no traded good in the current table to take a traded good's parameters from"
+        );
+        assert!(
+            goods.n_local() == 0 || nl > 0,
+            "no local good in the current table to take a local good's parameters from"
+        );
         let src: Vec<usize> = (0..goods.n())
             .map(|g| {
                 if goods.is_traded(g) {
@@ -553,6 +585,24 @@ impl Default for PriceAnchor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_goods_refuses_a_value_that_creates_goods_or_divides_by_zero() {
+        assert!(TradeParams::default().check_goods().is_ok());
+        let bad: [fn(&mut TradeParams); 6] = [
+            |p| p.theta[0] = f64::NAN,
+            |p| p.theta[0] = 0.0,
+            |p| p.border_nu[3] = -0.1,
+            |p| p.border_nu[3] = f64::INFINITY,
+            |p| p.time_cost[4] = -0.001,
+            |p| p.time_cost[4] = f64::NAN,
+        ];
+        for (k, change) in bad.iter().enumerate() {
+            let mut p = TradeParams::default();
+            change(&mut p);
+            assert!(p.check_goods().is_err(), "change {k}");
+        }
+    }
 
     /// P154 and P155 default to the sourced bulk freight rate for class 3 only (ADR 0247,
     /// owner ruling 2026-10-30).

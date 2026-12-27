@@ -139,18 +139,27 @@ pub fn energy_score(members: &[Vec<f64>], y: &[f64]) -> f64 {
 /// and Lerch 2019), which also keeps one large difference from swamping the sum.
 pub const VARIOGRAM_ORDER: f64 = 0.5;
 
-/// Variogram score of order `p` of a joint forecast of `d` variables (Scheuerer and Hamill 2015):
-/// `sum_ij w_ij (|y_i - y_j|^p - mean_k |x_ki - x_kj|^p)^2` over every ordered pair,
-/// `w_ij = weight(i, j)`. It scores the forecast's dependence between variables, which the
-/// energy score barely sees (Pic et al. 2025), and it is proper but blind to a bias shared by
-/// every variable, so it is read beside the energy score, never alone. Lower is better.
+/// Fair ensemble variogram score of order `p` of a joint forecast of `d` variables (Scheuerer and
+/// Hamill 2015): over every ordered pair, `w_ij = weight(i, j)` times
+/// `a^2 - 2 a mean_k u_k + sum_{k != l} u_k u_l / (m (m - 1))`, `a = |y_i - y_j|^p`,
+/// `u_k = |x_ki - x_kj|^p`. It is the U-statistic estimate of
+/// `sum_ij w_ij (|y_i - y_j|^p - E|X_i - X_j|^p)^2` for the distribution the members are drawn
+/// from, as [`energy_score`] and [`crps`] are, so its expectation does not depend on the member
+/// count; the plug-in `mean_k u_k` inside the square adds `w_ij Var(U) / m` per pair. It equals
+/// the fair variogram score in the documentation of the Python scoringrules package. Like other
+/// fair scores it can be negative for a small ensemble. It scores the forecast's dependence between variables,
+/// which the energy score barely sees (Pic et al. 2025), and it is proper but blind to a bias
+/// shared by every variable, so it is read beside the energy score, never alone. Lower is better.
 pub fn variogram_score(
     members: &[Vec<f64>],
     y: &[f64],
     p: f64,
     weight: impl Fn(usize, usize) -> f64,
 ) -> f64 {
-    assert!(!members.is_empty(), "the variogram score needs members");
+    assert!(
+        members.len() >= 2,
+        "the variogram score needs at least two members"
+    );
     assert!(p > 0.0, "variogram order {p}");
     let d = y.len();
     let x = sorted_joint(members, d);
@@ -161,13 +170,16 @@ pub fn variogram_score(
             if i == j {
                 continue;
             }
-            let forecast = x
-                .iter()
-                .map(|xk| libm::pow((xk[i] - xk[j]).abs(), p))
-                .sum::<f64>()
-                / m;
-            let gap = libm::pow((y[i] - y[j]).abs(), p) - forecast;
-            score += weight(i, j) * gap * gap;
+            let (mut s1, mut s2) = (0.0, 0.0);
+            for xk in &x {
+                let u = libm::pow((xk[i] - xk[j]).abs(), p);
+                s1 += u;
+                s2 += u * u;
+            }
+            let a = libm::pow((y[i] - y[j]).abs(), p);
+            // sum_{k != l} u_k u_l = s1^2 - s2
+            let term = a * a - 2.0 * a * s1 / m + (s1 * s1 - s2) / (m * (m - 1.0));
+            score += weight(i, j) * term;
         }
     }
     score

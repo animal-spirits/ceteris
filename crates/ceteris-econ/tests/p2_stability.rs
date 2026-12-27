@@ -10,6 +10,7 @@ use ceteris_econ::equilibrium::Equilibrium;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::{EconParams, EconWorld};
+use ceteris_econ_io::EquilibriumFile;
 use ceteris_trade::TradeParams;
 
 /// Fixture export directory; `CETERIS_FIXTURE_DIR` overrides the committed one.

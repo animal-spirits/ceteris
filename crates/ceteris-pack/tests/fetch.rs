@@ -413,3 +413,56 @@ fn every_pack_source_has_a_pin_to_check() {
         .collect();
     assert!(unpinned.is_empty(), "unpinned: {unpinned:?}");
 }
+
+/// Serves 503 to the first request and `BODY` after; returns the base URL and the number of
+/// requests received.
+fn serve_after_503() -> (String, Arc<Mutex<usize>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let count = Arc::new(Mutex::new(0));
+    let log = Arc::clone(&count);
+    thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
+                request.push(byte[0]);
+            }
+            let first = {
+                let mut n = log.lock().unwrap();
+                *n += 1;
+                *n == 1
+            };
+            let reply = if first {
+                "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    .to_owned()
+            } else {
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    BODY.len()
+                )
+            };
+            let _ = stream.write_all(reply.as_bytes());
+            if !first {
+                let _ = stream.write_all(BODY);
+            }
+        }
+    });
+    (base, count)
+}
+
+/// A server error is tried again (ADR 0864); a missing file is not.
+#[test]
+fn a_server_error_is_tried_again_and_a_missing_file_is_not() {
+    let (url, count) = serve_after_503();
+    let cache = tempfile::tempdir().unwrap();
+    let path = fetch::fetch(&entry(&url), cache.path()).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), BODY);
+    assert_eq!(*count.lock().unwrap(), 2);
+
+    let (url, seen) = serve();
+    let mut missing = entry(&url);
+    missing.url = format!("{url}/absent");
+    assert!(fetch::fetch(&missing, tempfile::tempdir().unwrap().path()).is_err());
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}

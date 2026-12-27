@@ -1,0 +1,141 @@
+# Which months a source's year holds, for each country that reports a fiscal year (ADR 0907).
+# `month` is the fiscal year's first month; `label` says whether the source names it by the year in
+# which it `begins` or `ends`; `through` is the last year named so, where the country then moved
+# to calendar years. A country missing here reports calendar years to that source. Read
+# 2026-12-24 (docs/research/fiscal-source-layouts-2026-12-24.md).
+
+# OECD Revenue Statistics and its regional editions, tax and non-tax tables. Country tables of
+# Revenue Statistics in Asia and the Pacific 2025 and 2026, Revenue Statistics 2022 (Canada) and
+# 2024 (Box 1.2), Revenue Statistics in Africa 2025 and in Latin America and the Caribbean 2026.
+[revenue]
+AUS = { month = 7, label = "begins" }
+BGD = { month = 7, label = "begins" }
+BHS = { month = 7, label = "ends" }
+BLZ = { month = 4, label = "begins" }
+BRB = { month = 4, label = "begins" }
+BTN = { month = 7, label = "begins" }
+BWA = { month = 4, label = "begins" }
+CAN = { month = 4, label = "begins", through = 2000 }
+COK = { month = 7, label = "begins" }
+EGY = { month = 7, label = "ends" }
+HKG = { month = 4, label = "begins" }
+JPN = { month = 4, label = "begins" }
+KEN = { month = 7, label = "ends" }
+LCA = { month = 4, label = "begins" }
+LKA = { month = 4, label = "begins" }
+LSO = { month = 4, label = "begins" }
+MHL = { month = 10, label = "ends" }
+MUS = { month = 7, label = "ends" }
+MWI = { month = 7, label = "ends" }
+NAM = { month = 4, label = "begins" }
+NRU = { month = 7, label = "begins" }
+NZL = { month = 7, label = "begins" }
+PAK = { month = 7, label = "begins" }
+SGP = { month = 4, label = "begins" }
+SWZ = { month = 4, label = "begins" }
+THA = { month = 10, label = "ends" }
+TKL = { month = 7, label = "begins" }
+TTO = { month = 10, label = "ends" }
+WSM = { month = 7, label = "begins" }
+
+# OECD National Accounts Tables 11 and 12. Government at a Glance 2015: Australia from 1 July and
+# New Zealand from 1 April of the year indicated; Japan's sub-sectors and COFOG by fiscal year.
+[accounts]
+AUS = { month = 7, label = "begins" }
+JPN = { month = 4, label = "begins" }
+NZL = { month = 4, label = "begins" }
+
+# WDI's series from IMF Government Finance Statistics. A fiscal year ending on or after 30 June
+# is named by the year it ends, an earlier end by the year it begins (WDI help desk article
+# 201203); the ends are those of WDI 1998, Primary data documentation.
+[gfs]
+AUS = { month = 7, label = "ends" }
+BGD = { month = 7, label = "ends" }
+BWA = { month = 4, label = "begins" }
+CAN = { month = 4, label = "begins" }
+CMR = { month = 7, label = "ends" }
+EGY = { month = 7, label = "ends" }
+ETH = { month = 7, label = "ends" }
+GMB = { month = 7, label = "ends" }
+HTI = { month = 10, label = "ends" }
+IDN = { month = 4, label = "begins" }
+IND = { month = 4, label = "begins" }
+IRN = { month = 4, label = "begins" }
+JPN = { month = 4, label = "begins" }
+KEN = { month = 7, label = "ends" }
+KWT = { month = 7, label = "ends" }
+LSO = { month = 4, label = "begins" }
+MMR = { month = 4, label = "begins" }
+MUS = { month = 7, label = "ends" }
+MWI = { month = 4, label = "begins" }
+NAM = { month = 4, label = "begins" }
+NPL = { month = 7, label = "ends" }
+NZL = { month = 7, label = "ends" }
+PAK = { month = 7, label = "ends" }
+SDN = { month = 7, label = "ends" }
+SGP = { month = 4, label = "begins" }
+SLE = { month = 7, label = "ends" }
+THA = { month = 10, label = "ends" }
+TZA = { month = 7, label = "ends" }
+UGA = { month = 7, label = "ends" }
+USA = { month = 10, label = "ends" }
+ZAF = { month = 4, label = "begins" }
+ZWE = { month = 7, label = "ends" }
+
+# The World Bank's fiscal space database, from the IMF World Economic Outlook, whose April 2019
+# Statistical Appendix, Table F, lists these government finance years; the Fiscal Monitor states
+# the naming rule, the same as WDI's.
+[fiscal_space]
+BHS = { month = 7, label = "ends" }
+BRB = { month = 4, label = "begins" }
+BTN = { month = 7, label = "ends" }
+BWA = { month = 4, label = "begins" }
+DMA = { month = 7, label = "ends" }
+EGY = { month = 7, label = "ends" }
+ETH = { month = 7, label = "ends" }
+FSM = { month = 10, label = "ends" }
+HKG = { month = 4, label = "begins" }
+HTI = { month = 10, label = "ends" }
+IND = { month = 4, label = "begins" }
+IRN = { month = 4, label = "begins" }
+JAM = { month = 4, label = "begins" }
+LCA = { month = 4, label = "begins" }
+LSO = { month = 4, label = "begins" }
+MHL = { month = 10, label = "ends" }
+MUS = { month = 7, label = "ends" }
+MWI = { month = 7, label = "ends" }
+NPL = { month = 8, label = "ends" }
+NRU = { month = 7, label = "ends" }
+PAK = { month = 7, label = "ends" }
+PLW = { month = 10, label = "ends" }
+PRI = { month = 7, label = "ends" }
+SGP = { month = 4, label = "begins" }
+SWZ = { month = 4, label = "begins" }
+THA = { month = 10, label = "ends" }
+TTO = { month = 10, label = "ends" }
+WSM = { month = 7, label = "ends" }
+
+# WHO Global Health Expenditure Database, methodology and country notes (2020): a fiscal year
+# starting after 30 June goes to the later year, with Uganda and South Africa the other way.
+[health]
+BGD = { month = 7, label = "ends" }
+BRN = { month = 4, label = "begins" }
+BTN = { month = 7, label = "ends" }
+COK = { month = 7, label = "ends" }
+FSM = { month = 10, label = "ends" }
+IND = { month = 4, label = "begins" }
+KHM = { month = 7, label = "ends" }
+KIR = { month = 7, label = "ends" }
+LAO = { month = 10, label = "ends" }
+MHL = { month = 10, label = "ends" }
+MMR = { month = 4, label = "begins" }
+NIU = { month = 7, label = "ends" }
+NPL = { month = 7, label = "ends" }
+NRU = { month = 7, label = "ends" }
+PLW = { month = 10, label = "ends" }
+SGP = { month = 4, label = "begins" }
+THA = { month = 10, label = "ends" }
+TON = { month = 7, label = "ends" }
+UGA = { month = 7, label = "begins" }
+WSM = { month = 7, label = "ends" }
+ZAF = { month = 4, label = "ends" }

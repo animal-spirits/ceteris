@@ -42,7 +42,14 @@ impl Date {
             m.parse().map_err(|_| bad())?,
             d.parse().map_err(|_| bad())?,
         );
-        if !(1..=12).contains(&date.m) || !(1..=31).contains(&date.d) {
+        let leap = date.y % 4 == 0 && (date.y % 100 != 0 || date.y % 400 == 0);
+        let days = match date.m {
+            2 if leap => 29,
+            2 => 28,
+            4 | 6 | 9 | 11 => 30,
+            _ => 31,
+        };
+        if !(1..=12).contains(&date.m) || !(1..=days).contains(&date.d) {
             return Err(bad());
         }
         Ok(date)

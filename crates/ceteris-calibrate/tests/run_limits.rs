@@ -6,6 +6,9 @@
 //! gains. The CI-pack test needs `CETERIS_PACK` set to the calibrated CI pack
 //! (`scripts/pack-ci.sh`); it skips otherwise. Run with `--release`.
 
+#[path = "common/data.rs"]
+mod data;
+
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
@@ -17,6 +20,8 @@ use ceteris_econ::edit::member_params;
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::world::{block_terms, good_gain_caps, price_gains, run_elasticity};
 use ceteris_econ::{EconInputs, EconParams};
+use ceteris_econ_io::CalibrationFiles;
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 use ceteris_reference::io::{self, Inputs, Mat};
@@ -84,8 +89,7 @@ fn at_the_calibration_point_the_run_reads_and_reproduces_the_stored_limits() {
 /// limits at the run's theta (#1051).
 #[test]
 fn at_the_calibration_point_the_run_reproduces_the_stored_limits_on_the_ci_pack() {
-    let Some(dir) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
+    let Some(dir) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
         return;
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
@@ -132,24 +136,33 @@ fn reproduces_the_stored_limits(econ: &EconInputs) {
             .into_iter()
             .map(|cap| a.kappa_b.min(cap))
             .collect();
-        let nominal = measure::nominal_limits(maps, &terms, params, &base, &a, &good_gain).unwrap();
+        // the joint scan at P177, then kappa_m's limit at its caps (ADR 0841)
+        let joint = measure::anchored_limits(maps, &terms, params, &base, &a, &good_gain).unwrap();
+        same(
+            &joint.own,
+            &m.anchored_limit[mode],
+            &format!("anchored, mode {mode}"),
+        );
+        same(
+            &joint.good,
+            &m.good_limit[mode],
+            &format!("good, mode {mode}"),
+        );
+        let good_gain = measure::run_good_gains(&good_gain, &joint.good, base.gain_share);
+        let nominal =
+            measure::nominal_limits(maps, &terms, params, &base, &a, &good_gain, &joint.own)
+                .unwrap();
         same(
             &nominal,
             &m.nominal_limit[mode],
             &format!("nominal, mode {mode}"),
         );
-        // the anchored rule's other limits at kappa_m as run (#1052)
+        // the anchored stock limits at kappa_m as run (#1052)
         let a = PriceAnchor {
             kappa_m: measure::nominal_gain(&nominal, base.gain_share, a.kappa_m),
             ..a
         };
-        let anchored =
-            measure::anchored_limits(maps, &terms, params, &base, &a, &good_gain).unwrap();
-        same(
-            &anchored,
-            &m.anchored_limit[mode],
-            &format!("anchored, mode {mode}"),
-        );
+        let anchored = joint.own;
         let stock = measure::stock_limits(maps, &terms, params, &base, &price, None);
         same(&stock, &m.stock[0][mode], &format!("stock, mode {mode}"));
         let stock = measure::stock_limits(
@@ -344,8 +357,7 @@ fn the_calibration_point() {
 /// measurement's tolerance (P157) at its run's gains.
 #[test]
 fn member_3_blocks_are_stable_at_its_draws_on_the_ci_pack() {
-    let Some(dir) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset (the calibrated CI pack)");
+    let Some(dir) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
         return;
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();

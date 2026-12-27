@@ -52,7 +52,7 @@ fn econ_countries() -> Option<PathBuf> {
             cached(name)?;
         }
         let out = tempfile::TempDir::new().unwrap();
-        build(&pack, out.path(), &cache()).unwrap();
+        build(&pack, out.path(), &ceteris_pack::cache::Cache::workspace(&root()).unwrap()).unwrap();
         Some(out)
     })
     .as_ref()

@@ -8,6 +8,7 @@ use std::time::Instant;
 use crate::io::Mat;
 use crate::linalg::{dot, lstsq_small, norm};
 use crate::model::{self, Model, max_abs};
+use ceteris_numerics::Anderson;
 
 /// Max-norm residual of the reference solve.
 pub const TOL: f64 = 1e-10;
@@ -121,7 +122,7 @@ pub fn unpack(x: &[f64], m: &Model, info: Info) -> Equilibrium {
         s.price[(p, g)] * f.home[(p, g)]
     });
     Equilibrium {
-        x: x.to_vec(),
+        x: x[..m.n_prices()].to_vec(),
         price: s.price,
         wage: s.wage,
         employment: s.employment,
@@ -167,6 +168,10 @@ impl<'m, 'a> Jacobian<'m, 'a> {
         Jacobian { m, x0, f0, omega }
     }
 
+    pub(crate) fn model(&self) -> &'m Model<'a> {
+        self.m
+    }
+
     pub(crate) fn apply(&self, v: &[f64]) -> Result<Vec<f64>, String> {
         let nv = norm(v);
         if nv == 0.0 {
@@ -192,21 +197,22 @@ pub(crate) type Operator<'o> = dyn FnMut(&[f64]) -> Result<Vec<f64>, String> + '
 
 /// Restarted GMRES from 0 for `a x = b`, to `||b - a x|| <= rtol ||b||` or `cycles` cycles of
 /// `restart` Arnoldi vectors (modified Gram-Schmidt, Givens rotations); sums in a fixed order.
+/// With `x`, whether it reached `rtol`.
 pub(crate) fn gmres(
     a: &mut Operator,
     b: &[f64],
     rtol: f64,
     restart: usize,
     cycles: usize,
-) -> Result<Vec<f64>, String> {
+) -> Result<(Vec<f64>, bool), String> {
     let n = b.len();
     let mut x = vec![0.0; n];
     let target = rtol * norm(b);
     let mut r = b.to_vec();
     let mut beta = norm(&r);
     for cycle in 0..cycles {
-        if beta == 0.0 || beta <= target {
-            break;
+        if beta <= target {
+            return Ok((x, true));
         }
         let mut basis = vec![r.iter().map(|v| v / beta).collect::<Vec<f64>>()];
         let mut hess: Vec<Vec<f64>> = Vec::new();
@@ -228,7 +234,7 @@ pub(crate) fn gmres(
                 h[i + 1] = -sn[i] * h[i] + cs[i] * h[i + 1];
                 h[i] = t;
             }
-            let rr = h[j].hypot(h[j + 1]);
+            let rr = libm::hypot(h[j], h[j + 1]);
             let (c, s) = if rr == 0.0 {
                 (1.0, 0.0)
             } else {
@@ -260,13 +266,16 @@ pub(crate) fn gmres(
                 *xk += yi * vk;
             }
         }
-        if g[k].abs() <= target || cycle + 1 == cycles {
+        if g[k].abs() <= target {
+            return Ok((x, true));
+        }
+        if cycle + 1 == cycles {
             break;
         }
         r = b.iter().zip(a(&x)?).map(|(b, ax)| b - ax).collect();
         beta = norm(&r);
     }
-    Ok(x)
+    Ok((x, false))
 }
 
 /// Newton-Krylov with steps capped at [`STEP_CAP`] and backtracked (nonmonotone Armijo,
@@ -296,7 +305,7 @@ pub fn newton(
         }
         check(deadline, || format!("newton at residual {norm:.3e}"))?;
         let jac = Jacobian::new(m, x.clone(), fx.clone());
-        let dx = gmres(
+        let (dx, _) = gmres(
             &mut |v| jac.apply(v),
             &fx,
             norm.min(0.1),
@@ -362,10 +371,10 @@ pub fn tatonnement(
             .zip(model::excess(x, m))
             .map(|(x, e)| x + (TATONNEMENT_STEP * e).clamp(-TATONNEMENT_CLIP, TATONNEMENT_CLIP))
             .collect();
-        let shift = model::evaluate(&y, m, &m.inp.ent_a).index.ln();
+        let shift = libm::log(model::evaluate(&y, m, &m.inp.ent_a).index);
         y.iter().map(|y| y - shift).collect()
     };
-    let (mut xs, mut rs): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (Vec::new(), Vec::new());
+    let mut anderson = Anderson::new(ANDERSON_MEMORY);
     let (mut x, mut best, mut best_x) = (x0.to_vec(), f64::INFINITY, x0.to_vec());
     // after an accelerated iterate: the norm of the step it replaced, and that plain step
     let mut plain: Option<(f64, Vec<f64>)> = None;
@@ -386,8 +395,7 @@ pub fn tatonnement(
             continue;
         }
         if norm.is_nan() || norm >= 10.0 * best {
-            xs.clear();
-            rs.clear();
+            anderson.clear();
             x.clone_from(&best_x);
             let s = step(&x);
             x = x.iter().zip(&s).map(|(x, s)| x + s - x).collect();
@@ -397,32 +405,14 @@ pub fn tatonnement(
             best = norm;
             best_x.clone_from(&x);
         }
-        if xs.len() > ANDERSON_MEMORY {
-            xs.remove(0);
-            rs.remove(0);
-        }
-        xs.push(x.clone());
-        rs.push(r.clone());
-        if rs.len() > 1 {
-            let diff = |a: &[Vec<f64>]| -> Vec<Vec<f64>> {
-                a.windows(2)
-                    .map(|w| w[1].iter().zip(&w[0]).map(|(b, a)| b - a).collect())
-                    .collect()
-            };
-            let (dx, dr) = (diff(&xs), diff(&rs));
-            let gamma = lstsq_small(&dr, &r).map_err(no_convergence)?;
-            plain = Some((norm, x.iter().zip(&r).map(|(x, r)| x + r).collect()));
-            for (k, xk) in x.iter_mut().enumerate() {
-                let mut mix = 0.0;
-                for (j, g) in gamma.iter().enumerate() {
-                    mix += (dx[j][k] + dr[j][k]) * g;
-                }
-                *xk = *xk + r[k] - mix;
+        let f: Vec<f64> = x.iter().zip(&r).map(|(x, r)| x + r).collect();
+        let lstsq = |c: &[Vec<f64>], b: &[f64]| lstsq_small(c, b).map_err(no_convergence);
+        match anderson.step(x.clone(), r, &f, lstsq)? {
+            Some(mixed) => {
+                plain = Some((norm, f));
+                x = mixed;
             }
-        } else {
-            for (xk, rk) in x.iter_mut().zip(&r) {
-                *xk += rk;
-            }
+            None => x = f,
         }
     }
     progress(&format!(
@@ -583,7 +573,7 @@ mod tests {
                 (0..n)
                     .map(|j| {
                         let diag = if i == j {
-                            10f64.powf(4.0 * i as f64 / (n - 1) as f64)
+                            libm::pow(10f64, 4.0 * i as f64 / (n - 1) as f64)
                         } else {
                             0.0
                         };
@@ -603,7 +593,7 @@ mod tests {
         cycles: usize,
     ) -> (Vec<f64>, usize) {
         let mut calls = 0;
-        let x = gmres(
+        let (x, _) = gmres(
             &mut |v| {
                 calls += 1;
                 Ok(a.iter().map(|row| dot(row, v)).collect())
@@ -617,13 +607,21 @@ mod tests {
         (x, calls)
     }
 
+    /// Convergence on the last vector allowed counts as reached; stopping short of it does not.
+    #[test]
+    fn gmres_reports_convergence_on_its_last_vector() {
+        let mut diagonal = |v: &[f64]| Ok(vec![v[0], 2.0 * v[1]]);
+        assert!(gmres(&mut diagonal, &[1.0, 1.0], 1e-12, 2, 1).unwrap().1);
+        assert!(!gmres(&mut diagonal, &[1.0, 1.0], 1e-12, 1, 1).unwrap().1);
+    }
+
     /// A linear system that needs more than 30 Krylov vectors converges within one cycle of
     /// RESTART.
     #[test]
     fn gmres_uses_the_restart_size() {
         let (a, b) = spread_system();
         let mut calls = 0;
-        let x = gmres(
+        let (x, _) = gmres(
             &mut |v| {
                 calls += 1;
                 Ok(a.iter().map(|row| dot(row, v)).collect())

@@ -44,6 +44,7 @@ use crate::read::wdi::Names;
 
 /// Provinces with fewer working-age people get no VA.
 pub const MIN_WORKING_AGE: f64 = 1000.0;
+/// The MapSPAM 2000 physical-area archive in the fetch cache.
 pub const SPAM: &str = "spam2000v3.0.7_global_physical-area.geotiff.zip";
 /// Kummu et al. gridded GDP of `year`, the band `scripts/convert_kummu.py` takes from the NetCDF.
 pub fn kummu(year: i64) -> String {
@@ -58,28 +59,41 @@ pub const GEM: [&str; 2] = [
 /// SEDS federal offshore areas and the states whose coasts they lie off.
 pub const OFFSHORE: [(&str, &[&str]); 2] =
     [("X3", &["TX", "LA", "MS", "AL", "FL"]), ("X5", &["CA"])];
+/// Mineral resource groups, each a `res_<group>` column of the provinces table.
 pub const RESOURCES: [&str; 5] = ["precious", "base", "ferrous", "energy", "industrial"];
 /// GEM oil and gas is flagged imputed in a country where fields with no start or discovery year
 /// carry more than this share of its weight.
 pub const MAX_UNDATED: f64 = 0.5;
+/// The manufacturing goods, placed by DOSE, then gridded GDP, then population.
 pub const MANUFACTURING: [usize; 4] = [3, 4, 5, 6];
 
 /// The proxy that placed a province's VA of a good; the discriminant is the `va_level_*` value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum Level {
+    /// MapSPAM cropland.
     Crops,
+    /// GEM oil and gas fields.
     Gem,
+    /// GEM coal mines with mineral sites, or either alone.
     Mining,
+    /// Mineral sites, without the GEM file.
     Sites,
+    /// DOSE GVA of the matched region.
     Dose,
+    /// The unmatched DOSE share, spread over unmatched provinces.
     DoseRest,
+    /// Kummu gridded GDP.
     Gdp,
+    /// Population.
     Population,
+    /// All of the country's VA in its province with the most working-age people.
     Largest,
+    /// EIA 2000 state production.
     Eia,
 }
 
+/// Every level, in discriminant order.
 pub const LEVELS: [Level; 10] = [
     Level::Crops,
     Level::Gem,
@@ -94,6 +108,7 @@ pub const LEVELS: [Level; 10] = [
 ];
 
 impl Level {
+    /// The level's name, as in reports.
     pub fn name(self) -> &'static str {
         match self {
             Level::Crops => "crops",
@@ -110,9 +125,11 @@ impl Level {
     }
 }
 
+/// The province columns the allocation reads, indexed by province.
 pub struct Provinces {
     /// Pack country code per province.
     pub country: Vec<String>,
+    /// Province population, the last proxy of every chain.
     pub population: Vec<f64>,
     /// People aged 15 to 64.
     pub working_age: Vec<f64>,
@@ -141,20 +158,27 @@ pub struct Proxies {
     pub gdp: Option<Vec<f64>>,
 }
 
+/// Province VA by good, as `allocate` returns it, indexed by province.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Downscaled {
+    /// Pack country code per province.
     pub country: Vec<String>,
     /// Million USD.
     pub va: Vec<[f64; N_GOODS]>,
+    /// Whether a fallback placed the VA or the national VA is itself imputed.
     pub imputed: Vec<[bool; N_GOODS]>,
+    /// The proxy that placed the VA.
     pub level: Vec<[Level; N_GOODS]>,
     /// Countries with VA but no province.
     pub dropped: Vec<String>,
 }
 
+/// How many DOSE regions `match_dose` matched to provinces.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DoseMatch {
+    /// DOSE regions matched to a province.
     pub matched: usize,
+    /// DOSE regions listed.
     pub regions: usize,
     /// Share of the DOSE manufacturing GVA in matched regions.
     pub gva_share: f64,
@@ -163,6 +187,7 @@ pub struct DoseMatch {
 }
 
 impl DoseMatch {
+    /// Share of the listed regions matched; zero when none are listed.
     pub fn rate(&self) -> f64 {
         if self.regions == 0 {
             0.0
@@ -632,10 +657,15 @@ pub fn point_sums<'a>(
 
 /// The provinces table columns the proxies read.
 pub struct Geography {
+    /// Province id.
     pub id: Vec<String>,
+    /// Pack country code.
     pub country: Vec<String>,
+    /// Whether the province touches the coast.
     pub coastal: Vec<bool>,
+    /// Anchor longitude in degrees.
     pub lon: Vec<f64>,
+    /// Anchor latitude in degrees.
     pub lat: Vec<f64>,
     /// Mineral site counts by resource group, in `RESOURCES` order.
     pub res: [Vec<u32>; RESOURCES.len()],
@@ -758,7 +788,7 @@ pub fn gridded_gdp(path: &Path, owner: &mut CellOwner) -> Result<Vec<f64>, Strin
 /// Gridded GDP is used when its file is in the cache (it is a manual, optional download).
 #[allow(clippy::too_many_arguments)]
 pub fn load_proxies(
-    cache: &Path,
+    cache: &crate::cache::Cache,
     geo: &Geography,
     owner: &mut CellOwner,
     population: &[f64],
@@ -768,23 +798,21 @@ pub fn load_proxies(
     year: i64,
 ) -> Result<(Proxies, DoseMatch), String> {
     let n = geo.id.len();
-    let crops = cropland(&cache.join(SPAM), owner)?;
-    let kummu = cache.join(kummu(year));
-    let gdp = if kummu.exists() {
-        Some(gridded_gdp(&kummu, owner)?)
-    } else {
-        None
-    };
+    let crops = cropland(&cache.open(SPAM)?, owner)?;
+    let gdp = cache
+        .open_optional(kummu(year))?
+        .map(|k| gridded_gdp(&k, owner))
+        .transpose()?;
     let oil = gem
         .as_ref()
         .map(|(_, oil)| read_gem_oil_gas(oil, year))
         .transpose()?;
     let split = gdp.as_deref().unwrap_or(population);
     let (dose, dose_rest, matched) = match_dose(
-        &read_dose(&cache.join(DOSE), national, year, WINDOW)?,
+        &read_dose(&cache.open(DOSE)?, national, year, WINDOW)?,
         &geo.id,
         &geo.country,
-        &province_names(&cache.join(ADMIN1))?,
+        &province_names(&cache.open(ADMIN1)?)?,
         split,
         iso,
     );
@@ -796,9 +824,9 @@ pub fn load_proxies(
         None => (None, None),
     };
     let eia = eia_oil_gas(
-        &read_seds(&cache.join(SEDS), year)?,
+        &read_seds(&cache.open(SEDS)?, year)?,
         geo,
-        &us_states(&cache.join(ADMIN1))?,
+        &us_states(&cache.open(ADMIN1)?)?,
         owner,
         population,
         oil.as_deref(),

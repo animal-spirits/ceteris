@@ -1,7 +1,7 @@
 //! P0 fixture (specs/core/SPEC.md, Toy world): a ring of provinces, each with a
 //! household and a merchant, plus a churning table of firms; one good; a mint issues
-//! the initial money. It exercises every core service and is replaced by the economic
-//! core in P2. Constants are fixture values, not registered parameters.
+//! the initial money. It exercises every core service and stays, beside the economic core
+//! (ceteris-econ), as the core's test world. Constants are fixture values, not registered parameters.
 
 use rayon::prelude::*;
 
@@ -501,6 +501,41 @@ mod tests {
             let expected: Vec<usize> = (0..keep.len()).filter(|&i| keep[i]).collect();
             prop_assert_eq!(col, expected);
         }
+    }
+
+    fn one_system(run: fn(&mut Toy, &Ctx)) -> Sim<Toy> {
+        let def = SystemDef {
+            id: SystemId(1),
+            name: "planted",
+            cadence: Cadence::Monthly,
+            run,
+        };
+        Sim::new(Toy::new(2), Schedule::new(vec![def]), Seed(1))
+    }
+
+    #[test]
+    fn an_overflow_in_a_system_halts_the_step_with_a_violation() {
+        fn planted(_: &mut Toy, ctx: &Ctx) {
+            if ctx.tick == 2 {
+                crate::invariant::overflow("payment 1e300 does not fit the ledger".into());
+            }
+        }
+        let mut sim = one_system(planted);
+        let v = sim.run_until(5).unwrap_err();
+        assert_eq!(
+            (v.tick, v.invariant, v.detail.as_str()),
+            (2, "overflow", "payment 1e300 does not fit the ledger")
+        );
+        assert_eq!(sim.tick(), 2);
+    }
+
+    #[test]
+    #[should_panic(expected = "a programmer error")]
+    fn any_other_panic_in_a_system_stays_a_panic() {
+        fn planted(_: &mut Toy, _: &Ctx) {
+            panic!("a programmer error");
+        }
+        let _ = one_system(planted).step();
     }
 
     #[test]

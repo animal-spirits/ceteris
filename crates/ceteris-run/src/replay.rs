@@ -7,21 +7,32 @@ use std::fmt;
 
 use crate::scenario::{Edit, EditKind, EditOp, EditSource, ReplaySel, Scenario};
 
+/// Why a tape, the currency table or a calendar-keyed read was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReplayError {
+    /// A tape row that does not parse.
     Tape {
+        /// The 1-based line of the tape.
         line: usize,
+        /// What is wrong with the row.
         why: String,
     },
     /// A currency table row that is neither a union entry nor a relabel (ADR 0671).
     Currency {
+        /// The pack country index.
         country: usize,
+        /// The row's `from` date.
         date: String,
+        /// Why the change is refused.
         why: String,
     },
+    /// The tape could not be read.
     Read(String),
+    /// A date-keyed table read after t0.
     CalendarRead {
+        /// The table name.
         table: String,
+        /// The tick of the read.
         tick: u32,
     },
 }
@@ -120,8 +131,11 @@ pub fn replay_edits(
 /// 4217 code, `from` inclusive and `to` exclusive as ISO 8601 dates, empty where open.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CurrencyPeriod {
+    /// The ISO 4217 code.
     pub currency: String,
+    /// First day of the period, inclusive; empty where open.
     pub from: String,
+    /// End of the period, exclusive; empty where open.
     pub to: String,
 }
 
@@ -138,8 +152,11 @@ impl CurrencyPeriod {
 pub enum CurrencyChange {
     /// `country` enters the currency `host` used the day before `date`.
     Entry {
+        /// The ISO 8601 date of the entry.
         date: String,
+        /// The pack index of the entering country.
         country: usize,
+        /// The pack index of the lowest country that used the currency the day before.
         host: usize,
     },
     /// `country` takes a new code on `date` with every other user of its old one: no event.

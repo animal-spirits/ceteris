@@ -68,7 +68,8 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
    stock inputs.
 2. `labour` (202): labour targets from the current own price, last tick's input prices and the
    wage, capped by the inputs on hand; the wage rule on expected inflation and excess demand
-   against the natural rate; employment moves toward its target.
+   against the natural rate; employment moves toward its target. With skill or sector segments on,
+   each has its own wage.
 3. `produce` (203): Leontief output from employment, traded input stocks and the same-tick chain
    of local goods; output goes to the market as supply; wages are paid to the province's pops.
 4. `demand` (204): pops form household demand (PIGL preferences) and enterprises order
@@ -84,22 +85,31 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
    then the update of expected inflation from the world price index (ADR 0019).
 9. `distribute` (209): corporate tax and payouts from the profit pools to pops (foreign-owned
    shares through the world dividend account), cross-country transfers, and loss write-offs.
-10. `ageing` (223): in month 0 of each year (ticks 0, 12, 24 ...), education progression and
-    then ageing on the cohort cells, 10-14 entering 15-19 spread over education levels.
-11. `demography` (220): mortality, fertility and the disease step on the cohort cells.
-12. `wage_grid` (225): province wages split over sectors and skills, and sector switching.
+10. `education` (223): in month 0 of each year (ticks 0, 12, 24 ...), education progression on
+    the cohort cells.
+11. `demography` (220): every month, deaths at life-table rates and exits to the next age
+    group on the month-start stock (10-14 entering 15-19 spread over education levels), then
+    fertility into age 0 and the disease step on the cohort cells (RFC 0556).
+12. `sectors` (225): workers move between the sectors of their province on expected wages, with
+    sector switching on.
 13. `migration` (227): internal migration and capped international admissions.
 14. `settlement` (229): settlement-class counts follow the cohort totals per province.
-15. `monetary` (230): each country's policy rate from its price level and employment, with
+15. `monetary` (230): each central bank's policy rate from its currency area's price level and output gap, with
     hazard-driven regime switches.
-16. `fx` (231): the exchange-rate rule of the external-balance closure (ADR 0228).
-17. `fiscal` (232): taxes on wage income, payroll and spending, government spending, transfers
-    and interest; deficits are debt on the government account.
-18. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278).
-19. `investment` (234): advances the capital pipelines.
-20. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order
+16. `risk_appetite` (238): the world price of risk, one autoregressive series drawn each month and moved by
+    surprises of the policy rate at the centre (RFC 0620; off by default).
+17. `fx` (231): the exchange-rate rule of the external-balance closure (ADR 0228).
+18. `fiscal` (232): taxes on wage income, payroll and spending, the money set aside for next month's
+    government purchases, transfers and interest; deficits are debt on the government account.
+19. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278),
+    then what households will save for the debt their government took on this month (RFC 0623).
+20. `investment` (234): advances the capital pipelines.
+21. `housing` (236): each province's stock of homes and their price (RFC 0611).
+22. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order
     rule's refresh of the next quarter's orders.
-21. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
+23. `firms` (244): firms' return and failures each month, and each quarter the entry and exit of
+    firms in every enterprise.
+24. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
     where it arose.
 
 Interventions and replay tapes are applied before the systems of their tick (spec 4.4, step 1;
@@ -146,7 +156,7 @@ gives provinces, transport, population, enterprises with their input coefficient
 and wedges, and fiscal and monetary starting values. The economy then starts at its calibrated
 steady state when the pack carries one for this build (`drop_stale_calibration` drops a stale
 one), so a run with no edits stays near the data in its first months. Money is issued once by the
-mint at load. Differences between runs from the same pack come only from edits, the seed and
+mint at load; with population on, each country's then grows with the output its workforce adds (ADR 1011). Differences between runs from the same pack come only from edits, the seed and
 ensemble kicks.
 
 ## 6. Input data
@@ -169,7 +179,7 @@ Each submodel's equations, parameters (spec 17 IDs), invariants and tests are in
 | Ledger, schedule, determinism, snapshots | all | `specs/core/SPEC.md` |
 | Labour, production, demand, distribution | `labour`, `produce`, `demand`, `distribute` | `specs/econ/SPEC.md` |
 | Sourcing, clearing, dispatch, transit, prices | `deliver`, `source`, `clear`, `dispatch`, `reprice` | `specs/trade/SPEC.md` |
-| Population, wage grid, migration, settlement | `demography`, `wage_grid`, `migration`, `settlement` | `specs/pop/SPEC.md` |
+| Population, labour segments, migration, settlement | `demography`, `labour`, `sectors`, `migration`, `settlement` | `specs/pop/SPEC.md` |
 | Monetary policy, exchange rates, fiscal policy, energy policy, capital | `monetary`, `fx`, `fiscal`, `energy_policy`, `investment` | `specs/money/SPEC.md` |
 | Provinces and transport network | (pack) | `specs/geo/SPEC.md` |
 

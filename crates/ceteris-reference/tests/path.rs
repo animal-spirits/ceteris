@@ -56,7 +56,7 @@ fn population_grows_with_the_labour_force() {
     let mut inp = inputs();
     inp.trends.n[0] = 2e-3;
     let at = path::at_month(&inp, 60);
-    let f = 1.002f64.powf(60.0);
+    let f = libm::pow(1.002, 60.0);
     for k in 0..inp.pop_population.len() {
         let want = if inp.province_country[inp.pop_province[k]] == 0 {
             f

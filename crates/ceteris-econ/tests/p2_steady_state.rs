@@ -32,6 +32,8 @@ use ceteris_econ::fixture::small_world;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::world::{MINOR_PER_UNIT, to_numeraire};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::CalibrationFiles;
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_trade::TradeParams;
 
@@ -459,7 +461,6 @@ fn fixture_calibrated_state_holds_to_1e_9() {
 fn with_drift(mut inputs: EconInputs) -> EconInputs {
     let n = inputs.n_countries();
     inputs.countries.drift_a = (0..n).map(|k| 0.02 - 0.01 * k as f64).collect();
-    inputs.countries.drift_f = (0..n).map(|k| 0.15 - 0.05 * k as f64).collect();
     assert!(inputs.has_drift());
     inputs
 }

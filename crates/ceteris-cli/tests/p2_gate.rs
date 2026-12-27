@@ -30,6 +30,8 @@ use arrow_ipc::reader::FileReader;
 use arrow_schema::DataType;
 use ceteris_calibrate::{benchmark, write};
 use ceteris_econ::{EconInputs, EconParams};
+use ceteris_econ_io::CalibrationFiles;
+use ceteris_econ_io::PackInputs;
 use ceteris_pack::fetch;
 use ceteris_pack::read::natural_earth::read_codes;
 use ceteris_pack::read::tariffs::{GRAVITY, read_distances};
@@ -151,7 +153,13 @@ fn five_class_fit_on_the_pack() {
         return;
     };
     let tmp = tempfile::tempdir().unwrap();
-    ceteris_calibrate::export_pack(&dir, tmp.path(), ceteris_calibrate::StorageMode::Off).unwrap();
+    ceteris_calibrate::export_pack(
+        &dir,
+        tmp.path(),
+        ceteris_calibrate::StorageMode::Off,
+        ceteris_geo::graph::PathChoice::Freight,
+    )
+    .unwrap();
     let inp = io::load(tmp.path()).unwrap();
     assert_eq!(inp.theta_class[..N_TRADED], [2, 4, 3, 0, 2, 0, 1]);
     assert_eq!(inp.theta[2], ceteris_trade::params::GOOD2_THETA_FITTED);
@@ -724,7 +732,7 @@ fn h2_distance_elasticity() {
     let h2 = ceteris_calibrate::bands::band("G1");
     let (lo, hi) = (h2.min.unwrap(), h2.max.unwrap());
     println!(
-        "H2 distance (diagnostic, ADR 0264): {:.4} (s.e. {:.4}) against the data's {lo} to {hi}: \
+        "H2 distance (diagnostic, ADR 0264): {:e} (s.e. {:e}) against the data's {lo} to {hi}: \
          {}; iceberg leg costs give a cost-distance slope near 0.09 per class, a log-distance \
          leg-cost component is the scheduled fix",
         e.elasticity,

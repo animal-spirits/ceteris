@@ -2,9 +2,10 @@
 //! state (stages 1 to 5, as a pack), written and loaded back.
 
 use ceteris_calibrate::{steady, write};
-use ceteris_econ::export::write_inputs;
 use ceteris_econ::toy::ToyWorld;
 use ceteris_econ::{EconInputs, EconParams};
+use ceteris_econ_io::CalibrationFiles;
+use ceteris_econ_io::export::write_inputs;
 use ceteris_reference::io::{self, Inputs};
 use ceteris_trade::{Kernel, TradeParams};
 
@@ -17,6 +18,20 @@ pub fn two_islands() -> ToyWorld {
         .tech(1, 0, 0.0)
         .io(0, 0, 0.0)
         .io(1, 1, 0.0)
+        .io(2, 2, 0.0)
+}
+
+/// Two identical countries of two provinces, two traded goods and one local, own-good input
+/// share `a` on the traded goods and none on the local good. A billion people per province:
+/// incomes are held in money minor units, which at the builder's million (income 60 a month)
+/// are 1.7e-6 of income, 1.7% of a 1% shock's welfare change. The first run used a million and
+/// missed Z2 at x1.01 by 1.7% and 3.0% (identical countries, incomes one minor unit apart);
+/// the pass numbers did not change.
+pub fn two_countries(a: f64) -> ToyWorld {
+    ToyWorld::new(2, 2, ToyWorld::goods(3, 2))
+        .population(1e9)
+        .io(0, 0, a)
+        .io(1, 1, a)
         .io(2, 2, 0.0)
 }
 

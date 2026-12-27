@@ -222,7 +222,7 @@ fn the_pin_check_names_a_missing_file_and_a_different_one() {
         manual: true,
     };
     let pinned = [entry(&sha256, bytes)];
-    let err = dyb::verified(&pinned, dir.path()).unwrap_err();
+    let err = dyb::verified(&pinned, &ceteris_pack::cache::Cache::fixture(dir.path())).unwrap_err();
     for part in [
         "not in the cache",
         "econ_headship",
@@ -233,18 +233,26 @@ fn the_pin_check_names_a_missing_file_and_a_different_one() {
     }
     fs::copy(fixture(), dir.path().join(TABLE50)).unwrap();
     assert_eq!(
-        dyb::verified(&pinned, dir.path()).unwrap(),
+        dyb::verified(&pinned, &ceteris_pack::cache::Cache::fixture(dir.path())).unwrap(),
         dir.path().join(TABLE50)
     );
     let other = "0".repeat(64);
-    let err = dyb::verified(&[entry(&other, bytes)], dir.path()).unwrap_err();
+    let err = dyb::verified(
+        &[entry(&other, bytes)],
+        &ceteris_pack::cache::Cache::fixture(dir.path()),
+    )
+    .unwrap_err();
     assert!(
         err.contains("not the pinned file") && err.contains(&sha256) && err.contains(&other),
         "{err}"
     );
-    let err = dyb::verified(&[entry(&sha256, bytes + 1)], dir.path()).unwrap_err();
+    let err = dyb::verified(
+        &[entry(&sha256, bytes + 1)],
+        &ceteris_pack::cache::Cache::fixture(dir.path()),
+    )
+    .unwrap_err();
     assert!(err.contains("not the pinned file"), "{err}");
-    let err = dyb::verified(&[], dir.path()).unwrap_err();
+    let err = dyb::verified(&[], &ceteris_pack::cache::Cache::fixture(dir.path())).unwrap_err();
     assert!(err.contains("no entry"), "{err}");
 }
 
@@ -1020,7 +1028,7 @@ fn the_real_table_gives_every_pack_country_rates() {
     };
     let cache = table.parent().unwrap();
     let entries = fetch::entries(&ceteris_pack::sources::workspace_root()).unwrap();
-    dyb::verified(&entries, cache).unwrap();
+    dyb::verified(&entries, &ceteris_pack::cache::Cache::new(cache, &entries)).unwrap();
     let wpp = read_population_years(&population, headship::years(ORIGIN)).unwrap();
     let rows = dyb::read_table50(&table, headship::years(ORIGIN)).unwrap();
     let built = headship::sources(&rows, &names(), &wpp, ORIGIN).unwrap();

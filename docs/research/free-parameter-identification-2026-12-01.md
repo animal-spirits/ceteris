@@ -182,7 +182,7 @@ full-pack Sobol stays owner-side.
 - **R4 (no action).** The 46 unwired free parameters get their identification check when their
   modules are wired (wire-or-park, ADR 0353); the harness takes a new dimension in one line.
 
-Reproduce: `cargo run --release -p ceteris-calibrate --example identification -- sobol 256`;
+Reproduce: `cargo run --release -p ceteris-inference --example identification -- sobol 256`;
 `-- local 0.070 1.92 5.84 0.179 0.89 50` (steps 50, 5 and 1 per mille) with `KAPPA2=0.05` for
 the first start; `-- growth 64`; `KAPPA2=0` fixes kappa2 at 0; `MEMBERS=8` for the member check;
 `CETERIS_PACK=<calibrated pack>` for a pack; the pack rerun used `-- growth 32`, `-- screen 8`

@@ -10,12 +10,16 @@ use common::cached;
 
 #[test]
 fn every_natural_earth_disputed_feature_is_an_area_or_excluded() {
-    let (Some(shp), Some(_)) = (cached(SHP), cached(DBF)) else {
+    let (Some(_), Some(_)) = (cached(SHP), cached(DBF)) else {
         return;
     };
     let table = disputed::table(2000).unwrap();
     let n = table.areas.len();
-    let areas = disputed::areas(shp.parent().unwrap(), table).unwrap();
+    let areas = disputed::areas(
+        &ceteris_pack::cache::Cache::workspace(&ceteris_pack::sources::workspace_root()).unwrap(),
+        table,
+    )
+    .unwrap();
     assert_eq!(areas.len(), n);
     assert!(areas.iter().all(|a| !a.geom.0.is_empty()));
     let polygons: Vec<_> = areas.into_iter().map(|a| a.geom).collect();

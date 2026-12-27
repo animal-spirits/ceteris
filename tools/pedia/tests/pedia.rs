@@ -53,7 +53,7 @@ fn fixture(term_page: &str) -> tempfile::TempDir {
     );
     put(
         "spec/rows.toml",
-        "[[entry]]\nrows = \"0001\"\ntopic = \"[CRN](../rfcs/0001-crn.md)\"\nsections = \"14.4\"\n",
+        "[[entry]]\nrows = \"0001\"\ntopic = \"[CRN](../rfcs/0001-crn.md)\"\nsections = \"14.4\"\nstatus = \"accepted\"\n",
     );
     put("rfcs/0001-crn.md", "# 0001. CRN\n");
     put(

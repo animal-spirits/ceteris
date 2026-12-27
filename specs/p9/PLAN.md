@@ -13,7 +13,7 @@
 
 **Spec:** new `specs/inference/SPEC.md` (derivatives, SBI, emulators, Sobol, scorer, hindcast protocol, bounds, test plan); spec/14, 15, 16, 17, 19, 21; ADRs 0052, 0053, 0065, 0096, 0107, 0108, 0111, 0113, 0241, 0242; RFC 0314 (held-out register and guard, merged).
 
-**Out of P9:** the 2.0 politics-dependent scores; Steward mode; ADR 0207's 1.x and 2.0 items.
+**Out of P9:** the 2.0 politics-dependent scores; Steward mode; ADR 0207's 1.x and 2.0 items; gradient-based variational inference (ADR 0858, after 1.0).
 
 ## Open points for the owner
 
@@ -59,12 +59,12 @@ P3 to P8's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ## Branch C: `p9/scorer` (ADRs 0052, 0107; #246)
 
-- [ ] **C1** The scorer crate: the only reader of sources registered `use = "validation"` (the register and the check-sources guard exist, RFC 0314); real-time vintages (ALFRED, OECD Economic Outlook, IMF WEO) for each rolling origin; benchmarks (random walk, AR(1), small VAR, IMF WEO, a combination, Wiese et al. forecasts where they overlap, BeforeIT.jl for Austria and Italy run separately and never embedded because it is AGPL, ViEWS for conflict); metrics CRPS, log score, interval coverage, mean interval score, PIT.
+- [ ] **C1** The scorer crate: the only reader of sources registered `use = "validation"` (the register and the check-sources guard exist, RFC 0314); real-time vintages (ALFRED, OECD Economic Outlook, IMF WEO) for each rolling origin; benchmarks (random walk, AR(1), small VAR, IMF WEO, a combination, BeforeIT.jl for Austria and Italy run separately and never embedded because it is AGPL, with Wiese et al. cited until their forecasts are published (RFC 0525), ViEWS for conflict); metrics CRPS, log score, interval coverage, mean interval score, PIT.
 - [ ] **C2** Failing tests: `scorer_reproduces_published_views_benchmark_scores_on_the_challenge_data`; `a_2010_origin_forecast_reads_only_data_released_by_then`; `scorer_refuses_2019_2024_targets_without_the_sealed_gate_flag_and_the_flag_writes_a_changelog_entry`; `bernoulli_toy_at_k_32_reports_a_standard_error_within_10_percent`.
 
 ## Branch D: `p9/origin-packs` (#226)
 
-- [ ] Packs for 2005 and 2010 build with the same code and recorded hashes (ADR 0241: only initial conditions differ). Tests: `year_relabel_keeps_the_golden_hash`; `no_pack_table_read_after_t0_is_keyed_by_calendar_date` (asserted by the loader). Needs the Mac and the data fetches. These packs are the 1.0 data assimilation of 15.7: each origin starts from its own data state (ADR 0482). The build takes the origin's dated inputs by name and stops on a missing one (ADR 0811); gaps fill from the five years before the origin only (ADR 0812), landing with the owner-side 2000 rebuild and golden move; a run's start year equals its pack's (ADR 0813). Before a second origin, the pack format goes to 4 with the 2000 rebuild (ADR 0814) and the county lock is recorded for every origin at once (ADR 0815). Steps: thread the year with today's window (no hash moves), then the look-back window and 2000 rebuild, then the 2005 and 2010 config files and fetches.
+- [ ] Packs for 2005 and 2010 build with the same code and recorded hashes (ADR 0241: only initial conditions differ). Tests: `year_relabel_keeps_the_golden_hash`; `no_pack_table_read_after_t0_is_keyed_by_calendar_date` (asserted by the loader). Needs the Mac and the data fetches. These packs are the 1.0 data assimilation of 15.7: each origin starts from its own data state (ADR 0482). The build takes the origin's dated inputs by name and stops on a missing one (ADR 0811); gaps fill from the five years before the origin only (ADR 0812), landing with the owner-side 2000 rebuild and golden move; a run's start year equals its pack's (ADR 0813). Before a second origin, the pack format goes to 4 with the 2000 rebuild (ADR 0814) and the county lock is recorded for every origin at once (ADR 0815). Steps: thread the year with today's window (no hash moves), then the look-back window and 2000 rebuild, then the 2005 and 2010 config files and fetches: borders and currencies (ADR 0816), disputed areas, policy rules, then the fetches.
 
 ## Branch E: `p9/calibration` (#241, #242, the joint block check)
 

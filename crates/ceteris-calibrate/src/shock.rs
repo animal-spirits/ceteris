@@ -174,7 +174,7 @@ pub fn apply(inputs: &mut EconInputs, shocks: &[Shock], trade: &TradeParams) -> 
                         let shocked = *t * factor;
                         if shocked < 1.0 {
                             applied.floored += 1;
-                            applied.shortfall -= shocked.ln();
+                            applied.shortfall -= libm::log(shocked);
                             *t = 1.0;
                         } else {
                             *t = shocked;

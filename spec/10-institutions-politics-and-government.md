@@ -55,6 +55,8 @@ Institutional weights w translate resources into influence: votes count through 
 | Autocracies | Leader maximizes survival given winning coalition W and selectorate S; small W favours private goods | Bueno de Mesquita et al. (2003) |
 | Legislatures | Proposer-veto bargaining; bills progress monthly and may fail | Design choice |
 
+These rows are cases of one objective, the state planner's (12.3, ADR 0947): the chance of staying in office depends on votes where offices are contested and on the winning coalition elsewhere.
+
 ### 10.7 Legitimacy, ideology and grievance
 
 Pop approval combines material conditions relative to expectations, policy distance from preferred platforms, group exclusion, corruption, war weariness and repression. Ideology evolves with education, age, economic conditions and media freedom, and diffuses through bounded-confidence opinion dynamics (Hegselmann-Krause), which can generate polarization.

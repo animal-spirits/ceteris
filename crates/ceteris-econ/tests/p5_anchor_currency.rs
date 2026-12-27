@@ -10,6 +10,7 @@ use ceteris_econ::fixture::small_world;
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::world::MINT;
 use ceteris_econ::{EconParams, EconWorld};
+use ceteris_econ_io::EquilibriumFile;
 use ceteris_trade::{PriceAnchor, TradeParams};
 
 pub const E3: PriceAnchor = PriceAnchor {

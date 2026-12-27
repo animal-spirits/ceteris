@@ -1,16 +1,16 @@
 //! The calibration tables (`specs/econ/SPEC.md`, Calibration table), keyed by pack province, as
-//! `ceteris_econ::calibration` reads them; the reference inputs read back from them; the
+//! `ceteris_econ_io::calibration` reads them; the reference inputs read back from them; the
 //! summary as JSON.
 //!
 //! | file | columns |
 //! |---|---|
 //! | `econ_calib` | province u32, good u8, a, va0, l0, a_va, price, output, sales, profit, coef_0 to coef_9, stock_0 to stock_9 f64; schema metadata `calibration` (JSON: format, r, border_nu (P05 per good, ADRs 0092, 0276), passes, sinkhorn_residual, static_digest) |
-//! | `econ_calib_cells` | province u32, good u8, active bool, price, consumer_price, gamma, lead, demand_elasticity, supply_elasticity, block_limit_default, block_limit_frictionless, anchored_block_limit_default, anchored_block_limit_frictionless, stock_limit_default, stock_limit_frictionless, anchored_stock_limit_default, anchored_stock_limit_frictionless, nominal_block_limit_default, nominal_block_limit_frictionless, supply, demand, demand_int, demand_hh, sales, inventory f64 |
+//! | `econ_calib_cells` | province u32, good u8, active bool, price, consumer_price, gamma, lead, demand_elasticity, supply_elasticity, block_limit_default, block_limit_frictionless, anchored_block_limit_default, anchored_block_limit_frictionless, good_block_limit_default, good_block_limit_frictionless, stock_limit_default, stock_limit_frictionless, anchored_stock_limit_default, anchored_stock_limit_frictionless, nominal_block_limit_default, nominal_block_limit_frictionless, supply, demand, demand_int, demand_hh, sales, inventory f64 |
 //! | `econ_calib_provinces` | province u32, w0, employment, income f64 |
 //! | `econ_calib_pops` | province u32, edu u8, money, income, wage f64 |
 //! | `econ_calib_pipeline` | buyer u8 (0 pops, 1 enterprises), province u32, key u8 (edu or good), good u8, ahead u8, units f64 |
 //! | `econ_calib_countries` | country u32, u_star, rebate, pigl_scale, pigl_sigma (the within-pop dispersion, ADR 0094), pigl_omega_0 to pigl_omega_2, pigl_within_0 to pigl_within_9, and where demand is split (ADR 0099) gov_0 to gov_9, inv_0 to inv_9 f64 |
-//! | `econ_calib_block_*` | the block map (ADR 0597), [`ceteris_econ::block_tables`] |
+//! | `econ_calib_block_*` | the block map (ADR 0597), [`ceteris_econ_io::block_tables`] |
 //!
 //! Every table carries `calibration_format` [`FORMAT`] in its schema metadata.
 
@@ -29,7 +29,7 @@ use arrow_cast::cast;
 use arrow_ipc::reader::FileReader;
 use arrow_ipc::writer::FileWriter;
 use arrow_schema::{DataType, Field, Schema};
-use ceteris_econ::block_tables;
+use ceteris_econ_io::block_tables;
 use ceteris_reference::demand::{N_CATEGORIES, Weights};
 use ceteris_reference::io::{Inputs, Mat};
 
@@ -180,6 +180,11 @@ pub fn write(out: &Path, inp: &Inputs, s: &Steady, pack_province: &[usize]) -> R
             named(
                 "anchored_block_limit_frictionless",
                 flat(&s.anchored_block_limit[1]),
+            ),
+            named("good_block_limit_default", flat(&s.good_block_limit[0])),
+            named(
+                "good_block_limit_frictionless",
+                flat(&s.good_block_limit[1]),
             ),
             named("stock_limit_default", flat(&s.stock_limit[0][0])),
             named("stock_limit_frictionless", flat(&s.stock_limit[0][1])),
@@ -558,6 +563,8 @@ pub fn read_reference(
         None => inp.clone(),
     };
     let calibrated = at_border_nu(&with_distance, &border_nu)?;
+    // the floors' base prices are the data state's, as the agent model's (`world::wage_floors`)
+    let base_price = inp.base_price.clone();
     let inp = &calibrated;
     let n_g = inp.n_goods();
     let rows = |t: &Table, key: &str| -> Result<BTreeMap<(usize, usize), usize>, String> {
@@ -651,7 +658,8 @@ pub fn read_reference(
     reference.ent_a = col("a")?;
     reference.ent_va0 = col("va0")?;
     reference.ent_l0 = col("l0")?;
-    reference.w0.clone_from(&w0);
+    reference.set_base_wages(&w0);
+    reference.base_price = base_price;
     reference.u_star = countries.f64("u_star")?;
     reference.calibrated_coef = Some(coef);
     reference.calibrated_a_va = Some(col("a_va")?);
@@ -661,7 +669,11 @@ pub fn read_reference(
         cols: n_g,
         data: gamma,
     });
-    let mut x: Vec<f64> = inp.active_cells().iter().map(|&i| price[i].ln()).collect();
-    x.extend(w0.iter().map(|w| w.ln()));
+    let mut x: Vec<f64> = inp
+        .active_cells()
+        .iter()
+        .map(|&i| libm::log(price[i]))
+        .collect();
+    x.extend(w0.iter().map(|w| libm::log(*w)));
     Ok((reference, x))
 }

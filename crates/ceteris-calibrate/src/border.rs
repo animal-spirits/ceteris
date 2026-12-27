@@ -122,7 +122,7 @@ pub fn at_border_nu(inp: &Inputs, nu: &[f64]) -> Result<Inputs, String> {
     for j in 0..cro.good.len() {
         let g = cro.good[j];
         let ratio = (1.0 + nu[g]) / (1.0 + inp.border_nu[g]);
-        cro.k[j] *= ratio.powf(-inp.theta[g]);
+        cro.k[j] *= libm::pow(ratio, -inp.theta[g]);
         cro.inv_loss[j] /= ratio;
     }
     out.border_nu = nu.to_vec();
@@ -330,7 +330,7 @@ fn solve_at(
     }
     let price = Mat::from_fn(n_p, n_g, |p, g| {
         if at.traded[g] && at.active[p][g] {
-            (-(lw[(p, g)] - top[g]) / at.theta[g]).exp()
+            libm::exp(-(lw[(p, g)] - top[g]) / at.theta[g])
         } else {
             1.0
         }
@@ -976,7 +976,7 @@ mod tests {
         let mut brent = Brent::new(0.0, -2.0, 2.0, 6.0);
         let root = brent.solve(1e-12, 100, || "cubic".into(), cubic).unwrap();
         assert_eq!(root.to_bits(), old.root().to_bits());
-        assert!((root - 2f64.cbrt()).abs() < 1e-11);
+        assert!((root - libm::cbrt(2f64)).abs() < 1e-11);
     }
 
     fn home_shares(dir: &std::path::Path, country: Vec<u32>, good: Vec<u32>) {

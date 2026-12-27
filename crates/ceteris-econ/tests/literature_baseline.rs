@@ -93,7 +93,7 @@ fn run(on: &[Switch], frictionless: bool, x10: bool) -> Outcome {
     let mut failed_at = None;
     let mut last = i0;
     for tick in 1..=TICKS {
-        // A ledger overflow panics instead of returning a violation; both count as failure.
+        // A violation, an overflow among them (ADR 0214), or any other panic counts as failure.
         let step = catch_unwind(AssertUnwindSafe(|| sim.run_until(tick)));
         if !matches!(step, Ok(Ok(()))) {
             failed_at = Some(tick);

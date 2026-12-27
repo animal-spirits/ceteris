@@ -112,7 +112,9 @@ const REQUIRED: [(&str, Kind); 15] = [
 const POLICIES: [&str; 4] = ["bundle", "bundle-aggregates", "fetch", "exclude"];
 const DISTRIBUTIONS: [&str; 2] = ["closed", "open"];
 // primary: feeds the pack; complement: fills gaps; fallback: used where no open source is
-// adequate; validation: scoring only; rejected: audited and not used.
+// adequate; validation: read outside every pack (`validation.toml`), by the scorer or, with no
+// `holdout` class, by tests and by calibration where a licence keeps an input out of the pack
+// (ADR 0798); rejected: audited and not used.
 const USES: [&str; 5] = [
     "primary",
     "complement",
@@ -224,10 +226,15 @@ pub fn dated_name(stem: &str, year: i64) -> String {
     format!("{stem}_{year}.toml")
 }
 
+/// Where the curated file `stem` for the origin `year` lies.
+pub fn dated_path(root: &Path, stem: &str, year: i64) -> PathBuf {
+    root.join(CONFIG_DIR).join(dated_name(stem, year))
+}
+
 /// The text of the config file `stem` dated by the origin `year` under `root`; a missing one
 /// stops the build naming it, never falling back to another year (ADR 0811).
 pub fn dated_config(root: &Path, stem: &str, year: i64) -> Result<String, String> {
-    let path = root.join(CONFIG_DIR).join(dated_name(stem, year));
+    let path = dated_path(root, stem, year);
     fs::read_to_string(&path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             format!("{}: no {stem} config for origin {year}", path.display())

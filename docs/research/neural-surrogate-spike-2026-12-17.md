@@ -28,7 +28,7 @@ of ADR 0427, and when should it replace the Gaussian process?
 
 ## Spike
 
-`crates/ceteris-calibrate/examples/surrogate_spike.rs`: toy output
+`crates/ceteris-inference/examples/surrogate_spike.rs`: toy output
 `sin(3 x1) + x2^2 - 0.5 x3 + 0.05 e` on [0, 1]^3, Latin-hypercube designs, 500 fresh held-out
 runs. Ensemble: 5 members, tanh 3-50-50-2, Adam at 1e-3, batch 200, 10 percent held out, 20
 epochs patience, at most 1000. GP: `gp::Gp::fit` as in the SPEC. One release build, 4 cores.

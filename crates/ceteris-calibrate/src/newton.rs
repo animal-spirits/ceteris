@@ -85,7 +85,7 @@ pub fn gmres(
                 h[i + 1][j] = -sn[i] * h[i][j] + cs[i] * h[i + 1][j];
                 h[i][j] = t;
             }
-            let d = h[j][j].hypot(h[j + 1][j]);
+            let d = libm::hypot(h[j][j], h[j + 1][j]);
             (cs[j], sn[j]) = (h[j][j] / d, h[j + 1][j] / d);
             h[j][j] = d;
             h[j + 1][j] = 0.0;
@@ -175,7 +175,7 @@ mod tests {
     fn gmres_matches_dense_lu() {
         for n in [5, 40, 75] {
             let a = matrix(n);
-            let b: Vec<f64> = (0..n).map(|i| (i as f64).sin() + 0.5).collect();
+            let b: Vec<f64> = (0..n).map(|i| libm::sin(i as f64) + 0.5).collect();
             let mut mv = |x: &[f64]| -> Vec<f64> {
                 a.iter()
                     .map(|row| row.iter().zip(x).map(|(a, x)| a * x).sum())

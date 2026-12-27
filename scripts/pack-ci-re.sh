@@ -27,4 +27,6 @@ step() {
 step calibrate-re cargo run --release --bin ceteris -- calibrate "${calib_args[@]}"
 cp "$work"/calib/* "$work/pack/"
 export CETERIS_PACK_RE="$work/pack"
+# a test that finds no pack fails here instead of skipping (#1454)
+export CETERIS_REQUIRE_DATA=1
 step re-storage cargo test --release -p ceteris-calibrate --test section_switches re_storage -- --nocapture

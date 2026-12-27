@@ -14,33 +14,48 @@ pub fn fixed_sum(xs: &[f64]) -> f64 {
     pairwise(&partial)
 }
 
-/// [`fixed_sum`] of the column `data[g], data[g + stride], ...` of `n` entries, without copying
-/// it: the same chunks and the same trees, so the same bits. One task per (column, chunk), then
-/// each column's partials in order.
+/// [`fixed_sum`] of each column `data[g], data[g + stride], ...` of a matrix of `n` rows: the
+/// same chunks and the same trees per column, so the same bits. One task per chunk of rows, which
+/// adds whole rows, then each column's partials in order.
 pub fn fixed_sum_columns(data: &[f64], stride: usize, n: usize) -> Vec<f64> {
-    let chunks = n.div_ceil(CHUNK);
-    let partial: Vec<f64> = (0..stride * chunks)
-        .into_par_iter()
-        .map(|i| {
-            let (g, c) = (i / chunks, i % chunks);
-            let lo = c * CHUNK;
-            pairwise_strided(data, g, stride, lo, CHUNK.min(n - lo))
-        })
-        .collect();
-    (0..stride)
-        .map(|g| pairwise(&partial[g * chunks..(g + 1) * chunks]))
-        .collect()
+    if stride == 0 {
+        return Vec::new();
+    }
+    let mut partial = vec![0.0; stride * n.div_ceil(CHUNK).max(1)];
+    partial
+        .par_chunks_mut(stride)
+        .zip(data[..stride * n].par_chunks(CHUNK * stride))
+        .for_each(|(out, rows)| {
+            let mut scratch = vec![0.0; stride * (CHUNK.ilog2() as usize + 1)];
+            pairwise_rows(rows, stride, out, &mut scratch);
+        });
+    let chunks = partial.len() / stride;
+    let mut out = vec![0.0; stride];
+    let mut scratch = vec![0.0; stride * (chunks.ilog2() as usize + 1)];
+    pairwise_rows(&partial, stride, &mut out, &mut scratch);
+    out
 }
 
-/// [`pairwise`] of `n` entries from row `lo`, column `g` of a matrix of `stride` columns.
-fn pairwise_strided(data: &[f64], g: usize, stride: usize, lo: usize, n: usize) -> f64 {
-    match n {
-        0 => 0.0,
-        1 => data[lo * stride + g],
-        n => {
-            pairwise_strided(data, g, stride, lo, n / 2)
-                + pairwise_strided(data, g, stride, lo + n / 2, n - n / 2)
+/// [`pairwise`] of each column of the rows of `rows` (at least one), `stride` columns, into
+/// `out`; `scratch` holds a row per level of the tree.
+fn pairwise_rows(rows: &[f64], stride: usize, out: &mut [f64], scratch: &mut [f64]) {
+    let n = rows.len() / stride;
+    if n == 1 {
+        out.copy_from_slice(rows);
+        return;
+    }
+    let (left, right) = rows.split_at(n / 2 * stride);
+    if n == 2 {
+        for ((o, l), r) in out.iter_mut().zip(left).zip(right) {
+            *o = l + r;
         }
+        return;
+    }
+    let (half, deeper) = scratch.split_at_mut(stride);
+    pairwise_rows(left, stride, out, deeper);
+    pairwise_rows(right, stride, half, deeper);
+    for (o, r) in out.iter_mut().zip(half) {
+        *o += *r;
     }
 }
 

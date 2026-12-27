@@ -4,6 +4,9 @@
 //! ADR 0200's benchmark cases (Japan under costlier borders, the EU under Brexit) have the
 //! literature's sign. Run the pack cases with `--release`.
 
+#[path = "common/data.rs"]
+mod data;
+
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -115,7 +118,7 @@ fn kernel_bits(k: &Kernel) -> Vec<u64> {
         for e in gk.domestic.entries.iter().chain(&gk.access.entries) {
             out.extend([u64::from(e.col), e.k.to_bits(), e.inv_tau.to_bits()]);
         }
-        for e in &gk.crossings.entries {
+        for e in gk.crossings.iter() {
             out.extend([
                 u64::from(e.col),
                 e.k.to_bits(),
@@ -168,7 +171,7 @@ fn border_shock_scales_only_its_good() {
         let (a, b) = (base.good(g), shocked.good(g));
         assert_eq!(a.domestic.entries, b.domestic.entries, "good {g}");
         assert_eq!(a.access.entries, b.access.entries, "good {g}");
-        for (x, y) in a.crossings.entries.iter().zip(&b.crossings.entries) {
+        for (x, y) in a.crossings.iter().zip(b.crossings.iter()) {
             if g == 3 {
                 let ratio = y.k / x.k;
                 let want = 1.1f64.powf(-theta[g]);
@@ -798,11 +801,7 @@ fn outcome_aggregates_the_flow_window() {
 }
 
 fn pack() -> Option<PathBuf> {
-    let p = std::env::var_os("CETERIS_PACK").map(PathBuf::from);
-    if p.is_none() {
-        eprintln!("skipping: CETERIS_PACK unset (a calibrated pack)");
-    }
-    p
+    data::dir("CETERIS_PACK", "a calibrated pack")
 }
 
 /// The price rule of every pack run ([`benchmark::ANCHOR_VAR`]).
@@ -828,6 +827,12 @@ fn base(pack: &Path) -> &'static Outcome {
 
 fn run(pack: &Path, file: &str) -> Result<Outcome, String> {
     benchmark::run(pack, &shocks(pack, file)?, TICKS, anchor())
+}
+
+/// Every crossing's tau times 1.1, which several cases read.
+fn dearer_borders(pack: &Path) -> &'static Outcome {
+    static RUN: OnceLock<Outcome> = OnceLock::new();
+    RUN.get_or_init(|| run(pack, "border-1.1.shocks").unwrap())
 }
 
 fn shocks(pack: &Path, file: &str) -> Result<Vec<Shock>, String> {
@@ -895,7 +900,7 @@ fn ppml_theta_spread_meets_the_rfc_0350_band() {
         .collect();
     let traded: Vec<usize> = (0..N_GOODS).filter(|&g| TRADED[g]).collect();
     let s = benchmark::theta_spread(&theta, &class, &traded);
-    eprintln!("PPML theta spread {s:.3} (band {})", band("theta_spread"));
+    eprintln!("PPML theta spread {s:e} (band {})", band("theta_spread"));
     assert!(band("theta_spread").contains(s), "spread {s}");
 }
 
@@ -916,8 +921,8 @@ fn base_scorability_is_reported_per_price_rule() {
 fn japan_loses_from_costlier_borders() {
     let Some(pack) = pack() else { return };
     let base = base(&pack);
-    let shocked = run(&pack, "border-1.1.shocks").unwrap();
-    let w = benchmark::welfare(base, &shocked);
+    let shocked = dearer_borders(&pack);
+    let w = benchmark::welfare(base, shocked);
     let jpn = w[country(&pack, "JPN")];
     eprintln!(
         "border x1.1: JPN {jpn:e}, GBR {:e}, EU27 {:e}; base max |dlnp| {:e}, shocked {:e}",
@@ -927,6 +932,29 @@ fn japan_loses_from_costlier_borders() {
         shocked.max_dlnp_last
     );
     assert!(jpn < 0.0, "JPN welfare {jpn}");
+}
+
+/// How far the CI pack's value lay above or below the full pack's, at most, over the six settings of #588 (ADR 0372).
+const JPN_GAP: f64 = 0.001753;
+const EU27_GAP: f64 = 0.006931;
+
+/// The moments that the CI pack predicts for the full pack in every setting of #588, against their RFC 0350 bands widened by
+/// that gap (ADR 0372): `scripts/pack-ci.sh` fails a pull request on these and on the pack's goldens, and reports the rest.
+#[test]
+#[ignore = "pack-gated solver run; CI pack job"]
+fn moments_validated_on_the_ci_pack_hold() {
+    let Some(pack) = pack() else { return };
+    let (base, shocked) = (base(&pack), dearer_borders(&pack));
+    let w = benchmark::welfare(base, shocked);
+    let (jpn, eu) = (w[country(&pack, "JPN")], eu27(&pack, base, &w));
+    let (wrong, ..) = acr_stats(&acr_pairs(&pack, base, shocked));
+    eprintln!("border x1.1: JPN {jpn:e}, EU27 {eu:e}, {wrong} countries of the wrong sign");
+    assert!(band("F3").contains(jpn - JPN_GAP), "JPN welfare {jpn}");
+    assert!(band("F3").contains(eu - EU27_GAP), "EU27 welfare {eu}");
+    assert!(
+        band("G3_wrong_sign").contains(wrong as f64),
+        "{wrong} countries of the wrong sign"
+    );
 }
 
 #[test]
@@ -958,14 +986,17 @@ fn graded(icio: &[bool], w: &[f64], a: &[f64]) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// The fewest graded countries a welfare / ACR quantile or correlation is computed over (ADR 0838),
+/// the cross-section RFC 0526 refuses below.
+const MIN_GRADED: usize = 10;
+
 /// Countries of the wrong sign, the model / ACR ratio at quantiles p10, p50 and p90, and the
-/// correlation of `pairs`.
+/// correlation of `pairs`; the quantiles and correlation are NaN below [`MIN_GRADED`] countries.
 fn acr_stats(pairs: &[(f64, f64)]) -> (usize, [f64; 3], f64) {
-    if pairs.is_empty() {
-        // no gradable country (every ICIO welfare or ACR is NaN): nothing to rank
-        return (0, [f64::NAN; 3], f64::NAN);
-    }
     let wrong = pairs.iter().filter(|(w, a)| w * a <= 0.0).count();
+    if pairs.len() < MIN_GRADED {
+        return (wrong, [f64::NAN; 3], f64::NAN);
+    }
     let mut ratio: Vec<f64> = pairs.iter().map(|(w, a)| w / a).collect();
     ratio.sort_by(f64::total_cmp);
     let at = |q: f64| ratio[((ratio.len() - 1) as f64 * q).round() as usize];
@@ -987,6 +1018,20 @@ fn acr_stats_of_no_graded_country_are_nan_not_a_panic() {
     let (wrong, quantiles, corr) = acr_stats(&[]);
     assert_eq!(wrong, 0);
     assert!(quantiles.iter().all(|q| q.is_nan()) && corr.is_nan());
+}
+
+#[test]
+fn acr_stats_need_ten_graded_countries() {
+    let pairs: Vec<(f64, f64)> = (1..=MIN_GRADED)
+        .map(|c| (c as f64, if c == 1 { -1.0 } else { c as f64 }))
+        .collect();
+    let (wrong, quantiles, corr) = acr_stats(&pairs[..MIN_GRADED - 1]);
+    assert_eq!(wrong, 1);
+    assert!(quantiles.iter().all(|q| q.is_nan()) && corr.is_nan());
+    let (wrong, [_, median, _], corr) = acr_stats(&pairs);
+    assert_eq!(wrong, 1);
+    assert_eq!(median, 1.0);
+    assert!(corr.is_finite());
 }
 
 /// The model's theta per good, the theta classes of the traded goods grouped, and the ICIO
@@ -1035,7 +1080,7 @@ fn openness_within_1_5_of_icio() {
     let mut misses = Vec::new();
     for (name, model, icio) in &rows {
         let r = model / icio;
-        eprintln!("openness {name}: model {model:.4}, ICIO {icio:.4}, ratio {r:.3}");
+        eprintln!("openness {name}: model {model:e}, ICIO {icio:e}, ratio {r:e}");
         if !band("G2").contains(r) {
             misses.push(name.clone());
         }
@@ -1046,6 +1091,18 @@ fn openness_within_1_5_of_icio() {
     );
 }
 
+/// The pairs that ADR 0268 grades: province-weighted welfare and province-graded input-output ACR.
+fn acr_pairs(pack: &Path, base: &Outcome, shocked: &Outcome) -> Vec<(f64, f64)> {
+    let (_, _, icio) = openness_groups(pack);
+    let world = benchmark::world(pack, &[], anchor()).unwrap();
+    let theta: [f64; N_GOODS] = std::array::from_fn(|g| world.kernel().theta(g));
+    graded(
+        &icio,
+        &benchmark::welfare_province(base, shocked),
+        &benchmark::acr_io_province(base, shocked, &theta, &world.inputs().countries.io),
+    )
+}
+
 /// ADR 0207 criterion 2 as ADR 0268 grades it (frozen for C7): under every crossing tau x 1.1,
 /// the model's province-weighted welfare against the province-graded input-output ACR over the
 /// ICIO countries with |ACR| above 1e-4: every sign agrees, the median ratio is in [0.8, 1.25]
@@ -1053,21 +1110,11 @@ fn openness_within_1_5_of_icio() {
 #[test]
 fn acr_formula_holds_under_costlier_borders() {
     let Some(pack) = pack() else { return };
-    let base = base(&pack);
-    let (_, _, icio) = openness_groups(&pack);
-    let world = benchmark::world(&pack, &[], anchor()).unwrap();
-    let theta: [f64; N_GOODS] = std::array::from_fn(|g| world.kernel().theta(g));
-    let io = &world.inputs().countries.io;
-    let shocked = run(&pack, "border-1.1.shocks").unwrap();
-    let pairs = graded(
-        &icio,
-        &benchmark::welfare_province(base, &shocked),
-        &benchmark::acr_io_province(base, &shocked, &theta, io),
-    );
+    let pairs = acr_pairs(&pack, base(&pack), dearer_borders(&pack));
     let (wrong, [p10, median, p90], corr) = acr_stats(&pairs);
     eprintln!(
-        "ACR x1.1 province: {} countries, {wrong} of the wrong sign, median {median:.3} \
-         (p10 {p10:.3}, p90 {p90:.3}), correlation {corr:.3}",
+        "ACR x1.1 province: {} countries, {wrong} of the wrong sign, median {median:e} \
+         (p10 {p10:e}, p90 {p90:e}), correlation {corr:e}",
         pairs.len()
     );
     assert!(
@@ -1105,7 +1152,7 @@ fn benchmark_cases_are_reported() {
         let c = class[goods[0]];
         let model = benchmark::foreign_share(base, goods);
         eprintln!(
-            "openness class {c}: model {model:.4}, ICIO {t:.4}, ratio {:.3}",
+            "openness class {c}: model {model:e}, ICIO {t:e}, ratio {:e}",
             model / t
         );
     }
@@ -1120,14 +1167,14 @@ fn benchmark_cases_are_reported() {
         base.max_dlnp_last
     );
 
-    let shocked = run(&pack, "border-1.1.shocks").unwrap();
-    let w = benchmark::welfare(base, &shocked);
-    let w_province = benchmark::welfare_province(base, &shocked);
-    let io_country = benchmark::acr_io(base, &shocked, &theta, io);
-    let io_province = benchmark::acr_io_province(base, &shocked, &theta, io);
+    let shocked = dearer_borders(&pack);
+    let w = benchmark::welfare(base, shocked);
+    let w_province = benchmark::welfare_province(base, shocked);
+    let io_country = benchmark::acr_io(base, shocked, &theta, io);
+    let io_province = benchmark::acr_io_province(base, shocked, &theta, io);
     eprintln!("ACR x1.1: max |dlnp| {:e}", shocked.max_dlnp_last);
     for (name, w, a) in [
-        ("plain", &w, benchmark::acr(base, &shocked, &theta)),
+        ("plain", &w, benchmark::acr(base, shocked, &theta)),
         ("input-output", &w, io_country.clone()),
         ("province", &w_province, io_province.clone()),
     ] {
@@ -1288,13 +1335,40 @@ fn border_pass_through_reads_the_exporter_price_of_the_goods_whose_tariff_moved(
     assert!(benchmark::border_pass_through(&base, &part, 1, 0).is_nan());
 }
 
+#[test]
+fn harberger_terms_read_the_moved_tariff_on_base_and_shocked_flows() {
+    let base = pair_outcome([2.0, 2.0], [0.05, 0.05]);
+    // complete pass-through on good 0, units unchanged: revenue is H, the buyer loss its log
+    // form; good 1, whose tariff did not move, counts in none of them
+    let full = pair_outcome([2.0, 2.6], [0.15, 0.05]);
+    let h = benchmark::harberger(&base, &full, 0, 1);
+    assert!((h.scale - 6.0 * 0.10).abs() < 1e-15, "{h:?}");
+    assert!((h.revenue - 6.0 * 0.10).abs() < 1e-15, "{h:?}");
+    let loss = 6.0 * 1.05 * (1.15f64 / 1.05).ln();
+    assert!((h.buyer_loss - loss).abs() < 1e-15, "{h:?}");
+    // a third fewer units of good 0 at the same price: revenue on what still ships
+    let mut fewer = full.clone();
+    fewer.pair_units[2] = 2.0;
+    fewer.pair_value[2] = 4.0;
+    let h = benchmark::harberger(&base, &fewer, 0, 1);
+    assert!((h.scale - 0.6).abs() < 1e-15, "{h:?}");
+    assert!(
+        (h.revenue - (0.15 * 4.0 - 0.05 * 6.0)).abs() < 1e-15,
+        "{h:?}"
+    );
+    assert!((h.buyer_loss - loss).abs() < 1e-15, "{h:?}");
+    // no tariff moved the other way
+    assert_eq!(benchmark::harberger(&base, &full, 1, 0).scale, 0.0);
+}
+
 /// The US-China 2018 tariff case (`us-china-2018.shocks`) on the pack, printed for the record:
 /// the literature reads near-complete pass-through of the tariffs to US buyer prices (Amiti,
-/// Redding and Weinstein 2019; Fajgelbaum et al. 2020) and a US welfare loss of about 0.04% of
-/// GDP. Pass-through is scored on the US border price of Chinese goods
-/// ([`benchmark::border_pass_through`], RFC 0411); the earlier proxy, 1 + d ln q_CHN / d ln
-/// (1 + t) with q_CHN China's population-weighted buyer price of traded goods, is printed beside
-/// it for comparison with the records made before.
+/// Redding and Weinstein 2019; Fajgelbaum et al. 2020). Pass-through is scored on the US border
+/// price of Chinese goods ([`benchmark::border_pass_through`], RFC 0411); the earlier proxy, 1 +
+/// d ln q_CHN / d ln (1 + t) with q_CHN China's population-weighted buyer price of traded goods,
+/// is printed beside it for comparison with the records made before. US welfare, the buyer loss
+/// and the tariff revenue change are scored per unit of the case's Harberger scale H
+/// ([`benchmark::harberger`], RFC 0532).
 #[test]
 #[ignore = "report only; about 2 minutes on the pack in release"]
 fn us_china_2018_is_reported() {
@@ -1331,7 +1405,7 @@ fn us_china_2018_is_reported() {
     );
     eprintln!(
         "US-China 2018: USA welfare {:e}, CHN welfare {:e}; traded buyer price d ln q USA {d_usa:e}, \
-         CHN {d_chn:e}; border pass-through {:.3} (band {}), proxy {:.3}; max |dlnp| {:e}",
+         CHN {d_chn:e}; border pass-through {:e} (band {}), proxy {:e}; max |dlnp| {:e}",
         w[usa],
         w[chn],
         benchmark::border_pass_through(base, &shocked, chn, usa),
@@ -1339,21 +1413,39 @@ fn us_china_2018_is_reported() {
         1.0 + d_chn / 1.061_f64.ln(),
         shocked.max_dlnp_last
     );
-    let recorded = us_china_record();
-    assert_eq!(
-        verdict(w[usa]),
-        recorded["verdict"].as_str().unwrap(),
-        "the US-China welfare verdict moved: update us-china-2018-record.json and RFC 0372"
+    let h = benchmark::harberger(base, &shocked, chn, usa);
+    eprintln!(
+        "US-China 2018 per H (RFC 0532): scale H {:e}, welfare {:e}, buyer loss {:e}, revenue {:e}",
+        h.scale,
+        w[usa] / h.scale,
+        h.buyer_loss / h.scale,
+        h.revenue / h.scale
     );
+    let v = verdict(&h, w[usa]);
+    eprintln!("US-China 2018 verdict (RFC 0532): {v}");
+    // The #684 record predates RFC 0532 and holds no H, so its verdict is of the RFC 0350 band:
+    // only a record that holds H is compared, and the owner-side read writes the first (#1571).
+    let recorded = us_china_record();
+    if recorded.get("scale_h").is_some() {
+        assert_eq!(
+            v,
+            recorded["verdict"].as_str().unwrap(),
+            "the US-China verdict moved: update us-china-2018-record.json (RFC 0532)"
+        );
+    }
 }
 
-fn verdict(w: f64) -> &'static str {
-    if w > 0.0 {
-        "wrong sign"
-    } else if !band("us_china_welfare").contains(w) {
-        "miss"
-    } else {
+/// RFC 0532: US welfare, the buyer loss and the revenue change, each per unit of H, in their bands.
+fn verdict(h: &benchmark::Harberger, w: f64) -> &'static str {
+    let per_h = [
+        ("us_china_welfare", w),
+        ("us_china_buyer_loss", h.buyer_loss),
+        ("us_china_revenue", h.revenue),
+    ];
+    if per_h.iter().all(|&(id, v)| band(id).contains(v / h.scale)) {
         "pass"
+    } else {
+        "miss"
     }
 }
 
@@ -1405,14 +1497,14 @@ fn welfare_terms(base: &Outcome, shocked: &Outcome, c: usize) -> Terms {
 }
 
 /// RFC 0372 pin: the recorded US-China 2018 result (#684 fit) is a wrong-sign miss of the RFC
-/// 0350 band, owned by Antonio. A pack rescore whose verdict differs fails
-/// `us_china_2018_is_reported` and updates the record and the RFC.
+/// 0350 band in percent of GDP, owned by Antonio. It holds no H, so RFC 0532's verdict cannot be
+/// read from it: `us_china_2018_is_reported` prints the new verdict beside it, and the record
+/// takes it, with `scale_h`, at the owner-side read of the next full-pack run (#1571).
 #[test]
 fn us_china_2018_record_is_the_wrong_sign_miss() {
     let r = us_china_record();
-    let w = r["usa_welfare"].as_f64().unwrap();
-    assert_eq!(verdict(w), "wrong sign");
-    assert_eq!(r["verdict"].as_str().unwrap(), verdict(w));
+    assert!(r["usa_welfare"].as_f64().unwrap() > 0.0);
+    assert_eq!(r["verdict"].as_str().unwrap(), "wrong sign");
     assert_eq!(r["owner"].as_str().unwrap(), "Antonio");
     assert!(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

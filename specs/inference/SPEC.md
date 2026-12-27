@@ -99,7 +99,7 @@ with a SHA-256 digest of their floats.
   rather than reuse them. The lane variants stay `f64`. The econ world (`ceteris_econ::EconWorld<T>`, ADR 0475): a gradient
   run starts from a release world lifted, every float a constant and both shadows empty
   (`EconWorld::lift`), which refuses a world with any mechanism whose state stays `f64` on
-  (demography, migration, settlement, the wage grid, monetary, fiscal and energy policy, state
+  (demography, migration, settlement, labour segments, monetary, fiscal and energy policy, state
   cells, capital, currencies, disease, the price anchor, partial adjustment); T4 repricing and
   the expectation update are generic, and so is E1: the labour targets under the input cap,
   read through the goods shadow, the wage rule or the frictionless clearing wage, the
@@ -207,7 +207,7 @@ with a SHA-256 digest of their floats.
 ## Networks (RFC 0379)
 
 NPE, summary networks and neural surrogates (ADR 0053) use an in-tree network in
-`ceteris_calibrate::inference::nn` (ADR 0427): dense layers, activations, losses and Adam with
+`ceteris_inference::inference::nn` (ADR 0427): dense layers, activations, losses and Adam with
 hand-written backward passes, `libm` only. Each layer's backward pass is tested against central
 differences of its forward pass. Sums run in a fixed serial order; parallelism is only over
 independent units (members, simulations, folds), combined in index order. Initial weights and

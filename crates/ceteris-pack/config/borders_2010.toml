@@ -1,0 +1,55 @@
+# Reconstruction of 1 January 2010 borders from Natural Earth admin-1 (ADR 0005, ADR 0006,
+# ADR 0811, ADR 0816).
+#
+# country   the economy a province belongs to (NE adm0_a3 unless remapped here)
+# sovereign the de jure sovereign: NE sov_a3 resolved to a country code, or the 2010 country
+#           for remapped provinces, unless listed under [sovereign]
+# Everything not listed keeps Natural Earth's default (de facto) assignment: Serbia and
+# Montenegro have been separate states since June 2006 and take their own codes, and Kosovo,
+# which declared independence on 17 February 2008 and governed itself under its 2008
+# constitution, keeps its own; Serbia's claim is in disputed_2010.toml (ADR 0816).
+
+# Countries that did not exist on 1 January 2010, by Natural Earth adm0_a3.
+[country]
+SDS = "SDN"  # South Sudan, independent 2011
+CUW = "ANT"  # Netherlands Antilles, dissolved 10 October 2010
+SXM = "ANT"
+KAB = "KAZ"  # Baikonur lease
+USG = "CUB"  # Guantanamo Bay lease
+ESB = "GBR"  # Sovereign Base Areas in Cyprus
+WSB = "GBR"
+KAS = "IND"  # Siachen Glacier
+
+# Provinces whose assignment differs from their Natural Earth country, by adm1_code.
+[province]
+"RUS-283" = "UKR"   # Crimea
+"RUS-5482" = "UKR"  # Sevastopol
+"NLD-5147" = "ANT"  # Saba
+"NLD-5148" = "ANT"  # Sint Eustatius
+"NLD-5149" = "ANT"  # Bonaire
+
+[sovereign]
+ANT = "NLD"
+
+# Excluded from the province set: no permanent population or economy.
+[exclude]
+countries = ["ATA"]
+
+# English short names of the 2010 states (ADR 0143): codes Natural Earth does not carry, and
+# states whose Natural Earth name is a later rename or a long form. The forms are Unicode CLDR's
+# English territory names before each rename (CZ before CLDR 35, SZ before 34, MK before 35, TR
+# before 43) and its short forms otherwise; Timor-Leste is the ISO 3166 English short name from 2002.
+[names]
+CZE = "Czech Republic"  # Czechia from 2016
+SWZ = "Swaziland"       # Eswatini from 2018
+MKD = "Macedonia"       # North Macedonia from 2019
+TUR = "Turkey"          # Türkiye from 2022
+CPV = "Cape Verde"      # Cabo Verde from 2013
+TLS = "Timor-Leste"
+USA = "United States"
+TZA = "Tanzania"
+BHS = "Bahamas"
+FSM = "Micronesia"
+HKG = "Hong Kong"
+MAC = "Macao"
+ANT = "Netherlands Antilles"

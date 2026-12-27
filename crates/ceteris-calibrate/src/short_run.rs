@@ -36,7 +36,7 @@ pub const RESOLUTION: f64 = 0.5;
 
 /// Monthly rate of half-life `months`.
 pub fn rho_of_half_life(months: f64) -> f64 {
-    1.0 - (-1.0 / months).exp2()
+    1.0 - libm::exp2(-1.0 / months)
 }
 
 /// `trade` with every class adjusting at `rho`.
@@ -93,7 +93,7 @@ fn regressor(inputs: &EconInputs, edits: &[Edit]) -> Result<Vec<f64>, String> {
         .tariff
         .iter()
         .zip(&shocked.wedges.tariff)
-        .map(|(&a, &b)| f64::from(b).ln_1p() - f64::from(a).ln_1p())
+        .map(|(&a, &b)| libm::log1p(f64::from(b)) - libm::log1p(f64::from(a)))
         .collect())
 }
 
@@ -175,7 +175,7 @@ pub fn measure(
             let (vb, vs) = (at(b, tick)?, at(s, tick)?);
             for c in 0..cells {
                 if vb[c] > 0.0 && vs[c] > 0.0 && vb[c].is_finite() && vs[c].is_finite() {
-                    diff[c][h] += vs[c].ln() - vb[c].ln();
+                    diff[c][h] += libm::log(vs[c]) - libm::log(vb[c]);
                 } else {
                     positive[c][h] = false;
                 }

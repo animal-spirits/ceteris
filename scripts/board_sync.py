@@ -18,6 +18,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -36,6 +37,7 @@ BLOCKED = {
 }
 IN_PROGRESS_LABEL = "status:in-progress"
 ATTEMPTS = 8
+TRANSIENT_STATUS = {403, 429, 500, 502, 503, 504}
 WRITE_PAUSE = 1.0  # seconds; GitHub asks for at most 80 content-creating requests a minute
 FIELDS = {
     "Status": STATUS,
@@ -137,59 +139,71 @@ def transient(errors: list[dict[str, Any]]) -> bool:
     return True
 
 
-def wait(attempt: int, why: str, retry_after: str | None = None) -> None:
-    delay = int(retry_after) if retry_after and retry_after.isdigit() else min(300, 5 * 2**attempt)
-    print(f"retry {attempt + 1} in {delay}s: {why[:200]}", file=sys.stderr, flush=True)
-    time.sleep(delay)
+def delay(attempt: int, headers: Mapping[str, str]) -> int:
+    """Seconds GitHub asks for: Retry-After, or an exhausted limit's reset; else exponential."""
+    after, reset = headers.get("Retry-After", ""), headers.get("X-RateLimit-Reset", "")
+    if after.isdigit():
+        return int(after)
+    if headers.get("X-RateLimit-Remaining") == "0" and reset.isdigit():
+        return max(0, int(reset) - int(time.time())) + 1
+    return min(300, 5 * 2**attempt)
 
 
 class GitHub:
     def __init__(self, token: str) -> None:
         self.token = token
 
+    def send(
+        self, method: str, path: str, data: bytes | None
+    ) -> tuple[int, Mapping[str, str], str]:
+        """One attempt: status, headers and body."""
+        req = urllib.request.Request(
+            API + path,
+            data=data,
+            method=method,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return resp.status, resp.headers, resp.read().decode()
+        except urllib.error.HTTPError as err:
+            return err.code, err.headers, err.read().decode()
+
     def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        """The answer, after at most ATTEMPTS sends whatever failed.
+
+        Every query and mutation here is idempotent, so a transient failure is retried.
+        """
         data = json.dumps(body).encode() if body is not None else None
         for attempt in range(ATTEMPTS):
-            req = urllib.request.Request(
-                API + path,
-                data=data,
-                method=method,
-                headers={
-                    "Authorization": f"Bearer {self.token}",
-                    "Accept": "application/vnd.github+json",
-                    "X-GitHub-Api-Version": "2022-11-28",
-                },
-            )
+            headers: Mapping[str, str] = {}
             try:
-                with urllib.request.urlopen(req, timeout=60) as resp:
-                    return json.load(resp)
-            except urllib.error.HTTPError as err:
-                # Secondary rate limits answer 403 or 429 with Retry-After.
-                if err.code in (403, 429, 500, 502, 503, 504) and attempt < ATTEMPTS - 1:
-                    wait(attempt, f"HTTP {err.code}", err.headers.get("Retry-After"))
-                    continue
-                raise SystemExit(
-                    f"{method} {path}: HTTP {err.code}: {err.read().decode()}"
-                ) from err
+                status, headers, text = self.send(method, path, data)
             except (urllib.error.URLError, TimeoutError) as err:
-                if attempt < ATTEMPTS - 1:
-                    wait(attempt, str(err))
-                    continue
-                raise SystemExit(f"{method} {path}: {err}") from err
+                why, retry = str(err), True
+            else:
+                if status >= 400:
+                    # Secondary rate limits answer 403 or 429 with Retry-After.
+                    why, retry = f"HTTP {status}: {text}", status in TRANSIENT_STATUS
+                else:
+                    out = json.loads(text)
+                    errors = out.get("errors") if isinstance(out, dict) else None
+                    if not errors:
+                        return out
+                    why, retry = f"GraphQL error: {json.dumps(errors)}", transient(errors)
+            if not retry or attempt == ATTEMPTS - 1:
+                raise SystemExit(f"{method} {path}: {why}")
+            seconds = delay(attempt, headers)
+            print(f"retry {attempt + 1} in {seconds}s: {why[:200]}", file=sys.stderr, flush=True)
+            time.sleep(seconds)
         raise AssertionError("unreachable")
 
     def graphql(self, query: str, **variables: Any) -> Any:
-        # Every query and mutation here is idempotent, so a transient failure is retried.
-        for attempt in range(ATTEMPTS):
-            out = self.request("POST", "/graphql", {"query": query, "variables": variables})
-            errors = out.get("errors")
-            if not errors:
-                return out["data"]
-            if transient(errors) and attempt < ATTEMPTS - 1:
-                wait(attempt, errors[0].get("message", "GraphQL error"))
-                continue
-            raise SystemExit(f"GraphQL error: {json.dumps(errors)}")
-        raise AssertionError("unreachable")
+        return self.request("POST", "/graphql", {"query": query, "variables": variables})["data"]
 
     def open_items(self, repo: str) -> list[Item]:
         items: list[Item] = []
@@ -308,6 +322,7 @@ def project_number(gh: GitHub, owner: str, title: str) -> int | None:
 class Board:
     def __init__(self, gh: GitHub, owner: str, title: str) -> None:
         self.gh = gh
+        self.writes = 0
         number = project_number(gh, owner, title)
         if number is None:
             raise SystemExit(f"no project {title!r} in {owner}; run setup")
@@ -365,9 +380,10 @@ class Board:
         ]["item"]["id"]
         return item
 
-    def apply(self, item_id: str, have: dict[str, str], want: dict[str, str | None]) -> list[str]:
-        """Write the fields that differ; return them as name=value."""
-        written: list[str] = []
+    def apply(
+        self, number: int, item_id: str, have: dict[str, str], want: dict[str, str | None]
+    ) -> None:
+        """Write the fields that differ, each counted and printed as it lands."""
         for name, value in want.items():
             if have.get(name) == value:
                 continue
@@ -382,9 +398,9 @@ class Board:
                 self.gh.graphql(
                     SET_M, project=self.id, item=item_id, field=field_id, option=options[value]
                 )
-            written.append(f"{name}={value or ''}")
+            self.writes += 1
+            print(f"#{number}: {name}={value or ''}", flush=True)
             time.sleep(WRITE_PAUSE)
-        return written
 
 
 def sync(gh: GitHub, owner: str, title: str, repo: str, issue: int | None) -> int:
@@ -396,11 +412,11 @@ def sync(gh: GitHub, owner: str, title: str, repo: str, issue: int | None) -> in
         if not is_ours(item) or (not item.open and issue not in on_board):
             return 0
         item_id, have = on_board.get(issue) or (board.add(item.node_id), {})
-        log(issue, board.apply(item_id, have, desired(item, dates)))
+        board.apply(issue, item_id, have, desired(item, dates))
         return 0
     open_items = {i.number: i for i in gh.open_items(repo) if is_ours(i)}
     print(f"{len(open_items)} open issues and PRs to sync", flush=True)
-    added = writes = 0
+    added = 0
     finished = False
     try:
         for n, item in sorted(open_items.items()):
@@ -408,26 +424,22 @@ def sync(gh: GitHub, owner: str, title: str, repo: str, issue: int | None) -> in
                 on_board[n] = (board.add(item.node_id), {})
                 added += 1
             item_id, have = on_board[n]
-            writes += log(n, board.apply(item_id, have, desired(item, dates)))
+            board.apply(n, item_id, have, desired(item, dates))
         # Every closed item, Done or not, so a half-finished earlier write is retried; apply()
         # skips fields that already match. Open items absent from open_items are outside PRs
         # someone added by hand: not ours to manage.
         for n, (item_id, have) in sorted(on_board.items()):
             if n not in open_items and have.get("state") != "OPEN":
                 done = {"Status": "Done", "Blocked reason": None}
-                writes += log(n, board.apply(item_id, have, done))
+                board.apply(n, item_id, have, done)
         finished = True
     finally:
         # Also on failure, so a partial run shows what landed; a rerun resumes from the board.
         end = "" if finished else " (stopped early; rerun to finish)"
-        print(f"{board.url}: {len(open_items)} open, {added} added, {writes} field writes{end}")
+        print(
+            f"{board.url}: {len(open_items)} open, {added} added, {board.writes} field writes{end}"
+        )
     return 0
-
-
-def log(number: int, written: list[str]) -> int:
-    if written:
-        print(f"#{number}: {', '.join(written)}", flush=True)
-    return len(written)
 
 
 def option_ids_supported(gh: GitHub) -> bool:

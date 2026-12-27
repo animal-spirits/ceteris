@@ -5,6 +5,7 @@
 //! The feature `test-support` adds the P0 fixture (`toy`) and the flatness gate's arithmetic
 //! (`flatness`), which tests, benchmarks and examples use and no run does (RFC 0507 D4).
 
+pub mod apportion;
 pub mod entity;
 pub mod event;
 #[cfg(feature = "test-support")]

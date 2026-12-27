@@ -8,8 +8,8 @@
 //! 0679); pi* from the target in force, 2% without one (ADR 0680). The curated slopes and targets
 //! are `config/policy_rules_Y.toml` for the origin Y (ADR 0811). A currency the rates do not cover floats.
 
+use crate::cache::Cache;
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::Arc;
 
 use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array};
@@ -445,6 +445,7 @@ pub fn parse(text: &str) -> Result<BTreeMap<String, Curated>, String> {
 pub fn columns(
     currencies: &[String],
     regimes: &BTreeMap<String, Derived>,
+    data: &BTreeMap<String, Monthly>,
     hlw: &Hlw,
     vintage: &str,
     curated: &BTreeMap<String, Curated>,
@@ -458,6 +459,7 @@ pub fn columns(
     let (mut r, mut g, mut start_src) = (vec![], vec![], vec![]);
     let (mut pi_star, mut pi_src) = (vec![], vec![]);
     let (mut a_pi, mut a_y, mut slope_src) = (vec![], vec![], vec![]);
+    let mut inflation = vec![];
     for c in currencies {
         let d = regimes
             .get(c)
@@ -476,6 +478,7 @@ pub fn columns(
         start_src.push(src);
         let (p, src) = cur.pi_star(year);
         pi_star.push(p);
+        inflation.push(data.get(c).and_then(|m| m.inflation).unwrap_or(p));
         pi_src.push(src);
         let (ap, ay, src) = cur.slopes();
         a_pi.push(ap);
@@ -498,6 +501,7 @@ pub fn columns(
         ("a_pi".into(), f(a_pi)),
         ("a_y".into(), f(a_y)),
         ("slopes_source".into(), s(slope_src)),
+        ("inflation".into(), f(inflation)),
     ])
 }
 
@@ -505,7 +509,7 @@ pub fn columns(
 /// regimes: each currency the countries hold on 1 January of the origin `year`, in order of its
 /// first country.
 pub fn build(
-    cache: &Path,
+    cache: &Cache,
     codes: &[String],
     map: &BTreeMap<String, Vec<Period>>,
     year: i64,
@@ -526,21 +530,22 @@ pub fn build(
             .or_default()
             .push(code.clone());
     }
-    let wdi = cache.join(WDI_GDP);
+    let wdi = cache.open(WDI_GDP)?;
     let (_, code_of) = read_wdi_regions(&wdi)?;
     let gdp: BTreeMap<String, f64> = read_wdi(&wdi)?
         .into_iter()
         .filter_map(|(code, by_year)| Some((code, *by_year.get(&(year - 1))?)))
         .collect();
-    let path = cache.join(GEM);
+    let path = cache.open(GEM)?;
     let per_usd = by_code(gem::read_monthly(&path, gem::EXCHANGE_RATE)?, &code_of);
     let cpi = by_code(gem::read_monthly(&path, gem::CPI)?, &code_of);
     let data = monthly(&members, &per_usd, &cpi, &gdp, year);
     let derived = regimes(&data, year)?;
-    let (hlw, vintage) = read_hlw(&cache.join(HLW), q4_before(year))?;
+    let (hlw, vintage) = read_hlw(&cache.open(HLW)?, q4_before(year))?;
     let columns = columns(
         &order,
         &derived,
+        &data,
         &hlw,
         &vintage,
         &parse(&dated_config(&workspace_root(), RULES, year)?)?,
@@ -886,17 +891,18 @@ mod tests {
     }
 
     #[test]
-    fn the_config_parses_and_lists_currencies_in_use_at_the_start() {
-        let map = currencies::parse(currencies::CONFIG, ORIGIN).unwrap();
-        let in_use: Vec<&str> = map
-            .values()
-            .filter_map(|p| currencies::in_use(p, &currencies::start(ORIGIN)))
-            .collect();
-        for code in parse(&dated_config(&workspace_root(), RULES, ORIGIN).unwrap())
-            .unwrap()
-            .keys()
-        {
-            assert!(in_use.contains(&code.as_str()), "{code}");
+    fn each_origins_config_parses_and_lists_currencies_in_use_at_its_start() {
+        for origin in [2000, 2005, 2010, 2019, 2022] {
+            let map = currencies::parse(currencies::CONFIG, origin).unwrap();
+            let in_use: Vec<&str> = map
+                .values()
+                .filter_map(|p| currencies::in_use(p, &currencies::start(origin)))
+                .collect();
+            let rules = parse(&dated_config(&workspace_root(), RULES, origin).unwrap()).unwrap();
+            assert!(!rules.is_empty(), "{origin}");
+            for code in rules.keys() {
+                assert!(in_use.contains(&code.as_str()), "{origin} {code}");
+            }
         }
     }
 
@@ -943,21 +949,25 @@ estimate_source = "Dong (2008), Table 7""#,
             ),
         ]);
         let codes = vec!["USD".to_string(), "HKD".to_string()];
-        let cols = columns(&codes, &regimes, &HLW, "v", &BTreeMap::new(), ORIGIN).unwrap();
-        assert_eq!(cols.len(), 13);
+        let data = BTreeMap::from([("USD".to_string(), monthly(vec![], 1.0, Some(0.027)))]);
+        let cols = columns(&codes, &regimes, &data, &HLW, "v", &BTreeMap::new(), ORIGIN).unwrap();
+        assert_eq!(cols.len(), 14);
         assert!(cols.iter().all(|(_, c)| c.len() == 2));
+        // a currency without a CPI takes its target
+        let inflation = cols[13].1.as_any().downcast_ref::<Float64Array>().unwrap();
+        assert_eq!(inflation.values(), &[0.027, 0.02]);
         let anchor = cols[2].1.as_any().downcast_ref::<StringArray>().unwrap();
         assert!(anchor.is_null(0));
         assert_eq!(anchor.value(1), "USD");
         let more = vec!["USD".to_string(), "JPY".to_string()];
         assert!(
-            columns(&more, &regimes, &HLW, "v", &BTreeMap::new(), ORIGIN)
+            columns(&more, &regimes, &data, &HLW, "v", &BTreeMap::new(), ORIGIN)
                 .unwrap_err()
                 .contains("JPY")
         );
         let stray = BTreeMap::from([("GBP".to_string(), Curated::default())]);
         assert!(
-            columns(&codes, &regimes, &HLW, "v", &stray, ORIGIN)
+            columns(&codes, &regimes, &data, &HLW, "v", &stray, ORIGIN)
                 .unwrap_err()
                 .contains("GBP")
         );

@@ -1,9 +1,9 @@
 //! Endemic disease state (P4 Branch B2, ADR 0167, `specs/pop/SPEC.md`): prevalence by
-//! (province, age band, disease) with treatment and prevention coverage levers. Prevalence feeds an
+//! (province, age group, disease) with treatment and prevention coverage levers. Prevalence feeds an
 //! additive monthly death probability and a labour-loss factor. Prevalence and mortality are in the
 //! tick through `demography` (`EconWorld::with_disease`, off by default); the labour factor is not.
 
-use crate::pop::{Cohorts, N_AGE, N_EDU, N_SEX};
+use crate::pop::{Cohorts, N_AGE, N_EDU, N_SEX, WORKING_BANDS};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Leading word of the snapshot section; no length prefix of another section reaches it.
@@ -14,8 +14,6 @@ pub const N_DISEASE: usize = 3;
 pub const HIV: usize = 0;
 pub const MALARIA: usize = 1;
 pub const TB: usize = 2;
-/// Working-age bands 15-19 .. 60-64.
-const WORKING: core::ops::Range<usize> = 3..13;
 
 /// Per-disease coefficients, monthly, fitted offline per region (ADR 0167).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -149,7 +147,7 @@ impl Disease {
     /// working bands, in (0, 1].
     pub fn labour_factor(&self, cohorts: &Cohorts, p: usize, cov: &[[f64; N_DISEASE]]) -> f64 {
         let (mut lost, mut total) = (0.0, 0.0);
-        for a in WORKING {
+        for a in WORKING_BANDS {
             let n: u64 = (0..N_SEX)
                 .flat_map(|s| (0..N_EDU).map(move |e| (s, e)))
                 .map(|(s, e)| cohorts.get(p, a, s, e))
@@ -212,7 +210,7 @@ pub(crate) mod tests {
 
     #[test]
     fn zero_prevalence_equals_the_cause_group_path() {
-        let (d, cohorts) = toy(2);
+        let (d, cohorts) = toy(2, 1);
         let brass: Brass = d.mortality.unwrap();
         let mut plain = cohorts.clone();
         let mut with = cohorts;
@@ -221,7 +219,7 @@ pub(crate) mod tests {
         let extra = dis.excess_q(&cov);
         for _ in 0..24 {
             let a = plain.die(&brass);
-            let b = with.die_with(&brass, Some(&extra));
+            let b = with.die_with(&brass, &[0, 0], Some(&extra));
             assert_eq!(a, b);
         }
         assert_eq!(plain, with);
@@ -229,13 +227,15 @@ pub(crate) mod tests {
 
     #[test]
     fn prevalence_adds_deaths_and_treatment_removes_them() {
-        let (d, cohorts) = toy(1);
+        let (d, cohorts) = toy(1, 1);
         let brass = d.mortality.unwrap();
         let mut dis = Disease::zero(1, params());
         dis.prevalence.iter_mut().for_each(|x| *x = 0.1);
         let deaths = |cov: f64| {
             let c = vec![[cov; N_DISEASE]];
-            let d = cohorts.clone().die_with(&brass, Some(&dis.excess_q(&c)));
+            let d = cohorts
+                .clone()
+                .die_with(&brass, &[0], Some(&dis.excess_q(&c)));
             d.iter().sum::<u64>()
         };
         let base: u64 = cohorts.clone().die(&brass).iter().sum();
@@ -245,7 +245,7 @@ pub(crate) mod tests {
 
     #[test]
     fn art_scale_up_raises_labour_supply_in_a_toy_province() {
-        let (_, cohorts) = toy(1);
+        let (_, cohorts) = toy(1, 1);
         let mut dis = Disease::zero(1, params());
         for a in 0..N_AGE {
             dis.prevalence[a * N_DISEASE + HIV] = 0.2;

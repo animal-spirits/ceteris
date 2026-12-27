@@ -184,7 +184,9 @@ pub struct Legs {
 }
 
 /// Border crossings of all traded goods, row and col gateways: `inv_loss` is the share of shipped
-/// units that arrives (border loss included), `inv_duty` 1 / (1 + tariff), `lag` transit months.
+/// units that arrives (border loss included), `inv_duty` 1 / ((1 + tariff) (1 + export tax)), the
+/// share of the buyer's payment the origin keeps, `inv_tariff` 1 / (1 + tariff), the share that is
+/// not tariff (ADR 0908), `lag` transit months.
 #[derive(Clone, Debug)]
 pub struct Crossings {
     pub good: Vec<usize>,
@@ -193,6 +195,8 @@ pub struct Crossings {
     pub k: Vec<f64>,
     pub inv_loss: Vec<f64>,
     pub inv_duty: Vec<f64>,
+    /// `inv_duty` itself where no export tax is set.
+    pub inv_tariff: Vec<f64>,
     pub lag: Vec<usize>,
 }
 
@@ -337,12 +341,9 @@ pub struct Storage {
     pub re: Option<(Vec<f64>, f64)>,
 }
 
+/// [`ceteris_numerics::bincount`] of a slice of weights.
 fn bincount(index: &[usize], weights: &[f64], n: usize) -> Vec<f64> {
-    let mut out = vec![0.0; n];
-    for (&i, &w) in index.iter().zip(weights) {
-        out[i] += w;
-    }
-    out
+    ceteris_numerics::bincount(index, weights.iter().copied(), n)
 }
 
 impl Inputs {
@@ -379,6 +380,12 @@ impl Inputs {
                 self.base_price[(p, g)]
             }
         })
+    }
+
+    /// Takes `w0` as the base wages, and the wage floors with it (ADR 0567).
+    pub fn set_base_wages(&mut self, w0: &[f64]) {
+        self.nonemployment = w0.iter().map(floor_at).collect();
+        self.w0 = w0.to_vec();
     }
 
     /// (E,) p_o, the data state's price of each enterprise's output at its province.
@@ -797,6 +804,11 @@ impl Table {
     }
 }
 
+/// The wage floor at the base wage `w0` ([`Inputs::nonemployment`]).
+fn floor_at(w0: &f64) -> f64 {
+    NON_EMPLOYMENT_VALUE * w0
+}
+
 fn legs(t: &Table, row: &str, col: &str) -> Result<Legs, String> {
     Ok(Legs {
         good: t.usize("good")?,
@@ -808,13 +820,21 @@ fn legs(t: &Table, row: &str, col: &str) -> Result<Legs, String> {
 }
 
 fn crossings(t: &Table) -> Result<Crossings, String> {
+    let inv_duty = t.f64("inv_duty")?;
+    // written only where some export tax is set
+    let inv_tariff = if t.has("inv_tariff") {
+        t.f64("inv_tariff")?
+    } else {
+        inv_duty.clone()
+    };
     Ok(Crossings {
         good: t.usize("good")?,
         row: t.usize("a")?,
         col: t.usize("b")?,
         k: t.f64("k")?,
         inv_loss: t.f64("inv_loss")?,
-        inv_duty: t.f64("inv_duty")?,
+        inv_duty,
+        inv_tariff,
         lag: t.usize("lag")?,
     })
 }
@@ -975,11 +995,7 @@ pub fn load(dir: impl AsRef<Path>) -> Result<Inputs, String> {
         gateway_mass: gateways.f64("mass")?,
         labour_supply: bincount(&pop_province, &pop_effective, n_p),
         population: bincount(&pop_province, &pop_population, n_p),
-        nonemployment: provinces
-            .f64("w0")?
-            .iter()
-            .map(|w| NON_EMPLOYMENT_VALUE * w)
-            .collect(),
+        nonemployment: provinces.f64("w0")?.iter().map(floor_at).collect(),
         w0: provinces.f64("w0")?,
         base_price: columns(&provinces, "base_price", n_p)?,
         gamma: Some(columns(&provinces, "gamma", n_p)?),
@@ -1092,7 +1108,6 @@ pub fn validate(inp: &Inputs) -> Result<(), String> {
             "inactive local cells with an enterprise: {stuck:?}"
         ));
     }
-    // statrs' erf_inv gives an infinite income dispersion outside [0, 1) where scipy's gives NaN.
     let gini: Vec<usize> = (0..inp.gini.len())
         .filter(|&c| !(0.0..1.0).contains(&inp.gini[c]))
         .collect();

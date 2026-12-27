@@ -4,7 +4,9 @@
 from a full uncalibrated pack. Config: `crates/ceteris-pack/config/subset_ci.toml` (country list,
 rest-of-world code, 25 MB cap, excluded sources, per-column aggregation rules).
 
-- Kept countries keep provinces, cells, counties, graph nodes and edges, gateways, econ rows.
+- Kept countries keep provinces, cells, graph nodes and edges, gateways, econ rows.
+- `counties.arrow` is left out (Antonio, 2026-12-24, #1764): it is built from geoBoundaries files, and
+  those of ten kept countries are share-alike. No other table and no test on the CI pack reads them.
 - Every other country becomes one rest-of-world economy (ROW) with one pseudo-province after the
   kept ones (RFC 0356, ADR 0377): the dropped provinces' rows combined by the `provinces`,
   `econ_provinces` and `econ_pops` rules, placed at their value-added weighted centroid, with one
@@ -19,13 +21,22 @@ rest-of-world code, 25 MB cap, excluded sources, per-column aggregation rules).
   total use (its `absorption`): the rest of world as one country on the ICIO grid, trade among
   its members counted as home. The subset refuses a pack whose two tables disagree. A full pack
   built before `econ_use_by_origin` existed cannot be subset; rebuild it with `pack build`.
+- `econ_mortality_standard` and `econ_mortality` (RFC 0547 D3, ADR 0897) take no rules: kept
+  countries keep their rows, and the rest of world's are built by the pack builder's functions
+  from its members' summed cohorts and, per band and sex, their national monthly risks weighted
+  by their persons, so its 2000 deaths are its members'. A band and sex where the rest of world
+  has no persons has no deaths to keep: its risk there is each member's at the education shares
+  the builder gives an empty band (the nearest lower band's with persons, else education 0),
+  weighted by the member's persons of that sex over all bands, equally if no member has any. Its
+  `rate_gap` is the largest of its members'. A full pack whose standard is not keyed by country predates RFC 0547 and cannot be
+  subset; rebuild it with `pack build`.
 - `econ_currencies` (ADR 0525) keeps each kept country's currency periods as they are and gives
   the rest of world one currency of its own, `ROW`, with open dates: the dropped countries hold
   many currencies, and none of them is the aggregate's. Its rules must be `country = "key"`,
   `currency = "const:<code>"` and empty `const:` dates. A full pack built before the table
   existed has no `econ_currencies` and cannot be subset; rebuild it with `pack build`.
 - A column without a rule, a calibrated pack, or output over the cap is an error.
-- `manifest.json` lists the sources less `exclude_sources` (EPR, EXIOBASE), the config hash and
+- `manifest.json` lists the sources less `exclude_sources` (EPR, EXIOBASE, geoBoundaries), the config hash and
   the table digests. Output is byte-identical across runs.
 
 Check the rules against the real columns (Mac, full uncalibrated pack):

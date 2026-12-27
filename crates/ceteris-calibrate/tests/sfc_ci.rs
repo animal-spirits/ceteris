@@ -5,7 +5,9 @@
 //! Needs `CETERIS_PACK` set to a calibrated pack; skips without it. `SFC_TICKS` sets the months
 //! per run ([`TICKS`] by default). Run with `--release`.
 
-use std::path::PathBuf;
+#[path = "common/data.rs"]
+mod data;
+
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -15,6 +17,7 @@ use ceteris_econ::edit::apply_edit;
 use ceteris_econ::sfc::{BalanceSheets, CURRENCY, LedgerView};
 use ceteris_econ::systems::{self, SEED};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
+use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 
@@ -46,8 +49,7 @@ fn check(label: &str, w: EconWorld, ticks: u32) {
 
 #[test]
 fn pack_matrices_close_every_tick() {
-    let Some(dir) = std::env::var_os("CETERIS_PACK").map(PathBuf::from) else {
-        eprintln!("skipping: CETERIS_PACK unset");
+    let Some(dir) = data::dir("CETERIS_PACK", "a calibrated pack") else {
         return;
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
@@ -63,7 +65,7 @@ fn pack_matrices_close_every_tick() {
     check("release", world(), ticks);
     let mut w = world();
     // the gate configuration's sections at tick 0, as in the policy-shock baseline
-    for e in &policy_shock::logs(0).0 {
+    for e in &policy_shock::logs(0, policy_shock::Gate::P5a).0 {
         apply_edit(&mut w, e).unwrap();
     }
     check("P5a sections", w, ticks);

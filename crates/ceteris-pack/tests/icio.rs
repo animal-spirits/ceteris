@@ -1128,7 +1128,9 @@ fn data() -> Option<&'static Data> {
             pack_table("cells.arrow")?,
         );
         let admin0 = cached("ne_10m_admin_0_countries.zip").unwrap();
-        let cache = admin0.parent().unwrap();
+        let cache =
+            &ceteris_pack::cache::Cache::workspace(&ceteris_pack::sources::workspace_root())
+                .unwrap();
         let obs = load_observed(cache, &admin0, ORIGIN).unwrap();
         let (iso, _) = read_codes(&admin0).unwrap();
         let wdi = load_wdi(cache, ORIGIN).unwrap();

@@ -392,6 +392,29 @@ ROU = [
         assert_eq!(in_use(&map["GRC"], "2001-01-01"), Some("EUR"));
     }
 
+    /// The map covers the 2005, 2010, 2019 and 2022 origins: Serbia and Montenegro's dinar in YUG
+    /// at 2005, Serbia's and Montenegro's own currencies at 2010 (ADR 0816), and South Sudan's,
+    /// Curacao's and Sint Maarten's at 2019 (ADR 0848).
+    #[test]
+    fn the_curated_map_covers_the_later_origins() {
+        for year in [2005, 2010, 2019, 2022] {
+            let map = parse(CONFIG, year).unwrap();
+            for (country, periods) in &map {
+                assert!(in_use(periods, &start(year)).is_some(), "{country} {year}");
+            }
+        }
+        let map = parse(CONFIG, 2010).unwrap();
+        assert_eq!(in_use(&map["YUG"], &start(2005)), Some("CSD"));
+        assert_eq!(in_use(&map["SRB"], &start(2010)), Some("RSD"));
+        assert_eq!(in_use(&map["MNE"], &start(2010)), Some("EUR"));
+        assert_eq!(in_use(&map["TLS"], &start(2005)), Some("USD"));
+        let map = parse(CONFIG, 2019).unwrap();
+        assert_eq!(in_use(&map["SDS"], &start(2019)), Some("SSP"));
+        assert_eq!(in_use(&map["SDS"], &start(2010)), Some("SDG"));
+        assert_eq!(in_use(&map["CUW"], &start(2019)), Some("ANG"));
+        assert_eq!(in_use(&map["SXM"], &start(2022)), Some("ANG"));
+    }
+
     #[test]
     fn columns_refuse_an_unlisted_country() {
         let map = parse(CONFIG, ORIGIN).unwrap();
