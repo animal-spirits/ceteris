@@ -74,7 +74,7 @@ The same four runs again on 5a7c336f with the fixes of #1869, on 2026-12-26, aft
 | Japan | 0.32 | 0.09 | 0.36 | 0.14 | 0.24 | 0.11 |
 | United Kingdom | 0.16 | 0.05 | 0.21 | 0.10 | 0.20 | 0.06 |
 
-The widest inflation of any country over a year is 2.8 to 3.3% under the rule and 2.4 to 2.7% with clearing prices. Every month's search ends within the tolerance. In the first comparison 36 of member 29's 240 months did not; member 29 gives the same figures with and without the fixes. The rate-shock table below was not taken again.
+The widest inflation of any country over a year is 2.8 to 3.3% under the rule and 2.4 to 2.7% with clearing prices. Every month's search ends within the tolerance. In the first comparison 36 of member 29's 240 months did not; member 29 gives the same figures with and without the fixes. The rate-shock table that follows is from before these fixes.
 
 A policy rate one point higher in the United States, members 0 to 7 of the P5a gate (the gate itself asks for 32), means:
 
@@ -93,6 +93,21 @@ Clearing prices jump in the month of the shock and output turns after four month
 The search takes 10 to 22 trials a month on average. It ends within the tolerance in every month but 36 of member 29's 240, where 60 trials leave a wider gap, and a market is at the clip of its price 37 to 79 times in 240 months of 11,366 markets. A run takes 6 to 11 times as long.
 
 So the rule stays the default on the evidence as well, and the comparison names its weakness: the swings it makes of its own.
+
+### Again on 2026-12-27
+
+RFCs 0641 to 0645 stopped the runaway prices, so everything was taken again on 9d66d7d0, before RFC 0646.
+
+| | Prices, years 3 to 10: rule | clearing | Prices, years 11 to 20: rule | clearing | Output, years 11 to 20: rule | clearing |
+|---|---|---|---|---|---|---|
+| United States | 0.05 | 0.05 | 0.07 | 0.10 | 0.08 | 0.08 |
+| Germany | 0.08 | 0.05 | 0.08 | 0.10 | 0.07 | 0.07 |
+| Japan | 0.13 | 0.11 | 0.15 | 0.13 | 0.11 | 0.12 |
+| United Kingdom | 0.10 | 0.09 | 0.10 | 0.12 | 0.07 | 0.07 |
+
+The two modes are now equally calm: the swings that the rule made of its own are gone. The widest inflation of any country over a year is 2.5 to 3.0% under the rule and 2.3 to 2.7% with clearing prices. Every month's search ends within the tolerance, in 6 to 8 trials on average, and a run takes 5 to 7 times as long.
+
+RATE
 
 ## Tests
 
