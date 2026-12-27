@@ -433,7 +433,7 @@ fn capital_prices(w: &EconWorld) -> Vec<f64> {
 /// System 243 (`specs/money/SPEC.md`, RFC 0510): at a calendar quarter's end, after system 234,
 /// the 7.4 order rule writes the next quarter's per-tick orders from the quarter's sums and each
 /// country's area expected inflation over a year ([`OrderRule::refresh`], RFC 0477), less what an
-/// enterprise could not pay for (RFC 0597). A no-op when the rule is off.
+/// enterprise could not pay for, with its loans where there are banks and out of its own money where not (RFCs 0597, 0644). A no-op when the rule is off.
 ///
 /// [`OrderRule::refresh`]: crate::investment_rule::OrderRule::refresh
 pub fn investment_order(w: &mut EconWorld) {
@@ -444,7 +444,20 @@ pub fn investment_order(w: &mut EconWorld) {
     let c = w.capital.as_ref().expect("checked");
     let spent = c.rule.as_ref().expect("checked").work().to_vec();
     let warm = c.rule.as_ref().expect("checked").refreshes >= crate::investment_rule::WARM_UP;
-    let mut funded = banking::funded(w, &spent);
+    let own = w
+        .capital
+        .as_mut()
+        .expect("checked")
+        .rule
+        .as_mut()
+        .expect("checked")
+        .covered();
+    // banks count what they leave uncovered themselves
+    let mut funded = if w.banks.is_some() {
+        banking::funded(w, &spent)
+    } else {
+        own
+    };
     if !warm {
         funded.fill(1.0);
     }

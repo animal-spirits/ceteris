@@ -14,7 +14,7 @@
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Tags the rule's part of the capital section, present only when the rule is on.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F2E;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F31;
 
 /// P211, the user-cost elasticity of the country total (Chirinko, Fazzari and Meyer 1999).
 pub const SIGMA: f64 = 0.25;
@@ -129,6 +129,8 @@ pub struct OrderRule {
     /// The user costs of the last [`COST_LAG`] quarters, oldest first, each over the first refresh's: one per country and class, then
     /// one per country at the long real cost (RFC 0633).
     past: Vec<f64>,
+    /// Per enterprise: the quarter's investment that left it overdrawn, where no bank keeps count (RFC 0644).
+    uncovered: Vec<f64>,
 }
 
 impl OrderRule {
@@ -165,16 +167,37 @@ impl OrderRule {
             made: Vec::new(),
             made_cost: Vec::new(),
             past: Vec::new(),
+            uncovered: vec![0.0; ne],
         }
     }
 
     /// Enterprise `e`'s quarter sums of profit, work and capital at `r` times (ADR 0712).
     pub(crate) fn restate(&mut self, e: usize, r: f64) {
-        for s in [&mut self.profit, &mut self.work, &mut self.capital] {
+        for s in [
+            &mut self.profit,
+            &mut self.work,
+            &mut self.capital,
+            &mut self.uncovered,
+        ] {
             if let Some(x) = s.get_mut(e) {
                 *x *= r;
             }
         }
+    }
+
+    /// Per enterprise, the share of its orders it can go on placing out of its own money: it gives up the part of the quarter's
+    /// investment that the month's `profit` left unpaid. Clears the quarter.
+    pub(crate) fn covered(&mut self) -> Vec<f64> {
+        (self.uncovered.iter_mut().zip(&self.work))
+            .map(|(u, &s)| {
+                let short = std::mem::take(u);
+                if s > 0.0 {
+                    (1.0 - short / s).max(0.0)
+                } else {
+                    1.0
+                }
+            })
+            .collect()
     }
 
     /// Per enterprise, the value of the work put in place in the quarter so far.
@@ -199,6 +222,10 @@ impl OrderRule {
         let n = self.classes();
         for (e, &p) in obs.profit.iter().enumerate() {
             self.profit[e] += p;
+            let spent: f64 = (e * n..(e + 1) * n)
+                .map(|j| obs.unit_price[j] * work[j])
+                .sum();
+            self.uncovered[e] += (-p).clamp(0.0, spent);
             for j in e * n..(e + 1) * n {
                 self.work[e] += obs.unit_price[j] * work[j];
                 self.capital[e] += obs.unit_price[j] * capital[j];
@@ -366,6 +393,7 @@ impl OrderRule {
             &self.made,
             &self.made_cost,
             &self.past,
+            &self.uncovered,
         ] {
             e.f64s(v);
         }
@@ -386,7 +414,7 @@ impl OrderRule {
         let delta = d.f64s()?;
         let (gain, sigma) = (d.f64()?, d.f64()?);
         let (months, refreshes) = (d.u32()?, d.u32()?);
-        let mut v = (0..16).map(|_| d.f64s()).collect::<Result<Vec<_>, _>>()?;
+        let mut v = (0..17).map(|_| d.f64s()).collect::<Result<Vec<_>, _>>()?;
         let (ne, nc, n) = (country.len(), beta.len(), delta.len());
         let (seen, warm) = (refreshes > 0, refreshes >= WARM_UP);
         let lens = [
@@ -406,6 +434,7 @@ impl OrderRule {
             if seen { nc } else { 0 },
             if seen { nc } else { 0 },
             if seen { COST_LAG * nc * (n + 1) } else { 0 },
+            ne,
         ];
         if n == 0
             || reference.len() != ne * n
@@ -441,6 +470,7 @@ impl OrderRule {
             made: take(),
             made_cost: take(),
             past: take(),
+            uncovered: take(),
         })
     }
 }
@@ -597,6 +627,28 @@ mod tests {
             assert_eq!(total(&raised, 1, a), total(&after, 1, a));
         }
         assert_eq!(held, r.reference);
+    }
+
+    /// RFC 0644: an enterprise gives up the part of the quarter's investment that its months left unpaid, and only for a quarter.
+    #[test]
+    fn unpaid_investment_is_given_up() {
+        let mut r = rule(1.0);
+        run(&mut r, 3, base);
+        assert_eq!(r.covered(), [1.0; 3]);
+        // the first is short of a third of a month's investment, the second of more than all of it
+        let spent = 0.1 * 1.0 + 0.2 * 1.1;
+        r.step(
+            &obs([-spent / 3.0, -5.0, 2.0], [0.07, 0.05]),
+            &WORK,
+            &CAPITAL,
+        );
+        r.step(&base(4), &WORK, &CAPITAL);
+        r.step(&base(5), &WORK, &CAPITAL);
+        let covered = r.covered();
+        for (x, want) in covered.iter().zip([8.0 / 9.0, 2.0 / 3.0, 1.0]) {
+            assert!((x - want).abs() < 1e-12, "{covered:?}");
+        }
+        assert_eq!(r.covered(), [1.0; 3]);
     }
 
     /// RFC 0477 test 4: with a positive dispersion, after the warm-up a higher return raises the

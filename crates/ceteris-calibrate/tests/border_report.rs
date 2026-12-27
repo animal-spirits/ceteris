@@ -14,6 +14,9 @@ const RESTING: &str = "section.consumption,section.output_target,section.markdow
 /// Months over which the gate reads the rest of prices (ADR 0090).
 const WINDOW: usize = 50;
 
+/// The largest move of prices over them, a log weighted by sales, that is rest: 0.1% a year (ADR 1131).
+const REST: f64 = 0.0042;
+
 fn env<T: std::str::FromStr>(name: &str, default: T) -> T {
     std::env::var(name).ok().map_or(default, |v| {
         v.parse().unwrap_or_else(|_| panic!("{name}={v}"))
@@ -38,6 +41,28 @@ fn output(w: &EconWorld, base: &[f64]) -> f64 {
         .sum()
 }
 
+/// The five countries whose markets add most to that mean, each with its share of it.
+fn movers(w: &EconWorld, then: &[f64], codes: &[String]) -> String {
+    let (m, inp) = (&w.markets, w.inputs());
+    let mut by_country = vec![0.0; inp.n_countries()];
+    for x in (0..then.len()).filter(|&x| m.active[x]) {
+        let c = inp.country_of(x / inp.n_goods());
+        by_country[c] += libm::log(m.price[x] / then[x]).abs() * m.price[x] * m.supply[x];
+    }
+    leaders(&by_country, codes)
+}
+
+/// The five largest of `x` by country, each as a share of the sum.
+fn leaders(x: &[f64], codes: &[String]) -> String {
+    let mut order: Vec<usize> = (0..x.len()).collect();
+    order.sort_by(|&a, &b| x[b].total_cmp(&x[a]));
+    let sum = x.iter().sum::<f64>().max(f64::MIN_POSITIVE);
+    (order.iter().take(5))
+        .map(|&c| format!("{}:{:.2}", codes[c], x[c] / sum))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// How far prices moved from `then` to now, in logs: the mean over active markets weighted by the value supplied, the most, and
 /// the part of the value in markets that moved by more than a hundredth.
 fn moves(w: &EconWorld, then: &[f64]) -> [f64; 3] {
@@ -60,8 +85,8 @@ fn moves(w: &EconWorld, then: &[f64]) -> [f64; 3] {
 /// households' money and debt over the starting money, the largest monthly step of prices over the last [`WINDOW`] months
 /// (the mean of [`moves`] and the most), how far they moved from the first of those months to the last (the same two), the
 /// part of sales in markets that moved by more than a hundredth, and the five countries whose households owe most, each with
-/// its share of the world's debt.
-fn report(name: &str, w: EconWorld, ticks: u32) {
+/// its share of the world's debt. At the end, whether prices are at rest ([`REST`]) and which countries' prices move.
+fn report(name: &str, w: EconWorld, codes: &[String], ticks: u32) {
     let (start, base) = (w.world_price_index(), w.markets.price.clone());
     let money = households(&w)[0];
     let mut sim = Sim::new(w, schedule(), SEED);
@@ -89,25 +114,36 @@ fn report(name: &str, w: EconWorld, ticks: u32) {
         let (mean, most_moved, [moved, farthest, restless]) =
             (largest(0), largest(1), moves(w, &past[0].0));
         let inp = w.inputs();
-        let mut by_country = vec![(0.0, 0); inp.n_countries()];
+        let mut debt = vec![0.0; inp.n_countries()];
         for (k, &a) in w.layout().accounts.pop.iter().enumerate() {
             let c = inp.country_of(inp.pops.province[k] as usize);
-            by_country[c].0 += (-w.ledger.money(a)).max(0) as f64;
-            by_country[c].1 = c;
+            debt[c] += (-w.ledger.money(a)).max(0) as f64;
         }
-        by_country.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let most: Vec<String> = (by_country.iter().take(5))
-            .map(|(x, c)| format!("{c}:{:.2}", x / owed.max(1.0)))
-            .collect();
         println!(
             "{name} {t} index {:.4} output {:.4} money {:.3} debt {:.3} step {mean:.1e} most {most_moved:.1e} moved {moved:.1e} farthest {farthest:.1e} restless {restless:.1e} debtors {}",
             w.world_price_index() / start,
             output(w, &base) / first,
             held / money,
             owed / money,
-            most.join(" "),
+            leaders(&debt, codes),
         );
     }
+    let (w, then) = (sim.world(), &past[0].0);
+    let [moved, farthest, restless] = moves(w, then);
+    println!(
+        "{name}: over the last {WINDOW} months prices moved by {:.2}% on average, {:.2}% a year, against at most {:.2}%: {}. The largest move of one price is {:.1}%, and {:.1}% of sales are in markets that moved by more than 1%. Of the average, {}",
+        100.0 * moved,
+        100.0 * moved * 12.0 / WINDOW as f64,
+        100.0 * REST,
+        if moved <= REST {
+            "at rest"
+        } else {
+            "not at rest"
+        },
+        100.0 * (libm::exp(farthest) - 1.0),
+        100.0 * restless,
+        movers(w, then, codes),
+    );
 }
 
 /// `BORDER` (10) times the border costs from month 0, `TICKS` (1,200) months, on the pack at `CETERIS_PACK`, without sections
@@ -124,17 +160,15 @@ fn prices_after_a_border_shock() {
         benchmark::n_goods(&pack).unwrap(),
     )
     .unwrap();
-    println!(
-        "border x{border}, {} countries, columns by country number",
-        codes.len()
-    );
+    println!("border x{border}, {} countries", codes.len());
     let off = benchmark::world(&pack, &shocks, None).unwrap();
     let mut on = off.clone();
     for s in env("SECTIONS", RESTING.to_string()).split(',') {
         switch(&mut on, s, 1.0).unwrap();
     }
     std::thread::scope(|s| {
-        s.spawn(|| report("off", off, ticks));
-        s.spawn(|| report("on", on, ticks));
+        let codes = &codes;
+        s.spawn(|| report("off", off, codes, ticks));
+        s.spawn(|| report("on", on, codes, ticks));
     });
 }
