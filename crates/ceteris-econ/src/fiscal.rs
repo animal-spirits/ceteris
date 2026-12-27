@@ -13,8 +13,8 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 /// Opens the fiscal section of a snapshot, which follows the monetary one. The third version
 /// holds each country's spending shares and interest rate, the extractive goods (RFC 0545, ADR
 /// 0970), the reference rates, the monthly transfers (RFC 0575), public capital (RFC
-/// 0577), the rates that interest on the debt started from (RFC 0609), the budget rules (RFCs 0617 and 0654) and the accounts of the debt's holders (RFC 0622); earlier ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F4A;
+/// 0577), the rates that interest on the debt started from (RFC 0609), the budget rules (RFCs 0617, 0654 and 0655) and the accounts of the debt's holders (RFC 0622); earlier ones are refused.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F4B;
 
 /// Personal income, payroll and social contributions, VAT and sales, corporate, taxes on
 /// international trade, excises other than system 233's wedges, resource royalties, seigniorage.
@@ -373,6 +373,13 @@ impl Government {
                 let part = (left as f64 / planned).clamp(0.0, 1.0);
                 spending = spending.map(|x| minor(x as f64 * part));
             }
+            if let Some(r) = self.rule.get_mut(c) {
+                // interest at the whole rate: what growth leaves out of the run is part of a deficit too
+                let charged = debt[c] as f64 * self.interest_rate[c];
+                let spent = spending.iter().sum::<i128>() + i128::from(self.transfer[c]);
+                let taken = revenue.iter().sum::<i128>();
+                r.consolidate((spent as f64 + charged - taken as f64) * r.revenue / total);
+            }
             f.update_capacity(&self.capacity_spend);
             self.public_capital[c].step(self.spending_share[c][INFRASTRUCTURE]);
             let mut purchases = 0;
@@ -601,6 +608,10 @@ pub struct BudgetRule {
     pub gdp: f64,
     /// Whether lenders stay away since a default, so that the government spends no more than it takes.
     pub shut_out: bool,
+    /// Deficit over GDP, interest included, the mean of about the last year.
+    pub deficit: f64,
+    /// Primary balance over GDP that the government has added to end a large deficit (RFC 0655).
+    pub effort: f64,
 }
 
 impl BudgetRule {
@@ -617,6 +628,8 @@ impl BudgetRule {
             rich,
             gdp,
             shut_out: false,
+            deficit: 0.0,
+            effort: 0.0,
         }
     }
 
@@ -669,11 +682,26 @@ impl BudgetRule {
             self.opening_debt = owed;
         }
         self.owed = owed;
-        let balance = self.gap * gap + self.debt * (owed - self.opening_debt);
+        let balance = self.gap * gap + self.debt * (owed - self.opening_debt) + self.effort;
         (1.0 - balance / (self.revenue * share)).max(0.0)
     }
 
-    fn state(&self) -> [f64; 8] {
+    /// Takes in the month's deficit, over its GDP. While the last year's is above [`LARGE_DEFICIT`] the government adds
+    /// [`CONSOLIDATION`] a year to its primary balance, and in surplus it gives up as much (RFC 0655).
+    fn consolidate(&mut self, deficit: f64) {
+        if !deficit.is_finite() {
+            return;
+        }
+        self.deficit += (deficit - self.deficit) / 12.0;
+        let step = CONSOLIDATION / 12.0;
+        if self.deficit > LARGE_DEFICIT {
+            self.effort += step;
+        } else if self.deficit < 0.0 {
+            self.effort = (self.effort - step).max(0.0);
+        }
+    }
+
+    fn state(&self) -> [f64; 10] {
         let flag = |x: bool| f64::from(u8::from(x));
         [
             self.revenue,
@@ -684,11 +712,24 @@ impl BudgetRule {
             flag(self.rich),
             self.gdp,
             flag(self.shut_out),
+            self.deficit,
+            self.effort,
         ]
     }
 
     fn from_state(
-        &[revenue, gap, debt, opening_debt, owed, rich, gdp, shut_out]: &[f64; 8],
+        &[
+            revenue,
+            gap,
+            debt,
+            opening_debt,
+            owed,
+            rich,
+            gdp,
+            shut_out,
+            deficit,
+            effort,
+        ]: &[f64; 10],
     ) -> Self {
         Self {
             revenue,
@@ -699,6 +740,8 @@ impl BudgetRule {
             rich: rich != 0.0,
             gdp,
             shut_out: shut_out != 0.0,
+            deficit,
+            effort,
         }
     }
 }
@@ -728,6 +771,14 @@ pub const SHUT_OUT: f64 = 5.1;
 
 /// RNG stream kind of the monthly draw between a country and its lenders.
 pub const DEFAULT_KIND: Kind = Kind(0x5204);
+
+/// P285, the yearly deficit over GDP above which a government starts to close it: the 75th percentile of rich and poor countries
+/// from 1960 to 2003 (Alesina, Ardagna and Trebbi 2006).
+pub const LARGE_DEFICIT: f64 = 0.0475;
+
+/// P286, how much of GDP a year such a government cuts its deficit by (the same, Table 3: 1.5 points in the first year, 4 in
+/// four).
+pub const CONSOLIDATION: f64 = 0.015;
 
 /// P236, the part of its debt that a government renews in a year at the going rate: 34.8% of the marketable debt of the United
 /// States in private hands was due within a year in 2000 (Economic Report of the President 2007, Table B-88; ADR 1066).
