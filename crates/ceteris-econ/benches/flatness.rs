@@ -4,7 +4,8 @@
 //! on a shared host follows its load (#202); wall-time medians and the load range are reported
 //! beside it. Release build, default scenario, the calibrated pack (`CETERIS_PACK`, default
 //! `data/packs/2000`) or the fixture. `FLATNESS_YEARS` sets the length (default 100; CI sets
-//! 10 and reads the row counts only). Writes `tests/perf/flatness.md`.
+//! 10 and reads the row counts only), `FLATNESS_SECTIONS` the sections switched on, separated by
+//! commas, and `FLATNESS_THREADS` the threads (default 1). Writes `tests/perf/flatness.md`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,7 @@ use ceteris_core::flatness::{self, Decade};
 use ceteris_core::sim::SNAPSHOT_EVERY;
 use ceteris_core::timing;
 use ceteris_econ::fixture::small_world;
+use ceteris_econ::sections::switch;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_econ_io::CalibrationFiles;
 use ceteris_econ_io::PackInputs;
@@ -82,15 +84,19 @@ fn tables(sim: &ceteris_core::sim::Sim<EconWorld>) -> Vec<(String, usize)> {
     ]
 }
 
+/// The count that the variable `name` gives, `default` without one.
+fn count(name: &str, default: usize) -> usize {
+    std::env::var(name).map_or(default, |v| v.parse().expect(name))
+}
+
 fn main() {
-    let years: usize = std::env::var("FLATNESS_YEARS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(100);
+    let years = count("FLATNESS_YEARS", 100);
+    let threads = count("FLATNESS_THREADS", 1);
+    let sections = std::env::var("FLATNESS_SECTIONS").unwrap_or_default();
     rayon::ThreadPoolBuilder::new()
-        .num_threads(1)
+        .num_threads(threads)
         .build_global()
-        .expect("one-thread pool");
+        .expect("thread pool");
     let (inputs, source) = inputs();
     let trade = inputs.trade_params();
     // FLATNESS_GOODS=<n>: the synthetic n-goods world (ADR 0235) instead of the pack's goods
@@ -108,6 +114,9 @@ fn main() {
     }
     let mut span_ms = std::collections::BTreeMap::<(usize, &'static str), f64>::new();
     let mut sim = EconWorld::sim(Arc::new(inputs), EconParams::default(), trade);
+    for s in sections.split(',').filter(|s| !s.is_empty()) {
+        switch(sim.world_mut(), s, 1.0).expect("a section of this pack");
+    }
     let mut secs = Vec::with_capacity(years * TICKS_PER_YEAR);
     let mut decades = vec![Decade {
         year: 0,
@@ -163,6 +172,9 @@ fn main() {
 
     let mut out = String::new();
     writeln!(out, "# Flatness report ({source}, {years} years)\n").unwrap();
+    if threads != 1 || !sections.is_empty() {
+        writeln!(out, "Threads: {threads}. Sections: {sections}.\n").unwrap();
+    }
     if years >= 10 {
         let tpy = TICKS_PER_YEAR as f64;
         writeln!(
