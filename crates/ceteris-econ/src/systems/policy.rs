@@ -1,6 +1,7 @@
 //! Policy systems: monetary, fiscal, investment and energy policy, and what they observe.
 
 use super::*;
+use crate::world::GOV_DEBT;
 
 /// Each country's consumer price level: the consumption-weighted mean of its provinces' buyer
 /// price indices, over the cells with a finite price. The level the P5a gate scores (ADR
@@ -155,7 +156,7 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
 /// pops has no base and no budget. Then each country's education spending of the tick goes to
 /// the education drivers ([`super::population::education_spending`], #1647). A no-op when the
 /// fiscal system is off.
-pub fn fiscal(w: &mut EconWorld) {
+pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
     use crate::fiscal::{EXCISES, N_REVENUE, PAYROLL, PERSONAL_INCOME, VAT};
     let gap = match &w.fiscal {
         Some(g) if !g.rule.is_empty() => {
@@ -233,15 +234,43 @@ pub fn fiscal(w: &mut EconWorld) {
         bases.len(),
         "the tick was not opened"
     );
-    let debt = government.debt(&w.scratch.fiscal.opening);
+    let mut debt = government.debt(&w.scratch.fiscal.opening);
     let paid = if government.purchases.is_some() {
         paid_for_goods(&w.ledger, &lay.accounts.government)
     } else {
         Vec::new()
     };
     government.keep_unspent(&paid);
+    let mut forgiven = vec![0; debt.len()];
     if let Some(policy) = &w.monetary {
-        government.renew_debt(&policy.rates);
+        let own = own_bank(government, w.currencies.as_ref());
+        let mood = |c| w.risk.as_ref().map_or(0.0, |r| r.premium(c));
+        for (c, rule) in government.rule.iter_mut().enumerate() {
+            let u = (ctx.stream(crate::fiscal::DEFAULT_KIND, EntityId(c as u32))).uniform();
+            let holders = government.debt_holders[c];
+            let lost = (debt[c] as f64 * crate::fiscal::HAIRCUT) as i128;
+            let lost = lost.min(w.ledger.money_wide(holders));
+            let owes = lost > 0;
+            let hazard = f64::from(u8::from(owes)) * rule.default_hazard(own[c], mood(c));
+            if !rule.meet_lenders(u, hazard) {
+                continue;
+            }
+            let amount = i64::try_from(lost).unwrap_or_else(|_| overflow("a haircut".into()));
+            (w.ledger).transfer(GOV_DEBT, holders, lay.accounts.government[c], amount);
+            w.events.push(Event {
+                tick: ctx.tick,
+                system: ctx.system,
+                kind: crate::events::SOVEREIGN_DEFAULT,
+                subject: EntityId(c as u32),
+                value: lost as f64 / debt[c] as f64,
+            });
+            debt[c] -= lost;
+            forgiven[c] = lost;
+        }
+        let premium: Vec<f64> = (government.rule.iter().zip(&own).enumerate())
+            .map(|(c, (r, own))| r.premium(*own, mood(c)))
+            .collect();
+        government.renew_debt(&policy.rates, &premium);
     }
     // the workforce's growth is the run's own (ADR 1011)
     let left_out: Vec<f64> = (0..bases.len())
@@ -257,7 +286,10 @@ pub fn fiscal(w: &mut EconWorld) {
         })
         .collect();
     w.scratch.fiscal.owed.clone_from(&debt);
-    let budgets = government.step(&bases, &debt, &gap, &left_out);
+    let mut budgets = government.step(&bases, &debt, &gap, &left_out);
+    for (b, lost) in budgets.iter_mut().zip(forgiven) {
+        b.forgiven = lost;
+    }
     let education: Vec<i128> = budgets.iter().map(|b| b.education).collect();
 
     let acc = &lay.accounts;
@@ -542,6 +574,20 @@ pub(super) fn real_mortgage_rate(w: &EconWorld) -> Vec<f64> {
             let i = w.monetary.as_ref().map_or(0.0, |m| m.rates[k]);
             i + loan_premium(w, k) - pi
         })
+        .collect()
+}
+
+/// Whether each country's bank is its own (RFC 0654): it makes more than half of the GDP of those that share its currency.
+fn own_bank(g: &Government, currencies: Option<&Currencies>) -> Vec<bool> {
+    let Some(map) = currencies else {
+        return vec![true; g.rule.len()];
+    };
+    let mut area = vec![0.0; map.e.len()];
+    for (r, &k) in g.rule.iter().zip(&map.of_country) {
+        area[k as usize] += r.gdp;
+    }
+    (g.rule.iter().zip(&map.of_country))
+        .map(|(r, &k)| 2.0 * r.gdp > area[k as usize])
         .collect()
 }
 

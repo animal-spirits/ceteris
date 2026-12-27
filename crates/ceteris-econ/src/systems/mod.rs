@@ -25,6 +25,8 @@ use std::sync::Arc;
 
 use rayon::prelude::*;
 
+use crate::currency::Currencies;
+use crate::fiscal::Government;
 use crate::world::Post;
 use ceteris_core::entity::EntityId;
 use ceteris_core::event::Event;
@@ -157,7 +159,7 @@ pub fn schedule() -> Schedule<EconWorld> {
         def(230, "monetary", monetary),
         def(238, "risk_appetite", risk_appetite),
         def(231, "fx", |w, _| crate::fx::step(w)),
-        def(232, "fiscal", |w, _| fiscal(w)),
+        def(232, "fiscal", fiscal),
         def(233, "energy_policy", |w, _| {
             energy_policy(w);
             save_for_debt(w)
