@@ -74,7 +74,7 @@ function void(id, name, bnd, why) {
 { sub(/^test [^ ]+ \.\.\. /, "") }
 /^hard Brexit: GBR/        { nonfinite = 0; hard = num($4); bad["F1"] = nonfinite; has_hard = 1 }
 /^soft Brexit: GBR/        { nonfinite = 0; soft = num($4); bad["F2"] = nonfinite; has_soft = 1 }
-/^border x1\.1: JPN/       { nonfinite = 0; jpn = num($4); eu = num($8); bad["F3"] = nonfinite; has_x11 = 1 }
+/^border x1\.1: JPN/       { nonfinite = 0; jpn = num(after($0, "JPN")); eu = num(after($0, "EU27")); bad["F3"] = nonfinite; has_x11 = 1 }
 /^H2 distance \(diagnostic/ { nonfinite = 0; h2 = num($6); bad["G1"] = nonfinite; has_h2 = 1 }
 /^openness class group .*ratio/ { n_open++; nonfinite = 0; r = num($NF); if (nonfinite) bad["G2"] = 1; if (!in_band("G2", r)) open_out++
                              if (n_open == 1 || r < rmin) rmin = r; if (n_open == 1 || r > rmax) rmax = r }
