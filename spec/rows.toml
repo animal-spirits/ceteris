@@ -6842,3 +6842,21 @@ rows = "1142"
 topic = "[With S12 on, the quantity weight of an origin's price closes P53 of its gap to p^-(theta + 1) in logs each month, as a crossing's weight does, in place of a mean in levels; amends ADRs 0027 and 0633 (#1188)](../rfcs/0645-buyers-leave-a-dear-seller-as-they-leave-a-taxed-one.md)"
 sections = "8.3, 17.2"
 status = "accepted"
+
+[[entry]]
+rows = "1143"
+topic = "[Orders answer the price of a class's capital goods over that of a country's output with an elasticity and a pace of their own, P276 to P278 from Bond and Xing (2015), beside P211 for the cost of capital (#1887)](../rfcs/0646-dear-capital-goods-hold-orders-back.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1144"
+topic = "[The capital wanted for that price scales what wears out, and its change over the study's yearly wear P279 is ordered on top (#1887)](../rfcs/0646-dear-capital-goods-hold-orders-back.md)"
+sections = "7.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1145"
+topic = "[The relative price is that of the class's capital in the switch-on orders at buyer prices over the price of what the country's enterprises make, by their value added at the start, each over the first quarter's (#1887)](../rfcs/0646-dear-capital-goods-hold-orders-back.md)"
+sections = "7.4"
+status = "accepted"

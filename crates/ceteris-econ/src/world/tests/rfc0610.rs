@@ -30,9 +30,10 @@ fn a_buffer_raises_capital_and_the_cost_of_loans() {
     );
     let later = run(w, 66);
     let b = book(&later, 0);
-    // 34.5% of the gap a year makes 88% of it in five
+    // 34.5% of the gap a year makes 88% of it in five, and the loans it is a ratio to fall as firms order less (RFC 0646): 95%, and
+    // never more than the buffer
     let built = ratio(&later) - ratio(&run(calm, 66));
-    assert!((0.0080..0.0095).contains(&built), "{built}");
+    assert!((0.0080..0.0100).contains(&built), "{built}");
     assert_eq!(b.premium[0], 0.01 * PREMIUM);
     assert_eq!(book(&later, 1).buffer, 0.0);
     let (_, back) = round_trip(&later);

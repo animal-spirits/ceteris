@@ -487,12 +487,29 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
         profit: w.profit.clone(),
         unit_price: capital_prices(w),
         output: output_and_potential(w).0,
+        output_price: output_prices(w),
         cost: cost_of_capital(w, loan_premium),
         premium: (cost_of_capital(w, loan_premium).iter())
             .zip(cost_of_capital(w, |_, _| 0.0))
             .map(|(r, calm)| r - calm)
             .collect(),
     }
+}
+
+/// Each country's price of what its enterprises make over the data state's, each by its value added there; 1 where it has none.
+fn output_prices(w: &EconWorld) -> Vec<f64> {
+    let inp = &*w.inputs;
+    let mut sums = vec![[0.0; 2]; inp.n_countries()];
+    for (e, &va0) in inp.enterprises.va0.iter().enumerate() {
+        let i = inp.enterprises.province[e] as usize;
+        let price = w.markets.price[i * inp.n_goods() + usize::from(inp.enterprises.good[e])];
+        let [now, then] = &mut sums[inp.country_of(i)];
+        *now += va0 * price / inp.base_output_price(e);
+        *then += va0;
+    }
+    (sums.iter())
+        .map(|[now, then]| if *then > 0.0 { now / then } else { 1.0 })
+        .collect()
 }
 
 /// The inflation each country expects over a year: its area's expected inflation on top of the trend its prices
