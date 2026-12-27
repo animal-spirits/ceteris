@@ -77,6 +77,8 @@ if runs bench; then
   report x10-restart cargo test --release -p ceteris-calibrate --test x10_restart -- --nocapture
   # P5a gate item 1 (RFC 0453): every state's matrices close every tick, release and P5a sections
   report sfc cargo test --release -p ceteris-calibrate --test sfc_ci -- --nocapture
+  # a run without a shock swings less than the record (RFC 0648, ADR 1150), half a minute
+  report calm-run cargo test --release -p ceteris-calibrate --test swings_report -- --nocapture
   # small-pack goldens (RFC 0353 item 3): the state hashes of a run from the calibrated steady
   # state, their own set, moved only by a reviewed re-bless; last, so a move skips no other step
   check golden cargo test --release -p ceteris-calibrate --test pack_ci_golden -- --nocapture

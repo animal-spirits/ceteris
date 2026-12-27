@@ -1,9 +1,11 @@
 #![allow(clippy::disallowed_methods)] // tests are not hashed
 //! How far inflation, growth and policy rates move in twenty years without a shock, beside the record (#1848): the swings a run
-//! makes of its own must be smaller than what the world, with its shocks, has seen. It asserts nothing but the engine's invariants.
+//! makes of its own must be smaller than what the world, with its shocks, has seen. The run of the default parameters is held to
+//! that for inflation (RFC 0648); the ignored report prints which draws are not and asserts nothing but the engine's invariants.
 //!
-//! `MEMBERS` (4) runs in the sections of the rate-shock gate, with banks where `BANKS` is set. Needs `CETERIS_PACK` set to a
-//! calibrated pack. Run with `--release --ignored --nocapture`.
+//! The report: `MEMBERS` (4) runs of `YEARS` (20) in the sections of the rate-shock gate, with banks where `BANKS` is set, and
+//! only member `MEMBER` where that is set. Needs `CETERIS_PACK` set to a calibrated pack. Run with `--release --ignored
+//! --nocapture`.
 
 #[path = "common/data.rs"]
 mod data;
@@ -62,16 +64,19 @@ struct Quarters {
     rate: Vec<Vec<f64>>,
 }
 
-fn run(inputs: &Arc<EconInputs>, member: u64, banks: bool) -> Quarters {
+/// `years` of the run of `member`, or of the default parameters where there is none.
+fn run(inputs: &Arc<EconInputs>, member: Option<u64>, years: usize, banks: bool) -> Quarters {
     let base = (EconParams::default(), policy_shock::trade_params(inputs));
-    let mut sim = member_sim(inputs, &base, &register_priors(), member).unwrap();
+    let priors = member.map_or(vec![], |_| register_priors());
+    let member = member.unwrap_or(0);
+    let mut sim = member_sim(inputs, &base, &priors, member).unwrap();
     for s in SECTIONS.iter().chain(BANKS.iter().filter(|_| banks)) {
         switch(sim.world_mut(), s, 1.0).unwrap();
     }
     let n = inputs.n_countries();
     let mut q = Quarters::default();
     let mut sum = vec![[0.0; 3]; n];
-    for month in 1..=240 {
+    for month in 1..=12 * years {
         if let Err(stop) = sim.step() {
             println!("member {member} stops in month {month}: {stop}");
             break;
@@ -116,6 +121,26 @@ fn over_a_year(path: &[f64]) -> Vec<f64> {
         .collect()
 }
 
+/// The countries and decades in which a run's inflation moves more than the record's (RFC 0648, D1), each with its standard
+/// deviation in points.
+fn beyond_the_record(q: &Quarters, codes: &[String]) -> Vec<(&'static str, usize, f64)> {
+    let mut beyond = vec![];
+    for (code, seen) in INFLATION {
+        let Some(c) = codes.iter().position(|x| x == code) else {
+            continue;
+        };
+        for decade in 0..q.prices[c].len() / 40 {
+            let path = &q.prices[c][..40 * (decade + 1)];
+            let from = (40 * decade).saturating_sub(SETTLE.max(4));
+            let swing = deviation(&over_a_year(path)[from..]);
+            if swing > seen {
+                beyond.push((code, decade + 1, swing));
+            }
+        }
+    }
+    beyond
+}
+
 /// The movements of `x` that last 8 to 32 quarters, by Christiano and Fitzgerald's (2003) filter for a random walk, its trend
 /// line taken out first.
 fn band(x: &[f64]) -> Vec<f64> {
@@ -150,14 +175,9 @@ fn middle(mut x: Vec<f64>) -> [f64; 3] {
     [x[0], (x[(n - 1) / 2] + x[n / 2]) / 2.0, x[n - 1]]
 }
 
-#[test]
-#[ignore = "a minute a member; the report of #1848"]
-fn swings_beside_the_record() {
-    let Some(dir) = data::dir("CETERIS_PACK", "a calibrated pack") else {
-        return;
-    };
-    let members: u64 = std::env::var("MEMBERS").map_or(4, |v| v.parse().expect("a number"));
-    let banks = std::env::var_os("BANKS").is_some();
+/// The pack's inputs with banks, and its countries' codes; `None` without a pack.
+fn load(banks: bool) -> Option<(Arc<EconInputs>, Vec<String>)> {
+    let dir = data::dir("CETERIS_PACK", "a calibrated pack")?;
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
     let mut inputs = EconInputs::from_pack(&graph, &dir).unwrap();
     if banks && inputs.banks.is_none() {
@@ -167,9 +187,37 @@ fn swings_beside_the_record() {
             inputs.n_countries()
         ]));
     }
-    let codes = benchmark::codes(&dir).unwrap();
-    let inputs = Arc::new(inputs);
-    let seeds: Vec<u64> = (0..members).collect();
+    Some((Arc::new(inputs), benchmark::codes(&dir).unwrap()))
+}
+
+/// RFC 0648, D3: with no shock, inflation moves less than in the record in every decade of twenty years.
+#[test]
+fn a_calm_run_is_calmer_than_the_record() {
+    let Some((inputs, codes)) = load(true) else {
+        return;
+    };
+    let q = run(&inputs, None, 20, true);
+    assert_eq!(q.prices[0].len(), 80, "the run stopped");
+    assert_eq!(beyond_the_record(&q, &codes), []);
+}
+
+#[test]
+#[ignore = "a minute a member; the report of #1848"]
+fn swings_beside_the_record() {
+    let banks = std::env::var_os("BANKS").is_some();
+    let Some((inputs, codes)) = load(banks) else {
+        return;
+    };
+    let number = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .map(|v| v.parse().expect("a number"))
+    };
+    let years = number("YEARS").unwrap_or(20) as usize;
+    let seeds: Vec<u64> = match number("MEMBER") {
+        Some(member) => vec![member],
+        None => (0..number("MEMBERS").unwrap_or(4)).collect(),
+    };
     let mut runs = Vec::new();
     for few in seeds.chunks(4) {
         runs.extend(std::thread::scope(|s| {
@@ -177,7 +225,7 @@ fn swings_beside_the_record() {
                 .iter()
                 .map(|&m| {
                     let inputs = &inputs;
-                    s.spawn(move || run(inputs, m, banks))
+                    s.spawn(move || (m, run(inputs, Some(m), years, banks)))
                 })
                 .collect();
             runs.into_iter()
@@ -185,9 +233,16 @@ fn swings_beside_the_record() {
                 .collect::<Vec<_>>()
         }));
     }
-    runs.retain(|r| r.prices.first().is_some_and(|p| p.len() == 80));
+    runs.retain(|(_, r)| r.prices.first().is_some_and(|p| p.len() == 4 * years));
+    for (m, r) in &runs {
+        for (code, decade, swing) in beyond_the_record(r, &codes) {
+            println!(
+                "member {m}: {code}'s inflation beyond the record in decade {decade}, {swing:.2}"
+            );
+        }
+    }
     println!(
-        "{} runs of 80 quarters; standard deviations in points: least, middle, most over the runs",
+        "{} runs of {years} years; standard deviations in points: least, middle, most over the runs",
         runs.len()
     );
     let table = |name: &str, data: &[(&str, f64)], of: &dyn Fn(&Quarters, usize) -> f64| {
@@ -195,7 +250,7 @@ fn swings_beside_the_record() {
             let Some(c) = codes.iter().position(|x| x == code) else {
                 continue;
             };
-            let [least, middle, most] = middle(runs.iter().map(|r| of(r, c)).collect());
+            let [least, middle, most] = middle(runs.iter().map(|(_, r)| of(r, c)).collect());
             println!("{name} {code}: {least:.2} {middle:.2} {most:.2}, record {seen:.2}");
         }
     };
@@ -228,4 +283,30 @@ fn the_band_keeps_business_cycles() {
     );
     assert!(kept(&wave(4.0)) < 0.05, "{}", kept(&wave(4.0)));
     assert!(kept(&trend) < 1e-9);
+}
+
+/// A steady rise has no swing; one of 2 points either way in the second decade shows there alone.
+#[test]
+fn a_swing_shows_in_its_decade() {
+    let price = |swing: f64| -> Vec<f64> {
+        (0..80)
+            .map(|t| {
+                let wave = if t < 40 { 0.0 } else { swing };
+                0.5 * f64::from(t) + wave * (std::f64::consts::PI * f64::from(t) / 4.0).sin()
+            })
+            .collect()
+    };
+    let of = |swing| Quarters {
+        prices: vec![price(swing)],
+        ..Quarters::default()
+    };
+    let codes = ["USA".to_string()];
+    assert_eq!(beyond_the_record(&of(0.0), &codes), []);
+    let found = beyond_the_record(&of(1.0), &codes);
+    assert_eq!((found.len(), found[0].0, found[0].1), (1, "USA", 2));
+    assert!(
+        (found[0].2 - 2.0 / f64::sqrt(2.0)).abs() < 0.1,
+        "{}",
+        found[0].2
+    );
 }

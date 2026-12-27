@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: a run without a shock may not swing more than the record (RFC 0648, #1896)
+
+- In each decade the standard deviation of inflation over a year must stay at or below that of 1999 to 2018, in the 11 economies that have it. The pack CI checks one run of 20 years. `swings_report` prints which draws break it, over `YEARS=100` for the draws of a fit.
+
 ### BEHAVIOUR: central banks start with foreign reserves (RFC 0647, #1894)
 
 - With `section.monetary` and `section.fx` both on (off by default, on in the rate-shock gate), every central bank but the one of the largest currency starts with reserves of 9.4% of a year's output. They had none, so a currency tied to the dollar or the euro let go in the first month in which it was sold on balance, China's in month 1.
