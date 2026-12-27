@@ -1,6 +1,7 @@
 //! What enterprises expect to sell (DESIGN 7.3, steps 1 and 2; RFC 0621). By default an enterprise hires for the output that pays
 //! best at the posted price. With `section.output_target` on it hires for no more than the orders it expects and what brings its
 //! market's stock back to its target, so unsold goods cut output and jobs and not prices alone.
+//! Where the wage clears the labour market the limit holds for local goods, which no stock can keep (RFC 0652).
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 

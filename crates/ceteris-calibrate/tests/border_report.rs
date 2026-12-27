@@ -2,6 +2,7 @@
 //! on the full pack; it asserts nothing but the engine's invariants.
 
 use ceteris_calibrate::{benchmark, shock};
+use ceteris_core::ledger::AccountId;
 use ceteris_core::sim::Sim;
 use ceteris_econ::EconWorld;
 use ceteris_econ::sections::switch;
@@ -23,10 +24,10 @@ fn env<T: std::str::FromStr>(name: &str, default: T) -> T {
     })
 }
 
-/// Households' balances above and below zero, money units.
-fn households(w: &EconWorld) -> [f64; 2] {
+/// What the accounts hold above and below zero, money units.
+fn balances(w: &EconWorld, accounts: &[AccountId]) -> [f64; 2] {
     let mut out = [0.0; 2];
-    for &a in &w.layout().accounts.pop {
+    for &a in accounts {
         let x = w.ledger.money(a) as f64;
         out[usize::from(x < 0.0)] += x.abs();
     }
@@ -82,13 +83,13 @@ fn moves(w: &EconWorld, then: &[f64]) -> [f64; 3] {
 }
 
 /// One run of `ticks` months, a line at each reported month: the world price index over its start, output over month 1,
-/// households' money and debt over the starting money, the largest monthly step of prices over the last [`WINDOW`] months
+/// households' money and debt and what enterprises owe over the starting money, the largest monthly step of prices over the last [`WINDOW`] months
 /// (the mean of [`moves`] and the most), how far they moved from the first of those months to the last (the same two), the
 /// part of sales in markets that moved by more than a hundredth, and the five countries whose households owe most, each with
 /// its share of the world's debt. At the end, whether prices are at rest ([`REST`]) and which countries' prices move.
 fn report(name: &str, w: EconWorld, codes: &[String], ticks: u32) {
     let (start, base) = (w.world_price_index(), w.markets.price.clone());
-    let money = households(&w)[0];
+    let money = balances(&w, &w.layout().accounts.pop)[0];
     let mut sim = Sim::new(w, schedule(), SEED);
     let mut first = 0.0;
     let mut past = std::collections::VecDeque::from([(base.clone(), [0.0; 3])]);
@@ -109,7 +110,8 @@ fn report(name: &str, w: EconWorld, codes: &[String], ticks: u32) {
         if ![1, 12, 24, 60, 120].contains(&t) && !t.is_multiple_of(100) && t != ticks {
             continue;
         }
-        let [held, owed] = households(w);
+        let [held, owed] = balances(w, &w.layout().accounts.pop);
+        let [_, firms] = balances(w, &w.layout().accounts.enterprise);
         let largest = |k: usize| past.iter().skip(1).map(|(_, s)| s[k]).fold(0.0, f64::max);
         let (mean, most_moved, [moved, farthest, restless]) =
             (largest(0), largest(1), moves(w, &past[0].0));
@@ -120,11 +122,12 @@ fn report(name: &str, w: EconWorld, codes: &[String], ticks: u32) {
             debt[c] += (-w.ledger.money(a)).max(0) as f64;
         }
         println!(
-            "{name} {t} index {:.4} output {:.4} money {:.3} debt {:.3} step {mean:.1e} most {most_moved:.1e} moved {moved:.1e} farthest {farthest:.1e} restless {restless:.1e} debtors {}",
+            "{name} {t} index {:.4} output {:.4} money {:.3} debt {:.3} firms {:.3} step {mean:.1e} most {most_moved:.1e} moved {moved:.1e} farthest {farthest:.1e} restless {restless:.1e} debtors {}",
             w.world_price_index() / start,
             output(w, &base) / first,
             held / money,
             owed / money,
+            firms / money,
             leaders(&debt, codes),
         );
     }
