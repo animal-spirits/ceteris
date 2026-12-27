@@ -41,6 +41,7 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         })
         .collect();
     // every province's tables are contiguous runs, so each task owns its own slices
+    let on_sale = paid_on_sale(w);
     let sc = &mut w.scratch;
     let from_output = &sc.from_output;
     let produced = &sc.produced;
@@ -81,7 +82,6 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let segments = w.segments.as_ref();
     let n_skills = segments.map_or(1, |s| s.n_skills());
     let goods_t = w.goods_t.as_ref();
-    let on_sales = w.trade.anchor.is_some_and(|a| a.e3);
     let energy = w.energy.as_ref().map(|p| p.goods);
     drop(setup);
     let run = timing::span("e2.run", NONE);
@@ -144,7 +144,7 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     at_market[g - nt] += y.tangent();
                 }
             }
-            if !on_sales {
+            if g < on_sale {
                 let sale = price[cell] * y;
                 t.sales[le] = sale;
                 pay_in(&mut t.ledger, SALE, market, account, to_minor(sale.value()));
@@ -253,27 +253,40 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     for p in posts {
         p.apply(w);
     }
-    if on_sales {
-        for (c, &y) in w.consigned.iter_mut().zip(&w.output) {
+    let good = &w.inputs.enterprises.good;
+    for ((c, &y), &g) in w.consigned.iter_mut().zip(&w.output).zip(good) {
+        if usize::from(g) >= on_sale {
             *c += y;
         }
     }
 }
 
-/// E3 package (RFC 0342): after clearing, each market pays its producers p for the units it sold,
+/// The first good, in good order, whose enterprises are paid for what their market sells and not for what they make: every
+/// good under the E3 package (RFC 0342), and with `section.output_target` on the local ones, which keep no stock (RFC 0649).
+/// Local goods follow the traded ones; the number of goods where there are none.
+fn paid_on_sale<T: Real>(w: &EconWorld<T>) -> usize {
+    let goods = &w.inputs.goods;
+    if w.trade.anchor.is_some_and(|a| a.e3) {
+        0
+    } else if w.forecasts.is_some() {
+        goods.traded
+    } else {
+        goods.n()
+    }
+}
+
+/// The goods paid on sale ([`paid_on_sale`]): after clearing, each market pays its producers p for the units it sold,
 /// this tick's output first (pro rata), then the unpaid backlog (pro rata); unsold traded units
 /// stay owed up to the market's stock, unsold local units perish.
 pub fn pay_sales<T: Real>(w: &mut EconWorld<T>) {
-    if !w.trade.anchor.is_some_and(|a| a.e3) {
-        return;
-    }
+    let on_sale = paid_on_sale(w);
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let acc = &lay.accounts;
     let ng = inp.n_goods();
     let m = &w.markets;
     let zero = T::cst(0.0);
     for i in 0..inp.n_provinces() {
-        for g in 0..ng {
+        for g in on_sale..ng {
             let cell = i * ng + g;
             let ents: Vec<usize> = lay
                 .enterprises(i)

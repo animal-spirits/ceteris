@@ -294,7 +294,9 @@ origin market receives p_o per unit sold.
 **Market cash flow (merchant rule, ADR 0112).** A province market buys all the output of its
 producers at its posted price at E2 (p Q, flow SALE), whether or not it sells it, and carries
 what it does not sell as stock without revaluing it; a local good's unsold output perishes
-(`clear_local` tallies it as spoilage), a pure cash loss of p times the unsold amount. Buyers pay
+(`clear_local` tallies it as spoilage), a pure cash loss of p times the unsold amount. With
+`section.output_target` on the market pays for a local good after clearing instead, p times the
+units sold over its enterprises by output (`pay_sales`; ADRs 1151 to 1153), and has no such loss. Buyers pay
 it at E2 (local draws by enterprises), T2b and T3 (p_o per unit sold at an origin, and the buyer
 price for local goods), so its signed cash flow in a tick is
 revenue minus p Q: negative while it builds stock or sells below the price it paid, positive while

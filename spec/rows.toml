@@ -6890,3 +6890,21 @@ rows = "1150"
 topic = "[One run of 20 years at the default parameters, in the sections of the rate-shock gate with banks, is held to ADR 1148 on the CI pack in the pack CI (#1896, #1848)](../rfcs/0648-a-calm-run-is-calmer-than-the-record.md)"
 sections = "15.2"
 status = "accepted"
+
+[[entry]]
+rows = "1151"
+topic = "[With section.output_target on, a market pays the enterprises of a local good the posted price for the units it sold, each by its part of the output, and not for what they made; amends ADR 0112 (Markets) (#985)](../rfcs/0649-services-are-paid-for-when-sold.md)"
+sections = "7.3, 8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1152"
+topic = "[The loss of a local good that nobody bought stays with the enterprise under the rules for its other losses, and no owner is charged for it (#985)](../rfcs/0649-services-are-paid-for-when-sold.md)"
+sections = "7.3"
+status = "accepted"
+
+[[entry]]
+rows = "1153"
+topic = "[The rule holds where section.output_target is on, in frictionless runs too (#985)](../rfcs/0649-services-are-paid-for-when-sold.md)"
+sections = "7.3"
+status = "accepted"
