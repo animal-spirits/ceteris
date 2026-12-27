@@ -24,6 +24,9 @@ pub const BANK_RUN: EventKind = EventKind(1);
 /// System 238: the month's surprise in what lenders ask (RFC 0620). The subject is the centre; the value is a yearly rate.
 pub const RISK_SURPRISE: EventKind = EventKind(1);
 
+/// System 232: a government defaulted (RFC 0654). The subject is the country; the value is the part of its debt that its lenders lost.
+pub const SOVEREIGN_DEFAULT: EventKind = EventKind(1);
+
 /// Writes the tagged section.
 pub fn encode(log: &EventLog, e: &mut Encoder) {
     e.u32(SNAPSHOT_TAG);

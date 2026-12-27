@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### BEHAVIOUR: governments pay for their debt and can default (RFC 0654, #217)
+
+- With `section.fiscal` and `section.monetary` on, new public debt pays more where a country owes more than in 2000: 0.45 points per 10% of GDP in emerging countries, 0.26 in rich ones that share their bank and 0.03 in rich ones with their own. The first two also pay what lenders ask of everyone (`section.risk_appetite`).
+- Governments can default, by a chance that follows from their spread: about 2% of average emerging countries a year. Lenders lose 37% of the debt and stay away for 5.1 years on average, in which the government spends no more than it takes. Each default is in the event log. Rich countries with their own bank never default.
+- Fiscal sections of older snapshots are refused.
+
 ### BEHAVIOUR: households can buy less while money is dear (RFC 0653, #1906)
 
 - `section.dear_money`, off by default and on in the rate-shock gate with banks. The consumption rule never read the interest rate, so households bought less after a rate rise mostly because their enterprises lost money on goods that did not sell. They now buy less by the published elasticity while their central bank's rate is above its neutral one, and a quarter of them hear of it in a quarter.

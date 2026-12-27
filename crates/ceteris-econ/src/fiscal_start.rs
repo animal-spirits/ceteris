@@ -164,7 +164,7 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
     }
     let levied = |s: &CountryStart| s.revenue.iter().map(|r| r.revenue).sum();
     government.rule = (start.iter().zip(&gdp).zip(&people))
-        .map(|((s, y), n)| BudgetRule::new(levied(s), 12.0 * y / MINOR_PER_UNIT / n))
+        .map(|((s, y), n)| BudgetRule::new(levied(s), 12.0 * y / MINOR_PER_UNIT / n, *y))
         .collect();
     if let (Some(map), Some(banks)) = (&w.inputs().currencies, &w.inputs().monetary) {
         let left_out = |c: &u32| {

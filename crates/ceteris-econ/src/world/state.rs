@@ -962,8 +962,8 @@ impl EconWorld {
 
     /// What breaks the government accounts' books this tick (ADRs 0627 and 0873), if anything:
     /// a flow that is not fiscal, one that moves the debt holders' accounts once a tick has opened
-    /// (ADR 0869), a balance that is not its opening one plus the tick's postings, or taxes,
-    /// transfers or interest in the journal other than the budgets of system 232 and the wedges
+    /// (ADR 0869) but the debt that a government in default does not pay back (RFC 0654), a balance that is not its opening one plus the tick's postings, or taxes,
+    /// transfers, interest or debt forgiven in the journal other than the budgets of system 232 and the wedges
     /// of system 233.
     fn budget_violation(&self) -> Option<String> {
         const FISCAL: [Flow; 10] = [
@@ -991,7 +991,8 @@ impl EconWorld {
         let mut net = vec![[0i128; FISCAL.len()]; accounts.len()];
         for x in self.ledger.journal() {
             let held = holders[x.from.0 as usize] || holders[x.to.0 as usize];
-            if held && x.flow != MONEY_SCALE && (opened || x.flow != GOV_DEBT) {
+            let forgives = holders[x.from.0 as usize] && country[x.to.0 as usize] != usize::MAX;
+            if held && x.flow != MONEY_SCALE && (x.flow != GOV_DEBT || opened && !forgives) {
                 return Some(format!(
                     "flow {} moves a debt holders' account by {}",
                     x.flow.0, x.amount
@@ -1026,11 +1027,12 @@ impl EconWorld {
             let of = |v: &[[i128; 2]]| v.get(c).copied().unwrap_or_default();
             let (all, own) = (of(&tick.wedges), of(&tick.own_wedges));
             let [wedges, subsidies] = [all[0] - own[0], all[1] - own[1]];
-            let [tax, transfer, interest, scaled, ..] = *net;
+            let [tax, transfer, interest, scaled, .., debt] = *net;
             for (what, got, want) in [
                 ("taxes", tax, b.revenue.iter().sum::<i128>() + wedges),
                 ("transfers", -transfer, b.transfers() + subsidies),
                 ("interest", -interest, b.interest),
+                ("debt forgiven", debt, b.forgiven),
             ] {
                 if got != want {
                     return Some(format!(

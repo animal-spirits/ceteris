@@ -14,17 +14,17 @@ fn blank() -> Government {
 fn interest_on_the_debt_follows_the_policy_rate_as_debt_is_renewed() {
     let mut g = blank();
     let start = g.interest_rate.clone();
-    g.renew_debt(&[0.05, 0.03]);
+    g.renew_debt(&[0.05, 0.03], &[]);
     assert_eq!(g.interest_rate, start);
     for _ in 0..12 {
-        g.renew_debt(&[0.07, 0.03]);
+        g.renew_debt(&[0.07, 0.03], &[]);
     }
     let rise = (g.interest_rate[0] - start[0]) * 12.0;
     assert!((rise - 0.02 * DEBT_RENEWAL).abs() < 1e-12, "{rise}");
     assert_eq!(g.interest_rate[1], start[1]);
     // a cut below what the debt paid stops at 0
     for _ in 0..1200 {
-        g.renew_debt(&[0.05, 0.0]);
+        g.renew_debt(&[0.05, 0.0], &[]);
     }
     assert!((g.interest_rate[0] - start[0]).abs() < 1e-12);
     assert!((0.0..1e-12).contains(&g.interest_rate[1]));
@@ -47,7 +47,7 @@ fn the_united_states_debt_of_2000_to_2004() {
     g.interest_rate = vec![6.41 / 1200.0];
     let path: Vec<f64> = (FUNDS.iter())
         .map(|x| {
-            g.renew_debt(&[x / 100.0]);
+            g.renew_debt(&[x / 100.0], &[]);
             g.interest_rate[0] * 1200.0
         })
         .collect();

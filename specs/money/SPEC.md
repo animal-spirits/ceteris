@@ -280,7 +280,8 @@ run's receipts, which the table's `revenue` checks with the gap logged, and seig
 0870). The opening debt is `debt x GDP` (ADR 0869). `n_c = (inflation + g) / 12 - ln(w_c)`, from the row of the country's currency in `econ_monetary` and `w_c` the month's growth of output by its workforce with population on (ADR 1011), is what prices and output would add to nominal GDP where the run holds them still; savers put that much of their interest back into new debt (ADR 1096; `world/tests/rfc0622.rs`). Without the table it is 0. Each country's `spending_share[k]` is its
 `spending` over total revenue (the eight instruments, less what fuel wedges take, plus `other_revenue`), eight categories
 (ADRs 0887, 0888), and its interest rate per tick `r_c = (1 + r)^(1/12) - 1` (ADR 0889); both are per
-country. With monetary policy on, each month before interest is charged `r_c += (1 - (1 - P236)^(1/12)) (max(r_c0 + (i_c - i_c0) / 12, 0) - r_c)`,
+country. With monetary policy on, each month before interest is charged `r_c += (1 - (1 - P236)^(1/12)) (max(r_c0 + (i_c - i_c0 + q_c) / 12, 0) - r_c)`,
+`q_c` the premium of Sovereign debt below,
 `i_c` the annual policy rate and `r_c0`, `i_c0` the rates of the first such month (ADRs 1065 and 1066; `world/tests/rfc0609.rs`). P22 starts at zero with zero capacity spending (ADR 0890).
 Spending is `S_c = s_c R_c max(1 - (P251 x_c + P252 (d_c - d_c0)) / (rho_c s_c), 0)`, `s_c` the sum of the shares, `R_c` the month's
 revenue at the reference rates, `rho_c` the instruments' revenue over GDP in 2000, `x_c` the log of the country's output over its
@@ -394,12 +395,16 @@ and equity at `c_a / 2` against it; no balance moves. Everywhere in Banks `W_a =
 
 A limit on debt over income is not built. Tests: `housing.rs`, `world/tests/rfc0611.rs`, `world/tests/rfc0612.rs`, `world/tests/rfc0613.rs`, `world/tests/rfc0643.rs`.
 
-**Sovereign debt (9.4; ADR 0043).** Spread `s = f(debt / revenue, deficit, foreign-currency
-share, reserves, institutions, default history, lender of last resort)` tied to the default
-hazard of the state AI's own rule on the same variables. Restructuring: creditor classes,
-bargaining on capacity to pay with holdouts reduced by collective action clauses (P175),
-multilaterals senior with no haircut, market exclusion until agreement plus a reputation period
-rising with the haircut (P176), IMF lending into arrears under conditionality.
+**Sovereign debt (9.4; ADRs 0043 and 1165 to 1170).** The premium on new debt is `q_c = P21[k] (d_c - d_c0) + m_c`, `d_c` last
+month's debt over GDP, `d_c0` that of the first month, `m_c` what lenders ask of everyone (Risk appetite) and `k` the country's
+group: 0 below the high-income floor of ADR 0700; 1 a rich country that makes at most half of the GDP of 2000 of those with its
+currency; 2 any other, for which `m_c` is 0. Each month, on one uniform draw a country (kind 0x5204), a country that lenders have
+not left defaults with probability `1 - (1 - h_c)^(1/12)`, `h_c = P284 (P283[k] + P21[k] d_c + m_c)` within 0 and 1, 0 in group 2 and
+where its debt has no holders. Its holders pay `P175 D_c`, at most what they hold, to the government under `GOV_DEBT`, before interest is
+charged, and the event log takes the country and the part lost. Lenders are then away and come back each month with probability
+`1 / (12 P176)`. While they are, every category of spending is scaled so that spending and interest come to at most the revenue. Not
+built: creditor classes and their bargaining, the state's own choice to default, IMF lending, losses of banks (#575). Tests:
+`world/tests/rfc0654.rs`; `debt_report` runs it for decades on the CI pack.
 
 **Flows (9.5, 9.12; ADR 0168).** Gross flows emerge from portfolio rebalancing in the demand
 system; global risk appetite is the state below; capital controls and sanctions are weights and
@@ -497,7 +502,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Government account | only fiscal flows (with `GOV_DEBT`, and `MONEY_SCALE` at a `money_scale` edit, ADR 0909) move it; minus its balance is the debt | exact | `EconWorld::end_tick` (`budget`); `end_tick_catches_planted_accounting_violations` |
 | Government budget | per country and tick, the account's change equals its TAX and DIVIDEND receipts less its GOV_TRANSFER, GOV_INTEREST, ONE_OFF and FINAL_DEMAND payments (its own purchases included, ADR 1014), plus its MONEY_SCALE posting, and its TAX at E4 and 232 equals the kernel's revenue (ADRs 0873, 0909, 0910) | exact | `EconWorld::end_tick`; `government_budget_equals_its_ledger_postings_every_tick` |
 | Spending closes the primary balance | per country, `econ_spending`'s eight categories sum to total revenue (the eight instruments' `revenue` plus `other_revenue`) less `primary_balance`, in the full pack and for the CI fixture's rest of world; at section load the spending shares sum to one less the primary balance over total revenue (ADRs 0887, 0888) | 1e-12 absolute (shares of GDP and of revenue), fixed in advance | `spending_categories_sum_to_revenue_less_primary_balance` (pack build), `spending_shares_sum_to_one_less_the_primary_balance_ratio` (section load) |
-| Debt holders' account | only `GOV_DEBT` and `MONEY_SCALE` move it; with fiscal on it holds the opening debt with every `money_scale` factor since applied in order, each rounded half to even, every tick of P5a (ADRs 0873, 0909) | exact | `EconWorld::end_tick`; `the_debt_holders_keep_the_debt_a_run_opens_with` |
+| Debt holders' account | only `GOV_DEBT` and `MONEY_SCALE` move it; with fiscal on it holds the opening debt with every `money_scale` factor since applied in order, each rounded half to even, less what each default took (ADR 1169), every tick (ADRs 0873, 0909) | exact | `EconWorld::end_tick`; `the_debt_holders_keep_the_debt_a_run_opens_with` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |
 | Bank books | each country's bank account equals its book's equity plus deposits less term loans, and its enterprises' term loans sum to the book's | exact | `EconWorld::end_tick` (`banks`); `bank_balance_sheets_close_every_tick` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
@@ -553,7 +558,8 @@ none changes after seeing results without an RFC (development laws).
 | P273 | Share of the way there in a year | 0.12 (ADR 1126) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
 | P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |
-| P175, P176 | Restructuring options and CAC holdout reduction; reputation period | ADR 0043 | free, calibrated |
+| P21, P283, P284 | Spread per unit of debt by group; spread without debt; defaults per unit of spread | 9.4 (ADRs 1165 to 1168) | literature |
+| P175, P176 | Part of the debt lost in a default; mean years until lenders return | 9.4 (ADRs 1169, 1170) | literature |
 | delta, eta_e | Firm death rate; entry response (ADR 0202) | BDS, DynEmp; 2008-10 start-up response | data, calibrated |
 | Services kernel, 2 | Services elasticity, border friction (ADR 0168) | PPML on BaTiS | estimated |
 | Finance free set | Run thresholds, fire-sale impact, diagnostic weight, risk-appetite process (9.14) | spec/17 | free |
