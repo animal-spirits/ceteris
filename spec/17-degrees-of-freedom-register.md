@@ -270,6 +270,7 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P277 | The same within the year of the change (7.4, ADR 1143) | Investment | Structures 0.010, equipment 0.178 | As P276 | Literature | literature | 0 | 1.0 |
 | P278 | Part of the rest of the way that they go in a year (7.4, ADR 1143) | Investment | Structures 0.017, equipment 0.066 | As P276 | Literature | literature | 0 | 1.0 |
 | P279 | Yearly wear of capital in the study of P276, over which a change of capital becomes orders (7.4, ADR 1144) | Investment | Structures 3.61%, equipment 12.25% | As P276 | Literature | literature | 0 | 1.0 |
+| P280 | A central bank's foreign reserves at the start over a year's output of its currency's countries (9.2, ADR 1146) | Money | 0.094 | Total reserves less gold over GDP, mean of 34 middle-income countries, 1975 to 2003: Jeanne and Rancière (2006), Section IV.A; each currency's own of December 1999 from `wb-gem` at the next pack build (#1894) | Literature | literature | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 
