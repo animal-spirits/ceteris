@@ -1132,4 +1132,7 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 1148 | [In each decade of a run without a shock the standard deviation of inflation over a year is at most the record's, in every economy of Balatti (2020, Table 1); a small lasting cycle is allowed (#1896)](../rfcs/0648-a-calm-run-is-calmer-than-the-record.md) | 15.2 | accepted |
 | 1149 | [The draws of a fit are held to ADR 1148 over 100 years before they are used, and one that breaks it is dropped; the priors stay as they are (#1896)](../rfcs/0648-a-calm-run-is-calmer-than-the-record.md) | 15.2 | accepted |
 | 1150 | [One run of 20 years at the default parameters, in the sections of the rate-shock gate with banks, is held to ADR 1148 on the CI pack in the pack CI (#1896, #1848)](../rfcs/0648-a-calm-run-is-calmer-than-the-record.md) | 15.2 | accepted |
+| 1151 | [With section.output_target on, a market pays the enterprises of a local good the posted price for the units it sold, each by its part of the output, and not for what they made; amends ADR 0112 (Markets) (#985)](../rfcs/0649-services-are-paid-for-when-sold.md) | 7.3, 8.2 | accepted |
+| 1152 | [The loss of a local good that nobody bought stays with the enterprise under the rules for its other losses, and no owner is charged for it (#985)](../rfcs/0649-services-are-paid-for-when-sold.md) | 7.3 | accepted |
+| 1153 | [The rule holds where section.output_target is on, in frictionless runs too (#985)](../rfcs/0649-services-are-paid-for-when-sold.md) | 7.3 | accepted |
 <!-- rows:end -->

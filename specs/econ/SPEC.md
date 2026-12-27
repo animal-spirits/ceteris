@@ -776,7 +776,9 @@ the market can use is `y = max(o + (1 - (1 - P261)^(1/3)) (s_g o - S), 0)`, S it
 competitive storage, which hold no target stock, `y = o`. Each enterprise's target L* is at most the labour that makes its share of y by base
 output, before the input and chain caps below. The wage rule reads the capped targets. `Scratch::spare` keeps, per market, the output of the
 labour that the uncapped targets would give this month, by the same allocation, over the output of the labour hired, at least 1; T4 reads Q
-times it (trade SPEC). The frictionless wage and fixed prices (ADR 0911) do not read it. Tests: `world/tests/rfc0621.rs`.
+times it (trade SPEC). The frictionless wage and fixed prices (ADR 0911) do not read it. With the
+section on an enterprise of a local good earns p times the units its market sold, its part by output, and not p times what it made (`paid_on_sale`; ADRs
+1151 to 1153), in a frictionless run too; a loss stays with it (Income). Tests: `world/tests/rfc0621.rs`, `rfc0649.rs`.
 
 **Input cap (ADR 0266).** An enterprise does not hire labour it cannot equip: production is
 fixed-coefficient (Leontief), so labour demand is bounded by the scarcest input (quantity
@@ -979,7 +981,7 @@ plus the losses it carries, paid only when positive (limited liability, owner 20
 loss stays with the enterprise as retained losses and later cash flow repays it before any
 payout, so enterprises pay no negative dividend), and in the profit pool each province market's
 signed cash flow (trade SPEC), so the pool is sum over the country's enterprises and markets.
-Markets keep the signed rule (ADR 0112, Markets). Retained losses beyond M months of base sales
+Markets keep the signed rule (ADR 0112, Markets), except that with `section.output_target` on they pay for a local good when it is sold (ADR 1151). Retained losses beyond M months of base sales
 are written off against the country's pops (loss write-off, ADR 0112, below). Transfers D_c
 (below) are paid after the rebates and are not income. Shares are fixed
 at load. At a steady state profit_e = (1 - s_L) VA0_e > 0, no loss is carried, nothing is

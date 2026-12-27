@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: with an output target, services are paid for when they are sold (RFC 0649, #985)
+
+- With `section.output_target` on (off by default, on in the border test of the P5a gate), an enterprise of a local good earns what its market sold. It was paid for all it made, and the country's owners paid for what nobody bought. After borders ten times dearer that left households with a debt that took decades to pay off.
+
 ### Added: a run without a shock may not swing more than the record (RFC 0648, #1896)
 
 - In each decade the standard deviation of inflation over a year must stay at or below that of 1999 to 2018, in the 11 economies that have it. The pack CI checks one run of 20 years. `swings_report` prints which draws break it, over `YEARS=100` for the draws of a fit.
