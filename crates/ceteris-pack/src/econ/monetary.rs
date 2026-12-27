@@ -7,6 +7,7 @@
 //! slopes from one cited estimate per bank, Taylor (1993) where none lies in P35's range (ADR
 //! 0679); pi* from the target in force, 2% without one (ADR 0680). The curated slopes and targets
 //! are `config/policy_rules_Y.toml` for the origin Y (ADR 0811). A currency the rates do not cover floats.
+//! Its foreign reserves are those of the December before, over the GDP of that year (RFC 0651).
 
 use crate::cache::Cache;
 use std::collections::BTreeMap;
@@ -88,6 +89,8 @@ pub struct Monthly {
     pub inflation: Option<f64>,
     /// GDP of Y - 1 at market rates of the currency's pack countries, USD.
     pub gdp: f64,
+    /// Reserves of December Y - 1 over [`reserves`]' GDP; `None` where missing.
+    pub reserves: Option<f64>,
 }
 
 /// Months in [`Monthly::per_usd`]: December Y - 3 to December Y - 1.
@@ -241,11 +244,13 @@ fn month(i: usize, origin: i64) -> (i32, u32) {
 /// `members`, its countries in pack order: the rates of its first member with twelve Y - 1 rates
 /// in `per_usd`; the December Y - 1 inflation of its first member with both Decembers in `cpi`;
 /// its Y - 1 GDP, the sum over members of `gdp` (a member without one adds nothing). The dollar
-/// is one dollar per dollar.
+/// is one dollar per dollar. Its reserves are the sum over the members that have both `held` in
+/// December Y - 1, in millions of dollars, and `gdp`, over the GDP of the same members.
 pub fn monthly(
     members: &BTreeMap<String, Vec<String>>,
     per_usd: &ByMonth,
     cpi: &ByMonth,
+    held: &ByMonth,
     gdp: &BTreeMap<String, f64>,
     origin: i64,
 ) -> BTreeMap<String, Monthly> {
@@ -260,6 +265,13 @@ pub fn monthly(
     let inflation = |code: &str| {
         let s = cpi.get(code)?;
         Some(s.get(&december)? / s.get(&december_before)? - 1.0)
+    };
+    let reserves = |codes: &[String]| {
+        let (r, y) = codes
+            .iter()
+            .filter_map(|c| Some((held.get(c)?.get(&december)?, gdp.get(c)?)))
+            .fold((0.0, 0.0), |(r, y), (a, b)| (r + 1e6 * a, y + b));
+        (y > 0.0).then_some(r / y)
     };
     members
         .iter()
@@ -276,6 +288,7 @@ pub fn monthly(
                 per_usd,
                 inflation: codes.iter().find_map(|c| inflation(c)),
                 gdp: codes.iter().filter_map(|c| gdp.get(c)).sum(),
+                reserves: reserves(codes),
             };
             (currency.clone(), m)
         })
@@ -460,6 +473,7 @@ pub fn columns(
     let (mut pi_star, mut pi_src) = (vec![], vec![]);
     let (mut a_pi, mut a_y, mut slope_src) = (vec![], vec![], vec![]);
     let mut inflation = vec![];
+    let (mut reserves, mut reserves_src) = (vec![], vec![]);
     for c in currencies {
         let d = regimes
             .get(c)
@@ -480,6 +494,9 @@ pub fn columns(
         pi_star.push(p);
         inflation.push(data.get(c).and_then(|m| m.inflation).unwrap_or(p));
         pi_src.push(src);
+        let own = data.get(c).and_then(|m| m.reserves);
+        reserves.push(own.unwrap_or(0.0));
+        reserves_src.push(own.map(|_| format!("wb-gem total reserves, December {}", year - 1)));
         let (ap, ay, src) = cur.slopes();
         a_pi.push(ap);
         a_y.push(ay);
@@ -502,6 +519,11 @@ pub fn columns(
         ("a_y".into(), f(a_y)),
         ("slopes_source".into(), s(slope_src)),
         ("inflation".into(), f(inflation)),
+        ("reserves".into(), f(reserves)),
+        (
+            "reserves_source".into(),
+            Arc::new(StringArray::from(reserves_src)),
+        ),
     ])
 }
 
@@ -539,7 +561,9 @@ pub fn build(
     let path = cache.open(GEM)?;
     let per_usd = by_code(gem::read_monthly(&path, gem::EXCHANGE_RATE)?, &code_of);
     let cpi = by_code(gem::read_monthly(&path, gem::CPI)?, &code_of);
-    let data = monthly(&members, &per_usd, &cpi, &gdp, year);
+    let held = by_code(gem::read_monthly(&path, gem::RESERVES)?, &code_of);
+    let data = monthly(&members, &per_usd, &cpi, &held, &gdp, year);
+    in_millions(&data)?;
     let derived = regimes(&data, year)?;
     let (hlw, vintage) = read_hlw(&cache.open(HLW)?, q4_before(year))?;
     let columns = columns(
@@ -552,6 +576,19 @@ pub fn build(
         year,
     )?;
     Ok((columns, report(&order, &derived, year)))
+}
+
+/// Refuses reserves that are not in millions of dollars, which the workbook does not say: the
+/// middle bank of the record holds between a hundredth and the whole of a year's output.
+fn in_millions(data: &BTreeMap<String, Monthly>) -> Result<(), String> {
+    let mut held: Vec<f64> = data.values().filter_map(|m| m.reserves).collect();
+    held.sort_by(f64::total_cmp);
+    match held.get(held.len() / 2) {
+        Some(m) if !(0.01..=1.0).contains(m) => Err(format!(
+            "{GEM}: the median currency's reserves are {m:e} of a year's output: not in millions of dollars"
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// One line per kind of regime: the pegs with their anchors, the freely falling, and the
@@ -608,6 +645,7 @@ mod tests {
             per_usd,
             inflation,
             gdp,
+            reserves: None,
         }
     }
 
@@ -834,7 +872,15 @@ mod tests {
             ("ZZZ".to_owned(), vec!["DDD".into()]),
         ]);
         let gdp = BTreeMap::from([("AAA".to_owned(), 2.0), ("CCC".to_owned(), 3.0)]);
-        let m = super::monthly(&members, &per_usd, &cpi, &gdp, ORIGIN);
+        // BBB has no GDP and CCC's record starts late, so AAA's reserves over AAA's GDP
+        let held = BTreeMap::from([
+            ("AAA".to_owned(), full(5e-7)),
+            ("BBB".to_owned(), full(9e-7)),
+            ("CCC".to_owned(), BTreeMap::from([((2000, 1), 9e-7)])),
+        ]);
+        let m = super::monthly(&members, &per_usd, &cpi, &held, &gdp, ORIGIN);
+        assert!((m["EUR"].reserves.unwrap() - 0.25).abs() < 1e-15);
+        assert_eq!(m["USD"].reserves, None);
         assert_eq!(
             m["EUR"].per_usd,
             vec![Some(2.0); MONTHS],
@@ -849,6 +895,26 @@ mod tests {
             (month(1, ORIGIN), month(12, ORIGIN), month(24, ORIGIN)),
             ((1998, 1), (1998, 12), (1999, 12))
         );
+    }
+
+    #[test]
+    fn reserves_in_dollars_or_billions_are_refused() {
+        let with = |share: f64| {
+            let m = Monthly {
+                reserves: Some(share),
+                ..monthly(vec![], 1.0, None)
+            };
+            BTreeMap::from([
+                ("AAA".to_owned(), m),
+                ("BBB".to_owned(), monthly(vec![], 1.0, None)),
+            ])
+        };
+        assert_eq!(in_millions(&with(0.12)), Ok(()));
+        for unit in [1e6, 1e-3] {
+            let err = in_millions(&with(0.12 * unit)).unwrap_err();
+            assert!(err.contains("not in millions"), "{err}");
+        }
+        assert_eq!(in_millions(&BTreeMap::new()), Ok(()));
     }
 
     const HLW: Hlw = Hlw {
@@ -949,13 +1015,23 @@ estimate_source = "Dong (2008), Table 7""#,
             ),
         ]);
         let codes = vec!["USD".to_string(), "HKD".to_string()];
-        let data = BTreeMap::from([("USD".to_string(), monthly(vec![], 1.0, Some(0.027)))]);
+        let usd = Monthly {
+            reserves: Some(0.007),
+            ..monthly(vec![], 1.0, Some(0.027))
+        };
+        let data = BTreeMap::from([("USD".to_string(), usd)]);
         let cols = columns(&codes, &regimes, &data, &HLW, "v", &BTreeMap::new(), ORIGIN).unwrap();
-        assert_eq!(cols.len(), 14);
+        assert_eq!(cols.len(), 16);
         assert!(cols.iter().all(|(_, c)| c.len() == 2));
         // a currency without a CPI takes its target
         let inflation = cols[13].1.as_any().downcast_ref::<Float64Array>().unwrap();
         assert_eq!(inflation.values(), &[0.027, 0.02]);
+        // and one without reserves in the record has no source
+        let held = cols[14].1.as_any().downcast_ref::<Float64Array>().unwrap();
+        let source = cols[15].1.as_any().downcast_ref::<StringArray>().unwrap();
+        assert_eq!(held.values(), &[0.007, 0.0]);
+        assert_eq!(source.value(0), "wb-gem total reserves, December 1999");
+        assert!(source.is_null(1));
         let anchor = cols[2].1.as_any().downcast_ref::<StringArray>().unwrap();
         assert!(anchor.is_null(0));
         assert_eq!(anchor.value(1), "USD");

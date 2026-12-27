@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: the pack build reads each central bank's own reserves (RFC 0651, #1894)
+
+- `econ_monetary` gains `reserves`, total reserves of the December before the start over that year's output, and `reserves_source`. A run with `section.monetary` and `section.fx` on starts each bank with those, and with the 9.4% of RFC 0647 where the pack has none. Neither committed pack has the columns, so no run changes until they are cut again.
+
 ### BEHAVIOUR: with capital on, investment stays in its province (RFC 0650, #1899)
 
 - `section.capital` (off by default) split each country's investment over its enterprises by profit, wherever they are, and took it from the owners alone. Now each province keeps the investment that its households made, and every household gives up the same share of its income for it, as before the section is switched on. A run without a shock no longer loses jobs over it: Malta lost 21% in five years.

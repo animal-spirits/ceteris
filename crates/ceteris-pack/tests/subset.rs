@@ -447,6 +447,11 @@ fn monetary(dir: &Path, aaa_anchor: Option<&str>) {
             ("a_y", f(&[0.3, 0.5, 0.5, 0.5])),
             ("slopes_source", s(&["e", "e", "e", "e"])),
             ("inflation", f(&[0.05, 0.017, 0.027, 0.4])),
+            ("reserves", f(&[0.12, 0.06, 0.0, 0.2])),
+            (
+                "reserves_source",
+                text(&[Some("wb"), Some("wb"), None, Some("wb")]),
+            ),
         ],
     );
 }
@@ -851,6 +856,11 @@ fn monetary_keeps_held_currencies_and_adds_the_rest_of_worlds() {
     assert_eq!(col_f(&m, "r_star"), vec![0.025, 0.02, 0.025]);
     assert_eq!(col_f(&m, "g"), vec![0.022, 0.018, 0.022]);
     assert_eq!(col_f(&m, "pi_star")[2], 0.02);
+    assert_eq!(col_f(&m, "reserves"), vec![0.12, 0.06, 0.0]);
+    assert_eq!(
+        col_s(&m, "reserves_source"),
+        some(&[Some("wb"), Some("wb"), None])
+    );
     assert_eq!((col_f(&m, "a_pi")[2], col_f(&m, "a_y")[2]), (0.5, 0.5));
     let input = dir.path().join("in");
     monetary(&input, Some("DDD"));

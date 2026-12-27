@@ -311,6 +311,8 @@ pub struct BankStart {
     pub inflation: f64,
     pub a_pi: f64,
     pub a_y: f64,
+    /// Foreign reserves of the December before over that year's output, `None` where not known (RFC 0651).
+    pub reserves: Option<f64>,
 }
 
 /// All static data of a P2 world.
