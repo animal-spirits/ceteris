@@ -113,6 +113,16 @@ pub const HOME_CASH: f64 = 0.35;
 /// after them in 14 rich countries from 1870 to 2010 (Jorda, Schularick and Taylor 2015; RFC 0638).
 pub const HOME_RATE_SPEED: f64 = 0.12;
 
+/// P287 and P288, what banks hold of their own government's bonds per unit of their capital, in a country below
+/// [`crate::settlement::HIGH_INCOME`] and in a rich one: public bonds over assets, capital over assets and the home share of the bonds
+/// (Gennaioli, Martin and Rossi 2018, Tables 1 and 2; RFC 0656).
+pub const OWN_BONDS: [f64; 2] = [1.1, 0.6];
+
+/// P289, how much less a bank lends to enterprises in a year, a share of its loans, per unit that its capital ratio has fallen below its own of
+/// 2000: banks of the euro area lent 2.0% to 2.3% less a point (Maurin and Toivanen 2012), of which [`PREMIUM`],
+/// [`DEBT_PRICE`] and [`DEBT_ADJUSTMENT`] give 0.6% (RFC 0656).
+pub const CAPITAL_LENDING: f64 = 1.5;
+
 /// The tightest limit a scenario may set: Alam and others measure tightenings of up to 25 points.
 pub const MOST_HOME_LIMIT: f64 = 0.25;
 
@@ -272,11 +282,14 @@ impl Book {
             && ((self.equity[a] - bad) as f64) < floor * (assets - bad) as f64
     }
 
-    /// Of its loans that mature this month, what each archetype does not renew, until its central bank has its money back (RFC 0608).
+    /// Of its loans that mature this month, what each archetype does not renew: all until its central bank has its money back (RFC 0608),
+    /// and [`CAPITAL_LENDING`] for the capital that losses have taken, which [`Book::premium`] tells (RFC 0656).
     pub fn called(&self) -> [i128; N_ARCHETYPE] {
         std::array::from_fn(|a| {
-            let due = (self.loans[a].max(0) as f64 / LOAN_MONTHS).floor() as i128;
-            due.min(self.withdrawn[a])
+            let loans = self.loans[a].max(0) as f64;
+            let short = (self.premium[a] / PREMIUM - self.buffer).max(0.0);
+            let kept_back = (loans * CAPITAL_LENDING * short / 12.0).floor() as i128;
+            ((loans / LOAN_MONTHS).floor() as i128).min(self.withdrawn[a] + kept_back)
         })
     }
 
@@ -376,6 +389,19 @@ impl Book {
     pub fn rescue(capital: i128, assets: i128, bad: i128, weight: f64) -> i128 {
         let needed = MINIMUM * assets as f64 + (1.0 - MINIMUM * weight) * bad as f64;
         (needed.ceil() as i128 + 1 - capital).max(0)
+    }
+
+    /// Takes the losses on their government's bonds from the banks' capital when it does not pay back `lost` of its debt, `share` of each
+    /// bond, and returns them, `lost` at most: `held` bonds per unit of capital (RFC 0656).
+    pub fn lose_bonds(&mut self, held: f64, share: f64, lost: i128) -> i128 {
+        let losses = (self.equity).map(|e| (e.max(0) as f64 * held * share).round_ties_even());
+        let total: f64 = losses.iter().sum();
+        let mut parts = Vec::new();
+        crate::systems::split(lost.min(total as i128), losses.into_iter(), &mut parts);
+        for (equity, &part) in self.equity.iter_mut().zip(&parts) {
+            *equity -= i128::from(part);
+        }
+        parts.iter().map(|&x| i128::from(x)).sum()
     }
 
     /// The capital ratio archetype `a` aims for: its own of 2000 and the regulator's buffer.

@@ -7016,3 +7016,21 @@ rows = "1171"
 topic = "[While last year's deficit, interest included, is above P285 = 4.75% of GDP, a government adds P286 = 1.5% of GDP a year to its primary balance; it keeps the effort when the deficit is no longer large and gives it up at the same speed in surplus (#1910)](../rfcs/0655-governments-close-large-deficits.md)"
 sections = "9.6, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1172"
+topic = "[A bank holds bonds of its own government worth P287 = 1.1 times its capital in an emerging country and P288 = 0.6 times in a rich one; they are not on its book until a default (#575)](../rfcs/0656-banks-lose-when-their-government-defaults.md)"
+sections = "9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1173"
+topic = "[In its government's default a bank loses the holders' share of its bonds out of its capital, and the other holders that much less (#575)](../rfcs/0656-banks-lose-when-their-government-defaults.md)"
+sections = "9.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1174"
+topic = "[A bank does not renew P289 = 1.5% of its loans a year for each point that its capital ratio is below its own of 2000 (#575)](../rfcs/0656-banks-lose-when-their-government-defaults.md)"
+sections = "9.11, 17.1"
+status = "accepted"

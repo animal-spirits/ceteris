@@ -369,6 +369,11 @@ an enterprise's negative balance; archetypes share a country's loans, overdrafts
    `F_a = P234 T_a` and the event `(234, 1)` is logged, subject c, value a. `F_a` is the part of `T_a` that households hold on the central bank and it lends to the bank: rows LOANS and DEPOSITS of the central bank carry it and no account moves. While `F_a > 0`
    the bank lends nothing new in step 6 and takes back `min(L_a / P235, F_a)` a month from the enterprises of its country, by what they owe, paid out like any repayment; `F_a` falls by every fall of `T_a` (ADRs 1061 to 1064). Without capital on nothing repays it.
 
+9. Missing capital, at the start of system 234 with the calls of step 8. Bank `a` also takes back `P289 max(p_a / P222 - b, 0) L_a / 12` a month, `p_a` its premium of step 4 and `b` the regulator's buffer, both together at most `L_a / P235`
+   (ADR 1174; `world/tests/rfc0656.rs`).
+10. Default of the government, in system 232 (RFC 0654). Before the other holders pay, each bank with `E_a > 0` pays `P175 h E_a` to the government under `GOV_DEBT`, out of
+   its capital, all of a country's banks at most the whole loss; `h` is P287 below the income floor of ADR 0700 and P288 above it. The other holders pay the rest (ADRs 1172, 1173; `world/tests/rfc0656.rs`).
+
 A scale of money, a union entry and a redenomination restate the book with the ledger, the rounding on the largest archetype. Tests: `world/tests/rfc0589.rs`,
 `world/tests/rfc0591.rs`, `world/tests/rfc0597.rs`, `world/tests/rfc0599.rs`, `world/tests/rfc0600.rs`, `world/tests/rfc0603.rs`, `world/tests/rfc0608.rs`, `world/tests/rfc0610.rs`, `world/tests/rfc0615.rs`, `world/tests/rfc0628.rs`, `world/tests/rfc0642.rs`, `banks_switch_on`.
 
@@ -562,6 +567,9 @@ none changes after seeing results without an RFC (development laws).
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
 | P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |
 | P21, P283, P284 | Spread per unit of debt by group; spread without debt; defaults per unit of spread | 9.4 (ADRs 1165 to 1168) | literature |
+| P285, P286 | Deficit above which a government closes it; how fast | 9.6 (ADR 1171) | literature |
+| P289 | Share of its loans that a bank does not renew a year per unit of capital ratio it lacks | 9.11 (ADR 1174) | literature |
+| P287, P288 | Bonds of its government per unit of a bank's capital, by group | 9.11 (ADR 1172) | literature |
 | P175, P176 | Part of the debt lost in a default; mean years until lenders return | 9.4 (ADRs 1169, 1170) | literature |
 | delta, eta_e | Firm death rate; entry response (ADR 0202) | BDS, DynEmp; 2008-10 start-up response | data, calibrated |
 | Services kernel, 2 | Services elasticity, border friction (ADR 0168) | PPML on BaTiS | estimated |
