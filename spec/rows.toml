@@ -6830,3 +6830,9 @@ rows = "1140"
 topic = "[Of what the mortgage rate moves of net new mortgages households spend P275 = 0.35 as income; the rest are loans to buy homes, which pass from the buyer to the seller and are neither income nor spending; amends ADR 1075 (#736)](../rfcs/0643-a-loan-to-buy-a-home-is-not-income.md)"
 sections = "9.10, 9.11, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1141"
+topic = "[Without banks an enterprise pays for investment out of its own money of the month, and its next quarter's orders fall by the share that left it overdrawn, after the order rule's four warm-up quarters; amends ADRs 0696 and 1043 (#1188)](../rfcs/0644-no-investment-without-money.md)"
+sections = "7.4"
+status = "accepted"

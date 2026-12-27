@@ -1122,4 +1122,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 1138 | [What it does not pay out repays its term loan the same month, up to the loan, and it borrows again at P225; without banks nothing changes (#1838)](../rfcs/0642-enterprises-change-payouts-slowly.md) | 7.4, 9.11 | accepted |
 | 1139 | [The rate-shock score with banks runs with section.payouts on (#1838)](../rfcs/0642-enterprises-change-payouts-slowly.md) | 14 | accepted |
 | 1140 | [Of what the mortgage rate moves of net new mortgages households spend P275 = 0.35 as income; the rest are loans to buy homes, which pass from the buyer to the seller and are neither income nor spending; amends ADR 1075 (#736)](../rfcs/0643-a-loan-to-buy-a-home-is-not-income.md) | 9.10, 9.11, 17.1 | accepted |
+| 1141 | [Without banks an enterprise pays for investment out of its own money of the month, and its next quarter's orders fall by the share that left it overdrawn, after the order rule's four warm-up quarters; amends ADRs 0696 and 1043 (#1188)](../rfcs/0644-no-investment-without-money.md) | 7.4 | accepted |
 <!-- rows:end -->

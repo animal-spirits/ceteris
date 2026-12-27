@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### BEHAVIOUR: without banks, enterprises do not invest what they cannot pay for (RFC 0644, #1188)
+
+- With `section.investment_rule` on and `section.banks` off, an enterprise could order capital goods without end on an overdraft that costs nothing. A country that wanted more than it could make bid up its prices thousands of times. An enterprise now cuts its orders by the part of the last quarter's investment that it could not pay for, as it does with banks.
+- `border_report` says whether prices are at rest by ADR 1131 and which countries' prices move (#985).
+
 ### BEHAVIOUR: enterprises can change what they pay out slowly and repay their banks with the rest, and loans to buy homes are not income (RFCs 0642 and 0643, #1838, #736)
 
 - `section.payouts`, off by default and on in the rate-shock gate with banks. An enterprise that invested less paid what it saved to its owners in the same month, and households spent it, so a rise of the policy rate raised household purchases in its second year. What it pays now follows what it earns, 30% of the gap in a year, and the rest repays its loan.
