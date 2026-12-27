@@ -5,7 +5,7 @@
 | Item | Asked | Measured | Commit | Met |
 |---|---|---|---|---|
 | 3 | Households answer as in the reference of unequal households (ADRs 0025, 1128, 1129, 1134 to 1136) | After a payment to all, with clearing prices and foresight, the extra income added up over 1, 2, 3 and 5 years is 1.53, 2.66, 3.79 and 6.07 of the payment, 2 to 7% above what the model's own households give by their rule alone: met. Of a lasting rise the rule spends 54 to 70% in the year it starts, the survey 64%: met. The reference households give at least 1.97, 3.06, 3.94 and 5.36. After a rate rise, 32 members with banks and with households that buy less while money is dear (RFC 0653): output and household purchases are lower on average over months 6 to 24, by 0.15% and 0.18%, prices are 0.19% lower over months 24 to 48, and purchases are lowest in month 3, within a year of the reference's third quarter: met. All 32 members have the fall of purchases | RFCs 0643 and 0653 | yes |
-| 4 | Spreads answer debt and stress | not built (Branch G) | | no |
+| 4 | Spreads answer debt and stress | A new public loan costs 0.45, 0.26 or 0.03 points more a year for each 10% of GDP that a poorer country, a rich one that shares its bank and a rich one with its own owes, and the first two also pay what lenders ask of all in bad times (`spreads_respond_to_debt_and_stress`). Members 0 to 3 for fifty years with a made-up budget: poorer countries default 1.9% of the time a year, 2.2% in the data, and lending is 4.6% lower a year later (RFCs 0654 to 0656) | RFC 0656 | yes |
 | ADR 0774 | A rise of the policy rate lowers real private credit over months 12 to 36, 32 members, beside the P5a criteria | -0.21%, and every other criterion holds with banks on (RFCs 0642, 0643, 0653) | RFC 0653 | yes |
 | ADR 0080 | Every coupling in the tick has a test (`specs/COUPLINGS.md`) | `cargo run -p ceteris-rows -- check` (#1878) | #1878 | yes |
 | ADR 1081 | How often crises start, reported, no limit before P9 | far too seldom, below | 30766d70 | reported |
@@ -34,5 +34,6 @@ rate-shock score, banks, homes, risk appetite and firms that open and close. Sta
 
 The model is now calm: no bank or currency fails in 20 years, where on 25 December banks failed
 in two of the four runs, in Malta for one, whose runaway prices have since been fixed. What else changed was not traced. What sets crises off in the data is still missing: banks that lend to each other's
-countries (#575) and governments that can default (Branch G, #217). Every house price bust is in Bulgaria, Romania or
+countries (#575) and budgets, which the CI pack does not have: with a made-up one governments default (RFC 0654) and take their banks' capital
+with them (RFC 0656). Every house price bust is in Bulgaria, Romania or
 Czechia, most of them within the first six years.
