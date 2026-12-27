@@ -261,6 +261,9 @@ pub struct Capital {
     pub mix: Vec<Vec<f64>>,
     /// Each pipeline's capital at switch-on, the reference of [`Capital::factor`].
     base: Vec<f64>,
+    /// Per enterprise, the part of its orders at switch-on that its base surplus covers, above 1 where it covers them
+    /// with some to spare. Its country's owners pay the part that it doesn't ([`Capital::external`], RFC 0650).
+    pub own: Vec<f64>,
     /// The 7.4 order rule rewriting `order` each quarter, `None` while the stand-in holds
     /// (RFC 0477).
     pub rule: Option<crate::investment_rule::OrderRule>,
@@ -293,12 +296,14 @@ impl Capital {
         assert_eq!(pipelines.len(), mix.len());
         assert!(classes > 0 && pipelines.len().is_multiple_of(classes));
         let base = pipelines.iter().map(Pipeline::capital).collect();
+        let own = vec![f64::INFINITY; pipelines.len() / classes];
         Self {
             pipelines,
             classes,
             order,
             mix,
             base,
+            own,
             rule: None,
         }
     }
@@ -324,6 +329,7 @@ impl Capital {
     /// government (RFC 0588): what is left keeps its ratio to its base, so production does not move.
     pub(crate) fn hand_over(&mut self, e: usize, taken: f64) {
         let keep = 1.0 - taken;
+        self.own[e] /= keep;
         for j in e * self.classes..(e + 1) * self.classes {
             let p = &mut self.pipelines[j];
             p.capital *= keep;
@@ -335,6 +341,11 @@ impl Capital {
                 rule.reference[j] *= keep;
             }
         }
+    }
+
+    /// The part of what enterprise `e` invests that its country's owners pay it for (RFC 0650).
+    pub fn external(&self, e: usize) -> f64 {
+        (1.0 - self.own[e]).max(0.0)
     }
 
     /// Enterprise `e`'s capital, the sum over its classes at switch-on prices.
@@ -449,6 +460,7 @@ impl Capital {
         }
         e.f64s(&self.order);
         e.f64s(&self.base);
+        e.f64s(&self.own);
         for m in &self.mix {
             e.f64s(m);
         }
@@ -477,6 +489,10 @@ impl Capital {
         if base.len() != n {
             return Err(DecodeError("capital base".into()));
         }
+        let own = d.f64s()?;
+        if own.len() * classes != n {
+            return Err(DecodeError("capital's own cover".into()));
+        }
         let mix = (0..n).map(|_| d.f64s()).collect::<Result<_, _>>()?;
         let rule = if crate::investment_rule::OrderRule::next(d) {
             let r = crate::investment_rule::OrderRule::decode(d)?;
@@ -493,6 +509,7 @@ impl Capital {
             order,
             mix,
             base,
+            own,
             rule,
         })
     }
