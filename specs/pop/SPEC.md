@@ -195,8 +195,11 @@ sex (all at education 0) and held to their count, ages 1 to 4 keeping the rest (
 
     logit(1 - l_x) = alpha_{c,e,t} + beta * logit(1 - l_x^std)
 
-`l_x^std` is country c's `econ_mortality_standard`, its own WPP 2024 2000 table by sex to 15 and its reference table above (ADRs 0895, 0896). alpha responds to real income (Preston curve, ADR 0033
-option 2), health spending and, in Branch B, cause-group components that sum:
+`l_x^std` is country c's `econ_mortality_standard`, its own WPP 2024 2000 table by sex to 15 and its reference table above (ADRs 0895, 0896). Every level of country c moves by the same `d_c`, set once a year by system 223 before
+the year's deaths (ADRs 1175 to 1177, `health.rs`). `e_c(d)` is the period life expectancy at birth of both sexes, each group dying at the mean rate of its persons by education. In the first month
+`v = P290 / (-de_J/dd)` for the leader J, the country of the largest `e_c(0)`, and `u_c = ln(e_c(0) / e_J(0)) - P291 ln(y_c / y_J)`, `y_c` GDP per person of 2000 over the country's price level, relative to that of the countries from P213's high-income floor. In year t
+`d_c` solves `e_c(d_c) = e_J(-v t) (y_c g_c / (y_J g_R))^P291 exp(u_c 2^(-t / P292))`, `g_c` the drivers' income ratio, a P293-year running mean, and `g_R` its mean over the high-income countries by their persons of 2000. Health spending is
+not in it. In Branch B alpha is the sum of cause-group components:
 `alpha = sum_k alpha_k` plus additive hazards (epidemics, conflict, famine, heat) that are zero
 until P7 and P8. A cell's annual death rate is `m_c = h_c * m_a / h_a`, `h_c = -12 ln(1 - q_c)`
 the hazard of its Brass monthly risk and `m_a / h_a` the national 2000 table's band rate over its

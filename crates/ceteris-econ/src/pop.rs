@@ -1389,6 +1389,8 @@ pub struct Demography {
     /// Yearly on the education tick, before that month's ageing; its entry split acts on
     /// every month's exits from 10-14.
     pub education: Option<Progression>,
+    /// Yearly on the education tick: moves the levels of `mortality` (RFC 0657).
+    pub health: Option<crate::health::Health>,
 }
 
 impl Demography {
@@ -1509,6 +1511,10 @@ impl Demography {
             );
             e.f64s(&[p.eps_spend, p.eps_income]);
             p.drivers.encode(e);
+        }
+        e.u8(u8::from(self.health.is_some()));
+        if let Some(h) = &self.health {
+            h.encode(e);
         }
     }
 
@@ -1644,6 +1650,10 @@ impl Demography {
                 drivers,
             });
         }
+        if take_flag(d)? {
+            let countries = demography.mortality.as_ref().map_or(0, Brass::n_countries);
+            demography.health = Some(crate::health::Health::decode(d, countries)?);
+        }
         // #1747: a rate outside its domain would grow its flows' carries without bound
         match demography.out_of_domain() {
             Some(why) => Err(DecodeError(why)),
@@ -1737,6 +1747,7 @@ pub fn toy(n_provinces: usize, n_countries: usize) -> (Demography, Cohorts) {
             eps_income: 0.0,
             drivers: Drivers::default(),
         }),
+        health: None,
     };
     (demography, cohorts)
 }
@@ -2698,6 +2709,7 @@ mod tests {
             mortality: Some(brass(0.0)),
             fertility: Some(fert),
             education: None,
+            health: None,
         };
         let mut pop = c.total();
         for t in 0..240 {
@@ -3335,6 +3347,7 @@ mod tests {
                 mortality: Some(brass(0.2)),
                 fertility: Some(Fertility::uniform(2, 3.0, 29.0)),
                 education: None,
+                health: None,
             };
             let mut pop = a.total();
             for t in 0..years * 12 {
@@ -3434,6 +3447,7 @@ mod tests {
             mortality: Some(b),
             fertility: Some(Fertility::uniform(1, radix / women, 28.0)),
             education: None,
+            health: None,
         };
         let (mut died, mut years) = (0u64, c.total() as f64 / 2.0);
         for month in 1..=12 {

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ceteris_econ::edit::EditError;
+use ceteris_econ::health::{life_expectancy, persons};
 use ceteris_econ::inputs::EconInputs;
 use ceteris_econ::params::EconParams;
 use ceteris_econ::pop::{Cohorts, FERT_BANDS, Fertility, N_EDU, PACK_CELLS};
@@ -166,4 +167,56 @@ fn population_switches_on_from_the_ci_pack() {
             table: "econ_cohorts".into(),
         })
     );
+}
+
+/// RFC 0657 on the CI pack, incomes held: from 2000 to 2019 the world's life expectancy rises by 4 to 8 years, where the World Health
+/// Organization has 6, no country's falls, and after 100 years none is above 100.
+#[test]
+fn lives_grow_longer_on_the_ci_pack() {
+    let inputs = Arc::new(inputs());
+    let (params, trade) = (EconParams::default(), TradeParams::default());
+    let mut w = EconWorld::new(inputs.clone(), params, trade);
+    switch(&mut w, "section.population", 1.0).unwrap();
+    let (mut d, mut c) = w.pop.clone().expect("section.population is on");
+    let nc = inputs.n_countries();
+    let country: Vec<usize> = (0..inputs.n_provinces())
+        .map(|p| inputs.country_of(p))
+        .collect();
+    let mut lives: Vec<Vec<f64>> = Vec::new();
+    let mut world = Vec::new();
+    for year in 0..=100 {
+        let table = d.mortality.as_mut().unwrap();
+        if year > 0 {
+            let health = d.health.as_mut().expect("health is on");
+            health.year(table, &c, &country, |_| 1.0);
+        }
+        let people = persons(&c, &country, nc);
+        let years: Vec<f64> = (0..nc)
+            .map(|k| life_expectancy(table, k, &people[k], 0.0))
+            .collect();
+        let heads: Vec<f64> = (people.iter().map(|x| x.iter().sum::<u64>() as f64)).collect();
+        let all: f64 = heads.iter().sum();
+        world.push(years.iter().zip(&heads).map(|(y, n)| y * n).sum::<f64>() / all);
+        lives.push(years);
+        // the people of 2019 from then on, which moves the later years by tenths and saves a minute
+        for month in 0..12 {
+            if year < 19 {
+                d.step_in(&mut c, 12 * year + month, &country, None);
+            }
+        }
+    }
+    for year in [0, 19, 50, 100] {
+        let of = |f: fn(f64, f64) -> f64| lives[year].iter().copied().reduce(f).unwrap();
+        println!(
+            "year {year}: {:.1} from {:.1} to {:.1}",
+            world[year],
+            of(f64::min),
+            of(f64::max)
+        );
+    }
+    assert!((4.0..8.0).contains(&(world[19] - world[0])), "{world:?}");
+    for (k, now) in lives[0].iter().enumerate() {
+        assert!(lives[19][k] >= *now, "country {k}");
+        assert!(lives[100][k] < 100.0, "country {k}: {}", lives[100][k]);
+    }
 }

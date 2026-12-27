@@ -6,6 +6,10 @@
 
 - With `section.fiscal` and `section.banks` on, a government's default takes 41% of its banks' capital in an emerging country and 22% in a rich one, for the bonds of it that they hold. Before, households bore the whole loss and lending did not change. A bank that has lost capital for any reason also renews fewer loans, 1.5% of them a year for each point that it lacks.
 
+### BEHAVIOUR: lives grow longer (RFC 0657, #1783)
+
+- With `section.population` on, life expectancy rises: with medicine in every country, faster where people die younger than income explains, and with income. Before, people lived as long as in 2000 in every run. Population sections of older snapshots are refused.
+
 ### BEHAVIOUR: governments close large deficits (RFC 0655, #1910)
 
 - With `section.fiscal` on, a government whose deficit over the last year, interest included, is above 4.75% of GDP cuts its spending by 1.5% of GDP a year until it is not. Before, a government that spent 5% of GDP more than it took for ever ended in runaway inflation. Fiscal sections of older snapshots are refused.
