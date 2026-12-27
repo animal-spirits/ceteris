@@ -266,6 +266,10 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P273 | Share of the way to that level in a year (9.10, ADR 1126) | Housing | 0.12; range 0.05 to 0.2 | As P268 | Literature | literature | 0 | 1.0 |
 | P274 | Part of the gap between dividends and what profits call for that a year closes (7.4, ADR 1137) | Enterprises | 0.30; 0.13 to 0.32 | United States corporations, 1948 to 1986: Poterba (1987), Table 5, with all corrections of profits | Literature | literature | 0 | 1.0 |
 | P275 | Part of what the mortgage rate moves of net new mortgages that borrowers take out in cash and spend (9.10, ADR 1140) | Housing | 0.35; 0.2 to 0.5 | Bhutta and Keys (2016): 1,716 dollars a year per point on a median debt of 113,000, over the 4.3% of Drechsler and others (2024) for all net new mortgages | Literature | literature | 0 | 1.0 |
+| P276 | Elasticity of the capital that enterprises want to the price of its goods over that of output, in the end (7.4, ADR 1143) | Investment | Structures 1.536, equipment 1.474; range 0.9 to 1.9 | Bond and Xing (2015), Table 4.3: 11 manufacturing industries in 13 countries, 1982 to 2007; Schaller (2007) gives 0.9 for equipment in Canada | Literature | literature | 0 | 1.0 |
+| P277 | The same within the year of the change (7.4, ADR 1143) | Investment | Structures 0.010, equipment 0.178 | As P276 | Literature | literature | 0 | 1.0 |
+| P278 | Part of the rest of the way that they go in a year (7.4, ADR 1143) | Investment | Structures 0.017, equipment 0.066 | As P276 | Literature | literature | 0 | 1.0 |
+| P279 | Yearly wear of capital in the study of P276, over which a change of capital becomes orders (7.4, ADR 1144) | Investment | Structures 3.61%, equipment 12.25% | As P276 | Literature | literature | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 

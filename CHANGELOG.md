@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: companies order fewer machines and buildings when these get dear (RFC 0646, #1887)
+
+- With `section.investment_rule` on (off by default, on in the rate-shock gate), orders now answer the price of capital goods over that of what a country makes. In the end companies want about 1.5% less capital for each 1%, equipment at a faster pace than structures. Orders ignored that price before.
+
 ### BEHAVIOUR: with slow trade on, buyers leave a dear seller as they leave a taxed one (RFC 0645, #1188)
 
 - With S12 on (off by default, on in the rate-shock gate), the orders of an origin fell by at most 2.2% a month whatever its price. A small country that the world wants more from could then raise its prices without end. Orders now answer a price as they answer a tariff of the same size.

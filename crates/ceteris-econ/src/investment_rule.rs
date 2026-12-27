@@ -4,7 +4,7 @@
 //! class by expected gross return less the user cost (Wurgler 2000). Every factor is a ratio to
 //! its own stored reference, so at the reference state each order is its switch-on order O0 bit
 //! for bit. On top come the orders that bring capital to what firms want within years (ADRs 1088, 1089). The user cost reaches
-//! both a year late (ADR 1121). Off by default; the tick-0 edit `section.investment_rule` switches it on over capital.
+//! both a year late (ADR 1121). The price of capital goods over that of output has an elasticity and a pace of its own (RFC 0646). Off by default; the tick-0 edit `section.investment_rule` switches it on over capital.
 //!
 //! Marked P5a shortcuts (ADR 0696; #1328, #1329): funding stays enterprise cash; the risk-free
 //! rate is the policy rate and the spreads are United States 2000 values for every country
@@ -14,7 +14,7 @@
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Tags the rule's part of the capital section, present only when the rule is on.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F31;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F48;
 
 /// P211, the user-cost elasticity of the country total (Chirinko, Fazzari and Meyer 1999).
 pub const SIGMA: f64 = 0.25;
@@ -37,6 +37,36 @@ pub const SALES: f64 = 0.20;
 
 /// P255, a year's investment over capital in the study's firms, which turns its changes in capital into investment (RFC 0619).
 pub const INVESTMENT_RATE: f64 = 0.173;
+
+/// What capital does when its goods get dearer than output, for structures and equipment: Bond and Xing (2015), Table 4.3, 11
+/// manufacturing industries in 13 countries, 1982 to 2007 (RFC 0646).
+#[derive(Clone, Copy, Debug)]
+pub struct Dearness {
+    /// P276, the elasticity of the capital firms want in the end.
+    pub elasticity: f64,
+    /// P277, the elasticity of capital within the year of the change.
+    pub at_once: f64,
+    /// P278, the part of the rest that they go in a year.
+    pub closing: f64,
+    /// P279, a year's wear over capital in the study, which turns its changes of capital into orders.
+    pub wear: f64,
+}
+
+/// [`Dearness`] of structures and of equipment, the classes of `section.capital`.
+pub const DEARNESS: [Dearness; 2] = [
+    Dearness {
+        elasticity: 1.536,
+        at_once: 0.010,
+        closing: 0.017,
+        wear: 0.0361,
+    },
+    Dearness {
+        elasticity: 1.474,
+        at_once: 0.178,
+        closing: 0.066,
+        wear: 0.1225,
+    },
+];
 
 /// P212, the credit spread over the policy rate: Moody's Baa less federal funds, 2000 means.
 pub const SPREAD: f64 = 0.0212;
@@ -76,6 +106,8 @@ pub struct Observation {
     pub unit_price: Vec<f64>,
     /// Per country, real value added.
     pub output: Vec<f64>,
+    /// Per country, the price of what its enterprises make over the data state's.
+    pub output_price: Vec<f64>,
     /// Per country, the cost of capital r, annual ([`cost_of_capital`]).
     pub cost: Vec<f64>,
     /// Per country, the part of r that lenders ask for risk on top of the policy rate, 0 in calm years.
@@ -131,6 +163,12 @@ pub struct OrderRule {
     past: Vec<f64>,
     /// Per enterprise: the quarter's investment that left it overdrawn, where no bank keeps count (RFC 0644).
     uncovered: Vec<f64>,
+    /// Per country and class: the quarter's sum of the price of the capital in O0 over that of output, the first refresh's, the log
+    /// of their ratio at the last refresh, and the log change of capital that orders have made for it so far (RFC 0646).
+    dearness: Vec<f64>,
+    base_dearness: Vec<f64>,
+    dearer: Vec<f64>,
+    made_dearness: Vec<f64>,
 }
 
 impl OrderRule {
@@ -168,6 +206,10 @@ impl OrderRule {
             made_cost: Vec::new(),
             past: Vec::new(),
             uncovered: vec![0.0; ne],
+            dearness: vec![0.0; n_countries * delta.len()],
+            base_dearness: Vec::new(),
+            dearer: Vec::new(),
+            made_dearness: Vec::new(),
         }
     }
 
@@ -229,6 +271,9 @@ impl OrderRule {
             for j in e * n..(e + 1) * n {
                 self.work[e] += obs.unit_price[j] * work[j];
                 self.capital[e] += obs.unit_price[j] * capital[j];
+                let c = self.country[e] as usize;
+                self.dearness[c * n + j % n] +=
+                    self.reference[j] * obs.unit_price[j] / obs.output_price[c];
             }
         }
         for (c, (&v, &r)) in obs.output.iter().zip(&obs.cost).enumerate() {
@@ -283,6 +328,9 @@ impl OrderRule {
             self.expected_return = returns;
             self.base_output = self.expected_output.clone();
             self.base_cost = user_cost.clone();
+            self.base_dearness = self.dearness.clone();
+            self.dearer = vec![0.0; user_cost.len()];
+            self.made_dearness = self.dearer.clone();
         } else {
             adapt(&mut self.long, &current, crate::entry_exit::PASS_THROUGH);
             adapt(&mut self.expected_output, &output, self.gain);
@@ -350,12 +398,28 @@ impl OrderRule {
                 12.0 / q * (sales + dearer) / INVESTMENT_RATE
             })
             .collect();
+        // the same of dearer capital goods, for each class at its own pace
+        let mut dearness = vec![0.0; cells];
+        for (ca, change) in dearness.iter_mut().enumerate() {
+            if self.base_dearness[ca] <= 0.0 || self.dearness[ca] <= 0.0 {
+                continue;
+            }
+            let d = &DEARNESS[ca % n];
+            let now = libm::log(self.dearness[ca] / self.base_dearness[ca]);
+            let slow = -d.elasticity * self.dearer[ca] - self.made_dearness[ca];
+            let step = quarterly(d.closing) * slow - d.at_once * (now - self.dearer[ca]);
+            self.dearer[ca] = now;
+            self.made_dearness[ca] += step;
+            *change = 12.0 / q * step / d.wear;
+        }
         for (j, (out, &o)) in order.iter_mut().zip(&self.reference).enumerate() {
             let c = self.country[j / n] as usize;
             let ca = c * n + j % n;
             if den[ca] > 0.0 {
-                let level = output_change[c] * libm::pow(cost[ca], -self.sigma);
-                *out = o * (level + change[c]).max(0.0) * z[j] / (num[ca] / den[ca]);
+                let level = output_change[c]
+                    * libm::pow(cost[ca], -self.sigma)
+                    * libm::exp(self.made_dearness[ca]);
+                *out = o * (level + change[c] + dearness[ca]).max(0.0) * z[j] / (num[ca] / den[ca]);
             }
         }
         self.profit.fill(0.0);
@@ -364,6 +428,7 @@ impl OrderRule {
         self.output.fill(0.0);
         self.cost.fill(0.0);
         self.premium.fill(0.0);
+        self.dearness.fill(0.0);
     }
 
     pub fn encode(&self, e: &mut Encoder) {
@@ -394,6 +459,10 @@ impl OrderRule {
             &self.made_cost,
             &self.past,
             &self.uncovered,
+            &self.dearness,
+            &self.base_dearness,
+            &self.dearer,
+            &self.made_dearness,
         ] {
             e.f64s(v);
         }
@@ -414,7 +483,7 @@ impl OrderRule {
         let delta = d.f64s()?;
         let (gain, sigma) = (d.f64()?, d.f64()?);
         let (months, refreshes) = (d.u32()?, d.u32()?);
-        let mut v = (0..17).map(|_| d.f64s()).collect::<Result<Vec<_>, _>>()?;
+        let mut v = (0..21).map(|_| d.f64s()).collect::<Result<Vec<_>, _>>()?;
         let (ne, nc, n) = (country.len(), beta.len(), delta.len());
         let (seen, warm) = (refreshes > 0, refreshes >= WARM_UP);
         let lens = [
@@ -435,6 +504,10 @@ impl OrderRule {
             if seen { nc } else { 0 },
             if seen { COST_LAG * nc * (n + 1) } else { 0 },
             ne,
+            nc * n,
+            if seen { nc * n } else { 0 },
+            if seen { nc * n } else { 0 },
+            if seen { nc * n } else { 0 },
         ];
         if n == 0
             || reference.len() != ne * n
@@ -471,6 +544,10 @@ impl OrderRule {
             made_cost: take(),
             past: take(),
             uncovered: take(),
+            dearness: take(),
+            base_dearness: take(),
+            dearer: take(),
+            made_dearness: take(),
         })
     }
 }
@@ -506,6 +583,7 @@ mod tests {
             profit: profit.to_vec(),
             unit_price: vec![1.0, 1.1, 0.9, 1.0, 1.2, 0.8],
             output: vec![100.0, 50.0],
+            output_price: vec![1.0; 2],
             cost: cost.to_vec(),
             premium: vec![0.0; 2],
         }
@@ -649,6 +727,45 @@ mod tests {
             assert!((x - want).abs() < 1e-12, "{covered:?}");
         }
         assert_eq!(r.covered(), [1.0; 3]);
+    }
+
+    /// RFC 0646: capital goods that get dearer than what a country makes move the capital its orders add up to as in the study, by
+    /// `at_once` within the quarter and then by `closing` a year of what is left to the elasticity, for each class at its own pace.
+    /// A rise of both prices alike does nothing, and the other country keeps its orders.
+    #[test]
+    fn dearer_capital_goods_lower_capital_as_in_the_study() {
+        let mut r = rule(1.0);
+        run(&mut r, 12, base);
+        let priced = |capital: f64, output: f64| {
+            move |t| {
+                let mut o = base(t);
+                o.unit_price[..4].iter_mut().for_each(|p| *p *= capital);
+                o.output_price[0] = output;
+                o
+            }
+        };
+        let (rise, mut dear, mut both) = (libm::exp(0.01), r.clone(), r.clone());
+        let held = run(&mut r, 3, base);
+        let orders = run(&mut dear, 3, priced(rise, 1.0));
+        for (a, d) in DEARNESS.iter().enumerate() {
+            let made = -0.01 * d.at_once;
+            let want = libm::exp(made) + 4.0 * made / d.wear;
+            let got = total(&orders, 0, a) / total(&held, 0, a);
+            assert!((got - want).abs() < 1e-9, "{a}: {got} {want}");
+            assert_eq!(total(&orders, 1, a), total(&held, 1, a));
+        }
+        for year in 1..=40 {
+            run(&mut dear, 12, priced(rise, 1.0));
+            for (a, d) in DEARNESS.iter().enumerate() {
+                let left = libm::pow(1.0 - d.closing, f64::from(year));
+                let want = -0.01 * (d.elasticity - (d.elasticity - d.at_once) * left);
+                assert!((dear.made_dearness[a] - want).abs() < 1e-9, "{year} {a}");
+            }
+        }
+        let alike = run(&mut both, 3, priced(2.0, 2.0));
+        for a in 0..2 {
+            assert!((total(&alike, 0, a) / total(&held, 0, a) - 1.0).abs() < 1e-12);
+        }
     }
 
     /// RFC 0477 test 4: with a positive dispersion, after the warm-up a higher return raises the
