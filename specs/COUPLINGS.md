@@ -83,6 +83,7 @@ no coupling here.
 | 39 | firms (244) → economy | feedback, with 38 | the size of an enterprise's firms multiplies A | `systems::drift` (E0) | `section.entry_exit` | `an_enterprise_with_fewer_firms_makes_less` (world/tests/rfc0590.rs) |
 | 40 | firms (244) → banks (E4) | domino | the closures of the quarter scale the month's ordinary loan losses (RFC 0603) | `banking::settle_banks` | `section.entry_exit` with `section.banks` | `losses_follow_the_firms_that_close` (world/tests/rfc0603.rs) |
 | 41 | finance (232) → economy (209) | domino | what the state received before the pops were paid adds to the income that transfers between countries scale with (ADR 1127) | `e4_distribute::transfer` | `with_fiscal` | `a_tax_on_profits_changes_no_transfer` (world/tests/rfc0629.rs) |
+| 42 | finance (230) → households (E3) | feedback, with 1 | what the stance of a country's bank is expected to earn, as far as its households have heard of it (ADRs 1161 to 1163) | `demand`, `dear_money::DearMoney::step` | `section.dear_money` | `households_buy_less_and_hold_more_while_money_is_dear` (world/tests/rfc0653.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by

@@ -53,6 +53,9 @@
 //! `section.payouts` has enterprises change what they pay out slowly and repay their banks with the rest ([`crate::payout`],
 //! RFC 0642), over `section.banks`.
 //!
+//! `section.dear_money` has households buy less while their bank's rate is above its neutral one ([`crate::dear_money`], RFC
+//! 0653), over `section.consumption` and `section.monetary`.
+//!
 //! `section.risk_appetite` switches on the premium that lenders everywhere ask ([`crate::risk`], RFC 0620) over
 //! `section.investment_rule`.
 //!
@@ -398,6 +401,24 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             }
             if on && w.payouts.is_none() {
                 w.payouts = Some(crate::payout::Payouts::new(w.profit.len()));
+            }
+            Ok(())
+        }
+        "dear_money" => {
+            for (needs, has) in [
+                ("section.consumption", w.consumption.is_some()),
+                ("section.monetary", w.monetary.is_some()),
+            ] {
+                if on && !has {
+                    return Err(EditError::NeedsSection {
+                        target: target.to_string(),
+                        needs: needs.into(),
+                    });
+                }
+            }
+            if on && w.dear_money.is_none() {
+                let n = w.inputs().n_countries();
+                w.dear_money = Some(crate::dear_money::DearMoney::new(n));
             }
             Ok(())
         }

@@ -1,6 +1,6 @@
 //! P5a gate item 1 on a calibrated pack (RFC 0453, ADRs 0623 to 0626, #1196): every state's
 //! matrices, derived from the ledger and its journal, close across rows and columns every tick
-//! and equal the sum of its agents' claims, in the release configuration and with the P5a sections on.
+//! and equal the sum of its agents' claims, in the release configuration and with the sections of each P5 gate on.
 //!
 //! Needs `CETERIS_PACK` set to a calibrated pack; skips without it. `SFC_TICKS` sets the months
 //! per run ([`TICKS`] by default). Run with `--release`.
@@ -11,9 +11,10 @@ mod data;
 use std::sync::Arc;
 use std::time::Instant;
 
-use ceteris_calibrate::policy_shock;
+use ceteris_calibrate::policy_shock::{self, Gate};
 use ceteris_core::sim::Sim;
 use ceteris_econ::edit::apply_edit;
+use ceteris_econ::fixture::united_states_banks;
 use ceteris_econ::sfc::{BalanceSheets, CURRENCY, LedgerView};
 use ceteris_econ::systems::{self, SEED};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
@@ -53,8 +54,13 @@ fn pack_matrices_close_every_tick() {
         return;
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
-    let inputs = EconInputs::from_pack(&graph, &dir).unwrap();
+    let mut inputs = EconInputs::from_pack(&graph, &dir).unwrap();
     assert!(inputs.steady.is_some(), "no calibrated steady state");
+    if inputs.banks.is_none() {
+        // no bank data in the CI pack: every country takes the United States' ratios of 2000
+        let banks = vec![Some(united_states_banks()); inputs.n_countries()];
+        inputs.banks = Some(Arc::new(banks));
+    }
     let trade = inputs.trade_params();
     let inputs = Arc::new(inputs);
     let ticks = std::env::var("SFC_TICKS")
@@ -63,10 +69,12 @@ fn pack_matrices_close_every_tick() {
         .unwrap_or(TICKS);
     let world = || EconWorld::new(Arc::clone(&inputs), EconParams::default(), trade.clone());
     check("release", world(), ticks);
-    let mut w = world();
-    // the gate configuration's sections at tick 0, as in the policy-shock baseline
-    for e in &policy_shock::logs(0, policy_shock::Gate::P5a, &[]).0 {
-        apply_edit(&mut w, e).unwrap();
+    // the gate configurations' sections at tick 0, as in the policy-shock baseline
+    for (label, gate) in [("P5a sections", Gate::P5a), ("P5b sections", Gate::P5b)] {
+        let mut w = world();
+        for e in &policy_shock::logs(0, gate, &[]).0 {
+            apply_edit(&mut w, e).unwrap();
+        }
+        check(label, w, ticks);
     }
-    check("P5a sections", w, ticks);
 }

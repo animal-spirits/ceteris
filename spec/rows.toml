@@ -6950,3 +6950,27 @@ rows = "1160"
 topic = "[There the price rule's output is what the enterprises would make at the wage that clears if they could sell it, by the allocation of ADR 1094 (#985)](../rfcs/0652-a-service-is-made-to-order.md)"
 sections = "7.3, 8.2"
 status = "accepted"
+
+[[entry]]
+rows = "1161"
+topic = "[With section.dear_money on, what the consumption rule would spend is multiplied by exp(-P281 h), h what the country's households have heard of the return that their bank's stance is expected to earn (ADR 1102); the rest stays in their balance (#1906)](../rfcs/0653-households-buy-less-while-money-is-dear.md)"
+sections = "8.6, 9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1162"
+topic = "[P281 is 0.2 for every household, the mean of micro estimates of the elasticity of intertemporal substitution corrected for selective reporting (Havranek 2015) (#1906)](../rfcs/0653-households-buy-less-while-money-is-dear.md)"
+sections = "8.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1163"
+topic = "[Households hear of the stance late: P282, a quarter of the gap closes in a quarter (Carroll, Crawley, Slacalek, Tokuoka and White 2020) (#1906)](../rfcs/0653-households-buy-less-while-money-is-dear.md)"
+sections = "8.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1164"
+topic = "[section.dear_money is a switch, off by default, over section.consumption and section.monetary, and joins the P5b configuration of the rate-shock score; after the P5a verdict it becomes part of section.consumption (#1906)](../rfcs/0653-households-buy-less-while-money-is-dear.md)"
+sections = "8.6, 14"
+status = "accepted"
