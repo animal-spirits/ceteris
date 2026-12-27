@@ -775,10 +775,13 @@ market's expected orders `o`, set to the first month's orders D and then `o += (
 the market can use is `y = max(o + (1 - (1 - P261)^(1/3)) (s_g o - S), 0)`, S its stock and s_g its coverage; for a local good and a good with
 competitive storage, which hold no target stock, `y = o`. Each enterprise's target L* is at most the labour that makes its share of y by base
 output, before the input and chain caps below. The wage rule reads the capped targets. `Scratch::spare` keeps, per market, the output of the
-labour that the uncapped targets would give this month, by the same allocation, over the output of the labour hired, at least 1; T4 reads Q
-times it (trade SPEC). The frictionless wage and fixed prices (ADR 0911) do not read it. With the
+labour that the uncapped targets would give this month, by the same allocation, over the output of the labour hired, at least 1, and 1 where
+that output is too small for a ratio; T4 reads Q times it (trade SPEC). In frictionless mode only local goods have the cap (ADR 1159): the wage
+clears on the targets under both caps, the input cap and this one, and the uncapped targets are those of that wage (ADR 1160). Fixed prices
+(ADR 0911) do not read it. With the
 section on an enterprise of a local good earns p times the units its market sold, its part by output, and not p times what it made (`paid_on_sale`; ADRs
-1151 to 1153), in a frictionless run too; a loss stays with it (Income). Tests: `world/tests/rfc0621.rs`, `rfc0649.rs`.
+1151 to 1153), in a frictionless run too; a loss stays with it (Income). Tests: `world/tests/rfc0621.rs`,
+`rfc0649.rs`, `rfc0652.rs`.
 
 **Input cap (ADR 0266).** An enterprise does not hire labour it cannot equip: production is
 fixed-coefficient (Leontief), so labour demand is bounded by the scarcest input (quantity

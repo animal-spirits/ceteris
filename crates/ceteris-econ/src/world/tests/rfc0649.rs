@@ -9,7 +9,7 @@ use crate::world::SALE;
 
 /// A frictionless world a month after its households lost nine tenths of their money to an enterprise, and the prices of that
 /// month. Wages keep everyone at work, so services are made that nobody buys.
-fn squeezed(on: f64) -> (EconWorld, Vec<f64>) {
+pub(super) fn squeezed(on: f64) -> (EconWorld, Vec<f64>) {
     let mut w = small_frictionless();
     switch(&mut w, "section.output_target", on).unwrap();
     w = run(w, 1);

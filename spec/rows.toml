@@ -6938,3 +6938,15 @@ rows = "1158"
 topic = "[`econ_monetary` holds `reserves` and `reserves_source`; a currency that the record lacks has a null source and starts with P280, as does every currency of a pack without the columns (#1894)](../rfcs/0651-each-banks-own-reserves.md)"
 sections = "9.2, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1159"
+topic = "[With section.output_target on, a frictionless run's enterprises of local goods hire for no more than they expect to sell, and the wage clears the labour market on the targets under that cap and the input caps; traded goods have no such cap there; amends ADRs 1093 and 1153 (#985)](../rfcs/0652-a-service-is-made-to-order.md)"
+sections = "7.3"
+status = "accepted"
+
+[[entry]]
+rows = "1160"
+topic = "[There the price rule's output is what the enterprises would make at the wage that clears if they could sell it, by the allocation of ADR 1094 (#985)](../rfcs/0652-a-service-is-made-to-order.md)"
+sections = "7.3, 8.2"
+status = "accepted"

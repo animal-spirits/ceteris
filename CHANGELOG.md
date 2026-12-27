@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: with an output target, services are made to order in frictionless runs too (RFC 0652, #985)
+
+- With `section.output_target` on (off by default, on in the border test of the P5a gate) and wages that clear the labour market, an enterprise of a local good hires for no more than it expects to sell. It used to employ whoever the wage left over, and paid them on an overdraft that nobody could repay, which made money without end. Runs with sticky wages do not change.
+
 ### Added: the pack holds how strongly each country's investment follows the growth of an industry (#1329)
 
 - `econ_countries` gains `investment_elasticity`, Wurgler's (2000) estimate for his 65 countries and their mean for the others. `section.investment_rule` scales its reallocation between industries by it (ADR 0695). That part of the rule stays at zero until it is fitted on the full pack (#1328), so no run changes.
