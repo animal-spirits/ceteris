@@ -37,6 +37,10 @@ pub const RULE_MONTHS: f64 = 4.8;
 /// against the dollar from 1975 to 2017 (Ca' Zorzi and Rubaszek 2020; RFC 0636).
 pub const PARITY_HALF_LIFE: f64 = 36.0;
 
+/// P280, a central bank's foreign reserves at the start over a year's output of its currency's countries: total reserves less gold
+/// of 34 middle-income countries, 1975 to 2003 (Jeanne and Ranciere 2006; RFC 0647).
+pub const RESERVES_START: f64 = 0.094;
+
 /// What the stance of country `c`'s bank is expected to earn, a log: its surprise for P264 months and the rest for P265 (RFC 0624).
 pub fn pull(p: &Policy, c: usize) -> f64 {
     let surprise = p.surprise(c);
@@ -71,6 +75,22 @@ pub fn nominal_output(w: &EconWorld) -> Vec<f64> {
         y[cur.of_country[k] as usize] += 12.0 * inp.enterprises.va0[e] * (growth * price);
     }
     y
+}
+
+/// Gives each central bank but the numeraire's its reserves of P280 (RFC 0647), issued by the numeraire's mint before the first
+/// tick (RFC 0454). A bank that has some already gets none.
+pub(crate) fn fund_reserves(w: &mut EconWorld) {
+    let y = nominal_output(w);
+    let cur = w.currencies.as_ref().expect("reserves need currencies");
+    let mint = cur.mint[cur.numeraire as usize];
+    for (c, y) in y.iter().enumerate() {
+        let account = cur.reserve[c];
+        if c as u32 == cur.numeraire || cur.retired[c] || w.ledger.money_wide(account) != 0 {
+            continue;
+        }
+        let amount = (RESERVES_START * y * cur.e[c] / to_numeraire_wide(1)).round() as i128;
+        move_wide(&mut w.ledger, RESERVES, mint, account, amount);
+    }
 }
 
 /// The rate that clears the financier's position `q` (its balance of c) given the

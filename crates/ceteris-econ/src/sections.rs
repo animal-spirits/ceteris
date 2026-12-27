@@ -14,7 +14,8 @@
 //! `section.currencies` opens the currency layer from the pack's `econ_currencies` table, the
 //! currency each country holds on 2000-01-01 (ADRs 0525 to 0527); without the table it is
 //! refused by name. `section.fx` switches on the exchange-rate rule with [`FX_GAMMA`] and
-//! [`FX_HALF_LIFE`] and is refused unless `section.currencies` is on.
+//! [`FX_HALF_LIFE`] and is refused unless `section.currencies` is on. With `section.monetary` on too, central banks start with
+//! foreign reserves ([`crate::fx::RESERVES_START`], RFC 0647).
 //!
 //! `section.capital` switches capital on (#534, ADRs 0204, 0617, 0618) with two asset classes: structures,
 //! built from the `Construction` good on [`STRUCTURES`], and equipment, built from every other
@@ -202,6 +203,9 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     target: target.to_string(),
                     table: "econ_monetary".into(),
                 })?);
+                if w.currencies.as_ref().is_some_and(|c| c.fx.is_some()) {
+                    crate::fx::fund_reserves(w);
+                }
             }
             Ok(())
         }
@@ -230,15 +234,21 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     needs: "section.currencies".into(),
                 }),
                 Some(c) if c.fx.is_some() => Ok(()),
-                Some(_) => w.open_fx(FX_GAMMA, FX_HALF_LIFE).map_err(|c| {
-                    let codes = w.inputs().currencies.as_ref().map(|m| &m.codes);
-                    EditError::NoOutput {
-                        target: target.to_string(),
-                        currency: codes
-                            .and_then(|m| m.get(c as usize).cloned())
-                            .unwrap_or_else(|| c.to_string()),
+                Some(_) => {
+                    w.open_fx(FX_GAMMA, FX_HALF_LIFE).map_err(|c| {
+                        let codes = w.inputs().currencies.as_ref().map(|m| &m.codes);
+                        EditError::NoOutput {
+                            target: target.to_string(),
+                            currency: codes
+                                .and_then(|m| m.get(c as usize).cloned())
+                                .unwrap_or_else(|| c.to_string()),
+                        }
+                    })?;
+                    if w.monetary.is_some() {
+                        crate::fx::fund_reserves(w);
                     }
-                }),
+                    Ok(())
+                }
             }
         }
         "capital" => {

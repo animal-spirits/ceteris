@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: central banks start with foreign reserves (RFC 0647, #1894)
+
+- With `section.monetary` and `section.fx` both on (off by default, on in the rate-shock gate), every central bank but the one of the largest currency starts with reserves of 9.4% of a year's output. They had none, so a currency tied to the dollar or the euro let go in the first month in which it was sold on balance, China's in month 1.
+
 ### BEHAVIOUR: companies order fewer machines and buildings when these get dear (RFC 0646, #1887)
 
 - With `section.investment_rule` on (off by default, on in the rate-shock gate), orders now answer the price of capital goods over that of what a country makes. In the end companies want about 1.5% less capital for each 1%, equipment at a faster pace than structures. Orders ignored that price before.
