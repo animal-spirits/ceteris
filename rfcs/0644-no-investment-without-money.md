@@ -42,7 +42,7 @@ CI pack, 2026-12-27.
 
 1. **Missed by the letter.** The runaway is gone. With orders at ten times, Lithuania's prices stay between 0.80 and 1.07 times the data state's for nine years and Bulgaria's between 0.87 and 1.37, where Lithuania's reached 43,000 after five. In their upswings they still rise by up to 2.0% and 1.1% a month after month 60. The limit of 1% was set for a runaway and does not allow for the investment cycle of such an order boom.
 2. **Met.** Output is 0.10% lower on average over months 6 to 24 and lowest in month 22, by 0.20%. Prices are 0.13% lower and the currency gains 1.96% at once.
-3. Running.
+3. **Met.** All 32 last. The standard deviation of yearly inflation after the second year is at most 0.31 points in the five countries of the report, in Japan.
 4. Open, owner-side.
 
 ## Known limits
