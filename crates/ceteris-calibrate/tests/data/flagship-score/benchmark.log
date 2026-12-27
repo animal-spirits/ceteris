@@ -7,6 +7,7 @@ openness class 3: model 0.1302, ICIO 0.2948, ratio 0.442
 openness class 4: model 0.2364, ICIO 0.3169, ratio 0.746
 openness traded: model 0.2069
 border x1.1: JPN -6.656077582517686e-3, GBR -1.8987735012468854e-2, EU27 -2.9431128412313292e-2; base max |dlnp| 1.8963586258657433e-10, shocked 1.2271316259386197e-4
+border x1.1: JPN -6.656077582517686e-3, EU27 -2.9431128412313292e-2, 0 countries of the wrong sign
 soft Brexit: GBR -4.653374703344626e-3, EU27 8.807102491572662e-3, JPN -2.6306285396075334e-4; shocked max |dlnp| 8.906577713768811e-7
 openness class group [3, 5]: model 0.1587, ICIO 0.1587, ratio 1.000
 openness class group [6]: model 0.3138, ICIO 0.3138, ratio 1.000

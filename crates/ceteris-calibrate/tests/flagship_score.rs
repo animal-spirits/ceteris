@@ -43,6 +43,11 @@ fn each_band_is_scored_from_its_own_line() {
     );
     assert!(row(&t, "G1").contains("-0.8412 | pass"), "{t}");
     assert!(row(&t, "F1").contains("-1.114% | miss"), "{t}");
+    // two tests print this case, the second without GBR: values are read by their labels
+    assert!(
+        row(&t, "F3").contains("JPN -0.666%, EU27 -2.943% | pass"),
+        "{t}"
+    );
     // the dry run's x10 panicked: a run that does not survive misses, it is not void
     assert!(
         row(&t, "x10").contains("did not survive: the run panicked (above) | miss"),
