@@ -3463,7 +3463,7 @@ fn sticky_buyer_price_is_the_targets_from_the_first_tick() {
 }
 
 /// Sourcing answers a fall of an exchange rate as it does the same cut of every price of the country: the shares read the
-/// same delivered prices in the numeraire, a part `rho` of the way in the first month.
+/// same delivered prices in the numeraire, a part `rho` of the way in logs in the first month.
 #[test]
 fn sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price() {
     let nc = small_world().n_countries() as u32;
@@ -3487,12 +3487,9 @@ fn sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price() {
             continue;
         }
         assert_eq!(rate.weight_price[cell] * 0.5, price.weight_price[cell]);
-        let whole = libm::pow(2.0, held.kernel.theta(g) + 1.0);
-        let moved = libm::exp(rate.smooth[cell] - before);
-        assert!(
-            (moved - (0.9 + 0.1 * whole)).abs() < 1e-9 * whole,
-            "{moved}"
-        );
+        let whole = (held.kernel.theta(g) + 1.0) * libm::log(2.0);
+        let moved = rate.smooth[cell] - before;
+        assert!((moved - 0.1 * whole).abs() < 1e-9 * whole, "{moved}");
         seen += 1;
     }
     assert!(seen > 0);
@@ -4340,3 +4337,4 @@ mod rfc0641;
 mod rfc0642;
 mod rfc0643;
 mod rfc0644;
+mod rfc0645;

@@ -3,7 +3,8 @@
 use super::*;
 
 // Share the tick's exact arithmetic with snapshot validation. The state is
-// `ln p~^-(theta + 1)`, the origin's quantity weight per unit (ADR 0633), blended in levels.
+// `ln p~^-(theta + 1)`, the origin's quantity weight per unit (ADR 0633), which closes `rho` of its gap to the posted price's
+// in logs, as a crossing's weight does (RFC 0645).
 pub(super) fn next_smoothed_price<T: Real>(p: T, theta: f64, rho: f64, held: Option<T>) -> T {
     let now = T::cst(-(theta + 1.0)) * p.ln();
     let Some(held) = held else {
@@ -12,12 +13,7 @@ pub(super) fn next_smoothed_price<T: Real>(p: T, theta: f64, rho: f64, held: Opt
     if rho >= 1.0 {
         return now;
     }
-    let (a, b) = (
-        T::cst(libm::log(1.0 - rho)) + held,
-        T::cst(libm::log(rho)) + now,
-    );
-    let top = a.max(b);
-    let blended = top + ((a - top).exp() + (b - top).exp()).ln();
+    let blended = held + T::cst(rho) * (now - held);
     if (blended.value() - now.value()).abs() < 1e-12 {
         now
     } else {

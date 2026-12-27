@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: with slow trade on, buyers leave a dear seller as they leave a taxed one (RFC 0645, #1188)
+
+- With S12 on (off by default, on in the rate-shock gate), the orders of an origin fell by at most 2.2% a month whatever its price. A small country that the world wants more from could then raise its prices without end. Orders now answer a price as they answer a tariff of the same size.
+
 ### BEHAVIOUR: without banks, enterprises do not invest what they cannot pay for (RFC 0644, #1188)
 
 - With `section.investment_rule` on and `section.banks` off, an enterprise could order capital goods without end on an overdraft that costs nothing. A country that wanted more than it could make bid up its prices thousands of times. An enterprise now cuts its orders by the part of the last quarter's investment that it could not pay for, as it does with banks.
