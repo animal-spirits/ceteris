@@ -61,7 +61,19 @@ Fixed before any run. On the CI pack, with the sections of the rate-shock gate.
 
 ## Results
 
-RESULTS
+On the CI pack, 2026-12-27. "Before" is main at 9d66d7d0.
+
+1. Met. Means of the 32 members against no rate rise, output over months 6 to 24, prices over months 24 to 48 and credit over months 12 to 36:
+
+| | Output | Prices | Dollar on impact | Credit |
+|---|---|---|---|---|
+| Without banks, before | -0.10% | -0.13% | +1.96% | |
+| Without banks | -0.09% | -0.13% | +1.96% | |
+| With banks, before | -0.11% | -0.14% | +1.96% | -0.33% |
+| With banks | -0.11% | -0.14% | +1.96% | -0.34% |
+
+2. Met. All 32 last twenty years with banks. The standard deviation of yearly inflation of the United States is at most 0.15 points (0.16 before) and 0.08 in the middle run. Japan moves most, by 0.59 points in one run (0.67 before).
+3. Met, for member 3 over five years. With banks the highest level is above that of today's rule in most cases by 1 to 3%, and by 5% at most, in Malta. Without banks it is 5% at most too. In the worst case, half the price off Poland's exports, Slovakia's prices peak at 5.3 times their start with banks and 4.8 without, where they peaked at 7.1 and 7.2.
 
 ## Known limits
 
