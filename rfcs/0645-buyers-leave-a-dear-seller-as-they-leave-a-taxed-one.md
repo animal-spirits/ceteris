@@ -42,11 +42,17 @@ Fixed before the runs of 2 to 4, on the CI pack unless it says otherwise. The ru
 
 ## Results
 
-RESULTS
+1. Met. The price level peaks at 1.11 in month 48 and is 0.99 in month 60, against 343 before. It peaks at 1.15 without banks. A subsidy of 80% takes it to 2.48, and it falls back to 1.61 by month 60.
+2. Met. Without banks the means over 32 members are -0.10% for output, -0.13% for prices and +1.96% for the dollar on impact. With banks they are -0.11%, -0.14%, +1.96% and -0.33% for credit. RFC 0644 gave -0.10%, -0.13% and +1.96% without banks, so the change of form does not show in the score.
+3. Met. All 32 last twenty years with banks. The standard deviation of yearly inflation of the United States is at most 0.16 points and 0.08 in the middle run. Of the five countries of the report Japan moves most, by 0.67 points in one run and 0.10 in the middle one.
+4. Met.
+5. Open, owner-side.
 
 ## Known limits
 
 - An origin whose price rises tenfold for a month and falls back loses 23% of its orders at 4.0 for `theta`, and wins them back as slowly.
+
+- The same subsidy given to each of the 32 countries in turn, member 3 with banks: in 31 cases no country's price level exceeds 2.12 times its start within five years. In the last, half the price off all of Poland's exports, Slovakia's reaches 7: with every input binding (S24 off) both run short of inputs that go abroad, and output falls with them. At 35% both stay calm, and with trade at once they do at 50% too.
 
 ## Tests
 
