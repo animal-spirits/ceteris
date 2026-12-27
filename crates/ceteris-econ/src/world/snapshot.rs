@@ -540,6 +540,9 @@ impl Encode for EconWorld {
         if let Some(p) = &self.payouts {
             p.encode(e);
         }
+        if let Some(d) = &self.dear_money {
+            d.encode(e);
+        }
         if let Some(f) = &self.forecasts {
             f.encode(e);
         }

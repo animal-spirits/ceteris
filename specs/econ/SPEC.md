@@ -1096,7 +1096,10 @@ not the next month's receipts `y`. With both sections on, a pop also saves `s` f
 system 233 `s += P263 (P262 d - s)`, `d` the pop's share by dividends (by population where a country has none) of the
 rise of its government's debt in the tick, and `C` falls by `s` within its bounds. The sum of those cuts, `saved` (minor
 units, in the snapshot, moved by a money scale and a redenomination as the balance is), is taken off `B` and `A` before
-the rule reads them (ADRs 1097, 1098; `world/tests/rfc0623.rs`).
+the rule reads them (ADRs 1097, 1098; `world/tests/rfc0623.rs`). With `section.dear_money` on, `C` is then multiplied by `exp(-P281 h_c)`,
+`h_c += (1 - (1 - P282)^(1/3)) (pull_c - h_c)` each month at E3 before the pops spend, 0 at the start, `pull_c` what `fx::pull` expects the
+stance of country c's bank to earn (`specs/money/SPEC.md`, exchange rates). `h_c` is in the snapshot (ADRs 1161 to 1164; `dear_money.rs`,
+`world/tests/rfc0653.rs`).
 
 *Three demanders (ADR 0099 as accepted by ADRs 0301 to 0306, RFC 0301).* Where the inputs split final
 demand (`Countries::gov`, `inv`), a pop's spending M (the C above) is split over three demanders: government buys

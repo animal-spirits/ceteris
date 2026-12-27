@@ -45,9 +45,15 @@ pub const SECTIONS: [&str; 8] = [
     "section.full_cost",
     "section.consumption",
 ];
-/// What the P5b gate switches on besides [`SECTIONS`]: the banks whose loans it reads (RFC 0504), and the homes that most of
-/// those loans are for (RFC 0631).
-pub const BANKS: [&str; 3] = ["section.banks", "section.housing", "section.payouts"];
+/// What the P5b gate switches on besides [`SECTIONS`]: the banks whose loans it reads (RFC 0504), the homes that most of
+/// those loans are for (RFC 0631), pay-outs that move slowly (RFC 0642) and households that buy less while money is dear
+/// (RFC 0653).
+pub const BANKS: [&str; 4] = [
+    "section.banks",
+    "section.housing",
+    "section.payouts",
+    "section.dear_money",
+];
 
 /// Months scored after the shock month.
 pub const HORIZON: usize = 48;

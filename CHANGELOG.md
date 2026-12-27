@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: households can buy less while money is dear (RFC 0653, #1906)
+
+- `section.dear_money`, off by default and on in the rate-shock gate with banks. The consumption rule never read the interest rate, so households bought less after a rate rise mostly because their enterprises lost money on goods that did not sell. They now buy less by the published elasticity while their central bank's rate is above its neutral one, and a quarter of them hear of it in a quarter.
+
 ### BEHAVIOUR: with an output target, services are made to order in frictionless runs too (RFC 0652, #985)
 
 - With `section.output_target` on (off by default, on in the border test of the P5a gate) and wages that clear the labour market, an enterprise of a local good hires for no more than it expects to sell. It used to employ whoever the wage left over, and paid them on an overdraft that nobody could repay, which made money without end. Runs with sticky wages do not change.

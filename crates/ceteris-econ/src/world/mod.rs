@@ -352,6 +352,8 @@ pub struct EconWorld<T: Real = f64> {
     pub risk: Option<crate::risk::Risk>,
     /// What enterprises usually earn, while `section.payouts` is on (RFC 0642).
     pub payouts: Option<crate::payout::Payouts>,
+    /// What households have heard of their banks' stances, while `section.dear_money` is on (RFC 0653).
+    pub dear_money: Option<crate::dear_money::DearMoney>,
     /// What each market expects to sell, while `section.output_target` is on (RFC 0621).
     pub forecasts: Option<crate::output_target::Forecasts>,
     /// The prices that exporters post abroad, while `section.export_prices` is on (RFC 0625).

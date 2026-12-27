@@ -80,12 +80,26 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 .transfer(crate::world::MINT, mint, acc.pop[k], held);
         }
     }
+    // the part of it that households spend while money is dear (RFC 0653)
+    let part: Option<Vec<f64>> = match (&mut w.dear_money, &w.monetary) {
+        (Some(d), Some(m)) => Some(
+            (0..inp.n_countries())
+                .map(|c| d.step(c, crate::fx::pull(m, c)))
+                .collect(),
+        ),
+        _ => None,
+    };
     // the consumption rule's spending per pop (RFC 0480); off, each pop spends its balance
     let budget: Option<Vec<f64>> = w.consumption.as_mut().map(|c| {
         let b = (0..n_pops)
             .map(|k| {
                 let o = one_off.as_ref().map_or(0, |o| o[k]);
-                let spend = c.step(k, w.ledger.money(acc.pop[k]), o);
+                let money = w.ledger.money(acc.pop[k]);
+                let mut spend = c.step(k, money, o);
+                if let Some(part) = &part {
+                    let country = inp.country_of(inp.pops.province[k] as usize);
+                    spend = (spend * part[country]).min(to_numeraire(money).max(0.0));
+                }
                 lay.spend_in_full(inp, k, spend, firms_invest, taken(k))
             })
             .collect();

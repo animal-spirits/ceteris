@@ -9,6 +9,7 @@ pub mod channels;
 pub mod clearing;
 pub mod consumption;
 pub mod currency;
+pub mod dear_money;
 pub mod demand;
 pub mod disease;
 pub mod distance;
