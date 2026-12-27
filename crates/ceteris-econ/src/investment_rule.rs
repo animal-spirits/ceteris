@@ -9,7 +9,8 @@
 //! Marked P5a shortcuts (ADR 0696; #1328, #1329): funding stays enterprise cash; the risk-free
 //! rate is the policy rate and the spreads are United States 2000 values for every country
 //! (P212); the debt and equity weights are country-level; allocation stays within a country; no
-//! entry or exit; eta_c is 0.429 everywhere, so beta_c is P11; P11 is 0 until its fit.
+//! entry or exit; P11 is 0 until its fit. beta_c is P11 times the country's elasticity over the mean one, 1 for every country of a pack
+//! without them (ADR 0695).
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
@@ -79,6 +80,9 @@ pub const DEBT_WEIGHT: f64 = 0.5;
 
 /// P11, the logit dispersion scale. Shortcut: 0 until its fit runs (ADRs 0695, 0696; #1328).
 pub const P11: f64 = 0.0;
+
+/// The mean elasticity of an industry's investment to its value added over Wurgler's (2000) 65 countries, Section 3.1 (ADR 0695).
+pub const MEAN_ELASTICITY: f64 = 0.429;
 
 /// P226, the weight that expected output and returns give a quarter's news: Coibion and
 /// Gorodnichenko (2010), 13 variables of the US Survey of Professional Forecasters (RFC 0598).
@@ -169,6 +173,13 @@ pub struct OrderRule {
     base_dearness: Vec<f64>,
     dearer: Vec<f64>,
     made_dearness: Vec<f64>,
+}
+
+/// The logit's dispersion of each country at the scale `p11`: a negative elasticity counts as 0 (ADR 0695).
+pub fn dispersions(p11: f64, elasticity: &[f64]) -> Vec<f64> {
+    (elasticity.iter())
+        .map(|eta| p11 * eta.max(0.0) / MEAN_ELASTICITY)
+        .collect()
 }
 
 impl OrderRule {
@@ -766,6 +777,15 @@ mod tests {
         for a in 0..2 {
             assert!((total(&alike, 0, a) / total(&held, 0, a) - 1.0).abs() < 1e-12);
         }
+    }
+
+    /// ADR 0695: a country at the mean elasticity has the scale itself, one with a negative estimate none.
+    #[test]
+    fn a_countrys_dispersion_follows_its_elasticity() {
+        assert_eq!(
+            dispersions(2.0, &[MEAN_ELASTICITY, 2.0 * MEAN_ELASTICITY, -0.202]),
+            [2.0, 4.0, 0.0]
+        );
     }
 
     /// RFC 0477 test 4: with a positive dispersion, after the warm-up a higher return raises the

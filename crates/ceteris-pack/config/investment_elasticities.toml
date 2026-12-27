@@ -1,0 +1,75 @@
+# Elasticity of an industry's investment to its value added, by country (7.4, ADR 0695): Wurgler (2000), Financial markets and the
+# allocation of capital, Journal of Financial Economics 58, Table 2, the regression of the yearly log change of gross fixed capital
+# formation on that of value added over 28 manufacturing industries, 1963 to 1995. Keys are ISO 3166 alpha-3 codes. A country that
+# is not listed takes the mean of the 65, 0.429.
+#
+# Values were read from a web-fetch extraction of the author's copy of the paper, not checked by eye against the printed page. Their
+# mean is 0.428 where the table prints 0.429; the median (0.344) agrees. Macao's 0.237 does not fit the rank the table gives it, 32,
+# which would be about 0.37.
+
+[elasticity]
+AUS = 0.681
+AUT = 0.835
+BGD = 0.131
+BRB = 0.072
+BEL = 0.803
+BOL = -0.202
+CMR = 0.134
+CAN = 0.547
+CHL = 0.294
+COL = 0.130
+CYP = 0.421
+DNK = 0.853
+ECU = 0.305
+EGY = 0.326
+SLV = 0.262
+ETH = 0.135
+FJI = 0.154
+FIN = 0.557
+FRA = 0.893
+DEU = 0.988
+GRC = 0.635
+GTM = 0.633
+HKG = 0.948
+IND = 0.100
+IDN = 0.217
+IRN = 0.446
+IRL = 0.666
+ISR = 0.263
+ITA = 0.652
+JPN = 0.819
+JOR = 0.322
+KEN = 0.068
+KOR = 0.646
+KWT = 0.047
+LBY = 0.387
+MAC = 0.237
+MWI = 0.075
+MYS = 0.285
+MLT = 0.268
+MEX = 0.344
+MAR = 0.638
+NLD = 0.573
+NZL = 0.896
+NGA = 0.364
+NOR = 0.575
+PAK = 0.255
+PAN = 0.064
+PER = 0.651
+PHL = 0.313
+PRT = 0.539
+SGP = 0.486
+ESP = 0.867
+LKA = 0.273
+SWZ = -0.069
+SWE = 0.852
+TZA = 0.087
+TTO = 0.340
+TUN = 0.287
+TUR = 0.242
+GBR = 0.812
+USA = 0.723
+URY = 0.218
+VEN = 0.593
+ZMB = 0.123
+ZWE = 0.726

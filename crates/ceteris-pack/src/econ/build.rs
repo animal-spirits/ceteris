@@ -16,9 +16,9 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    cohorts, currencies, drift, factors, fertility, fiscal, foreign, fuels, goods, headship, icio,
-    internal_moves, migrants, monetary, mortality, people, price_level, progression, settlement,
-    shocks, tariffs, transfers,
+    cohorts, currencies, drift, elasticities, factors, fertility, fiscal, foreign, fuels, goods,
+    headship, icio, internal_moves, migrants, monetary, mortality, people, price_level,
+    progression, settlement, shocks, tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -520,6 +520,10 @@ pub fn build_at(
         year,
     )?;
     countries_columns.extend(drift::columns(&drifts));
+    countries_columns.extend(elasticities::columns(
+        &codes,
+        &elasticities::parse(elasticities::CONFIG)?,
+    ));
     // sector labour shares (ADR 0307) where SEA is cached
     let sea_path = cache.only_for(&["econ_countries.arrow"], || cache.open_optional(sea::SEA))?;
     if let Some(sea_path) = sea_path {
@@ -900,6 +904,9 @@ pub fn build_at(
             let mut sources = cache.sources_of(t);
             if t == currencies_t || t == monetary_t {
                 sources.insert(currencies::SOURCE.to_owned());
+            }
+            if t == "econ_countries.arrow" {
+                sources.insert(elasticities::SOURCE.to_owned());
             }
             if t == migrants::TABLE {
                 sources.insert(internal_moves::SOURCE.to_owned());

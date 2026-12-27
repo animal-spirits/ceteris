@@ -510,12 +510,18 @@ impl EconWorld {
             .collect();
         let c = self.capital.as_mut().expect("capital on");
         let delta: Vec<f64> = c.pipelines[..c.classes].iter().map(|p| p.delta()).collect();
-        c.rule = Some(crate::investment_rule::OrderRule::new(
+        let mut rule = crate::investment_rule::OrderRule::new(
             c.order.clone(),
             country,
             inp.n_countries(),
             &delta,
-        ));
+        );
+        let elasticity = &inp.countries.investment_elasticity;
+        if !elasticity.is_empty() {
+            rule.beta =
+                crate::investment_rule::dispersions(crate::investment_rule::P11, elasticity);
+        }
+        c.rule = Some(rule);
     }
 
     /// Switches the government accounts (system 232) on, one per country; its rates are the
