@@ -28,10 +28,10 @@ fn what_governments_owe() {
     let Some(dir) = data::dir("CETERIS_PACK", "a calibrated pack") else {
         return;
     };
-    let env = |name: &str, default: u64| {
+    let env = |name: &str, default: i64| {
         std::env::var(name).map_or(default, |v| v.parse().expect("a number"))
     };
-    let (members, years) = (env("MEMBERS", 4), env("YEARS", 50));
+    let (members, years) = (env("MEMBERS", 4) as u64, env("YEARS", 50) as u64);
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
     let mut inputs = EconInputs::from_pack(&graph, &dir).unwrap();
     let mut government = made_up_government();
@@ -91,5 +91,11 @@ fn what_governments_owe() {
             let years: Vec<String> = years.map(|(_, y)| y.to_string()).collect();
             println!("  {code} {} {}", line.join(" "), years.join(" "));
         }
+        let last = rows.iter().rev().take(10).flatten();
+        let dearest = last.map(|x| x[1]).fold(0.0, f64::max);
+        println!(
+            "  dearest debt of the last ten years: {:.1}",
+            100.0 * dearest
+        );
     }
 }

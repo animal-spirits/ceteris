@@ -7010,3 +7010,9 @@ rows = "1170"
 topic = "[After a default lenders stay away for P176 = 5.1 years on average, with the same chance to come back each month, and the government spends what interest leaves of its revenue; amends ADR 0043 (#217)](../rfcs/0654-governments-pay-for-their-debt-and-can-default.md)"
 sections = "9.4, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1171"
+topic = "[While last year's deficit, interest included, is above P285 = 4.75% of GDP, a government adds P286 = 1.5% of GDP a year to its primary balance; it keeps the effort when the deficit is no longer large and gives it up at the same speed in surplus (#1910)](../rfcs/0655-governments-close-large-deficits.md)"
+sections = "9.6, 17.1"
+status = "accepted"

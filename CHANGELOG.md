@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: governments close large deficits (RFC 0655, #1910)
+
+- With `section.fiscal` on, a government whose deficit over the last year, interest included, is above 4.75% of GDP cuts its spending by 1.5% of GDP a year until it is not. Before, a government that spent 5% of GDP more than it took for ever ended in runaway inflation. Fiscal sections of older snapshots are refused.
+
 ### BEHAVIOUR: governments pay for their debt and can default (RFC 0654, #217)
 
 - With `section.fiscal` and `section.monetary` on, new public debt pays more where a country owes more than in 2000: 0.45 points per 10% of GDP in emerging countries, 0.26 in rich ones that share their bank and 0.03 in rich ones with their own. The first two also pay what lenders ask of everyone (`section.risk_appetite`).
