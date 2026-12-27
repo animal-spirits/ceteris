@@ -32,7 +32,7 @@ fn country(consumed: f64) -> CountryStart {
 
 /// The fixture whose government buys 15% of final demand, with fiscal tables; the last country
 /// spends less on consumption than that.
-fn off() -> EconWorld {
+pub(super) fn off() -> EconWorld {
     let mut inputs = invest_world();
     let names = &mut inputs.goods.name;
     names[1] = "Crude oil, gas and refined fuels".into();

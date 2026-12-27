@@ -255,8 +255,21 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
             if !rule.meet_lenders(u, hazard) {
                 continue;
             }
-            let amount = i64::try_from(lost).unwrap_or_else(|_| overflow("a haircut".into()));
-            (w.ledger).transfer(GOV_DEBT, holders, lay.accounts.government[c], amount);
+            // banks first, for their part of the bonds (RFC 0656)
+            let mut on_banks = 0;
+            if let Some((banks, book)) =
+                (w.banks.as_mut()).and_then(|b| Some((b.account[c], b.books[c].as_mut()?)))
+            {
+                let held = crate::banks::OWN_BONDS[usize::from(rule.rich)];
+                on_banks = book.lose_bonds(held, crate::fiscal::HAIRCUT, lost);
+                forgive(&mut w.ledger, banks, lay.accounts.government[c], on_banks);
+            }
+            forgive(
+                &mut w.ledger,
+                holders,
+                lay.accounts.government[c],
+                lost - on_banks,
+            );
             w.events.push(Event {
                 tick: ctx.tick,
                 system: ctx.system,
@@ -575,6 +588,12 @@ pub(super) fn real_mortgage_rate(w: &EconWorld) -> Vec<f64> {
             i + loan_premium(w, k) - pi
         })
         .collect()
+}
+
+/// Takes `amount` of what `government` owes from the account of a holder that it does not pay back.
+fn forgive(ledger: &mut Ledger, holder: AccountId, government: AccountId, amount: i128) {
+    let amount = i64::try_from(amount).unwrap_or_else(|_| overflow("a haircut".into()));
+    pay(ledger, GOV_DEBT, holder, government, amount);
 }
 
 /// Whether each country's bank is its own (RFC 0654): it makes more than half of the GDP of those that share its currency.

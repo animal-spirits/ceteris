@@ -141,7 +141,7 @@ Contagion runs through four channels, all resolved inside the monthly fixed-poin
 1. Direct exposures on the interbank and cross-border network (Gai and Kapadia 2010, as in 9.3).
 2. Fire sales on common holdings (Greenwood, Landier and Thesmar 2015).
 3. Funding runs: depositors and wholesale funders withdraw past a threshold on the bank's capital (Baron, Verner and Xiong 2021; ADR 1061), with seeded noise keyed by the rules of 14.4 so ensembles show run probabilities, not certainties.
-4. The sovereign-bank loop: home-biased holdings of own-government debt tie bank capital to sovereign spreads and bailouts to public debt (Brunnermeier et al. 2016; Farhi and Tirole 2018).
+4. The sovereign-bank loop: home-biased holdings of own-government debt tie bank capital to sovereign spreads and bailouts to public debt (Brunnermeier et al. 2016; Farhi and Tirole 2018). Of this loop the default is built: it takes the haircut on their holdings, about as large as their capital in emerging countries and 0.6 of it in rich ones, out of the banks' capital (ADRs 1172 and 1173).
 
 Safety-net levers in the state and central-bank action space: lender-of-last-resort lending against haircut collateral, deposit insurance limits, guarantees, recapitalization, bail-in or resolution, asset purchases, swap lines, and macroprudential tools (countercyclical capital buffer, LTV and DTI caps). Their costs feed the fiscal state (9.6) and spreads (9.4). These levers make the scenarios 'Lehman rescued' and 'the euro without a lender of last resort' plain decision overrides (14.2). Levers without a 0210 rule hold their t0 values and move through tightening and loosening hazards driven by simulated crises and the credit gap (ADR 0242).
 
