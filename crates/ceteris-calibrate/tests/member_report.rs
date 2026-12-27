@@ -11,6 +11,8 @@ use std::sync::Arc;
 use ceteris_calibrate::policy_shock::{self, BANKS, SECTIONS};
 use ceteris_econ::ensemble::member_sim;
 use ceteris_econ::fixture::united_states_banks;
+use ceteris_econ::fx::nominal_output;
+use ceteris_econ::monetary::Regime;
 use ceteris_econ::sections::switch;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_econ_io::PackInputs;
@@ -318,5 +320,63 @@ fn the_country_whose_prices_run_away() {
                 );
             }
         }
+    }
+}
+
+/// The month in which each peg of 2000 falls, in members `MEMBERS` (`0,1,2,3`) over `TICKS` (240) months with banks and no shock,
+/// and what is left of its reserves over a year's output at the end (RFC 0647).
+#[test]
+#[ignore = "minutes on the full pack; owner-side (#1894)"]
+fn when_pegs_fall() {
+    let Some(dir) = data::dir("CETERIS_PACK", "a calibrated pack") else {
+        return;
+    };
+    let ticks = std::env::var("TICKS").map_or(240, |t| t.parse::<u32>().unwrap());
+    let members = std::env::var("MEMBERS").unwrap_or("0,1,2,3".into());
+    let members: Vec<u64> = members.split(',').map(|m| m.parse().unwrap()).collect();
+    let inputs = with_banks(&dir);
+    let codes = ceteris_calibrate::benchmark::codes(&dir).unwrap();
+    let base = (EconParams::default(), policy_shock::trade_params(&inputs));
+    let pegs = |w: &EconWorld| -> Vec<usize> {
+        let banks = &w.monetary.as_ref().unwrap().banks;
+        (0..banks.len())
+            .filter(|&c| matches!(banks[c].regime, Regime::HardPeg { .. }))
+            .collect()
+    };
+    let run = &|member: u64| {
+        let mut sim = member_sim(&inputs, &base, &register_priors(), member).unwrap();
+        for s in SECTIONS.into_iter().chain(BANKS) {
+            switch(sim.world_mut(), s, 1.0).unwrap();
+        }
+        let mut held = pegs(sim.world());
+        let mut out = format!("m{member}: {} pegs; fallen:", held.len());
+        for month in 1..=ticks {
+            if let Err(v) = sim.step() {
+                write!(out, " stopped in month {month}: {v}").unwrap();
+                break;
+            }
+            let now = pegs(sim.world());
+            for c in held.iter().filter(|c| !now.contains(c)) {
+                write!(out, " {} {month}", codes[*c]).unwrap();
+            }
+            held = now;
+        }
+        let w = sim.world();
+        let cur = w.currencies.as_ref().unwrap();
+        let output = nominal_output(w);
+        write!(out, "; reserves of the rest, % of a year's output:").unwrap();
+        for c in held {
+            let k = cur.of_country[c] as usize;
+            let share = cur.reserves(&w.ledger, c) / (output[k] * cur.e[k]);
+            write!(out, " {} {:.1}", codes[c], 100.0 * share).unwrap();
+        }
+        out
+    };
+    for few in members.chunks(4) {
+        let texts: Vec<String> = std::thread::scope(|s| {
+            let runs: Vec<_> = few.iter().map(|&m| s.spawn(move || run(m))).collect();
+            runs.into_iter().map(|r| r.join().unwrap()).collect()
+        });
+        texts.iter().for_each(|t| println!("{t}"));
     }
 }

@@ -52,16 +52,40 @@ On the CI pack, in the sections of the rate-shock gate. Eight members were run w
 
 ## Results
 
-RESULTS
+CI pack, 27 December 2026.
+
+1. **Met.** China's, Denmark's and Greece's pegs last twenty years in all 32 members, and so do Croatia's, Cyprus's, Latvia's, Lithuania's and Malta's. Before, China's and Cyprus's fell in month 1 in each of the four members looked at (0, 3, 9 and 29).
+2. **Met.** Means over the 32 members:
+
+| | Output, months 6 to 24 | Prices, months 24 to 48 | Dollar on impact | Credit | Household purchases, months 6 to 24 |
+| --- | --- | --- | --- | --- | --- |
+| Without banks | -0.090%, from -0.096% | -0.123%, from -0.126% | +1.85%, from +1.96% | | +0.03%, from +0.04% |
+| With banks | -0.106%, from -0.112% | -0.136%, from -0.135% | +1.85%, from +1.96% | -0.350%, from -0.331% | -0.04%, from -0.03% |
+
+3. **Met.** All 32 last. Standard deviation of yearly inflation, middle and highest member, in points:
+
+| | Before | With reserves |
+| --- | --- | --- |
+| United States | 0.08, 0.15 | 0.08, 0.17 |
+| Germany | 0.07, 0.16 | 0.06, 0.10 |
+| Japan | 0.10, 0.59 | 0.09, 0.33 |
+| United Kingdom | 0.06, 0.18 | 0.06, 0.17 |
+| Sweden | 0.06, 0.17 | 0.05, 0.08 |
+
+4. **Met.** 0.18 points, from 2.41.
+5. **Met** (goldens of `ceteris-econ`, `pack_matrices_close_every_tick`). The three sections are off by default.
 
 ## Known limits
 
-LIMITS
+- Bulgaria's peg falls in months 96 to 109 in every member, where in the record its currency board lasted. Its output falls by about a third in ten years without any shock, as the growth of the years before 2000 carries on (P153), and foreigners sell its currency. Its own reserves may be larger than P280 (#1894). Estonia's falls in members 9, 12 and 22 and Slovenia's in member 22.
+- A bank does nothing else for its peg: its rate stays the anchor's however few reserves are left (ADR 1060).
+- One share for all, until the pack carries each currency's own.
 
 ## Tests
 
 1. `central_banks_start_with_reserves`: D1 and D2, in whichever order the sections open, and once.
 2. `a_peg_holds_on_its_first_reserves`: a peg whose currency is sold for a hundredth of a year's output holds, falls when its reserves are taken away first, and the matrices close every month.
+3. `when_pegs_fall` in `member_report.rs` prints the month in which each peg of 2000 falls. It is run by hand, on the full pack too.
 
 ## Spec changes
 
