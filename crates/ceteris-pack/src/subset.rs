@@ -1529,6 +1529,11 @@ fn monetary(input: &Table, currencies: &Table, year: i64) -> Result<Table, Strin
         names.push("inflation");
         row.push(Col::F(vec![pi_star]));
     }
+    // nor one from before RFC 0651 the reserves
+    if input.col("reserves").is_ok() {
+        names.extend(["reserves", "reserves_source"]);
+        row.extend([Col::F(vec![0.0]), Col::S(vec![None])]);
+    }
     out.append(&one_row(&names, row))?;
     Ok(out)
 }

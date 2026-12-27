@@ -120,6 +120,7 @@ pub const TAYLOR_1993: BankStart = BankStart {
     inflation: 0.02,
     a_pi: 0.5,
     a_y: 0.5,
+    reserves: None,
 };
 
 /// One made-up government, shares of GDP near the OECD averages of 2000, rounded; VAT at a
