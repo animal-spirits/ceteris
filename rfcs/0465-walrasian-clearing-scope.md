@@ -107,7 +107,22 @@ RFCs 0641 to 0645 stopped the runaway prices, so everything was taken again on 9
 
 The two modes are now equally calm: the swings that the rule made of its own are gone. The widest inflation of any country over a year is 2.5 to 3.0% under the rule and 2.3 to 2.7% with clearing prices. Every month's search ends within the tolerance, in 6 to 8 trials on average, and a run takes 5 to 7 times as long.
 
-RATE
+The rate-shock score, a policy rate one point higher in the United States, all 32 members. Means against no rise:
+
+| | Without banks: rule | clearing | With banks: rule | clearing | Asked |
+|---|---|---|---|---|---|
+| Output lowest, months after | 22 | 20 | 22 | 20 | 6 to 30 |
+| Depth of the fall | 0.20% | 0.24% | 0.21% | 0.23% | 0.1 to 3% |
+| Prices after a month | -0.10% | -0.12% | -0.10% | -0.23% | |
+| Prices lowest | -0.18% | -0.25% | -0.23% | -0.28% | |
+| Prices, mean of months 24 to 48 | -0.13% | -0.09% | -0.14% | -0.08% | below 0 |
+| Real credit, mean of months 12 to 36 | | | -0.33% | -0.14% | below 0 |
+| Household purchases, mean of months 6 to 24 | +0.04% | +0.10% | -0.03% | +0.07% | below 0 with banks |
+| Members that finish | 32 | 32 | 32 | 32 | 32 |
+
+Both modes meet every criterion of both gates. They part on two points. With banks, households buy less after a rate rise under the rule, in 20 of 32 members, and more with clearing prices in all of them; the household comparison of gate P5b (RFC 0640 D3) asks for less. And with banks prices fall twice as far in the first month with clearing prices, where the data show almost no move in the first year.
+
+So the rule stays the default, now with its weakness of the first comparison gone: it makes no larger swings of its own, it answers a rate rise more as the data do, and a run takes a fifth to a seventh of the time.
 
 ## Tests
 
