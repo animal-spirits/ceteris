@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### BEHAVIOUR: with capital on, investment stays in its province (RFC 0650, #1899)
+
+- `section.capital` (off by default) split each country's investment over its enterprises by profit, wherever they are, and took it from the owners alone. Now each province keeps the investment that its households made, and every household gives up the same share of its income for it, as before the section is switched on. A run without a shock no longer loses jobs over it: Malta lost 21% in five years.
+- Snapshots of runs with the section on hold one more number per enterprise. Older ones do not load.
+
 ### BEHAVIOUR: with an output target, services are paid for when they are sold (RFC 0649, #985)
 
 - With `section.output_target` on (off by default, on in the border test of the P5a gate), an enterprise of a local good earns what its market sold. It was paid for all it made, and the country's owners paid for what nobody bought. After borders ten times dearer that left households with a debt that took decades to pay off.
