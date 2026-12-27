@@ -27,6 +27,7 @@ pub mod fixture;
 pub mod flows;
 pub mod full_cost;
 pub mod fx;
+pub mod health;
 pub mod hlw;
 pub mod housing;
 pub mod inputs;

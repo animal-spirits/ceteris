@@ -73,6 +73,7 @@
 
 use crate::currency::largest_in;
 use crate::edit::EditError;
+use crate::health::Health;
 use crate::inputs::EconInputs;
 use crate::investment::Schedule;
 use crate::monetary::{CentralBank, Policy, Regime, Rule};
@@ -155,15 +156,30 @@ pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static
         mu: country.iter().map(|&c| t.mu[c]).collect(),
         mu_rate: vec![[0.0; N_EDU]; np],
     };
+    let table = Brass {
+        std_l: t.std_l.clone(),
+        country: t.mortality.clone(),
+        factor: life.factor.clone(),
+    };
+    let mut people = vec![0.0; inputs.n_countries()];
+    for (&c, n) in inputs
+        .provinces
+        .country
+        .iter()
+        .zip(&inputs.provinces.population)
+    {
+        people[c as usize] += n;
+    }
+    let income: Vec<f64> = (inputs.base_gdp().iter().zip(&people))
+        .map(|(y, n)| 12.0 * y / n)
+        .collect();
+    let level = &inputs.countries.price_level;
+    let health = Health::open(&table, &cohorts, &country, &income, level);
     let demography = Demography {
         ageing: Some(Ageing {
             exit: life.exit.clone(),
         }),
-        mortality: Some(Brass {
-            std_l: t.std_l.clone(),
-            country: t.mortality.clone(),
-            factor: life.factor.clone(),
-        }),
+        mortality: Some(table),
         fertility: Some(fertility),
         education: Some(Progression {
             rate: t.progression.clone(),
@@ -171,6 +187,7 @@ pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static
             eps_income: PROGRESSION_ELASTICITY,
             drivers: Drivers::default(),
         }),
+        health: Some(health),
     };
     Ok((demography, cohorts))
 }

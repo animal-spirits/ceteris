@@ -14,6 +14,12 @@ pub fn education(w: &mut EconWorld) {
             p.drivers.measure();
         }
         let country: Vec<usize> = (0..inp.n_provinces()).map(|p| inp.country_of(p)).collect();
+        if let (Some(health), Some(table), Some(p)) =
+            (&mut d.health, &mut d.mortality, &d.education)
+            && !p.drivers.income_ratio.is_empty()
+        {
+            health.year(table, cohorts, &country, |c| p.drivers.income_ratio(c));
+        }
         d.year_in(cohorts, &country);
     }
 }

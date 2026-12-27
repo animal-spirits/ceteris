@@ -7034,3 +7034,21 @@ rows = "1174"
 topic = "[A bank does not renew P289 = 1.5% of its loans a year for each point that its capital ratio is below its own of 2000 (#575)](../rfcs/0656-banks-lose-when-their-government-defaults.md)"
 sections = "9.11, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1175"
+topic = "[Life expectancy moves in three parts: the longest-lived country goes on, half of what income does not explain of the others' distance to it closes in P292 = 32.8 years, and income counts with an elasticity of P291 = 0.051; no response to health spending until the pack has it (#1783)](../rfcs/0657-lives-grow-longer.md)"
+sections = "6.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1176"
+topic = "[The Brass levels of the longest-lived country fall by the same amount each year, set so that its life expectancy gains P290 = 0.2325 years a year at first (#1783)](../rfcs/0657-lives-grow-longer.md)"
+sections = "6.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1177"
+topic = "[Income is per person at the purchasing power of 2000, over that of the high-income countries, averaged over P293 = 5 years (#1783)](../rfcs/0657-lives-grow-longer.md)"
+sections = "6.2, 17.1"
+status = "accepted"

@@ -445,6 +445,7 @@ fn start(t: &PackTables, c: usize, cells: &[u64]) -> (Demography, Cohorts, Vec<u
             eps_income: 0.0,
             drivers: Drivers::default(),
         }),
+        health: None,
     };
     let country = vec![c; np];
     let cohorts = Cohorts::from_bands(cells, &country, &life.start);
@@ -1267,6 +1268,7 @@ fn variant_year(
         mortality: demography.mortality.clone(),
         fertility: demography.fertility.clone(),
         education: demography.education.clone(),
+        health: None,
     };
     let mut died = vec![0.0; CELLS];
     let mut mean = n.iter().map(|x| x / 24.0).collect::<Vec<_>>();
