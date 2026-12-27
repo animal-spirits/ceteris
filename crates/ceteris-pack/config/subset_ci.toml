@@ -64,6 +64,7 @@ edu_tertiary = "mean"
 price_level = "mean"
 price_level_basis = "first"
 g_a = "mean"
+investment_elasticity = "mean"
 f_gap = "mean"
 __country = "key"
 

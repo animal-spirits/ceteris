@@ -5,6 +5,7 @@ pub mod cohorts;
 pub mod currencies;
 pub mod downscale;
 pub mod drift;
+pub mod elasticities;
 pub mod factors;
 pub mod fertility;
 pub mod fiscal;

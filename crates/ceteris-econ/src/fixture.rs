@@ -362,6 +362,7 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
         owners: Rows::new(n_countries),
         drift_a: Vec::new(),
         drift_f: Vec::new(),
+        investment_elasticity: Vec::new(),
     };
 
     let mut pops = PopData::default();

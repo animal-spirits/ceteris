@@ -203,6 +203,9 @@ pub struct Countries {
     /// The pack's `f_gap`, the capital drift that RFC 0596 dropped. No system reads it: it is
     /// digested alone, so that calibrations made before still load.
     pub drift_f: Vec<f64>,
+    /// How strongly investment follows the growth of an industry, eta_c (ADR 0695): Wurgler (2000), Table 2, his mean outside his
+    /// sample. Empty where the inputs have none, and every country has the mean.
+    pub investment_elasticity: Vec<f64>,
 }
 
 /// Years of the observed transfer path, 2000 to 2024 (ADR 0100), from [`TRANSFER_FIRST_YEAR`].
@@ -874,6 +877,7 @@ impl EconInputs {
                     || (c.transfer_path.len() == nc && c.transfer_path.width() == TRANSFER_YEARS))
                 && (c.foreign.is_empty() || (c.foreign.len() == nc && c.foreign.width() == n))
                 && c.owners.len() == c.foreign.len()
+                && [0, nc].contains(&c.investment_elasticity.len())
                 && (c.owners.is_empty() || c.owners.width() == nc)
                 && (c.phi.is_empty() || (c.phi.len() == nc && c.phi.width() == n * n)),
             "country columns disagree in length"
@@ -1160,6 +1164,8 @@ impl EconInputs {
             owners,
             drift_a,
             drift_f,
+            // read by section.investment_rule only; the rule it builds is in the world's state
+            investment_elasticity: _,
         } = countries;
         let ProvinceData {
             country,

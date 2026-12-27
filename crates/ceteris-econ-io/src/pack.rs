@@ -559,6 +559,12 @@ impl PackInputs for EconInputs {
             } else {
                 Vec::new()
             },
+            // packs before #1329 have every country at the mean
+            investment_elasticity: if c.column_by_name("investment_elasticity").is_some() {
+                f64s(&c, "investment_elasticity")?
+            } else {
+                Vec::new()
+            },
         };
 
         let t = table("econ_tariffs.arrow")?;

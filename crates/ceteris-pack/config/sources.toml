@@ -1297,6 +1297,24 @@ checked = 2026-11-01
 confidence = "high"
 
 [[source]]
+id = "wurgler-2000"
+name = "Financial markets and the allocation of capital, Table 2"
+provider = "Wurgler, Journal of Financial Economics 58, 187 to 214"
+version = "2000"
+role = "How strongly investment follows the growth of an industry, by country (7.4, ADR 0695)"
+licence = "LicenseRef-Facts"
+licence_url = "https://pages.stern.nyu.edu/jwurgler/papers/capallocation.pdf"
+attribution = "Wurgler, J. (2000). Financial markets and the allocation of capital. Journal of Financial Economics 58, 187-214."
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle"
+reason = "65 published estimates, restated by hand in our own file as facts; nothing else of the paper is copied"
+checked = 2026-12-27
+confidence = "medium"
+notes = "The estimates are typed into config/investment_elasticities.toml (#1329). The paper is under its publisher's copyright and prints no reuse terms for its numbers; reread before an open release."
+
+[[source]]
 id = "wb-gem"
 name = "Global Economic Monitor"
 provider = "World Bank"

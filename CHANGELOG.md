@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: the pack holds how strongly each country's investment follows the growth of an industry (#1329)
+
+- `econ_countries` gains `investment_elasticity`, Wurgler's (2000) estimate for his 65 countries and their mean for the others. `section.investment_rule` scales its reallocation between industries by it (ADR 0695). That part of the rule stays at zero until it is fitted on the full pack (#1328), so no run changes.
+
 ### Added: the pack build reads each central bank's own reserves (RFC 0651, #1894)
 
 - `econ_monetary` gains `reserves`, total reserves of the December before the start over that year's output, and `reserves_source`. A run with `section.monetary` and `section.fx` on starts each bank with those, and with the 9.4% of RFC 0647 where the pack has none. Neither committed pack has the columns, so no run changes until they are cut again.
