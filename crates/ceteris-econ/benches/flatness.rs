@@ -5,7 +5,7 @@
 //! beside it. Release build, default scenario, the calibrated pack (`CETERIS_PACK`, default
 //! `data/packs/2000`) or the fixture. `FLATNESS_YEARS` sets the length (default 100; CI sets
 //! 10 and reads the row counts only), `FLATNESS_SECTIONS` the sections switched on, separated by
-//! commas, and `FLATNESS_THREADS` the threads (default 1). Writes `tests/perf/flatness.md`.
+//! commas (banks and budgets are made up where the pack has none), and `FLATNESS_THREADS` the threads (default 1). Writes `tests/perf/flatness.md`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -15,7 +15,7 @@ use std::time::Instant;
 use ceteris_core::flatness::{self, Decade};
 use ceteris_core::sim::SNAPSHOT_EVERY;
 use ceteris_core::timing;
-use ceteris_econ::fixture::small_world;
+use ceteris_econ::fixture::{made_up_government, small_world, united_states_banks};
 use ceteris_econ::sections::switch;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_econ_io::CalibrationFiles;
@@ -97,7 +97,15 @@ fn main() {
         .num_threads(threads)
         .build_global()
         .expect("thread pool");
-    let (inputs, source) = inputs();
+    let (mut inputs, source) = inputs();
+    // tables that no pack has yet: every country takes the United States' banks and a made-up budget
+    let n = inputs.n_countries();
+    if sections.contains("section.banks") && inputs.banks.is_none() {
+        inputs.banks = Some(Arc::new(vec![Some(united_states_banks()); n]));
+    }
+    if sections.contains("section.fiscal") && inputs.fiscal.is_none() {
+        inputs.fiscal = Some(Arc::new(vec![made_up_government(); n]));
+    }
     let trade = inputs.trade_params();
     // FLATNESS_GOODS=<n>: the synthetic n-goods world (ADR 0235) instead of the pack's goods
     let (inputs, trade) = match std::env::var("FLATNESS_GOODS")
