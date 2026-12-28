@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: stocks refill more slowly under an output target (RFC 0658, #1904)
+
+- With `section.output_target` on (off by default), enterprises plan to close 12.5% of a gap of stock in a quarter, where they closed 35%. Before, the refills started a stock cycle that grew over decades in 9 of 32 members.
+
 ### BEHAVIOUR: banks lose when their government defaults (RFC 0656, #575)
 
 - With `section.fiscal` and `section.banks` on, a government's default takes 41% of its banks' capital in an emerging country and 22% in a rich one, for the bonds of it that they hold. Before, households bore the whole loss and lending did not change. A bank that has lost capital for any reason also renews fewer loans, 1.5% of them a year for each point that it lacks.

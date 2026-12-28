@@ -7052,3 +7052,9 @@ rows = "1177"
 topic = "[Income is per person at the purchasing power of 2000, over that of the high-income countries, averaged over P293 = 5 years (#1783)](../rfcs/0657-lives-grow-longer.md)"
 sections = "6.2, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1178"
+topic = "[P261, the part of a gap of stock that enterprises plan to close in a quarter, is 12.5%, the middle of the 5% to 20% that quarterly studies of aggregates find, no longer 35%; amends ADR 1093 (#1904)](../rfcs/0658-stocks-refill-slowly.md)"
+sections = "7.3, 17.1"
+status = "accepted"
