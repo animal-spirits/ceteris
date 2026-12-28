@@ -34,15 +34,19 @@ impl Payouts {
         }
     }
 
-    /// What enterprise `e`, which has earned `earned` this month after its costs, would pay its owners. The first [`WARM_UP`]
-    /// months it pays all of it and averages what it earns.
-    pub fn pay(&mut self, e: usize, earned: f64) -> f64 {
-        let learning = self.months < WARM_UP;
-        let step = if learning {
+    /// The part of the gap between what an enterprise earns and what its payout follows that this month closes.
+    pub fn step(&self) -> f64 {
+        if self.months < WARM_UP {
             1.0 / f64::from(self.months + 1)
         } else {
             1.0 - libm::pow(1.0 - SPEED, 1.0 / 12.0)
-        };
+        }
+    }
+
+    /// What enterprise `e`, which has earned `earned` this month after its costs, would pay its owners. The first [`WARM_UP`]
+    /// months it pays all of it and averages what it earns. `step` is the month's ([`Payouts::step`]).
+    pub fn pay(&mut self, e: usize, earned: f64, step: f64) -> f64 {
+        let learning = self.months < WARM_UP;
         self.usual[e] += step * (earned - self.usual[e]);
         if learning {
             earned.max(0.0)
@@ -87,7 +91,7 @@ mod tests {
         let mut p = Payouts::new(1);
         (0..months)
             .map(|t| {
-                let paid = p.pay(0, earned(t));
+                let paid = p.pay(0, earned(t), p.step());
                 p.months += 1;
                 paid
             })

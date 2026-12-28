@@ -14,10 +14,9 @@ pub fn housing(w: &mut EconWorld) {
     let n = inp.n_provinces();
     let own: Vec<u32> = (0..n as u32).collect();
     let income = output_and_potential_by(w, &own, n).0;
-    let mut persons = vec![0.0; n];
-    for (k, &i) in inp.pops.province.iter().enumerate() {
-        persons[i as usize] += w.people.population[k];
-    }
+    let persons: Vec<f64> = (0..n)
+        .map(|i| (w.layout.pops(i)).fold(0.0, |sum, k| sum + w.people.population[k]))
+        .collect();
     let rate: Vec<f64> = (0..n).map(|i| rate[inp.country_of(i)]).collect();
     let limit: Vec<f64> = match &w.banks {
         Some(b) => (0..n)
