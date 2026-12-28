@@ -161,7 +161,11 @@ pub fn schedule() -> Schedule<EconWorld> {
             })
         }),
         def(229, "settlement", |w, _| settlement(w)),
-        def(230, "monetary", monetary),
+        def(230, "monetary", |w, ctx| {
+            let read = w.monetary.is_some() || w.fiscal.is_some() || w.capital.is_some();
+            w.scratch.made = read.then(|| policy::made_by_enterprise(w));
+            monetary(w, ctx)
+        }),
         def(238, "risk_appetite", risk_appetite),
         def(231, "fx", |w, _| crate::fx::step(w)),
         def(232, "fiscal", fiscal),
@@ -175,7 +179,8 @@ pub fn schedule() -> Schedule<EconWorld> {
         }),
         def(236, "housing", |w, ctx| {
             limit_lending(w, ctx);
-            housing(w)
+            housing(w);
+            w.scratch.made = None;
         }),
         at(243, "investment_order", Cadence::Quarterly, |w, _| {
             investment_order(w)

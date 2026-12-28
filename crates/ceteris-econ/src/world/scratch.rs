@@ -111,6 +111,9 @@ pub struct Scratch<T: Real = f64> {
     pub edge_tot: Vec<i64>,
     /// The price refresh of E3 when [`EconWorld::start_refresh`] began it early.
     pub refresh: Refresh<T>,
+    /// What each enterprise makes now and at its natural-rate employment, from system 230 to 236
+    /// (`systems::output_and_potential`).
+    pub made: Option<Vec<[f64; 2]>>,
     /// Per traded good, its ledger column while T1 and T2b move its goods.
     pub stock: Vec<GoodColumn>,
     /// Expected months in transit of each traded good to each destination, the arrival
@@ -192,6 +195,7 @@ impl Scratch {
             energy_drawn: Vec::new(),
             energy_drawn_ends: Vec::new(),
             energy_bought: Vec::new(),
+            made: None,
             energy_bought_ends: Vec::new(),
             chain_iterations: vec![0; np],
             chain_stalled: vec![false; np],
@@ -265,6 +269,7 @@ impl Scratch<f64> {
             energy_drawn: self.energy_drawn.clone(),
             energy_drawn_ends: self.energy_drawn_ends.clone(),
             energy_bought: self.energy_bought.clone(),
+            made: self.made.clone(),
             energy_bought_ends: self.energy_bought_ends.clone(),
             chain_iterations: self.chain_iterations.clone(),
             chain_stalled: self.chain_stalled.clone(),

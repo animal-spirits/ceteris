@@ -50,9 +50,35 @@ pub(super) fn output_and_potential_by(
     group: &[u32],
     n: usize,
 ) -> (Vec<f64>, Vec<f64>) {
+    let computed;
+    let made = match &w.scratch.made {
+        Some(made) => {
+            debug_assert!(
+                *made == made_by_enterprise(w),
+                "output moved since it was read"
+            );
+            made
+        }
+        None => {
+            computed = made_by_enterprise(w);
+            &computed
+        }
+    };
+    let (mut output, mut potential) = (vec![0.0; n], vec![0.0; n]);
+    for ([y, natural], &i) in made.iter().zip(&w.inputs.enterprises.province) {
+        let c = group[i as usize] as usize;
+        output[c] += y;
+        potential[c] += natural;
+    }
+    (output, potential)
+}
+
+/// Each enterprise's real value added at this tick's employment and at its natural-rate employment
+/// ([`output_and_potential`]). The systems from [`monetary`] to housing read the same, which `Scratch::made` keeps for them.
+pub(super) fn made_by_enterprise(w: &EconWorld) -> Vec<[f64; 2]> {
     let inp = &*w.inputs;
     let r = rho(w.seeds.param::<f64>("econ.sigma_fl", w.params.sigma_fl));
-    let made: Vec<[f64; 2]> = (w.employment.par_iter().enumerate())
+    (w.employment.par_iter().enumerate())
         .map(|(e, &l)| {
             let i = inp.enterprises.province[e] as usize;
             let (a, l0) = tech_at_work(w, e);
@@ -66,14 +92,7 @@ pub(super) fn output_and_potential_by(
             };
             [at(l), natural]
         })
-        .collect();
-    let (mut output, mut potential) = (vec![0.0; n], vec![0.0; n]);
-    for ([y, natural], &i) in made.iter().zip(&inp.enterprises.province) {
-        let c = group[i as usize] as usize;
-        output[c] += y;
-        potential[c] += natural;
-    }
-    (output, potential)
+        .collect()
 }
 
 /// What monetary policy observes, per country: the aggregates of its currency area, so a shared
