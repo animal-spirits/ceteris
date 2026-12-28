@@ -21,6 +21,9 @@ use rayon::prelude::*;
 /// Ticks averaged by the export.
 pub const WINDOW: usize = 12;
 
+/// Domestic legs whose tonnes one task sums.
+const LEGS: usize = 1 << 12;
+
 /// The flows of one traded good in one tick.
 #[derive(Clone, Debug)]
 pub struct GoodFlows {
@@ -119,7 +122,7 @@ pub struct MeanFlows {
     pub absorption: Vec<f64>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct FlowWindow {
     n_countries: usize,
     n_provinces: usize,
@@ -236,12 +239,18 @@ impl FlowWindow {
             let offsets = &kernel.good(first).domestic.offsets;
             domestic_t.clear();
             domestic_t.resize(legs.domestic.legs as usize, 0.0);
-            domestic_t.par_iter_mut().enumerate().for_each(|(j, t)| {
-                let o = offsets.partition_point(|&at| at as usize <= j) - 1;
-                for &g in &goods {
-                    let value = sourced[g].domestic_value[j].value();
-                    if value != 0.0 {
-                        *t += value / price[g][o].value() * weight[g];
+            (domestic_t.par_chunks_mut(LEGS).enumerate()).for_each(|(k, chunk)| {
+                let lo = k * LEGS;
+                let mut o = offsets.partition_point(|&at| at as usize <= lo) - 1;
+                for (j, t) in (lo..).zip(chunk) {
+                    while offsets[o + 1] as usize <= j {
+                        o += 1;
+                    }
+                    for &g in &goods {
+                        let value = sourced[g].domestic_value[j].value();
+                        if value != 0.0 {
+                            *t += value / price[g][o].value() * weight[g];
+                        }
                     }
                 }
             });

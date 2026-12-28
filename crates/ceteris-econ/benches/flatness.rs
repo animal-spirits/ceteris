@@ -15,6 +15,7 @@ use std::time::Instant;
 use ceteris_core::flatness::{self, Decade};
 use ceteris_core::sim::SNAPSHOT_EVERY;
 use ceteris_core::timing;
+use ceteris_econ::fiscal_start::made_up;
 use ceteris_econ::fixture::{made_up_government, small_world, united_states_banks};
 use ceteris_econ::sections::switch;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
@@ -104,7 +105,13 @@ fn main() {
         inputs.banks = Some(Arc::new(vec![Some(united_states_banks()); n]));
     }
     if sections.contains("section.fiscal") && inputs.fiscal.is_none() {
-        inputs.fiscal = Some(Arc::new(vec![made_up_government(); n]));
+        let w = EconWorld::new(
+            Arc::new(inputs.clone()),
+            EconParams::default(),
+            inputs.trade_params(),
+        );
+        let budgets = made_up(&w, &made_up_government(), 0.5).expect("the first tick runs");
+        inputs.fiscal = Some(Arc::new(budgets));
     }
     let trade = inputs.trade_params();
     // FLATNESS_GOODS=<n>: the synthetic n-goods world (ADR 0235) instead of the pack's goods

@@ -181,28 +181,31 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
     // a bill for each skill of a province, one without skill segments
     let segments = w.segments.as_ref();
     let ns = segments.map_or(1, |s| s.n_skills());
-    let payroll = |k: usize| {
-        let skill = segments.map_or(0, |s| s.skill_of(inp.pops.edu[k]));
-        inp.pops.province[k] as usize * ns + skill
-    };
+    let skill = |k: usize| segments.map_or(0, |s| s.skill_of(inp.pops.edu[k]));
+    let payroll = |k: usize| inp.pops.province[k] as usize * ns + skill(k);
     let mut province_bill = vec![0.0; inp.n_provinces() * ns];
-    for (e, &p) in inp.enterprises.province.iter().enumerate() {
-        let (p, wage) = (p as usize, w.wage[p as usize] * hours[p as usize]);
-        for skill in 0..ns {
-            province_bill[p * ns + skill] += match segments {
-                None => wage * w.employment[e],
-                Some(s) => s.pay(inp, e, skill, wage),
-            };
+    (province_bill.par_chunks_mut(ns).enumerate()).for_each(|(p, bill)| {
+        let wage = w.wage[p] * hours[p];
+        for e in lay.enterprises(p) {
+            for (skill, bill) in bill.iter_mut().enumerate() {
+                *bill += match segments {
+                    None => wage * w.employment[e],
+                    Some(s) => s.pay(inp, e, skill, wage),
+                };
+            }
         }
-    }
+    });
     let effective: Vec<f64> = (0..n_pops)
         .map(|k| w.params.edu_eff[usize::from(inp.pops.edu[k])] * w.employed[k])
         .collect();
     let mut province_effective = vec![0.0; inp.n_provinces() * ns];
-    for (k, &x) in effective.iter().enumerate() {
-        province_effective[payroll(k)] += x;
-    }
+    (province_effective.par_chunks_mut(ns).enumerate()).for_each(|(p, sum)| {
+        for k in lay.pops(p) {
+            sum[skill(k)] += effective[k];
+        }
+    });
     let wage_income: Vec<i64> = (0..n_pops)
+        .into_par_iter()
         .map(|k| {
             let i = payroll(k);
             if province_effective[i] > 0.0 {
@@ -215,7 +218,7 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
     let spending: Vec<i64> = w
         .scratch
         .pop_spend
-        .chunks(ng)
+        .par_chunks(ng)
         .map(|x| to_minor(x.iter().sum::<f64>()))
         .collect();
     let base = |amounts: &[i64], pops: &[u32]| -> i128 {
@@ -223,7 +226,7 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
     };
     let bases: Vec<[Option<i128>; N_REVENUE]> = lay
         .country_pops
-        .iter()
+        .par_iter()
         .map(|pops| {
             if pops.is_empty() {
                 return [Some(0); N_REVENUE];
@@ -330,37 +333,49 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
     let education: Vec<i128> = budgets.iter().map(|b| b.education).collect();
 
     let acc = &lay.accounts;
-    let (mut weights, mut parts) = (Vec::new(), Vec::new());
+    // per country, what each of its pops pays of the four taxes, and gets of the transfers and the interest
+    let shares: Vec<[Vec<i64>; 6]> = (budgets.par_iter())
+        .zip(&lay.country_pops)
+        .map(|(b, pops)| {
+            let taxes = [
+                (b.revenue[PERSONAL_INCOME], &wage_income),
+                (b.revenue[PAYROLL], &wage_income),
+                (b.revenue[VAT], &spending),
+                (b.revenue[EXCISES], &spending),
+            ];
+            let [income, payroll, vat, excises] = taxes.map(|(tax, amounts)| {
+                let weights: Vec<i64> = pops.iter().map(|&k| amounts[k as usize]).collect();
+                let mut parts = Vec::with_capacity(pops.len());
+                largest_remainder(tax, &weights, &mut parts);
+                parts
+            });
+            let population = pops.iter().map(|&k| w.people.population[k as usize]);
+            let wealth = pops.iter().map(|&k| {
+                let k = k as usize;
+                if inp.pops.dividend.is_empty() {
+                    inp.pops.population[k]
+                } else {
+                    inp.pops.dividend[k]
+                }
+            });
+            let (mut transfers, mut interest) = (Vec::new(), Vec::new());
+            split(b.transfers(), population, &mut transfers);
+            split(b.interest.abs(), wealth, &mut interest);
+            [income, payroll, vat, excises, transfers, interest]
+        })
+        .collect();
     for (c, (b, pops)) in budgets.iter().zip(&lay.country_pops).enumerate() {
         let gov = acc.government[c];
-        for (tax, amounts) in [
-            (b.revenue[PERSONAL_INCOME], &wage_income),
-            (b.revenue[PAYROLL], &wage_income),
-            (b.revenue[VAT], &spending),
-            (b.revenue[EXCISES], &spending),
-        ] {
-            weights.clear();
-            weights.extend(pops.iter().map(|&k| amounts[k as usize]));
-            largest_remainder(tax, &weights, &mut parts);
-            for (&k, &part) in pops.iter().zip(&parts) {
+        let [taxes @ .., transfers, interest] = &shares[c];
+        for parts in taxes {
+            for (&k, &part) in pops.iter().zip(parts) {
                 pay(&mut w.ledger, TAX, acc.pop[k as usize], gov, part);
             }
         }
-        let population = pops.iter().map(|&k| w.people.population[k as usize]);
-        let wealth = pops.iter().map(|&k| {
-            let k = k as usize;
-            if inp.pops.dividend.is_empty() {
-                inp.pops.population[k]
-            } else {
-                inp.pops.dividend[k]
-            }
-        });
-        split(b.transfers(), population, &mut parts);
-        for (&k, &part) in pops.iter().zip(&parts) {
+        for (&k, &part) in pops.iter().zip(transfers) {
             pay(&mut w.ledger, GOV_TRANSFER, gov, acc.pop[k as usize], part);
         }
-        split(b.interest.abs(), wealth, &mut parts);
-        for (&k, &part) in pops.iter().zip(&parts) {
+        for (&k, &part) in pops.iter().zip(interest) {
             let pop = acc.pop[k as usize];
             if b.interest >= 0 {
                 pay(&mut w.ledger, GOV_INTEREST, gov, pop, part);
@@ -406,8 +421,12 @@ pub(super) fn save_for_debt(w: &mut EconWorld) {
 
 /// What each account of `government` paid for goods this tick.
 fn paid_for_goods(ledger: &Ledger, government: &[AccountId]) -> Vec<i128> {
+    let parts: Vec<&[Entry]> = ledger.journal().parts(1 << 14).collect();
+    let bought: Vec<Vec<&Entry>> = (parts.par_iter())
+        .map(|x| x.iter().filter(|x| x.flow == FINAL_DEMAND).collect())
+        .collect();
     let mut paid = vec![0; government.len()];
-    for x in ledger.journal().iter().filter(|x| x.flow == FINAL_DEMAND) {
+    for x in bought.into_iter().flatten() {
         if let Some(c) = government.iter().position(|a| *a == x.from) {
             paid[c] += i128::from(x.amount);
         }
@@ -460,18 +479,19 @@ pub fn investment(w: &mut EconWorld) {
     let ng = w.inputs.n_goods();
     let (ledger, acc) = (&mut w.ledger, &w.layout.accounts);
     let (work, drawn) = c.invest(ng, |e, g| ledger.goods(acc.enterprise[e], g));
-    for (e, g, units) in drawn {
-        ledger.destroy(acc.enterprise[e], g, units);
-    }
+    ledger.destroy_blocks(&drawn, |e| acc.enterprise[e]);
+    // the prices of the month's observation serve the banks too
+    let mut price = None;
     if let Some(obs) = obs {
         let capital: Vec<f64> = c.pipelines.iter().map(|p| p.capital()).collect();
         let rule = c.rule.as_mut().expect("checked");
         rule.step(&obs, &work, &capital);
+        price = Some(obs.unit_price);
     }
     if w.banks.is_none() {
         return;
     }
-    let price = capital_prices(w);
+    let price = price.unwrap_or_else(|| capital_prices(w));
     let c = w.capital.as_ref().expect("checked");
     let (mut worth, mut spent) = (vec![0.0; w.profit.len()], vec![0.0; w.profit.len()]);
     for (j, (p, x)) in c.pipelines.iter().zip(&work).enumerate() {
@@ -567,12 +587,21 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
 /// Each country's price of what its enterprises make over the data state's, each by its value added there; 1 where it has none.
 fn output_prices(w: &EconWorld) -> Vec<f64> {
     let inp = &*w.inputs;
+    let now: Vec<f64> = (inp.enterprises.va0.par_iter().enumerate())
+        .map(|(e, &va0)| {
+            let i = inp.enterprises.province[e] as usize;
+            let price = w.markets.price[i * inp.n_goods() + usize::from(inp.enterprises.good[e])];
+            va0 * price / inp.base_output_price(e)
+        })
+        .collect();
     let mut sums = vec![[0.0; 2]; inp.n_countries()];
-    for (e, &va0) in inp.enterprises.va0.iter().enumerate() {
-        let i = inp.enterprises.province[e] as usize;
-        let price = w.markets.price[i * inp.n_goods() + usize::from(inp.enterprises.good[e])];
-        let [now, then] = &mut sums[inp.country_of(i)];
-        *now += va0 * price / inp.base_output_price(e);
+    for ((x, va0), &i) in now
+        .iter()
+        .zip(&inp.enterprises.va0)
+        .zip(&inp.enterprises.province)
+    {
+        let [now, then] = &mut sums[inp.country_of(i as usize)];
+        *now += x;
         *then += va0;
     }
     (sums.iter())

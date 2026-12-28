@@ -15,6 +15,7 @@
 
 use std::collections::VecDeque;
 
+use ceteris_core::ledger::Draw;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 use rayon::prelude::*;
 
@@ -425,14 +426,14 @@ impl Capital {
     /// demand from its enterprise's stocks `held(e, g)`, at most what the enterprise holds, and
     /// moves its work on by `fill` ([`fill`]), one class after another. Returns the
     /// capital-equivalent work paid per pipeline, and what each enterprise draws of each good, in
-    /// the order of the pipelines, which the caller takes from the stocks.
+    /// blocks in the order of the pipelines, which the caller takes from the stocks.
     pub fn invest(
         &mut self,
         goods: usize,
         held: impl Fn(usize, usize) -> f64 + Sync,
-    ) -> (Vec<f64>, Vec<(usize, usize, f64)>) {
+    ) -> (Vec<f64>, Vec<Vec<Draw>>) {
         let (classes, order, mix) = (self.classes, &self.order, &self.mix);
-        let blocks: Vec<_> = (self.pipelines.par_chunks_mut(classes * BLOCK).enumerate())
+        let blocks: (Vec<_>, _) = (self.pipelines.par_chunks_mut(classes * BLOCK).enumerate())
             .map(|(b, pipelines)| {
                 let (mut need, mut left) = (vec![0.0; goods], vec![0.0; goods]);
                 let (mut paid, mut drawn) = (Vec::with_capacity(pipelines.len()), Vec::new());
@@ -465,13 +466,8 @@ impl Capital {
                 }
                 (paid, drawn)
             })
-            .collect();
-        let (mut paid, mut drawn) = (Vec::with_capacity(self.pipelines.len()), Vec::new());
-        for (p, d) in blocks {
-            paid.extend(p);
-            drawn.extend(d);
-        }
-        (paid, drawn)
+            .unzip();
+        (blocks.0.concat(), blocks.1)
     }
 
     pub fn encode(&self, e: &mut Encoder) {
@@ -646,7 +642,7 @@ mod tests {
         for t in 0..60 {
             let mut drawn = [[0.0; 2]; 2];
             let (paid, taken) = c.invest(2, |e, g| stock[e][g]);
-            taken.iter().for_each(|&(e, g, q)| drawn[e][g] += q);
+            (taken.iter().flatten()).for_each(|&(e, g, q)| drawn[e][g] += q);
             for e in 0..2 {
                 let value: f64 = (0..2).map(|g| drawn[e][g] * price[g]).sum();
                 assert!(

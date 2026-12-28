@@ -1,17 +1,17 @@
 # P5b gate report (specs/p5/PLAN.md)
 
-**Open.** Measured so far, all on the CI pack or the small test world, on a 4-core Linux host.
+**Open: the budgets are left.** Measured on the CI pack or the small test world on a 4-core Linux host, unless the row says otherwise.
 
 | Item | Asked | Measured | Commit | Met |
 |---|---|---|---|---|
 | 3 | Households answer as in the reference of unequal households (ADRs 0025, 1128, 1129, 1134 to 1136) | After a payment to all, with clearing prices and foresight, the extra income added up over 1, 2, 3 and 5 years is 1.53, 2.66, 3.79 and 6.07 of the payment, 2 to 7% above what the model's own households give by their rule alone: met. Of a lasting rise the rule spends 54 to 70% in the year it starts, the survey 64%: met. The reference households give at least 1.97, 3.06, 3.94 and 5.36. After a rate rise, 32 members with banks and with households that buy less while money is dear (RFC 0653): output and household purchases are lower on average over months 6 to 24, by 0.15% and 0.18%, prices are 0.19% lower over months 24 to 48, and purchases are lowest in month 3, within a year of the reference's third quarter: met. All 32 members have the fall of purchases | RFCs 0643 and 0653 | yes |
 | 4 | Spreads answer debt and stress | A new public loan costs 0.45, 0.26 or 0.03 points more a year for each 10% of GDP that a poorer country, a rich one that shares its bank and a rich one with its own owes, and the first two also pay what lenders ask of all in bad times (`spreads_respond_to_debt_and_stress`). Members 0 to 3 for fifty years with a made-up budget: poorer countries default 1.9% of the time a year, 2.2% in the data, and lending is 4.6% lower a year later (RFCs 0654 to 0656) | RFC 0656 | yes |
-| ADR 0774 | A rise of the policy rate lowers real private credit over months 12 to 36, 32 members, beside the P5a criteria | -0.21%, and every other criterion holds with banks on (RFCs 0642, 0643, 0653) | RFC 0653 | yes |
+| ADR 0774 | A rise of the policy rate lowers real private credit over months 12 to 36, 32 members, beside the P5a criteria | CI pack: -0.21%, and every other criterion holds with banks on (RFCs 0642, 0643, 0653). Full pack, 32 of 32 members, months 6 to 24 unless said: credit -0.23% over months 12 to 36, output lower by 0.15% on average and lowest in month 22, household purchases lower by 0.18% and lower in all 32, prices 0.17% lower over months 24 to 48, the currency 1.7% dearer in the month of the rise | CI RFC 0653, full 05d3dcd2 | yes |
 | ADR 0080 | Every coupling in the tick has a test (`specs/COUPLINGS.md`) | `cargo run -p ceteris-rows -- check` (#1878) | #1878 | yes |
 | ADR 1081 | How often crises start, reported, no limit before P9 | far too seldom, below | 30766d70 | reported |
-| 19.2 | The tick within its budgets with the P5b sections on | not measured | | |
+| 19.2 | The tick within its budgets with the P5b sections on | not measured: on the full pack the made-up budget asked one country for a tax that no rate collects (#1941) | 05d3dcd2 | |
 
-Still to come: the full pack, and the budgets, both on the Mac.
+Still to come: the budgets, on the owner's machine.
 
 ## Crises (26 December 2026)
 

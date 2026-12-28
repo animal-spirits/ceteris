@@ -66,6 +66,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     let foreign = &inp.countries.foreign;
     // what the pools lack of each country's profits because enterprises invest it
     let mut invested: Vec<i128> = vec![0; inp.n_countries()];
+    let payout_step = w.payouts.as_ref().map_or(0.0, |p| p.step());
     for i in 0..inp.n_provinces() {
         let c = inp.country_of(i);
         let pool = acc.dividend[c];
@@ -97,7 +98,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                     "slow payouts carry no tangents (lift rejects them)"
                 );
                 let owed = (w.banks.as_ref()).map_or(0, |b| b.repayable(c, e));
-                let left = paid - to_minor(p.pay(e, to_numeraire(cash))).min(paid);
+                let left = paid - to_minor(p.pay(e, to_numeraire(cash), payout_step)).min(paid);
                 p.kept[e] = left.min(owed);
                 paid -= p.kept[e];
             }
@@ -273,8 +274,9 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
 /// The enterprises whose investment the surplus of the base did not cover, with what their owners pay them for `work`, minor
 /// units ([`crate::investment::Capital::external`], RFC 0650).
 fn external_work<T: Real>(w: &EconWorld<T>, work: &[f64]) -> Vec<(usize, i64)> {
-    let part = |e| w.capital.as_ref().map_or(0.0, |c| c.external(e));
-    (work.iter().enumerate())
+    let capital = w.capital.as_ref();
+    let part = |e| capital.map_or(0.0, |c| c.external(e));
+    (work.par_iter().enumerate())
         .map(|(e, &cost)| (e, to_minor(part(e) * cost)))
         .filter(|&(_, due)| due > 0)
         .collect()
@@ -754,11 +756,11 @@ pub(crate) fn largest_remainder(total: i128, weights: &[i64], out: &mut Vec<i64>
         remainders.push((r, j));
     }
     let left = total - out.iter().map(|&p| i128::from(p)).sum::<i128>();
-    remainders.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    for &(_, j) in remainders
-        .iter()
-        .take(usize::try_from(left).expect("nonnegative"))
-    {
+    let left = usize::try_from(left).expect("nonnegative");
+    if (1..remainders.len()).contains(&left) {
+        remainders.select_nth_unstable_by(left - 1, |a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    }
+    for &(_, j) in remainders.iter().take(left) {
         out[j] += 1;
     }
 }

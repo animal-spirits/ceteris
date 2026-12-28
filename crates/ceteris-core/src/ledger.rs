@@ -230,6 +230,9 @@ impl<const N: usize> Drop for Collection<'_, N> {
     }
 }
 
+/// A quantity that a holder uses up of a good: (holder, good, quantity).
+pub type Draw = (usize, usize, f64);
+
 /// Entries per parallel chunk of [`Ledger::post`].
 const POST_CHUNK: usize = 1 << 17;
 
@@ -667,6 +670,36 @@ impl Ledger {
         self.destroyed[good] += qty;
     }
 
+    /// [`Ledger::destroy`] of every [`Draw`] of `blocks` in turn, `account` giving each holder's account. The
+    /// blocks run in parallel, so each must hold a run of accounts of its own, after the runs of those before it.
+    pub fn destroy_blocks(
+        &mut self,
+        blocks: &[Vec<Draw>],
+        account: impl Fn(usize) -> AccountId + Sync,
+    ) {
+        let ng = self.n_goods;
+        let at = |holder: usize| account(holder).0 as usize * ng;
+        let (mut rest, mut from) = (&mut self.goods[..], 0);
+        let mut runs = Vec::with_capacity(blocks.len());
+        for block in blocks {
+            let (Some(first), Some(last)) = (block.first(), block.last()) else {
+                continue;
+            };
+            let (lo, hi) = (at(first.0), at(last.0) + ng);
+            let (run, tail) = rest[lo - from..].split_at_mut(hi - lo);
+            runs.push((block, lo, run));
+            (rest, from) = (tail, hi);
+        }
+        runs.into_par_iter().for_each(|(block, lo, run)| {
+            for &(holder, good, qty) in block {
+                run[at(holder) + good - lo] -= qty;
+            }
+        });
+        for &(_, good, qty) in blocks.iter().flatten() {
+            self.destroyed[good] += qty;
+        }
+    }
+
     /// Splits the ledger into one [`ProvinceLedger`] per entry of `ranges`, each holding three
     /// runs of accounts (RFC 0317 D3): mutable money, goods and tally slices, and a journal
     /// block of its own. The runs of all provinces must be disjoint; they may come in any
@@ -1013,6 +1046,29 @@ mod tests {
             |n| crate::snapshot::decode_canonical_with(&bytes, |d| Ledger::decode_with_goods(d, n));
         assert_eq!(restore(limit + 1).unwrap().1, larger);
         assert!(restore(limit).is_err());
+    }
+
+    #[test]
+    fn blocks_destroy_what_one_draw_after_another_does() {
+        let mut one = Ledger::new(2);
+        let ids: Vec<AccountId> = (0..7).map(|_| one.open()).collect();
+        for (i, &a) in ids.iter().enumerate() {
+            one.create(a, 0, 1.0 + i as f64 / 3.0);
+            one.create(a, 1, 0.7);
+        }
+        // holders 0 to 2 are accounts 1, 3 and 5
+        let account = |holder: usize| ids[2 * holder + 1];
+        let blocks = [
+            vec![(0, 0, 0.1), (0, 1, 0.2), (1, 0, 0.3), (1, 0, 0.7)],
+            vec![],
+            vec![(2, 1, 0.6)],
+        ];
+        let mut all = one.clone();
+        for &(holder, good, qty) in blocks.iter().flatten() {
+            one.destroy(account(holder), good, qty);
+        }
+        all.destroy_blocks(&blocks, account);
+        assert_eq!(one, all);
     }
 
     #[test]
