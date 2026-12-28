@@ -308,6 +308,7 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P315 | The most that people cut what they pass on (13.3, ADR 1203) | Population | 0.77; 0.67 to 0.85 | Brauner et al. (2021), 41 countries | Literature | literature | 0 | 1.0 |
 | P316 | The world's income per head in 2000 over that of 2020 (13.3, ADR 1203) | Population | 0.68 | Bolt and van Zanden (2024) | Data | data | 0 | 1.0 |
 | P318 | Part of a country's distance below P304 that is left after five years (6.2, ADR 1212) | Population | 0.89; 0.89 to 0.906 | Raftery, Alkema and Gerland (2014): 21 countries whose rate had turned up, 54 periods; Alkema et al. (2011) on 52 | Literature | literature | 0 | 1.0 |
+| P319 | Persons a country needs for its lives to be the record (6.2, ADR 1214) | Population | 100,000; up to 100 million the same country is picked, Japan | Oeppen and Vaupel (2002) name Japan as the nation that lives longest | Structural | literature | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 
