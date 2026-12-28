@@ -59,6 +59,9 @@
 //! `section.lending_limits` has governments limit mortgages by themselves ([`crate::lending_limits`], RFC 0660), over
 //! `section.banks` and `section.housing`.
 //!
+//! `section.state_cells` gives the state its part of the profits of oil, gas and power ([`crate::state_cells`], RFC 0677), from the
+//! pack's `econ_state_share`. It goes on before `section.fiscal` or `section.energy_policy`, whose government gets them.
+//!
 //! `section.risk_appetite` switches on the premium that lenders everywhere ask ([`crate::risk`], RFC 0620) over
 //! `section.investment_rule`.
 //!
@@ -226,6 +229,13 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         "energy_policy" => {
             if on && w.energy.is_none() {
                 w.scratch.notes = crate::fiscal_start::open(w, target, true)?;
+            }
+            Ok(())
+        }
+        // the fiscal system that goes on after it takes its profits
+        "state_cells" => {
+            if on && w.state_cells.is_none() {
+                w.state_cells = Some(crate::state_cells::open(w.inputs(), target)?);
             }
             Ok(())
         }

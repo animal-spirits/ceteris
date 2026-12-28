@@ -345,7 +345,14 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
         &mut w.ledger,
         &lay.accounts.government,
     );
-    let mut budgets = government.step(&bases, &debt, &gap, &left_out, &fund);
+    let mut budgets = government.step(
+        &bases,
+        &w.scratch.fiscal.dividends,
+        &debt,
+        &gap,
+        &left_out,
+        &fund,
+    );
     for (b, lost) in budgets.iter_mut().zip(forgiven) {
         b.forgiven = lost;
     }

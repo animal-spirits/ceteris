@@ -90,6 +90,7 @@ latest year from 1995 to 1999, never a later one (ADRs 0812, 0892).
 | `econ_fiscal.arrow` | country | `debt` (general government gross debt at the end of 1999 over 2000 GDP), `primary_balance` (2000), `other_revenue` (2000 revenue outside the eight instruments), `interest_rate` (annual: gross interest over the end-1999 debt, else net interest floored at 0, else the donor's, also where that debt is zero or missing (ADR 0894); gross interest is COFOG 01.7 before WDI's, ADR 0985), `debt_missing`, `primary_balance_imputed`, `other_revenue_imputed`, `interest_net`, `interest_imputed`, `fiscal_year_single` |
 | `econ_spending.arrow` | country, category 0..7 | `spending` (2000 primary spending, over GDP; categories sum to total revenue less the primary balance), `year`, `cofog`, `spending_imputed` |
 | `econ_banks.arrow` | country, archetype 0..4 (9.11's order) | `loans` (to enterprises at the end of 1999, over 2000 GDP), `capital` (total capital over risk-weighted assets), `loan_rate`, `funding_rate`, `cost_rate` (running costs less fees, over loans), annual, 2000; all zero for a country without national accounts data (ADRs 0369, 1023). No pack has it yet (#575) |
+| `econ_state_share.arrow` | country | `oil_gas`, `power`: the state's part of 2000 value added in oil and gas extraction and in power, 0 to 1 (ADR 1215). No pack has it yet (#949) |
 
 Revenue: Global Revenue Statistics (1100, 2000 and 3000, 5110 (5111, 5112, 5113; ADR 0904), 1200, 5123, 5121; royalties from
 the regional editions' non-tax tables, else general government rent revenue D.45 from Eurostat
@@ -222,7 +223,7 @@ non-fuel excises from pops by spending, corporate tax from the pool at E4; with 
 the rebate account's TARIFF and EXPORT_TAX receipts to the government account under TAX before the rebate pays
 out, and those receipts are the tariff instrument's revenue, taxes on international trade (GFSM 1151 and 1152; ADR 0908); royalties
 `tau x sales` of each enterprise of an extractive good (one that holds a division of ISIC section B, goods 1 and 2 of the ten; ADR 0970) at E4 before its payout, under TAX; state-enterprise
-profits only by the state cells' DIVIDEND; seigniorage zero, and a rate on it or on the trade
+profits only by the state cells' DIVIDEND, on the goods and shares of `econ_state_share` (ADR 1215); seigniorage zero, and a rate on it or on the trade
 taxes refused by `with_fiscal`. Interest is `round((i_g - n_c) x (-G_start))`, `i_g` the rate per tick, `n_c` the growth that the run leaves out (below; negative interest is paid by the pops, ADR 1096) and `G_start` the account's balance when the tick opens; the spending share reads the revenue of E4 and 232 (ADR 0871)
 at each instrument's reference rate, the rate the run started with (ADR 0972). The Policy edits
 `tax_rate.<country>.<instrument>`, `spending.<country>.<category>` and `transfer.<country>` set a
@@ -286,7 +287,7 @@ country. With monetary policy on, each month before interest is charged `r_c += 
 Spending is `S_c = s_c R_c max(1 - (P251 x_c + P252 (d_c - d_c0) + f_c) / (rho_c s_c), 0)`, `s_c` the sum of the shares, `R_c` the month's
 revenue at the reference rates, `rho_c` the instruments' revenue over GDP in 2000, `x_c` the log of the country's output over its
 potential (ADR 0686) and `d_c = D_c rho_c / (12 R_c)` its debt over GDP, `d_c0` that of the first month; every category takes the same
-factor. P251 and P252 are those of high-income countries where GDP a head in 2000 reaches the floor of ADR 0700 (ADR 1085; `world/tests/rfc0617.rs`).
+factor. With `section.state_cells` on, `s_c` and every `spending_share[k]` in it are times `1 + V_c / R_c`, `V_c` the month's DIVIDEND to the government, so that the government spends the same share of both (ADR 1216; `section_switches.rs`, `state_cells_switches_on`). P251 and P252 are those of high-income countries where GDP a head in 2000 reaches the floor of ADR 0700 (ADR 1085; `world/tests/rfc0617.rs`).
 `f_c` starts at 0. Each month a mean of the deficit over GDP, interest at the whole rate included, closes a twelfth of its gap to the
 month's; while that mean is above P285, `f_c` rises by `P286 / 12`, and while it is below 0, `f_c` falls by as much, to 0 at least (ADR 1171;
 `world/tests/rfc0655.rs`).

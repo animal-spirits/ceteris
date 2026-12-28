@@ -334,12 +334,13 @@ impl Government {
     }
 
     /// One tick: set the bases the tick measured (`None` leaves an instrument's base as it is),
-    /// collect, add what E4 collected, spend, pay interest on `debt` (each country's at the
+    /// collect, add what E4 collected, spend, of `dividends`, what state-owned enterprises paid in E4 (empty without them), the same share as of the taxes, pay interest on `debt` (each country's at the
     /// start of the tick, ADR 0871) at its rate less `left_out`, the month's part of [`Government::trend`] that the run did not make itself, spending by its [`BudgetRule`] at each country's output gap `gap`, a log, set next month's purchases aside with what this month's left ([`Government::keep_unspent`]), then update capacity. `fund`: what the IMF lends it this month less what it pays back, and what it then owes it; empty without one. Returns each country's budget for the
     /// ledger, whose deficit the account then carries.
     pub fn step(
         &mut self,
         bases: &[[Option<i128>; N_REVENUE]],
+        dividends: &[i128],
         debt: &[i128],
         gap: &[f64],
         left_out: &[f64],
@@ -371,7 +372,14 @@ impl Government {
             };
             let total = (0..N_REVENUE).map(at_reference).sum::<i128>() as f64;
             let [lent, owed] = fund.get(c).copied().unwrap_or_default();
-            let shares = &self.spending_share[c];
+            let paid = dividends.get(c).copied().unwrap_or_default();
+            // spending over taxes, with the same share of what state-owned enterprises paid
+            let more = if paid > 0 && total > 0.0 {
+                1.0 + paid as f64 / total
+            } else {
+                1.0
+            };
+            let shares = self.spending_share[c].map(|s| s * more);
             let factor = self.rule.get_mut(c).map_or(1.0, |r| {
                 let debt = (debt[c] + owed) as f64;
                 r.factor(shares.iter().sum(), total, debt, gap[c])
@@ -380,7 +388,8 @@ impl Government {
             let mut spending = shares.map(|s| minor(s * total * factor));
             if self.rule.get(c).is_some_and(|r| r.shut_out) {
                 let left =
-                    revenue.iter().sum::<i128>() - interest - i128::from(self.transfer[c]) + lent;
+                    revenue.iter().sum::<i128>() + paid - interest - i128::from(self.transfer[c])
+                        + lent;
                 let planned = spending.iter().sum::<i128>().max(1) as f64;
                 let part = (left as f64 / planned).clamp(0.0, 1.0);
                 spending = spending.map(|x| minor(x as f64 * part));
@@ -389,7 +398,7 @@ impl Government {
                 // interest at the whole rate: what growth leaves out of the run is part of a deficit too
                 let charged = debt[c] as f64 * self.interest_rate[c];
                 let spent = spending.iter().sum::<i128>() + i128::from(self.transfer[c]);
-                let taken = revenue.iter().sum::<i128>();
+                let taken = revenue.iter().sum::<i128>() + paid;
                 r.consolidate((spent as f64 + charged - taken as f64) * r.revenue / total);
             }
             f.update_capacity(&self.capacity_spend);
@@ -929,6 +938,7 @@ mod tests {
         g.collect(1, ROYALTIES, 9_000, 90);
         let budgets = g.step(
             &[[None; N_REVENUE]; 2],
+            &[],
             &[7_000_000, 7_000_000],
             &[0.0; 2],
             &[0.0; 2],

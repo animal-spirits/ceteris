@@ -1,10 +1,13 @@
 //! State energy cells (P5 Branch C4, ADR 0278 applying ADR 0201's ownership split to crude oil and
 //! gas extraction and power only). A (province, sector) cell splits where the state holds at least
 //! 5% of its 2000 value added; state cells' profits go to the government account instead of pops.
-//! In the tick inside `distribute`, off by default (`EconWorld::with_state_cells`).
+//! In the tick inside `distribute`, off by default (`section.state_cells`, RFC 0677). The government spends the same share of
+//! these profits as of its taxes.
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
+use crate::edit::EditError;
+use crate::inputs::EconInputs;
 use crate::sfc::{DIVIDENDS, ENTERPRISES, GOVERNMENT, HOUSEHOLDS, Transactions};
 
 /// Opens the state cells section of a snapshot, which follows the energy policy one.
@@ -39,6 +42,40 @@ impl StateCells {
         let share = (0..n).map(|_| d.f64()).collect::<Result<_, _>>()?;
         Ok(StateCells { share })
     }
+}
+
+/// The goods whose enterprises the state may own, of the ten: `econ_state_share`'s `oil_gas` and `power`.
+const GOODS: [&str; 2] = [
+    "Crude oil, gas and refined fuels",
+    "Electricity and utilities",
+];
+
+/// The state cells of `inputs`: each country's shares on its enterprises of [`GOODS`], 0 on every other.
+///
+/// # Errors
+///
+/// `target` refused without the pack table, and for goods other than the ten.
+pub(crate) fn open(inputs: &EconInputs, target: &str) -> Result<StateCells, EditError> {
+    let table = (inputs.state_share.as_ref()).ok_or_else(|| EditError::NoTable {
+        target: target.to_string(),
+        table: "econ_state_share".into(),
+    })?;
+    let mut column = vec![None; inputs.n_goods()];
+    for (k, name) in GOODS.iter().enumerate() {
+        let good = inputs.goods.name.iter().position(|g| g == name);
+        let good = good.ok_or_else(|| EditError::NoStart {
+            target: target.to_string(),
+            detail: format!("no good named {name}"),
+        })?;
+        column[good] = Some(k);
+    }
+    let of = &inputs.enterprises;
+    let share = (of.province.iter().zip(&of.good))
+        .map(|(&i, &g)| {
+            column[usize::from(g)].map_or(0.0, |k| table[inputs.country_of(i as usize)][k])
+        })
+        .collect();
+    Ok(StateCells { share })
 }
 
 /// ADR 0201: a cell splits only where the state holds at least this share of (province, sector) VA.

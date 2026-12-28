@@ -1889,7 +1889,10 @@ fn state_cells_post_profits_to_the_government_account_against_the_fiscal_only_ru
             .map(|&a| w.ledger.money_wide(a))
             .sum()
     };
-    assert!(gov(on.world()) > gov(off.world()));
+    // this government spends more than it takes, of the profits too, so its debt moves either way (ADR 1216)
+    let paid = &on.world().scratch.fiscal.dividends;
+    assert!(paid.iter().all(|&x| x > 0), "{paid:?}");
+    assert_ne!(gov(on.world()), gov(off.world()));
     assert_eq!(gov(below.world()), gov(off.world()));
     let pops = |w: &EconWorld| -> Vec<i64> {
         w.layout
@@ -1932,6 +1935,18 @@ fn state_cells_without_fiscal_are_refused() {
     let _ = world().with_state_cells(crate::state_cells::StateCells {
         share: vec![0.5; n_ent],
     });
+}
+
+/// A run whose state cells were switched on without a fiscal system after them halts in its first month (ADR 1217).
+#[test]
+#[should_panic(expected = "needs `section.fiscal` or `section.energy_policy` on after it")]
+fn state_cells_without_a_government_halt_the_run() {
+    let mut w = world();
+    w.state_cells = Some(crate::state_cells::StateCells {
+        share: vec![0.5; w.inputs().n_enterprises()],
+    });
+    let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+    let _ = sim.step();
 }
 
 /// With energy wedges or state cells on, only fiscal flows move the government account, which
