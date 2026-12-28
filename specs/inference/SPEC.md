@@ -129,15 +129,18 @@ with a SHA-256 digest of their floats.
   generic: each good's deliveries draw the transit holding with its tangents, the largest
   taking that holding less the goods still in flight. A shut channel's path enters as
   constants. With these, the econ tick from E0 to E4 is generic (T4 by `reprice_rule`).
-- **Calibration-build smoothing** (ADRs 0096, 0530, 0533). With `Markets::smooth = Some(tau)`
+- **Calibration-build smoothing** (ADRs 0096, 0530, 0533, 1209). With `Markets::smooth = Some(tau)`
   every step clip `clip(x, -c, c)` (the wage rule, the price rule and the anchored price rule)
   becomes the soft clamp `smax(-c, smin(c, x))`, `smin(a, b) = -tau ln(e^(-a / tau) +
   e^(-b / tau))`, `smax(a, b) = -smin(-a, -b)`, and `Priority` and `Mixed` rationing fill
   `f = smin(1, A / D_int)` of intermediate orders and `smin(1, (A - f D_int) / D_hh)` of
-  household orders (`Rationing::fill_soft`), so no more than `A` is sold. `tau` is the largest
+  household orders (`Rationing::fill_soft`), so no more than `A` is sold. The full cost of a short
+  market (`section.full_cost`) takes the same soft forms over ratios: stock above target and the share
+  of orders unfilled over the orders, the rise to the cost over the price, and labour over normal
+  labour (RFC 0672). `tau` is the largest
   of 1e-2, 1e-3 and 1e-4 at which posted prices and wages after 12 ticks of the P2 golden
   scenario from tick 24 stay within 1e-3 relative of the release build (first run: 1e-2, gap
-  8.0e-5). Every other branch (the downward wage rigidity, the wage gain cap, the `max(0)`
+  8.0e-5; with `section.full_cost` on 6.3e-4). Every other branch (the downward wage rigidity, the wage gain cap, the `max(0)`
   floors, the clearing test, `Proportional` rationing) and the discrete events (default, entry,
   exit) keep their primal outcome and gradients are conditional on that path. The setting is
   not state (never encoded, `None` on decode); `None` is the release build. Negative result,

@@ -9,7 +9,8 @@ use rayon::prelude::*;
 /// The cost of the last unit of its orders in every market (province, good) with an enterprise (RFC 0641): its inputs at the
 /// buyers' prices, and the wage over what one more worker adds where it employs enough to make its orders, or its normal labour
 /// if that is less. At normal labour this is the full cost, with the normal return on capital, which the opening price of a
-/// calibrated world is. Not finite where an input cannot be had.
+/// calibrated world is. Not finite where an input cannot be had. In the smoothed calibration build the lesser of the two labours
+/// is a soft minimum (RFC 0672).
 pub fn unit_costs<T: Real + Send + Sync>(w: &EconWorld<T>) -> Vec<(usize, T)> {
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let (ng, ent) = (inp.n_goods(), &inp.enterprises);
@@ -17,7 +18,7 @@ pub fn unit_costs<T: Real + Send + Sync>(w: &EconWorld<T>) -> Vec<(usize, T)> {
     let index = buyer.as_deref().unwrap_or(&w.price_index);
     let market = |e: usize| ent.province[e] as usize * ng + usize::from(ent.good[e]);
     let c = T::cst;
-    let rho = rho(c(w.params.sigma_fl));
+    let rho = rho(w.seeds.param::<T>("econ.sigma_fl", w.params.sigma_fl));
     let mut made = vec![c(0.0); w.markets.price.len()];
     for e in 0..inp.n_enterprises() {
         made[market(e)] += w.output[e];
@@ -43,7 +44,8 @@ pub fn unit_costs<T: Real + Send + Sync>(w: &EconWorld<T>) -> Vec<(usize, T)> {
             let labour = if w.output[e].value() > 0.0 {
                 let ordered =
                     orders(&w.markets.demand, &w.scratch.unserved, x) * w.output[e] / made[x];
-                labour_for_value_added(ordered * a_va, a, va0, l0, s_l, rho).min(normal)
+                let needed = labour_for_value_added(ordered * a_va, a, va0, l0, s_l, rho);
+                least(needed, normal, w.markets.smooth)
             } else {
                 normal
             };
@@ -61,15 +63,36 @@ fn orders<T: Real>(demand: &[T], unserved: &[T], x: usize) -> T {
     }
 }
 
-/// The share of the `orders` that sellers cannot fill from what they made and what they hold above their target stock
-/// (RFC 0664), in [0, 1].
-fn unfilled<T: Real>(orders: T, made: T, stock: T, target: T) -> T {
-    let goods = made + (stock - target).max(T::cst(0.0));
-    if orders.value() > goods.value() {
-        T::cst(1.0) - goods / orders
-    } else {
-        T::cst(0.0)
+/// The lesser of `x` and `y`, `y` above 0; at the temperature `smooth` of a calibration build the soft minimum of them over `y`
+/// (ADR 0530).
+fn least<T: Real>(x: T, y: T, smooth: Option<f64>) -> T {
+    match smooth {
+        Some(tau) => y * (x / y).soft_min(T::cst(1.0), tau),
+        None => x.min(y),
     }
+}
+
+/// `x` where it is above 0 and else 0; at the temperature `smooth` its soft maximum with 0.
+fn above_zero<T: Real>(x: T, smooth: Option<f64>) -> T {
+    match smooth {
+        Some(tau) => -(-x).soft_min(T::cst(0.0), tau),
+        None => x.max(T::cst(0.0)),
+    }
+}
+
+/// The share of the `orders` that sellers cannot fill from what they made and what they hold above their target stock
+/// (RFC 0664), in [0, 1]. Neither part has a kink in the smoothed build.
+fn unfilled<T: Real>(orders: T, made: T, stock: T, target: T, smooth: Option<f64>) -> T {
+    let zero = T::cst(0.0);
+    if orders.value() <= 0.0 {
+        return zero;
+    }
+    let spare = if smooth.is_some() {
+        orders * above_zero((stock - target) / orders, smooth)
+    } else {
+        above_zero(stock - target, None)
+    };
+    above_zero(T::cst(1.0) - (made + spare) / orders, smooth)
 }
 
 /// Raises the new price of each market toward its full cost of `costs` by the share of its orders that sellers cannot fill
@@ -78,18 +101,26 @@ pub fn raise<T: Real>(w: &mut EconWorld<T>, costs: &[(usize, T)], last: &[T]) {
     let most = T::cst(libm::exp(w.trade.c_max));
     let ng = w.inputs.n_goods();
     let (m, unserved) = (&mut w.markets, &w.scratch.unserved);
+    let smooth = m.smooth;
     for &(x, cost) in costs {
         let target = T::cst(w.trade.coverage[x % ng]) * m.demand[x];
-        let ask = cost.min(last[x] * most);
-        if m.active[x] && cost.value().is_finite() && ask.value() > m.price[x].value() {
+        let ask = least(cost, last[x] * most, smooth);
+        if m.active[x]
+            && cost.value().is_finite()
+            && (smooth.is_some() || ask.value() > m.price[x].value())
+        {
             let share = unfilled(
                 orders(&m.demand, unserved, x),
                 m.supply[x],
                 m.inventory[x],
                 target,
+                smooth,
             );
             let price = m.price[x];
-            m.price[x] = price + share * (ask - price);
+            m.price[x] = match smooth {
+                Some(_) => price + price * share * above_zero(ask / price - T::cst(1.0), smooth),
+                None => price + share * (ask - price),
+            };
         }
     }
 }

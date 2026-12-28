@@ -7217,6 +7217,12 @@ sections = "13.3"
 status = "accepted"
 
 [[entry]]
+rows = "1209"
+topic = "[In the smoothed calibration build the four kinks of section.full_cost take the soft minimum and maximum of ADR 0530 at its tau: stock above target and the unfilled share over the orders, the rise to the cost over the price, labour over normal labour; econ.sigma_fl enters the cost through the seeds; without a tau the release build keeps its bits (#1931)](../rfcs/0672-smooth-full-cost-in-gradient-runs.md)"
+sections = "15.2, 15.7"
+status = "accepted"
+
+[[entry]]
 rows = "1212"
 topic = "[A country whose births per woman are below P304 = 1.77 closes its distance to it by 11% in five years (P318 = 0.89 is left), as the countries whose rate had turned up by 2010 did (#1920)](../rfcs/0674-very-small-families-grow-again.md)"
 sections = "6.2, 17.1"

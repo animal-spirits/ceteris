@@ -705,8 +705,6 @@ fn dual_gradients_of_labour_match_central_differences() {
             params.clone(),
             TradeParams::default(),
         );
-        // full cost holds a price at rest where the enterprise wants just its normal labour, a kink of E1
-        sim.world_mut().full_cost = false;
         sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
         let w = sim.world().clone();
         let ng = w.inputs.n_goods();
@@ -1521,8 +1519,6 @@ fn smoothed_build_gradients_over_12_ticks_match_the_h_ladder() {
         "income",
     ];
     let (mut w, tick) = p2_at_24();
-    // full cost has a kink where a seller turns short, which this build does not smooth (RFC 0666)
-    w.full_cost = false;
     w.markets.smooth = smoothing_temperature(&w, tick);
     assert!(w.markets.smooth.is_some());
     let base = seeded_values(&w, SEEDED_4);
