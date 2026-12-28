@@ -85,6 +85,7 @@ no coupling here.
 | 41 | finance (232) → economy (209) | domino | what the state received before the pops were paid adds to the income that transfers between countries scale with (ADR 1127) | `e4_distribute::transfer` | `with_fiscal` | `a_tax_on_profits_changes_no_transfer` (world/tests/rfc0629.rs) |
 | 42 | finance (230) → households (E3) | feedback, with 1 | what the stance of a country's bank is expected to earn, as far as its households have heard of it (ADRs 1161 to 1163) | `demand`, `dear_money::DearMoney::step` | `section.dear_money` | `households_buy_less_and_hold_more_while_money_is_dear` (world/tests/rfc0653.rs) |
 | 43 | risk appetite (238) → finance (232) | domino | what lenders ask of everyone adds to the rate on new public debt and to the chance of a default (ADRs 1167 and 1168) | `systems::fiscal`, `fiscal::BudgetRule::premium` | `section.fiscal` with `section.monetary` and `section.risk_appetite` | `spreads_respond_to_debt_and_stress`, `defaults_come_with_debt_and_stress` (world/tests/rfc0654.rs) |
+| 44 | banks (E4, 234) and economy → housing (236) | feedback, with 27 | what loans and mortgages gained over yearly GDP in three years moves a government's limit on mortgages (ADR 1183) | `systems::limit_lending`, `lending_limits::LendingLimits::step` | `section.lending_limits` | `governments_move_their_limits` (world/tests/rfc0660.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by

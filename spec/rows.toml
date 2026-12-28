@@ -7076,3 +7076,27 @@ rows = "1181"
 topic = "[The IMF's dollars go from the world's financiers to the central bank, which pays the government their value in new money; a government shut out by lenders spends that much more, within its plans, and a default does not cut what it owes the IMF (#217)](../rfcs/0659-the-imf-lends-to-governments-shut-out.md)"
 sections = "9.4, 9.5"
 status = "accepted"
+
+[[entry]]
+rows = "1182"
+topic = "[Every country tightens its limit on what may be lent on a home P297 = 7.5% of the time a year, and one with a limit loosens it P298 = 7.7% of the time (#219)](../rfcs/0660-governments-limit-mortgages.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1183"
+topic = "[A rise of loans and mortgages over yearly GDP in three years multiplies the rate of tightening by exp(P299 g) and divides that of loosening by it, P299 = 3.95; a crisis has no effect of its own until a study measures one (#219)](../rfcs/0660-governments-limit-mortgages.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1184"
+topic = "[A tightening takes P300 = 7.1 points off and a loosening gives P301 = 7.9 back, within 0 to 25 (#219)](../rfcs/0660-governments-limit-mortgages.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1185"
+topic = "[section.lending_limits is a switch, off by default, over section.banks and section.housing; a limit that an edit has set stays, and every move is in the event log (#219)](../rfcs/0660-governments-limit-mortgages.md)"
+sections = "9.10, 14.2"
+status = "accepted"

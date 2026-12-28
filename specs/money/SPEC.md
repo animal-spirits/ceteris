@@ -401,6 +401,9 @@ and equity at `c_a / 2` against it; no balance moves. Everywhere in Banks `W_a =
 5. `mortgage_limit.<country>` sets `D_c` in [0, 0.25] (0 until set; ADRs 1077 to 1079). What is lent anew is `n = 1 - P247 D_c` of the base's, and the loans in place are `s_c = b_c exp(h_c)` of it: `b_c += (1 - (1 - P246)^(1/12)) (n - b_c)`, 1 at the start, and `h_c += (1 - (1 - P273)^(1/12)) (-P268 (r_c - r_c0) - h_c)`, 0 at the start, `r_c` the real mortgage rate that prices read and `r_c0` its first month's (ADR 1126). In step 3 `R_r` moves toward `n V_r`, the
    gap closes toward `s_c H_r V_r`, `s_c` of the month before, and `M_r` moves with `s_c` on top. In Housing `f_r` falls by `P248 D_c`. Of what the rate moves, `M_r (exp(dh_c) - 1)`, the part `1 - P275` is a loan to buy a home or one not made: the consumption rule's carried balance takes it, by income, so it counts as neither receipts nor spending (ADR 1140).
 
+6. With `section.lending_limits` on, before prices move: `x_t = (L_c + M_c) / (12 Y_c)`, `Y_c` the month's GDP, joins the country's last 48, and `g` is the mean of the last 12 less that of the first 12, 0 before there are 48. With one uniform `u` for the country and month on the stream `lending_limits::KIND`,
+   `D_c` becomes `min(D_c + P300, 0.25)` where `u < 1 - exp(-P297 exp(P299 g) / 12)` and `max(D_c - P301, 0)` where `u >= exp(-P298 exp(-P299 g) / 12)`. A change is in the event log. A country whose `D_c` an edit has set, or that has one when the section goes on, keeps it. The records are in the snapshot, tag 0x3A6E_6F4C (ADRs 1182 to 1185; `lending_limits.rs`, `world/tests/rfc0660.rs`).
+
 A limit on debt over income is not built. Tests: `housing.rs`, `world/tests/rfc0611.rs`, `world/tests/rfc0612.rs`, `world/tests/rfc0613.rs`, `world/tests/rfc0643.rs`.
 
 **Sovereign debt (9.4; ADRs 0043 and 1165 to 1170).** The premium on new debt is `q_c = P21[k] (d_c - d_c0) + m_c`, `d_c` last

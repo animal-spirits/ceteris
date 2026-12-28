@@ -116,7 +116,7 @@ P3's and P4's constraints carry over (determinism at 1, 3 and all threads with `
 
 ## Branch I: `p5/hazards` (ADR 0242, #219; P5b share)
 
-- [ ] Regime and prudential hazards register with the thinning primitive of P3 (`hazard.rs`); epidemic and technology-jump hazards belong to P8. Tests: `zero_rate_hazards_leave_hashes_unchanged`; `branches_share_events_of_untouched_hazards`.
+- [x] (regimes in system 230, runs on banks RFC 0608, sovereign default RFC 0654, limits on mortgages RFC 0660, `section.lending_limits`; each draws one uniform per country and month on its own stream; the model has no lever yet for the other prudential settings of ADR 0242) Regime and prudential hazards register with the thinning primitive of P3 (`hazard.rs`); epidemic and technology-jump hazards belong to P8. Tests: `zero_rate_hazards_leave_hashes_unchanged`; `branches_share_events_of_untouched_hazards`.
 
 ## Branch J: `p5/services-trade` (ADR 0168, #158)
 

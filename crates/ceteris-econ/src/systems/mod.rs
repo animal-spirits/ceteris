@@ -102,11 +102,12 @@ pub const LOCAL_REFILL: f64 = 0.4;
 pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
 
 /// The seed of a run that names none: a lone run from the CLI or a test. An ensemble member and a
-/// workbench branch run on their own seed (RFC 0517). The schedule draws in four systems: the
+/// workbench branch run on their own seed (RFC 0517). The schedule draws in five systems: the
 /// monetary system (230), with regime hazards on, one uniform per country and tick on the regime
 /// stream (`regime_hazard::KIND`); investment (234), with banks on, one per country with a weak bank and tick (`banks::RUN_KIND`,
 /// RFC 0608); risk appetite (238), once on, two normals for the world (`risk::KIND`, RFC 0620); and migration (227), with migration on, the steps of its
-/// controlled rounding on a stream per (tick, origin) (`migration::KIND`, ADR 0930); the seed
+/// controlled rounding on a stream per (tick, origin) (`migration::KIND`, ADR 0930); and housing (236), with
+/// lending limits on, one per country and tick (`lending_limits::KIND`, RFC 0660); the seed
 /// changes a state only through these.
 pub const SEED: Seed = Seed(42);
 
@@ -168,7 +169,10 @@ pub fn schedule() -> Schedule<EconWorld> {
             banking::bank_runs(w, ctx);
             investment(w)
         }),
-        def(236, "housing", |w, _| housing(w)),
+        def(236, "housing", |w, ctx| {
+            limit_lending(w, ctx);
+            housing(w)
+        }),
         at(243, "investment_order", Cadence::Quarterly, |w, _| {
             investment_order(w)
         }),
