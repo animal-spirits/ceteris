@@ -9,6 +9,7 @@ pub mod calibration;
 pub mod channels;
 pub mod clearing;
 pub mod consumption;
+pub mod contract_shares;
 pub mod currency;
 pub mod dear_money;
 pub mod demand;

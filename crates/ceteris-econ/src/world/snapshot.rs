@@ -564,6 +564,9 @@ impl Encode for EconWorld {
         if self.outside_option {
             e.u32(OUTSIDE_OPTION_TAG);
         }
+        if self.contract_shares {
+            e.u32(CONTRACT_SHARES_TAG);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {
@@ -593,6 +596,9 @@ pub(super) const FULL_COST_TAG: u32 = 0x3A6E_6F2B;
 
 /// Marks a run whose wage floor moves with what work pays (RFC 0661).
 pub(super) const OUTSIDE_OPTION_TAG: u32 = 0x3A6E_6F4D;
+
+/// Marks a run that shares scarce local goods by contract (RFC 0667).
+pub(super) const CONTRACT_SHARES_TAG: u32 = 0x3A6E_6F4E;
 
 pub(super) fn expect_len(what: &str, got: usize, want: usize) -> Result<(), DecodeError> {
     if got == want {

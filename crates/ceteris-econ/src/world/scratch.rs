@@ -124,6 +124,12 @@ pub struct Scratch<T: Real = f64> {
     /// `section.output_target` (RFC 0621).
     pub spare: Vec<f64>,
     pub notional: Vec<T>,
+    /// Per enterprise, the employment E1 would have allocated on targets that only the traded inputs cap (RFC 0667). Empty
+    /// without `section.contract_shares`.
+    pub served: Vec<T>,
+    /// Per market, the units of a scarce local good that enterprises could not get (`systems::demand`, RFC 0667). Empty without
+    /// `section.contract_shares`.
+    pub unserved: Vec<T>,
     /// Per country, this tick's multipliers of A and of L0 from the initial drift
     /// (`systems::drift`, ADR 0103), set at E0; 1 until then.
     pub drift: Vec<[f64; 2]>,
@@ -211,6 +217,8 @@ impl Scratch {
             short: vec![0; n_ent],
             spare: Vec::new(),
             notional: vec![0.0; n_ent],
+            served: Vec::new(),
+            unserved: Vec::new(),
             drift: vec![[1.0; 2]; nc],
             lost_loans: Vec::new(),
             mortgage_due: Vec::new(),
@@ -282,6 +290,8 @@ impl Scratch<f64> {
             short: self.short.clone(),
             spare: self.spare.clone(),
             notional: c(&self.notional),
+            served: c(&self.served),
+            unserved: c(&self.unserved),
             drift: self.drift.clone(),
             lost_loans: self.lost_loans.clone(),
             mortgage_due: self.mortgage_due.clone(),

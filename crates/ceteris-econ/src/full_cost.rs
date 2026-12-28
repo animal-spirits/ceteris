@@ -34,7 +34,8 @@ pub fn unit_costs(w: &EconWorld) -> Vec<(usize, f64)> {
             let (va0, s_l) = (ent.va0[e], inp.ent_s_l(e));
             let a_va = lay.a_va[e];
             let labour = if w.output[e] > 0.0 {
-                let ordered = w.markets.demand[x] * w.output[e] / made[x];
+                let ordered =
+                    orders(&w.markets.demand, &w.scratch.unserved, x) * w.output[e] / made[x];
                 labour_for_value_added(ordered * a_va, a, va0, l0, s_l, rho).min(normal)
             } else {
                 normal
@@ -43,6 +44,11 @@ pub fn unit_costs(w: &EconWorld) -> Vec<(usize, f64)> {
             (x, inputs + a_va * w.wage[i] / more)
         })
         .collect()
+}
+
+/// The orders of market x: its demand, and what enterprises went without because it was short (`Scratch::unserved`, RFC 0667).
+fn orders(demand: &[f64], unserved: &[f64], x: usize) -> f64 {
+    demand[x] + unserved.get(x).copied().unwrap_or(0.0)
 }
 
 /// The share of the `orders` that sellers cannot fill from what they made and what they hold above their target stock
@@ -61,13 +67,17 @@ fn unfilled(orders: f64, made: f64, stock: f64, target: f64) -> f64 {
 pub fn raise(w: &mut EconWorld, costs: &[(usize, f64)], last: &[f64]) {
     let most = libm::exp(w.trade.c_max);
     let ng = w.inputs.n_goods();
-    let m = &mut w.markets;
+    let (m, unserved) = (&mut w.markets, &w.scratch.unserved);
     for &(x, cost) in costs {
         let target = w.trade.coverage[x % ng] * m.demand[x];
         let ask = cost.min(last[x] * most);
         if m.active[x] && cost.is_finite() && ask > m.price[x] {
-            m.price[x] +=
-                unfilled(m.demand[x], m.supply[x], m.inventory[x], target) * (ask - m.price[x]);
+            m.price[x] += unfilled(
+                orders(&m.demand, unserved, x),
+                m.supply[x],
+                m.inventory[x],
+                target,
+            ) * (ask - m.price[x]);
         }
     }
 }
