@@ -273,8 +273,9 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
 /// The enterprises whose investment the surplus of the base did not cover, with what their owners pay them for `work`, minor
 /// units ([`crate::investment::Capital::external`], RFC 0650).
 fn external_work<T: Real>(w: &EconWorld<T>, work: &[f64]) -> Vec<(usize, i64)> {
-    let part = |e| w.capital.as_ref().map_or(0.0, |c| c.external(e));
-    (work.iter().enumerate())
+    let capital = w.capital.as_ref();
+    let part = |e| capital.map_or(0.0, |c| c.external(e));
+    (work.par_iter().enumerate())
         .map(|(e, &cost)| (e, to_minor(part(e) * cost)))
         .filter(|&(_, due)| due > 0)
         .collect()

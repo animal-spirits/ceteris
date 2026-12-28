@@ -460,7 +460,7 @@ pub fn investment(w: &mut EconWorld) {
     let ng = w.inputs.n_goods();
     let (ledger, acc) = (&mut w.ledger, &w.layout.accounts);
     let (work, drawn) = c.invest(ng, |e, g| ledger.goods(acc.enterprise[e], g));
-    for (e, g, units) in drawn {
+    for (e, g, units) in drawn.into_iter().flatten() {
         ledger.destroy(acc.enterprise[e], g, units);
     }
     if let Some(obs) = obs {
@@ -567,12 +567,21 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
 /// Each country's price of what its enterprises make over the data state's, each by its value added there; 1 where it has none.
 fn output_prices(w: &EconWorld) -> Vec<f64> {
     let inp = &*w.inputs;
+    let now: Vec<f64> = (inp.enterprises.va0.par_iter().enumerate())
+        .map(|(e, &va0)| {
+            let i = inp.enterprises.province[e] as usize;
+            let price = w.markets.price[i * inp.n_goods() + usize::from(inp.enterprises.good[e])];
+            va0 * price / inp.base_output_price(e)
+        })
+        .collect();
     let mut sums = vec![[0.0; 2]; inp.n_countries()];
-    for (e, &va0) in inp.enterprises.va0.iter().enumerate() {
-        let i = inp.enterprises.province[e] as usize;
-        let price = w.markets.price[i * inp.n_goods() + usize::from(inp.enterprises.good[e])];
-        let [now, then] = &mut sums[inp.country_of(i)];
-        *now += va0 * price / inp.base_output_price(e);
+    for ((x, va0), &i) in now
+        .iter()
+        .zip(&inp.enterprises.va0)
+        .zip(&inp.enterprises.province)
+    {
+        let [now, then] = &mut sums[inp.country_of(i as usize)];
+        *now += x;
         *then += va0;
     }
     (sums.iter())

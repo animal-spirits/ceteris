@@ -674,28 +674,66 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             goods_moves(acc, np, ng, inventory, goods_t, legs, stock);
         });
     drop(goods_span);
-    if let Some(paths) = &net.sea_paths {
-        let _span = timing::span("t2b.sea", NONE);
-        // each good's sea zones are those of the legs its kernel was built on (ADR 0655)
-        let on_bulk: Vec<bool> = (0..sc.sourced.len())
-            .map(|g| {
-                net.bulk
-                    .as_ref()
-                    .is_some_and(|b| b.classes[usize::from(w.trade.theta_class[g])])
-            })
-            .collect();
-        let price: Vec<&[T]> = sc.columns.iter().map(|c| &c.price[..]).collect();
-        sc.flows
-            .record_sea(kernel, paths, &on_bulk, &inp.weight, &price, &sc.sourced);
+    // each good's sea zones are those of the legs its kernel was built on (ADR 0655)
+    let on_bulk: Vec<bool> = (0..nt)
+        .map(|g| {
+            net.bulk
+                .as_ref()
+                .is_some_and(|b| b.classes[usize::from(w.trade.theta_class[g])])
+        })
+        .collect();
+    let sourced = std::mem::take(&mut w.scratch.sourced);
+    let columns = std::mem::take(&mut w.scratch.columns);
+    let mut flows = std::mem::take(&mut w.scratch.flows);
+    let mut payments = std::mem::take(&mut w.scratch.payments);
+    // the record of the ships is read by no system, so it runs beside the postings
+    rayon::join(
+        || {
+            if let Some(paths) = &net.sea_paths {
+                let _span = timing::span("t2b.sea", NONE);
+                let price: Vec<&[T]> = columns.iter().map(|c| &c.price[..]).collect();
+                flows.record_sea(kernel, paths, &on_bulk, &inp.weight, &price, &sourced);
+            }
+        },
+        || post_dispatch(w, lay, &sourced, &mut payments),
+    );
+    w.scratch.columns = columns;
+    w.scratch.flows = flows;
+    // the shadows after the ledger, every good's postings in good order
+    for p in payments.iter_mut().flat_map(|p| p.posts.drain(..)) {
+        p.apply(w);
     }
+    let _transit = timing::span("t2b.transit", NONE);
+    // each transit account is brought to the goods now in flight: the losses melt what it
+    // holds beyond them, selection adds what they hold beyond it
+    let in_flight = w.pipeline.in_flight_cached();
+    for (g, &transit) in acc.transit.iter().enumerate() {
+        let held = GoodsTangents::held(w.goods_t.as_ref(), transit, g, w.ledger.goods(transit, g));
+        let change = in_flight[g] - held;
+        adjust_stock(&mut w.ledger, transit, g, change.value());
+        if let Some(s) = w.goods_t.as_mut() {
+            s.create(transit, g, change);
+        }
+        w.scratch.dispatch_made[g] += change;
+    }
+    w.scratch.sourced = sourced;
+    w.scratch.payments = payments;
+}
+
+/// Writes back each good's moves and posts the money of the dispatch `sourced`: every good's buyers' payments, then its legs.
+fn post_dispatch<T: Real + Send + Sync>(
+    w: &mut EconWorld<T>,
+    lay: &Layout,
+    sourced: &[Sourced<T>],
+    payments: &mut [Payments<T>],
+) {
+    let (np, ng, detail) = (w.inputs.n_provinces(), w.inputs.n_goods(), w.scratch.detail);
     let moves_span = timing::span("t2b.apply", NONE);
     {
         let _span = timing::span("t2b.put", NONE);
         w.ledger.put_columns(&w.scratch.stock);
     }
-    let sourced = std::mem::take(&mut w.scratch.sourced);
-    let mut payments = std::mem::take(&mut w.scratch.payments);
-    for (g, (r, legs)) in sourced.iter().zip(&payments).enumerate() {
+    for (g, (r, legs)) in sourced.iter().zip(&*payments).enumerate() {
         for d in 0..np {
             w.scratch.dispatched[d * ng + g] = r.shipped[d];
         }
@@ -719,7 +757,7 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             net_legs(
                 lay,
                 &w.inputs.provinces.country,
-                &payments,
+                payments,
                 &mut sc.buyer_tot,
                 &mut sc.edge_tot,
                 &mut sc.netted,
@@ -728,25 +766,6 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             w.ledger.post_blocks(&mut blocks, &mut sc.post);
         }
     }
-    // the shadows after the ledger, every good's postings in good order
-    for p in payments.iter_mut().flat_map(|p| p.posts.drain(..)) {
-        p.apply(w);
-    }
-    let _transit = timing::span("t2b.transit", NONE);
-    // each transit account is brought to the goods now in flight: the losses melt what it
-    // holds beyond them, selection adds what they hold beyond it
-    let in_flight = w.pipeline.in_flight_cached();
-    for (g, &transit) in acc.transit.iter().enumerate() {
-        let held = GoodsTangents::held(w.goods_t.as_ref(), transit, g, w.ledger.goods(transit, g));
-        let change = in_flight[g] - held;
-        adjust_stock(&mut w.ledger, transit, g, change.value());
-        if let Some(s) = w.goods_t.as_mut() {
-            s.create(transit, g, change);
-        }
-        w.scratch.dispatch_made[g] += change;
-    }
-    w.scratch.sourced = sourced;
-    w.scratch.payments = payments;
 }
 
 /// Chunk of buyers or legs summed over goods in one task by [`net_legs`].
