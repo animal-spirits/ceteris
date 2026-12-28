@@ -51,6 +51,10 @@ pub fn theta_matches(fitted: f64, inputs: f64) -> bool {
 }
 const THETA_TOL: f64 = 1e-6;
 const THETA_ROUNDS: usize = 100;
+/// Half-width of the first bracket of the theta search around the theta it starts from, and by
+/// how much it widens where the root lies outside.
+const THETA_WARM: f64 = 0.1;
+const THETA_WIDEN: f64 = 4.0;
 /// The residual read at a theta whose Sinkhorn has no balanced scaling: far below any share miss.
 const UNBALANCED_RESIDUAL: f64 = -1.0;
 const SCALE_ROUNDS: usize = 100;
@@ -1180,6 +1184,7 @@ pub fn fit_class_scales(
     let mut scale = tr.scale;
     let mut theta_surrogates = tr.theta_surrogates;
     let mut passes = 0;
+    let own = own_nu(&inp, &groups);
     // a pass that moved no class's s_c more than 10 SCALE_TOL settles the fit; one more border
     // fit at the scales it left gives the trial one state, its nu and coefficients read at the
     // scales it returns (#1426)
@@ -1195,7 +1200,7 @@ pub fn fit_class_scales(
                 t.nu_target,
                 t.icio,
                 limits,
-                None,
+                Some(&own),
                 progress,
             ),
             || {
@@ -1398,7 +1403,7 @@ fn fit_theta(
         )?;
         Ok(shares[k] - target)
     };
-    let (theta, hits) = theta_root(f, target, |f_lo, f_hi| {
+    let (theta, hits) = theta_root(f, target, inp.theta[THETA_GOOD], |f_lo, f_hi| {
         format!(
             "epsilon {epsilon}: good {THETA_GOOD}'s share at nu 0 misses its target {target} for every theta in {THETA_BAND:?} (residuals {f_lo} and {f_hi})"
         )
@@ -1407,14 +1412,17 @@ fn fit_theta(
     Ok(at_theta(inp, THETA_GOOD, theta)?)
 }
 
-/// The root of `f` (share minus target, falling in theta) in [`THETA_BAND`]. A probe whose
-/// Sinkhorn has no balanced scaling is past the root and reads as [`UNBALANCED_RESIDUAL`]; the
-/// band's lower end must balance. A band that does not bracket the root is an error, not a clamp,
-/// unless an end is within [`MET_REL`] of `target`: then the root is that end. Returns the root
-/// and the thetas, in probe order, read as the surrogate (#1498).
+/// The root of `f` (share minus target, falling in theta) in [`THETA_BAND`], searched from
+/// `start` outwards: the bracket's far end moves out by [`THETA_WIDEN`] until the root is inside,
+/// so the band's upper end, where a scaling can take hours, is probed only if the root is near it
+/// (RFC 0675). A probe whose Sinkhorn has no balanced scaling is past the root and reads as
+/// [`UNBALANCED_RESIDUAL`]; the band's lower end must balance. A band that does not bracket the
+/// root is an error, not a clamp, unless an end is within [`MET_REL`] of `target`: then the root
+/// is that end. Returns the root and the thetas, in probe order, read as the surrogate (#1498).
 fn theta_root(
     f: impl Fn(f64) -> Result<f64, CalibrationError>,
     target: f64,
+    start: f64,
     misses: impl FnOnce(f64, f64) -> String,
 ) -> Result<(f64, Vec<f64>), CalibrationError> {
     let mut hits = vec![];
@@ -1425,7 +1433,23 @@ fn theta_root(
         }
         r => r,
     };
-    let (f_lo, f_hi) = (probe(THETA_BAND.0)?, probe(THETA_BAND.1)?);
+    let start = start.clamp(THETA_BAND.0, THETA_BAND.1);
+    let mut width = THETA_WARM;
+    let mut lo = (start - width).max(THETA_BAND.0);
+    let mut hi = (start + width).min(THETA_BAND.1);
+    let (mut f_lo, mut f_hi) = (probe(lo)?, probe(hi)?);
+    while f_lo < 0.0 && lo > THETA_BAND.0 || f_hi > 0.0 && hi < THETA_BAND.1 {
+        width *= THETA_WIDEN;
+        if f_lo < 0.0 {
+            (hi, f_hi) = (lo, f_lo);
+            lo = (start - width).max(THETA_BAND.0);
+            f_lo = probe(lo)?;
+        } else {
+            (lo, f_lo) = (hi, f_hi);
+            hi = (start + width).min(THETA_BAND.1);
+            f_hi = probe(hi)?;
+        }
+    }
     if (f_lo < 0.0 && !met(f_lo, target)) || (f_hi > 0.0 && !met(f_hi, target)) {
         return Err(misses(f_lo, f_hi).into());
     }
@@ -1434,7 +1458,7 @@ fn theta_root(
     } else if f_hi > 0.0 {
         THETA_BAND.1
     } else {
-        Brent::new(THETA_BAND.0, f_lo, THETA_BAND.1, f_hi).solve(
+        Brent::new(lo, f_lo, hi, f_hi).solve(
             THETA_TOL,
             THETA_ROUNDS,
             || format!("theta at target share {target}"),
@@ -1442,6 +1466,13 @@ fn theta_root(
         )?
     };
     Ok((root, hits))
+}
+
+/// The inputs' own nu per friction group, from which a trial's border fits search (RFC 0675): the
+/// nu fitted last time, and the same for every pass, so a fit depends on the state it is made at
+/// and not on the passes before it.
+pub fn own_nu(inp: &Inputs, groups: &[Vec<usize>]) -> Vec<f64> {
+    groups.iter().map(|goods| inp.border_nu[goods[0]]).collect()
 }
 
 /// Whether a group takes part in its class's s_c solve. `scale` is the class's s_c once solved. A
@@ -1487,10 +1518,17 @@ fn trial(
     } else {
         inp.clone()
     };
+    if refit_theta {
+        progress(&format!(
+            "epsilon {epsilon}: theta_2 {} at scales 1",
+            inp.theta[THETA_GOOD]
+        ));
+    }
     let inp = &mut inp;
     let mut scale = vec![1.0; border::N_CLASSES];
     let mut scaled = [false; border::N_CLASSES];
     let mut passes = 0;
+    let own = own_nu(inp, &groups);
     loop {
         let at = at_epsilon(inp, t.theta_class, t.ln_d, &ln_d0, &scale, epsilon)?;
         let (fit, held) = within(
@@ -1500,7 +1538,7 @@ fn trial(
                 t.nu_target,
                 t.icio,
                 limits,
-                None,
+                Some(&own),
                 progress,
             ),
             || {
@@ -2196,7 +2234,8 @@ impl FitFile {
     /// the pack's ICIO cross-border share per group and its ICIO flags
     /// ([`border::target_shares`]), nu is fitted on `at` to those targets as the joint fit does
     /// at a fixed epsilon, and the file's nu is not read: a pack that takes another pack's
-    /// epsilon, ln d_0 and scale still runs its own border friction (RFC 0490 D1, ADR 0736).
+    /// epsilon, ln d_0 and scale still runs its own border friction (RFC 0490 D1, ADR 0736). The
+    /// search starts from the inputs' own nu (RFC 0675).
     pub fn border_nu(
         &self,
         at: &Inputs,
@@ -2208,7 +2247,9 @@ impl FitFile {
         let Some((target, icio)) = refit else {
             return Ok(self.nu.clone());
         };
-        let fit = border::fit_border_nu(at, groups, target, icio, limits, progress)?;
+        let own = own_nu(at, groups);
+        let fit =
+            border::fit_border_nu_seeded(at, groups, target, icio, limits, Some(&own), progress)?;
         progress(&format!(
             "border friction: refitted at epsilon {}, share {:?}, clamped at nu 0 {:?}, {} \
              evaluations",
@@ -2309,7 +2350,7 @@ mod tests {
                 Ok(0.01 * (root - theta))
             }
         };
-        let (got, hits) = theta_root(f, 0.5, |_, _| "miss".into()).unwrap();
+        let (got, hits) = theta_root(f, 0.5, 12.5, |_, _| "miss".into()).unwrap();
         assert!((got - root).abs() < 1e-5, "{got}");
         assert!(
             !hits.is_empty() && hits.iter().all(|&t| t > 12.0),
@@ -2321,14 +2362,14 @@ mod tests {
     #[test]
     fn a_balanced_theta_search_records_no_surrogate() {
         let f = |theta: f64| Ok(0.01 * (9.04 - theta));
-        let (_, hits) = theta_root(f, 0.5, |_, _| "miss".into()).unwrap();
+        let (_, hits) = theta_root(f, 0.5, 11.9, |_, _| "miss".into()).unwrap();
         assert!(hits.is_empty(), "{hits:?}");
     }
 
     #[test]
     fn an_unbalanced_lower_end_of_the_band_is_an_error() {
         let f = |_: f64| Err(CalibrationError::Unbalanced("flat".into()));
-        assert!(theta_root(f, 0.5, |_, _| "miss".into()).is_err());
+        assert!(theta_root(f, 0.5, 11.9, |_, _| "miss".into()).is_err());
     }
 
     /// #1256, figures of the P2 fixture. A settled class is read at the scales its last pass
@@ -2370,12 +2411,12 @@ mod tests {
         // theta's band: an end within MET_REL of the target is the root, a wider miss an error
         let shifted = |by: f64| move |theta: f64| Ok(0.01 * (THETA_BAND.0 - theta) + by);
         assert_eq!(
-            theta_root(shifted(-1e-8), 0.25, |_, _| "miss".into())
+            theta_root(shifted(-1e-8), 0.25, 11.9, |_, _| "miss".into())
                 .unwrap()
                 .0,
             THETA_BAND.0
         );
-        assert!(theta_root(shifted(-1e-3), 0.25, |_, _| "miss".into()).is_err());
+        assert!(theta_root(shifted(-1e-3), 0.25, 11.9, |_, _| "miss".into()).is_err());
     }
 
     /// #928: the flagship of 2026-12-02 (run-20261202T004133Z) stopped at epsilon 0.3895 on
