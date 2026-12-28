@@ -5,6 +5,9 @@ use super::*;
 /// Relative rounding of market holdings that the transit accounts carry (`EconWorld::end_tick`).
 const TRANSIT_ROUNDING: f64 = 1e-12;
 
+/// Entries of the journal that one task of the budget check reads.
+const JOURNAL_PART: usize = 1 << 14;
+
 fn demand_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(DEMAND_TAG as usize)
 }
@@ -1034,32 +1037,61 @@ impl EconWorld {
             holders[a.0 as usize] = true;
         }
         let opened = !self.scratch.fiscal.opening.is_empty();
+        // the journal's blocks in tasks of about as many entries each, the sums whole numbers; the first entry at fault in
+        // journal order
+        let nets = |blocks: &[&[Entry]]| -> Result<Vec<[i128; FISCAL.len()]>, String> {
+            let mut net = vec![[0i128; FISCAL.len()]; accounts.len()];
+            for x in blocks.iter().copied().flatten() {
+                let (a, b) = (x.from.0 as usize, x.to.0 as usize);
+                let (from, to) = (country[a], country[b]);
+                let forgives = holders[a] && to != usize::MAX;
+                if (holders[a] || holders[b])
+                    && x.flow != MONEY_SCALE
+                    && (x.flow != GOV_DEBT || opened && !forgives)
+                {
+                    return Err(format!(
+                        "flow {} moves a debt holders' account by {}",
+                        x.flow.0, x.amount
+                    ));
+                }
+                if from == usize::MAX && to == usize::MAX {
+                    continue;
+                }
+                let Some(f) = FISCAL.iter().position(|&f| f == x.flow) else {
+                    return Err(format!(
+                        "flow {} moves a government account by {}",
+                        x.flow.0, x.amount
+                    ));
+                };
+                let amount = i128::from(x.amount);
+                if let Some(n) = net.get_mut(from) {
+                    n[f] -= amount;
+                }
+                if let Some(n) = net.get_mut(to) {
+                    n[f] += amount;
+                }
+            }
+            Ok(net)
+        };
+        let parts: Vec<&[Entry]> = self.ledger.journal().parts(JOURNAL_PART).collect();
         let mut net = vec![[0i128; FISCAL.len()]; accounts.len()];
-        for x in self.ledger.journal() {
-            let held = holders[x.from.0 as usize] || holders[x.to.0 as usize];
-            let forgives = holders[x.from.0 as usize] && country[x.to.0 as usize] != usize::MAX;
-            if held && x.flow != MONEY_SCALE && (x.flow != GOV_DEBT || opened && !forgives) {
-                return Some(format!(
-                    "flow {} moves a debt holders' account by {}",
-                    x.flow.0, x.amount
-                ));
-            }
-            let (from, to) = (country[x.from.0 as usize], country[x.to.0 as usize]);
-            if from == usize::MAX && to == usize::MAX {
-                continue;
-            }
-            let Some(f) = FISCAL.iter().position(|&f| f == x.flow) else {
-                return Some(format!(
-                    "flow {} moves a government account by {}",
-                    x.flow.0, x.amount
-                ));
-            };
-            let amount = i128::from(x.amount);
-            if let Some(n) = net.get_mut(from) {
-                n[f] -= amount;
-            }
-            if let Some(n) = net.get_mut(to) {
-                n[f] += amount;
+        let mut held = 0;
+        let tasks: Vec<&[&[Entry]]> = parts
+            .chunk_by(|a, _| {
+                held += a.len();
+                let more = held < JOURNAL_PART;
+                if !more {
+                    held = 0;
+                }
+                more
+            })
+            .collect();
+        for part in tasks.par_iter().map(|t| nets(t)).collect::<Vec<_>>() {
+            match part {
+                Err(detail) => return Some(detail),
+                Ok(part) => (net.iter_mut().flatten())
+                    .zip(part.iter().flatten())
+                    .for_each(|(n, x)| *n += x),
             }
         }
         let tick = &self.scratch.fiscal;

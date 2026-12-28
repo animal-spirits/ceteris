@@ -363,6 +363,11 @@ impl<'a> JournalView<'a> {
         self.len() == 0
     }
 
+    /// The entries in runs of at most `size`, in order.
+    pub fn parts(&self, size: usize) -> impl Iterator<Item = &'a [Entry]> {
+        self.0.blocks.iter().flat_map(move |b| b.chunks(size))
+    }
+
     /// The entries from position `start` on.
     pub fn since(&self, start: usize) -> impl Iterator<Item = &'a Entry> + Clone {
         self.0.iter().skip(start)

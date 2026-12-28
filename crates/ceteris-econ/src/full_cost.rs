@@ -4,12 +4,13 @@
 use crate::production::{labour_for_value_added, marginal_value_added, rho};
 use crate::world::EconWorld;
 use ceteris_core::real::Real;
+use rayon::prelude::*;
 
 /// The cost of the last unit of its orders in every market (province, good) with an enterprise (RFC 0641): its inputs at the
 /// buyers' prices, and the wage over what one more worker adds where it employs enough to make its orders, or its normal labour
 /// if that is less. At normal labour this is the full cost, with the normal return on capital, which the opening price of a
 /// calibrated world is. Not finite where an input cannot be had.
-pub fn unit_costs<T: Real>(w: &EconWorld<T>) -> Vec<(usize, T)> {
+pub fn unit_costs<T: Real + Send + Sync>(w: &EconWorld<T>) -> Vec<(usize, T)> {
     let (inp, lay) = (&*w.inputs, &*w.layout);
     let (ng, ent) = (inp.n_goods(), &inp.enterprises);
     let buyer = crate::systems::buyer_index(w);
@@ -22,6 +23,7 @@ pub fn unit_costs<T: Real>(w: &EconWorld<T>) -> Vec<(usize, T)> {
         made[market(e)] += w.output[e];
     }
     (0..inp.n_enterprises())
+        .into_par_iter()
         .map(|e| {
             let (i, x) = (ent.province[e] as usize, market(e));
             let (a, l0) = crate::systems::tech(inp, &w.scratch.drift, &w.scratch.cap, e);

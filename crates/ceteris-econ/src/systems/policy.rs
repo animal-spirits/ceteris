@@ -52,20 +52,26 @@ pub(super) fn output_and_potential_by(
 ) -> (Vec<f64>, Vec<f64>) {
     let inp = &*w.inputs;
     let r = rho(w.seeds.param::<f64>("econ.sigma_fl", w.params.sigma_fl));
+    let made: Vec<[f64; 2]> = (w.employment.par_iter().enumerate())
+        .map(|(e, &l)| {
+            let i = inp.enterprises.province[e] as usize;
+            let (a, l0) = tech_at_work(w, e);
+            let va0 = inp.enterprises.va0[e];
+            let at = |l: f64| value_added(a, va0, l0, inp.ent_s_l(e), r, l);
+            let (now, base) = (w.labour_supply(i), w.layout.labour_supply[i]);
+            let natural = if now == base {
+                a * va0
+            } else {
+                at(l0 * (now / base))
+            };
+            [at(l), natural]
+        })
+        .collect();
     let (mut output, mut potential) = (vec![0.0; n], vec![0.0; n]);
-    for (e, &l) in w.employment.iter().enumerate() {
-        let i = inp.enterprises.province[e] as usize;
-        let c = group[i] as usize;
-        let (a, l0) = tech_at_work(w, e);
-        let va0 = inp.enterprises.va0[e];
-        let at = |l: f64| value_added(a, va0, l0, inp.ent_s_l(e), r, l);
-        output[c] += at(l);
-        let (now, base) = (w.labour_supply(i), w.layout.labour_supply[i]);
-        potential[c] += if now == base {
-            a * va0
-        } else {
-            at(l0 * (now / base))
-        };
+    for ([y, natural], &i) in made.iter().zip(&inp.enterprises.province) {
+        let c = group[i as usize] as usize;
+        output[c] += y;
+        potential[c] += natural;
     }
     (output, potential)
 }
@@ -452,12 +458,11 @@ pub fn investment(w: &mut EconWorld) {
     let obs = c.rule.is_some().then(|| investment_observation(w));
     let c = w.capital.as_mut().expect("checked");
     let ng = w.inputs.n_goods();
-    let (ledger, acc) = (std::cell::RefCell::new(&mut w.ledger), &w.layout.accounts);
-    let work = c.invest(
-        ng,
-        |e, g| ledger.borrow().goods(acc.enterprise[e], g),
-        |e, g, q| ledger.borrow_mut().destroy(acc.enterprise[e], g, q),
-    );
+    let (ledger, acc) = (&mut w.ledger, &w.layout.accounts);
+    let (work, drawn) = c.invest(ng, |e, g| ledger.goods(acc.enterprise[e], g));
+    for (e, g, units) in drawn {
+        ledger.destroy(acc.enterprise[e], g, units);
+    }
     if let Some(obs) = obs {
         let capital: Vec<f64> = c.pipelines.iter().map(|p| p.capital()).collect();
         let rule = c.rule.as_mut().expect("checked");
@@ -481,7 +486,7 @@ pub fn investment(w: &mut EconWorld) {
 fn capital_prices(w: &EconWorld) -> Vec<f64> {
     let (inp, ng) = (&*w.inputs, w.inputs.n_goods());
     let c = w.capital.as_ref().expect("capital on");
-    (c.mix.iter().enumerate())
+    (c.mix.par_iter().enumerate())
         .map(|(j, mix)| {
             let i = inp.enterprises.province[j / c.classes] as usize;
             let price = &w.price_index[i * ng..(i + 1) * ng];

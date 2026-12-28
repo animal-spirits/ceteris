@@ -93,8 +93,8 @@ pub struct Scratch<T: Real = f64> {
     pub money_scaled: Option<usize>,
     /// How this month's search for clearing prices ended (RFC 0465); nothing without them.
     pub clearing: crate::clearing::Search,
-    /// T2b's netted entries, and the sums over goods they come from.
-    pub netted: Vec<Entry>,
+    /// T2b's netted entries in blocks, and the sums over goods they come from.
+    pub netted: Vec<Vec<Entry>>,
     pub buyer_tot: Vec<i64>,
     pub edge_tot: Vec<i64>,
     /// The price refresh of E3 when [`EconWorld::start_refresh`] began it early.
