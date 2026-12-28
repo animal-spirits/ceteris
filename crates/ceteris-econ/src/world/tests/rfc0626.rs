@@ -4,7 +4,8 @@ use super::*;
 use crate::full_cost::unit_costs;
 use crate::sections::switch;
 
-/// Last month's trade done, then every wage and price of an input `dearer` times what it was; orders `over` times the goods.
+/// Last month's trade done, then every wage and price of an input `dearer` times what it was; orders `over` times what was made and
+/// stocks at their targets (RFC 0664).
 fn repriced(on: bool, dearer: f64, over: f64) -> (EconWorld, Vec<(usize, f64)>, Vec<f64>) {
     let mut w = invest_world();
     switch(&mut w, "section.full_cost", f64::from(u8::from(on))).unwrap();
@@ -17,26 +18,33 @@ fn repriced(on: bool, dearer: f64, over: f64) -> (EconWorld, Vec<(usize, f64)>, 
     for (d, q) in w.markets.demand.iter_mut().zip(supply) {
         *d = over * q;
     }
+    let ng = w.inputs.n_goods();
+    for x in 0..w.markets.price.len() {
+        w.markets.inventory[x] = w.trade.coverage[x % ng] * w.markets.demand[x];
+    }
     let (costs, last) = (unit_costs(&w), w.markets.price.clone());
     crate::systems::reprice(&mut w);
     (w, costs, last)
 }
 
-/// A seller that is short asks its new cost at once, up to the clip of the price rule; one that is not follows its orders.
+/// The price of a market that cannot fill a share of its orders moves by that share of the way to its new cost, up to the clip of
+/// the price rule (RFC 0664); one that fills them all follows its orders.
 #[test]
 fn a_seller_short_of_goods_asks_its_cost() {
     let mut raised = 0;
-    for dearer in [1.1, 10.0] {
-        let (on, costs, last) = repriced(true, dearer, 1.01);
-        let (off, ..) = repriced(false, dearer, 1.01);
+    for (dearer, over) in [(1.1, 1.01), (10.0, 1.01), (10.0, 1e6)] {
+        let (on, costs, last) = repriced(true, dearer, over);
+        let (off, ..) = repriced(false, dearer, over);
         let clip = libm::exp(on.trade.c_max);
         for &(x, cost) in &costs {
             if !(on.markets.active[x] && on.markets.supply[x] > 0.0) {
                 continue;
             }
-            let want = off.markets.price[x].max(cost.min(last[x] * clip));
-            assert_eq!(on.markets.price[x].to_bits(), want.to_bits(), "market {x}");
-            raised += usize::from(want > off.markets.price[x]);
+            let (ruled, ask) = (off.markets.price[x], cost.min(last[x] * clip));
+            let want = ruled + (1.0 - 1.0 / over) * (ask - ruled).max(0.0);
+            let got = on.markets.price[x];
+            assert!((got / want - 1.0).abs() < 1e-12, "market {x}: {got} {want}");
+            raised += usize::from(want > ruled);
         }
         let (on, ..) = repriced(true, dearer, 0.99);
         let (off, ..) = repriced(false, dearer, 0.99);
@@ -63,5 +71,29 @@ fn the_switch_survives_a_snapshot() {
         let (w, ..) = repriced(on, 1.0, 1.0);
         let (_, back) = round_trip(&w);
         assert_eq!(back.full_cost, on);
+    }
+}
+
+/// RFC 0664: a seller that can fill its orders from its spare stock is not short, and follows its orders; one whose stock is at its
+/// target is.
+#[test]
+fn spare_stock_fills_orders() {
+    for (months, asks) in [(1.0, true), (5.0, false)] {
+        let mut w = repriced(true, 1.0, 1.01).0;
+        w.wage.iter_mut().for_each(|x| *x *= 1.1);
+        w.price_index.iter_mut().for_each(|x| *x *= 1.1);
+        let ng = w.inputs.n_goods();
+        for x in 0..w.markets.price.len() {
+            w.markets.inventory[x] = months * w.trade.coverage[x % ng] * w.markets.demand[x];
+        }
+        let mut off = w.clone();
+        off.full_cost = false;
+        crate::systems::reprice(&mut w);
+        crate::systems::reprice(&mut off);
+        let raised = (0..w.markets.price.len())
+            .filter(|x| w.trade.coverage[x % ng] > 0.0)
+            .filter(|&x| w.markets.price[x] > off.markets.price[x])
+            .count();
+        assert_eq!(raised > 0, asks, "{months} times the target: {raised}");
     }
 }

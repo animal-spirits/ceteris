@@ -43,14 +43,29 @@ pub fn unit_costs(w: &EconWorld) -> Vec<(usize, f64)> {
         .collect()
 }
 
-/// Raises the new price of each market with more orders than goods to its full cost of `costs`, by no more than the clip of
-/// the price rule over its `last` price.
+/// The share of the `orders` that sellers cannot fill from what they made and what they hold above their target stock
+/// (RFC 0664), in [0, 1].
+fn unfilled(orders: f64, made: f64, stock: f64, target: f64) -> f64 {
+    let goods = made + (stock - target).max(0.0);
+    if orders > goods {
+        1.0 - goods / orders
+    } else {
+        0.0
+    }
+}
+
+/// Raises the new price of each market toward its full cost of `costs` by the share of its orders that sellers cannot fill
+/// ([`unfilled`]), by no more than the clip of the price rule over its `last` price.
 pub fn raise(w: &mut EconWorld, costs: &[(usize, f64)], last: &[f64]) {
     let most = libm::exp(w.trade.c_max);
+    let ng = w.inputs.n_goods();
     let m = &mut w.markets;
     for &(x, cost) in costs {
-        if m.active[x] && m.demand[x] > m.supply[x] && cost.is_finite() {
-            m.price[x] = m.price[x].max(cost.min(last[x] * most));
+        let target = w.trade.coverage[x % ng] * m.demand[x];
+        let ask = cost.min(last[x] * most);
+        if m.active[x] && cost.is_finite() && ask > m.price[x] {
+            m.price[x] +=
+                unfilled(m.demand[x], m.supply[x], m.inventory[x], target) * (ask - m.price[x]);
         }
     }
 }

@@ -7142,3 +7142,9 @@ rows = "1192"
 topic = "[The CI pack's rest of world takes its members' fertility, progression and headship by the people that each rate acts on, not by GDP, so that its births, graduates and households of 2000 are the sums of theirs (#1670)](../rfcs/0663-people-weigh-the-rest-of-worlds-rates.md)"
 sections = "5.1, 16"
 status = "accepted"
+
+[[entry]]
+rows = "1193"
+topic = "[The price of a market whose orders are more than it made and holds above its target stock moves toward the cost of ADR 1130 by the share of the orders that it cannot fill, not all the way at the first order too many; amends ADR 1106 (#1907)](../rfcs/0664-spare-stock-is-goods.md)"
+sections = "8.2"
+status = "accepted"
