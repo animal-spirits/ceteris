@@ -141,7 +141,8 @@ impl Health {
         let slope = life_expectancy(table, leader, &people[leader], -0.05) - lives[leader];
         let rich: Vec<f64> = (income.iter().zip(&people))
             .map(|(y, x)| {
-                if *y >= HIGH_INCOME {
+                // a territory with output and nobody in it has no income per person
+                if y.is_finite() && *y >= HIGH_INCOME {
                     x.iter().sum::<u64>() as f64
                 } else {
                     0.0
@@ -261,7 +262,8 @@ impl Health {
 fn mean(x: &[f64], weight: &[f64]) -> f64 {
     let all: f64 = weight.iter().sum();
     if all > 0.0 {
-        x.iter().zip(weight).map(|(x, w)| x * w).sum::<f64>() / all
+        let of = |(x, w): (&f64, &f64)| if *w > 0.0 { x * w } else { 0.0 };
+        x.iter().zip(weight).map(of).sum::<f64>() / all
     } else {
         1.0
     }
@@ -299,6 +301,22 @@ mod tests {
         (table, Cohorts::from_bands(&people, &[0, 1], &[start; 2]))
     }
 
+    /// [`world`] and a third country without people.
+    fn with_nobody() -> (Brass, Cohorts) {
+        let (mut table, _) = world();
+        table.std_l.push(table.std_l[0]);
+        table.country.push(table.country[0]);
+        table.factor.push(table.factor[0]);
+        let mut people = vec![1000; 2 * PACK_CELLS];
+        people.extend([0; PACK_CELLS]);
+        let start = |births| crate::pop::InfantStart {
+            births,
+            big_l0: [0.99; N_SEX],
+        };
+        let starts = [start(1000.0), start(1000.0), start(0.0)];
+        (table, Cohorts::from_bands(&people, &[0, 1, 2], &starts))
+    }
+
     /// Life expectancy of both countries after `years`, incomes at `start` in the first month and `grown` times that later.
     fn after(years: u32, start: [f64; 2], grown: [f64; 2]) -> [f64; 2] {
         let (mut table, cohorts) = world();
@@ -312,6 +330,24 @@ mod tests {
     }
 
     const RICH: f64 = 3.0 * HIGH_INCOME;
+
+    /// A rich territory with output and nobody in it leaves the others' incomes as they are (on the full pack it made all equal).
+    #[test]
+    fn output_without_people_changes_no_ones_income() {
+        let (table, cohorts) = world();
+        let open =
+            |income: [f64; 2]| Health::open(&table, &cohorts, &[0, 1], &income, &[1.0; 2]).income;
+        assert_eq!(open([RICH, 0.1 * RICH]), [1.0, 0.1]);
+        let (table, cohorts) = with_nobody();
+        let health = Health::open(
+            &table,
+            &cohorts,
+            &[0, 1, 2],
+            &[RICH, 0.1 * RICH, f64::INFINITY],
+            &[1.0; 3],
+        );
+        assert_eq!(health.income, [1.0, 0.1, 1.0]);
+    }
 
     #[test]
     fn the_record_goes_on_and_slows_near_the_end_of_life() {
