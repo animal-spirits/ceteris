@@ -92,18 +92,21 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     };
     // the consumption rule's spending per pop (RFC 0480); off, each pop spends its balance
     let budget: Option<Vec<f64>> = w.consumption.as_mut().map(|c| {
-        let b = (0..n_pops)
-            .map(|k| {
-                let o = one_off.as_ref().map_or(0, |o| o[k]);
-                let money = w.ledger.money(acc.pop[k]);
-                let mut spend = c.step(k, money, o);
-                if let Some(part) = &part {
-                    let country = inp.country_of(inp.pops.province[k] as usize);
-                    spend = (spend * part[country]).min(to_numeraire(money).max(0.0));
-                }
-                lay.spend_in_full(inp, k, spend, firms_invest, taken(k))
-            })
-            .collect();
+        let ledger = &w.ledger;
+        let income = |k: usize| {
+            (
+                ledger.money(acc.pop[k]),
+                one_off.as_ref().map_or(0, |o| o[k]),
+            )
+        };
+        let b = c.step(income, |k, mut spend| {
+            if let Some(part) = &part {
+                let country = inp.country_of(inp.pops.province[k] as usize);
+                let money = to_numeraire(ledger.money(acc.pop[k]));
+                spend = (spend * part[country]).min(money.max(0.0));
+            }
+            lay.spend_in_full(inp, k, spend, firms_invest, taken(k))
+        });
         c.started = true;
         b
     });

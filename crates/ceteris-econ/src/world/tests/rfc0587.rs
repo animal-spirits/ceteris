@@ -288,7 +288,7 @@ fn the_consumption_rule_covers_households_alone() {
         switch(&mut w, s, 1.0).unwrap();
     }
     let mut w = run(w, 6);
-    let (balance, before): (Vec<i64>, _) = (
+    let (balance, mut rule): (Vec<i64>, _) = (
         (w.layout.accounts.pop.iter())
             .map(|&a| w.ledger.money(a))
             .collect(),
@@ -297,10 +297,11 @@ fn the_consumption_rule_covers_households_alone() {
     crate::systems::demand(&mut w);
     let (inp, ng) = (w.inputs().clone(), w.inputs().n_goods());
     let price = |i: usize| &w.price_index[i * ng..(i + 1) * ng];
+    let allowed = rule.step(|k| (balance[k], 0), |_, x| x);
     let mut households = 0;
-    for (k, &held) in balance.iter().enumerate() {
+    for k in 0..balance.len() {
         let i = inp.pops.province[k] as usize;
-        let allowed = before.clone().step(k, held, 0);
+        let allowed = allowed[k];
         let bought = &w.scratch.pop_demand[k * ng..(k + 1) * ng];
         let spent: f64 = bought.iter().zip(price(i)).map(|(x, p)| x * p).sum();
         assert!(

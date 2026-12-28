@@ -1,6 +1,6 @@
 # P5a gate report (specs/p5/PLAN.md)
 
-**Open: with the money sections on the tick was over its budget. It is mended and must be measured again.** The full pack ran
+**Open: with the money sections on the tick is 2 to 3 ms over its budget of 35 (28 December).** The full pack ran
 on a Mac with 14 cores, the CI pack on a Linux host with 4, on 26 to 28 December 2026. Each row says which commit it ran on.
 
 | Item | Asked | Measured | Commit | Met |
@@ -12,7 +12,7 @@ on a Mac with 14 cores, the CI pack on a Linux host with 4, on 26 to 28 December
 | #1848 | Calm runs swing less than the record (RFC 0648) | Full pack: 32 runs of 20 years with banks, inflation, growth and policy rates below the record in every one; United States inflation 0.08 points in the middle run and 0.56 in the worst, 1.20 in the record (`swings_report`) | 1e9b4080 | yes |
 | ADR 0080 | Every coupling in the tick has a test (`specs/COUPLINGS.md`) | `cargo run -p ceteris-rows -- check` | this one | yes |
 | ADR 0354 | Every switch is on by default, has a dated issue or goes | Reviewed 27 December 2026 (`specs/SWITCHES.md`); four kernels have no path from a run, where ADR 0353 allows three | this one | switches yes, kernels one over |
-| 19.2 | The tick within its budgets with the P5a sections on | Full pack, every core: see below | a35fa227 | no |
+| 19.2 | The tick within its budgets with the P5a sections on | Full pack, every core: about 37 ms where 35 is asked, below | dea811a6 | no |
 | G1 | A month as fast after 100 years as at the start, with the P5a sections on | Full pack, one thread: 195.0 ms in years 1 to 5, 201.7 in the last five, ratio 1.034 | a35fa227 | yes |
 | 21.2 | No system more than 20% slower than its baseline | One thread, 10, 20 and 45 goods: the largest ratio is 1.16, `distribute` at 45 goods | a35fa227 | yes |
 
@@ -34,6 +34,23 @@ The time went to work that ran on one core: `reprice` 6.95 ms, `investment` 6.87
 public budgets at the month's end. #1939 spreads it over the cores with every result the same to the bit. On the CI pack with 4
 threads a month then takes 65 ms instead of 79. `flatness` with the sections and every core on the owner's machine tells whether
 the budgets are met.
+
+On 28 December at dea811a6, with #1939 and #1942 in, `flatness` ran twice with the sections on. Other work ran on the machine
+the first time (load average 10 to 22), so the lines of that run are upper bounds; the second time it was quiet (2.6 to 3.0).
+
+| Budget line | Asked | With the sections, first run | Second run | Without |
+|---|---|---|---|---|
+| tick, years 1 to 5 | 35 | 44.7 | 37.2 | 31.0 |
+| tick, the last five years | 35 | | 38.4 | |
+| finance, fiscal, monetary | 8 | 4.2 | | 0 |
+| province markets, `reprice` alone | 2 | 1.6 | | 1.2 |
+
+What is left over is in trade. `dispatch` takes 13.3 ms without the sections and 15.7 with them. A good's shipments were one
+task, so 5.7 ms of it waited for the largest of seven goods on one core each, and the payments of the crossings were one task
+per good as well. Both are now shared out within a good, and `investment` (2.9 ms in the first run) joins its independent
+parts; no result moves. With twice as many threads as goods, two goods on 4 threads, that part of `dispatch` takes 1.65 ms and
+took 2.17; with one good 1.57 and 2.10. With more goods than threads nothing is gained. The machine of the gate has 14 cores
+and 7 traded goods, so 2 to 4 ms less a month is expected there (an estimate, not measured).
 
 Not in this gate: borders twice as dear and more with currencies, central banks and banks on stop a
 run after 6 to 31 years (#1904).

@@ -20,6 +20,8 @@
 //! origin, or when every such path underflows (kernel factors near 1e-308). Losses and
 //! tariffs are applied by multiplying with the kernel's stored reciprocals (ADR 0097).
 
+use std::ops::Range;
+
 use rayon::prelude::*;
 
 use ceteris_core::real::Real;
@@ -609,6 +611,29 @@ fn reach_exponent<T: Real>(k: &Kernel, spend: &[[T; 2]], access: &Access<T>) -> 
     top - 960
 }
 
+/// The first `n` of `rest`, which keeps the others.
+fn take<'a, X>(rest: &mut &'a mut [X], n: usize) -> &'a mut [X] {
+    let (first, others) = std::mem::take(rest).split_at_mut(n);
+    *rest = others;
+    first
+}
+
+/// What the origins of one block of whole countries write in [`dispatch`], by province, leg or gateway of the block.
+struct Origins<'a, T: Real> {
+    provinces: Range<usize>,
+    gateways: Range<usize>,
+    shipped: &'a mut [T],
+    shipped_rounding: &'a mut [f64],
+    home: &'a mut [[T; 2]],
+    received: &'a mut [T],
+    landed: &'a mut [Landed<T>],
+    domestic: &'a mut [T],
+    access: &'a mut [T],
+    gross: &'a mut [T],
+    units: &'a mut [T],
+    origin_units: &'a mut [T],
+}
+
 /// Dispatches the filled orders of the preceding [`source`] call for the same good: origin o
 /// ships `fill[o][c]` of its class-c orders along the routes they were placed on. `price` is
 /// the one passed to `source`. The forward pass is the backward split read the other way:
@@ -618,9 +643,16 @@ fn reach_exponent<T: Real>(k: &Kernel, spend: &[[T; 2]], access: &Access<T>) -> 
 /// crossing the value by its `1 / (1 + t)`, so the units that survive the melt are the sum over
 /// routes of `X / (p_o (1 + t) tau_route)`; value is carried by arrival slot alongside, and
 /// arrivals are `X / q_d` per route (ADR 0200). Divisions are by reciprocals hoisted per origin, per
-/// origin gateway and per destination gateway. Each good is one serial pass: the tick runs the
-/// goods in parallel.
-pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out: &mut Sourced<T>) {
+/// origin gateway and per destination gateway. The tick runs the goods in parallel, and a large
+/// good's legs are shared out by [`Blocks`](crate::kernel::Blocks): every sum but `lost` and `selected` adds its terms in
+/// the order of one pass, and those two add up each block's.
+pub fn dispatch<T: Real + Send + Sync>(
+    k: &Kernel,
+    g: usize,
+    price: &[T],
+    fill: &[[T; 2]],
+    out: &mut Sourced<T>,
+) {
     let (np, ng) = (k.n_provinces(), k.n_gateways());
     assert_eq!(
         out.scratch.good,
@@ -672,7 +704,10 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
 
     let (w, reach, reach_abroad, inv_q) = (&s.weight, &s.reach, &s.reach_abroad, &s.inv_q);
     let (gc, nc, carry) = (k.gateway_country(), k.n_countries(), &s.access.carry);
-    let (cr, country) = (&gk.crossings, k.province_country());
+    let (cr, country, blocks) = (&gk.crossings, k.province_country(), &k.blocks);
+    let into = blocks.into.len();
+    // a block's share of a slice along its provinces, gateways or rows
+    let rows = |offsets: &[u32], r: &Range<usize>| (offsets[r.end] - offsets[r.start]) as usize;
     for c in 0..2 {
         // a class that spends nothing anywhere ships nothing: its pass would add only zeros
         if reach
@@ -694,194 +729,315 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
         zeroed(&mut s.z, ng);
         zeroed(&mut s.net_ratio, ng);
         zeroed(&mut s.cross_w, gk.crossings.len());
-        for a in 0..ng {
-            let carry_a = &carry[usize::from(gc[a]) * nc..][..nc];
-            let (gross, net) = onward(cr, a, carry_a, &s.y, &mut s.cross_w);
-            s.z[a] = gross;
-            if gross.value() > 0.0 {
-                s.net_ratio[a] = net / gross;
-            }
-        }
+        let mut left = (&mut s.z[..], &mut s.net_ratio[..], &mut s.cross_w[..]);
+        let tasks: Vec<_> = (blocks.from.iter())
+            .map(|r| {
+                let legs = cr.row(r.end - 1).end - cr.row(r.start).start;
+                let own = (take(&mut left.0, r.len()), take(&mut left.1, r.len()));
+                (r, own, take(&mut left.2, legs))
+            })
+            .collect();
+        let y = &s.y;
+        tasks
+            .into_par_iter()
+            .for_each(|(r, (z, net_ratio), mut weights)| {
+                for (a, (z, net_ratio)) in r.clone().zip(z.iter_mut().zip(net_ratio)) {
+                    let carry_a = &carry[usize::from(gc[a]) * nc..][..nc];
+                    let (gross, net) =
+                        onward(cr, a, carry_a, y, take(&mut weights, cr.row(a).len()));
+                    *z = gross;
+                    if gross.value() > 0.0 {
+                        *net_ratio = net / gross;
+                    }
+                }
+            });
 
         // Origins: home, domestic and into the first gateway.
         zeroed(&mut s.gross_a, ng);
         zeroed(&mut s.units_a, ng);
         zeroed(&mut s.origin_units_a, ng);
-        for o in 0..np {
-            let f = fill[o][c];
-            if w[o].value() == 0.0 || f.value() == 0.0 {
-                continue;
-            }
-            // reach is 2^-up of E_d / Phi_d; every flow below is linear in m
-            let (m, inv_p) = (times_two_to(f * w[o], s.up), T::cst(1.0) / price[o]);
-            // the rounding of m, then of each route's products below the normal range, times
-            // the factors after them, in units (`Sourced::shipped_rounding`)
-            let m_v = m.value();
-            let dm = times_two_to(below_normal((f * w[o]).value()), s.up) + below_normal(m_v);
-            let units_of = |value: f64, err: f64, inv_p: f64| {
-                (err + below_normal(value)) * inv_p + below_normal(value * inv_p)
-            };
-            // where m is exact, a route whose products are all normal rounds nothing below the
-            // normal range: its bound is exactly 0 and is not evaluated
-            let exact = dm == 0.0 && inv_p.is_finite();
-            let x = m * reach[o][c];
-            shipped_rounding[o] += units_of(x.value(), dm * reach[o][c].value(), inv_p.value());
-            if x.value() > 0.0 {
-                let units = x * inv_p;
-                let got = x * inv_q[o];
-                let at = &mut s.landed[o];
-                at.arrive[0][c] += got;
-                home[o][c] += units;
-                at.survived[0] += units;
-                *selected += got - units;
-                shipped[o] += units;
-                at.paid += x;
-                at.paid_by_class[c] += x;
-                received[o] += x;
-            }
-            let row = gk.domestic.offsets[o] as usize..gk.domestic.offsets[o + 1] as usize;
-            for (e, value) in gk.domestic.entries[row.clone()]
-                .iter()
-                .zip(&mut domestic_value[row])
-            {
-                let d = e.col as usize;
-                let sent = m * e.k;
-                let x = sent * reach[d][c];
-                let units = x * inv_p;
-                if !(exact && normal(sent) && normal(x) && normal(units)) {
-                    let mk = (dm * e.k + below_normal(sent.value())) * reach[d][c].value();
-                    shipped_rounding[o] += units_of(x.value(), mk, inv_p.value());
-                }
-                if x.value() == 0.0 {
+        let mut left = Origins {
+            provinces: 0..np,
+            gateways: 0..ng,
+            shipped: &mut shipped[..],
+            shipped_rounding: &mut shipped_rounding[..],
+            home: &mut home[..],
+            received: &mut received[..],
+            landed: &mut s.landed[..],
+            domestic: &mut domestic_value[..],
+            access: &mut access_out_value[..],
+            gross: &mut s.gross_a[..],
+            units: &mut s.units_a[..],
+            origin_units: &mut s.origin_units_a[..],
+        };
+        let tasks: Vec<_> = (blocks.home.iter())
+            .map(|(p, a)| Origins {
+                provinces: p.clone(),
+                gateways: a.clone(),
+                shipped: take(&mut left.shipped, p.len()),
+                shipped_rounding: take(&mut left.shipped_rounding, p.len()),
+                home: take(&mut left.home, p.len()),
+                received: take(&mut left.received, p.len()),
+                landed: take(&mut left.landed, p.len()),
+                domestic: take(&mut left.domestic, rows(&gk.domestic.offsets, p)),
+                access: take(&mut left.access, rows(&gk.access.offsets, p)),
+                gross: take(&mut left.gross, a.len()),
+                units: take(&mut left.units, a.len()),
+                origin_units: take(&mut left.origin_units, a.len()),
+            })
+            .collect();
+        let (z, net_ratio, up) = (&s.z, &s.net_ratio, s.up);
+        let of_block = |own: Origins<T>| {
+            let Origins {
+                provinces,
+                gateways,
+                shipped,
+                shipped_rounding,
+                home,
+                received,
+                landed,
+                domestic: domestic_value,
+                access: access_out_value,
+                gross,
+                units: units_a,
+                origin_units: origin_units_a,
+            } = own;
+            let (mut lost, mut selected) = (zero, zero);
+            let (first, gate) = (provinces.start, gateways.start);
+            let domestic = gk.domestic.offsets[first] as usize;
+            let access = gk.access.offsets[first] as usize;
+            for o in provinces {
+                let i = o - first;
+                let f = fill[o][c];
+                if w[o].value() == 0.0 || f.value() == 0.0 {
                     continue;
                 }
-                let melted = units * e.inv_tau;
-                let got = x * inv_q[d];
-                let at = &mut s.landed[d];
-                at.arrive[1][c] += got;
-                at.survived[1] += melted;
-                *lost += units - melted;
-                *selected += got - melted;
-                shipped[o] += units;
-                *value += x;
-                at.paid += x;
-                at.paid_by_class[c] += x;
-                received[o] += x;
-            }
-            // abroad at the export price
-            let inv_p = match export_markup.get(usize::from(country[o])) {
-                Some(&x) => inv_p / x,
-                None => inv_p,
-            };
-            let row = gk.access.offsets[o] as usize..gk.access.offsets[o + 1] as usize;
-            for (e, value) in gk.access.entries[row.clone()]
-                .iter()
-                .zip(&mut access_out_value[row])
-            {
-                let a = e.col as usize;
-                let (z, net_ratio) = (s.z[a], s.net_ratio[a]);
-                let sent = m * e.k;
-                let x = sent * z;
-                let net = x * net_ratio;
-                let units = net * inv_p;
-                if !(exact && normal(sent) && normal(x) && normal(net) && normal(units)) {
-                    let mk = ((dm * e.k + below_normal(sent.value())) * z.value()
-                        + below_normal(x.value()))
-                        * net_ratio.value();
-                    shipped_rounding[o] += units_of(net.value(), mk, inv_p.value());
+                // reach is 2^-up of E_d / Phi_d; every flow below is linear in m
+                let (m, inv_p) = (times_two_to(f * w[o], up), T::cst(1.0) / price[o]);
+                // the rounding of m, then of each route's products below the normal range, times
+                // the factors after them, in units (`Sourced::shipped_rounding`)
+                let m_v = m.value();
+                let dm = times_two_to(below_normal((f * w[o]).value()), up) + below_normal(m_v);
+                let units_of = |value: f64, err: f64, inv_p: f64| {
+                    (err + below_normal(value)) * inv_p + below_normal(value * inv_p)
+                };
+                // where m is exact, a route whose products are all normal rounds nothing below the
+                // normal range: its bound is exactly 0 and is not evaluated
+                let exact = dm == 0.0 && inv_p.is_finite();
+                let x = m * reach[o][c];
+                shipped_rounding[i] += units_of(x.value(), dm * reach[o][c].value(), inv_p.value());
+                if x.value() > 0.0 {
+                    let units = x * inv_p;
+                    let got = x * inv_q[o];
+                    let at = &mut landed[i];
+                    at.arrive[0][c] += got;
+                    home[i][c] += units;
+                    at.survived[0] += units;
+                    selected += got - units;
+                    shipped[i] += units;
+                    at.paid += x;
+                    at.paid_by_class[c] += x;
+                    received[i] += x;
                 }
-                if x.value() == 0.0 {
-                    continue;
+                let row = gk.domestic.offsets[o] as usize..gk.domestic.offsets[o + 1] as usize;
+                let to = row.start - domestic..row.end - domestic;
+                for (e, value) in gk.domestic.entries[row].iter().zip(&mut domestic_value[to]) {
+                    let d = e.col as usize;
+                    let sent = m * e.k;
+                    let x = sent * reach[d][c];
+                    let units = x * inv_p;
+                    if !(exact && normal(sent) && normal(x) && normal(units)) {
+                        let mk = (dm * e.k + below_normal(sent.value())) * reach[d][c].value();
+                        shipped_rounding[i] += units_of(x.value(), mk, inv_p.value());
+                    }
+                    if x.value() == 0.0 {
+                        continue;
+                    }
+                    let melted = units * e.inv_tau;
+                    let got = x * inv_q[d];
+                    let at = &mut landed[d - first];
+                    at.arrive[1][c] += got;
+                    at.survived[1] += melted;
+                    lost += units - melted;
+                    selected += got - melted;
+                    shipped[i] += units;
+                    *value += x;
+                    at.paid += x;
+                    at.paid_by_class[c] += x;
+                    received[i] += x;
                 }
-                *value += net;
-                received[o] += net;
-                shipped[o] += units;
-                *lost += units - units * e.inv_tau;
-                let origin_units = x * inv_p;
-                s.gross_a[a] += x;
-                s.units_a[a] += origin_units * e.inv_tau;
-                s.origin_units_a[a] += origin_units;
+                // abroad at the export price
+                let inv_p = match export_markup.get(usize::from(country[o])) {
+                    Some(&x) => inv_p / x,
+                    None => inv_p,
+                };
+                let row = gk.access.offsets[o] as usize..gk.access.offsets[o + 1] as usize;
+                let to = row.start - access..row.end - access;
+                for (e, value) in gk.access.entries[row].iter().zip(&mut access_out_value[to]) {
+                    let a = e.col as usize;
+                    let (z, net_ratio) = (z[a], net_ratio[a]);
+                    let sent = m * e.k;
+                    let x = sent * z;
+                    let net = x * net_ratio;
+                    let units = net * inv_p;
+                    if !(exact && normal(sent) && normal(x) && normal(net) && normal(units)) {
+                        let mk = ((dm * e.k + below_normal(sent.value())) * z.value()
+                            + below_normal(x.value()))
+                            * net_ratio.value();
+                        shipped_rounding[i] += units_of(net.value(), mk, inv_p.value());
+                    }
+                    if x.value() == 0.0 {
+                        continue;
+                    }
+                    *value += net;
+                    received[i] += net;
+                    shipped[i] += units;
+                    lost += units - units * e.inv_tau;
+                    let origin_units = x * inv_p;
+                    gross[a - gate] += x;
+                    units_a[a - gate] += origin_units * e.inv_tau;
+                    origin_units_a[a - gate] += origin_units;
+                }
             }
+
+            (lost, selected)
+        };
+        let ends: Vec<(T, T)> = tasks.into_par_iter().map(of_block).collect();
+        for (l, x) in ends {
+            *lost += l;
+            *selected += x;
         }
 
         // Origin gateways onto crossings; units are kept by transit lag from here on.
         s.at_b.clear();
         s.at_b.resize(ng, Inflow::default());
-        for a in (0..ng).filter(|&a| s.gross_a[a].value() > 0.0) {
-            let (row, z, inv_z) = (cr.row(a), s.z[a], T::cst(1.0) / s.z[a]);
-            let (gross_a, units_a, origin_units_a) =
-                (s.gross_a[a], s.units_a[a], s.origin_units_a[a]);
-            let to = cr.col()[row.clone()].iter().zip(&cr.lag()[row.clone()]);
-            let duties = cr.inv_duty()[row.clone()]
-                .iter()
-                .zip(&cr.inv_tariff()[row.clone()]);
-            let factors = duties.zip(&cr.inv_loss()[row.clone()]);
-            let sent = s.cross_w[row.clone()].iter().zip(
-                crossing_value[row.clone()]
-                    .iter_mut()
-                    .zip(&mut crossing_units[row.clone()]),
-            );
-            for (
-                ((&b, &lag), ((&inv_duty, &inv_tariff), &inv_loss)),
-                (&weight, (value, origin_units)),
-            ) in to.zip(factors).zip(sent)
-            {
-                if weight.value() == 0.0 {
+        if cr.export_taxed() {
+            // what a keeps of its crossings beyond what reaches the origin (ADR 0908)
+            let (z, gross_a, cross_w) = (&s.z, &s.gross_a, &s.cross_w);
+            export_tax
+                .par_iter_mut()
+                .enumerate()
+                .filter(|(a, _)| gross_a[*a].value() > 0.0)
+                .for_each(|(a, tax)| {
+                    let inv_z = T::cst(1.0) / z[a];
+                    for j in cr.row(a).filter(|&j| cross_w[j].value() != 0.0) {
+                        let gross = gross_a[a] * over(cross_w[j], inv_z, z[a]);
+                        *tax += gross * cr.inv_tariff()[j] - gross * cr.inv_duty()[j];
+                    }
+                });
+        }
+        let mut left = (
+            &mut s.at_b[..],
+            &mut crossing_value[..],
+            &mut crossing_units[..],
+        );
+        let mut tasks: Vec<_> = (blocks.into.iter())
+            .map(|r| (r, take(&mut left.0, r.len()), Vec::with_capacity(ng)))
+            .collect();
+        for cuts in blocks.cuts.chunks_exact(into + 1) {
+            for (task, ends) in tasks.iter_mut().zip(cuts.windows(2)) {
+                let n = (ends[1] - ends[0]) as usize;
+                let own = (take(&mut left.1, n), take(&mut left.2, n));
+                task.2.push((ends[0] as usize..ends[1] as usize, own));
+            }
+        }
+        let s_ = (&s.gross_a, &s.units_a, &s.origin_units_a, &s.z, &s.cross_w);
+        let of_block = |(r, at_b, legs): (&Range<usize>, &mut [Inflow<T>], Vec<_>)| {
+            let mut lost = zero;
+            for (a, (row, (values, origin_units))) in legs.into_iter().enumerate() {
+                let row: Range<usize> = row;
+                let (values, origin_units): (&mut [T], &mut [T]) = (values, origin_units);
+                let (gross_a, units_a, origin_units_a) = (s_.0[a], s_.1[a], s_.2[a]);
+                let shipping = gross_a.value() > 0.0;
+                if row.is_empty() || !shipping {
                     continue;
                 }
-                let share = over(weight, inv_z, z);
-                let gross = gross_a * share;
-                // net of tariff, what b pays a; the export tax is what a keeps of it beyond
-                // what reaches the origin (ADR 0908), 0 without one
-                let net = gross * inv_tariff;
-                if cr.export_taxed() {
-                    export_tax[a] += net - gross * inv_duty;
+                let (z, inv_z) = (s_.3[a], T::cst(1.0) / s_.3[a]);
+                let to = cr.col()[row.clone()].iter().zip(&cr.lag()[row.clone()]);
+                let duties = cr.inv_duty()[row.clone()]
+                    .iter()
+                    .zip(&cr.inv_tariff()[row.clone()]);
+                let factors = duties.zip(&cr.inv_loss()[row.clone()]);
+                let sent = s_.4[row].iter().zip(values.iter_mut().zip(origin_units));
+                for (
+                    ((&b, &lag), ((&inv_duty, &inv_tariff), &inv_loss)),
+                    (&weight, (value, origin_units)),
+                ) in to.zip(factors).zip(sent)
+                {
+                    if weight.value() == 0.0 {
+                        continue;
+                    }
+                    let share = over(weight, inv_z, z);
+                    let gross = gross_a * share;
+                    // net of tariff, what b pays a
+                    let net = gross * inv_tariff;
+                    let units = units_a * share * inv_duty;
+                    let got = units * inv_loss;
+                    *value += net;
+                    *origin_units += origin_units_a * share * inv_duty;
+                    lost += units - got;
+                    let at = &mut at_b[b as usize - r.start];
+                    at.units[usize::from(lag)] += got;
+                    at.value[usize::from(lag)] += gross;
+                    at.gross += gross;
+                    at.net += net;
                 }
-                let units = units_a * share * inv_duty;
-                let got = units * inv_loss;
-                *value += net;
-                *origin_units += origin_units_a * share * inv_duty;
-                *lost += units - got;
-                let at = &mut s.at_b[b as usize];
-                at.units[usize::from(lag)] += got;
-                at.value[usize::from(lag)] += gross;
-                at.gross += gross;
-                at.net += net;
             }
+            lost
+        };
+        let ends: Vec<T> = tasks.into_par_iter().map(of_block).collect();
+        for l in ends {
+            *lost += l;
         }
 
         // Destination gateways to destinations.
-        for d in (0..np).filter(|&d| reach_abroad[d][c].value() > 0.0) {
-            let row = gk.access.offsets[d] as usize..gk.access.offsets[d + 1] as usize;
-            let (reached, inv_q) = (reach_abroad[d][c], inv_q[d]);
-            let to = &mut s.landed[d];
-            for (e, value) in gk.access.entries[row.clone()]
-                .iter()
-                .zip(&mut access_in_value[row])
-            {
-                let b = e.col as usize;
-                let weight = reached * e.k;
-                if weight.value() == 0.0 {
-                    continue;
+        let mut left = (&mut s.landed[..], &mut access_in_value[..]);
+        let tasks: Vec<_> = (blocks.home.iter())
+            .map(|(p, _)| {
+                let legs = rows(&gk.access.offsets, p);
+                (p, take(&mut left.0, p.len()), take(&mut left.1, legs))
+            })
+            .collect();
+        let (y, inv_y, at_b) = (&s.y, &s.inv_y, &s.at_b);
+        let of_block = |(r, landed, access_in): (&Range<usize>, &mut [Landed<T>], &mut [T])| {
+            let (mut lost, mut selected) = (zero, zero);
+            let access = gk.access.offsets[r.start] as usize;
+            for d in r.clone().filter(|&d| reach_abroad[d][c].value() > 0.0) {
+                let row = gk.access.offsets[d] as usize..gk.access.offsets[d + 1] as usize;
+                let to_row = row.start - access..row.end - access;
+                let (reached, inv_q) = (reach_abroad[d][c], inv_q[d]);
+                let to = &mut landed[d - r.start];
+                for (e, value) in gk.access.entries[row].iter().zip(&mut access_in[to_row]) {
+                    let b = e.col as usize;
+                    let weight = reached * e.k;
+                    if weight.value() == 0.0 {
+                        continue;
+                    }
+                    let share = over(weight, inv_y[b], y[b]);
+                    let at = &at_b[b];
+                    for (lag, (&units, &value)) in at.units.iter().zip(&at.value).enumerate() {
+                        let units = units * share;
+                        let melted = units * e.inv_tau;
+                        let got = value * share * inv_q;
+                        to.arrive[1 + lag][c] += got;
+                        to.survived[1 + lag] += melted;
+                        lost += units - melted;
+                        selected += got - melted;
+                    }
+                    let gross = at.gross * share;
+                    let net = at.net * share;
+                    *value += net;
+                    to.paid += gross;
+                    to.paid_by_class[c] += gross;
+                    to.tariff += gross - net;
                 }
-                let share = over(weight, s.inv_y[b], s.y[b]);
-                let at = &s.at_b[b];
-                for (lag, (&units, &value)) in at.units.iter().zip(&at.value).enumerate() {
-                    let units = units * share;
-                    let melted = units * e.inv_tau;
-                    let got = value * share * inv_q;
-                    to.arrive[1 + lag][c] += got;
-                    to.survived[1 + lag] += melted;
-                    *lost += units - melted;
-                    *selected += got - melted;
-                }
-                let gross = at.gross * share;
-                let net = at.net * share;
-                *value += net;
-                to.paid += gross;
-                to.paid_by_class[c] += gross;
-                to.tariff += gross - net;
             }
+            (lost, selected)
+        };
+        let ends: Vec<(T, T)> = tasks.into_par_iter().map(of_block).collect();
+        for (l, x) in ends {
+            *lost += l;
+            *selected += x;
         }
     }
     for (slot, out) in arrive.iter_mut().enumerate() {
@@ -900,14 +1056,14 @@ pub fn dispatch<T: Real>(k: &Kernel, g: usize, price: &[T], fill: &[[T; 2]], out
     tariff.extend(s.landed.iter().map(|at| at.tariff));
 }
 
-/// The weights `K_ab carry(A, B) y_b` of the crossings from gateway `a` into `weights`, their sum
+/// The weights `K_ab carry(A, B) y_b` of the crossings from gateway `a` into `weights`, one per crossing, their sum
 /// `z_a`, and the sum of what is left of each after its duty; `carry` is A's row.
 fn onward<T: Real>(cr: &Crossings, a: usize, carry: &[T], y: &[T], weights: &mut [T]) -> (T, T) {
     let row = cr.row(a);
     let to = cr.col()[row.clone()].iter().zip(&cr.country()[row.clone()]);
-    let factors = cr.k()[row.clone()].iter().zip(&cr.inv_duty()[row.clone()]);
+    let factors = cr.k()[row.clone()].iter().zip(&cr.inv_duty()[row]);
     let (mut gross, mut net) = (T::cst(0.0), T::cst(0.0));
-    for (((&b, &cb), (&k, &inv_duty)), weight) in to.zip(factors).zip(&mut weights[row]) {
+    for (((&b, &cb), (&k, &inv_duty)), weight) in to.zip(factors).zip(weights) {
         let x = carry[usize::from(cb)] * k * y[b as usize];
         *weight = x;
         gross += x;
@@ -955,7 +1111,7 @@ pub fn arrivals<T: Real>(k: &Kernel, g: usize, out: &mut Sourced<T>) {
         zeroed(&mut s.cross_w, gk.crossings.len());
         for a in 0..ng {
             let carry_a = &carry[usize::from(gc[a]) * nc..][..nc];
-            s.z[a] = onward(cr, a, carry_a, &s.y, &mut s.cross_w).0;
+            s.z[a] = onward(cr, a, carry_a, &s.y, &mut s.cross_w[cr.row(a)]).0;
         }
 
         zeroed(&mut s.gross_a, ng);
@@ -1017,6 +1173,7 @@ mod tests {
     use super::*;
     use crate::goods::Goods;
     use crate::goods::p2::N as N_GOODS;
+    use crate::kernel::Blocks;
     use crate::network::{Leg, Network, Wedges};
     use crate::params::TradeParams;
     use proptest::prelude::*;
@@ -1571,6 +1728,64 @@ mod tests {
         };
         // Debug prints every f64 in its shortest round-trip form, one per bit pattern
         assert_eq!(run(1), run(4));
+    }
+
+    #[test]
+    fn a_dispatch_in_blocks_is_one_pass_bit_for_bit() {
+        let mut r = rng(11);
+        // the second country larger than the others, the fourth without a gateway
+        let provinces = [0, 1, 1, 1, 1, 1, 2, 2, 3, 4].map(|c| c as u16).to_vec();
+        let (world, mut wedges) = complete_world(&mut r, provinces, vec![0, 1, 1, 1, 2, 4]);
+        for taxed in [false, true] {
+            if taxed {
+                wedges.export_tax = wedges.tariff.iter().map(|t| 0.5 * t - 0.05).collect();
+            }
+            for shuffled in [false, true] {
+                let mut net = world.clone();
+                if shuffled {
+                    // rows whose destinations do not ascend, and countries out of order
+                    net.crossings.reverse();
+                    net.province_country.swap(0, 9);
+                    let moved = |i: u32| [9, 1, 2, 3, 4, 5, 6, 7, 8, 0][i as usize];
+                    for l in &mut net.domestic {
+                        (l.from, l.to) = (moved(l.from), moved(l.to));
+                    }
+                    for l in &mut net.access {
+                        l.from = moved(l.from);
+                    }
+                }
+                let mut k = kernel(&net, &wedges);
+                let np = net.n_provinces();
+                let (price, spend) = (draw(&mut r, np, 0.5, 2.0), draw2(&mut r, np, 0.0, 10.0));
+                let mut fill = draw2(&mut r, np, 0.2, 1.0);
+                fill[3] = [0.0; 2];
+                let active: Vec<bool> = (0..np).map(|o| o != 6).collect();
+                let mut results = Vec::new();
+                for most in [usize::MAX, 1, 7] {
+                    k.blocks =
+                        Blocks::new(&net.province_country, &net.gateway_country, k.good(4), most);
+                    if most == 1 && !shuffled {
+                        // the fourth country has no leg of its own
+                        assert_eq!((k.blocks.home.len(), k.blocks.into.len()), (4, 6));
+                    }
+                    let mut out = Sourced::new();
+                    source(&k, 4, &price, &active, &gammas(np), &spend, &mut out);
+                    dispatch(&k, 4, &price, &fill, &mut out);
+                    // these two add up block by block
+                    let sums = [
+                        std::mem::take(&mut out.lost),
+                        std::mem::take(&mut out.selected),
+                    ];
+                    results.push((format!("{out:?}"), sums));
+                }
+                for (out, sums) in &results[1..] {
+                    assert!(*out == results[0].0, "taxed {taxed}, shuffled {shuffled}");
+                    for (x, one) in sums.iter().zip(results[0].1) {
+                        assert!(close(*x, one, 1e-12), "{x} against {one}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

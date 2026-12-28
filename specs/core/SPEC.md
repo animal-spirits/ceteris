@@ -94,7 +94,11 @@ equals the serial one (19.4, ADR 0663).
   `columns_are_goods_operations_in_turn`).
 - `province_slices(ranges)` and `put_province_slices(done)` split the ledger into one part per province, so
   provinces run in parallel, their journal blocks and tallies joined in province order (RFC 0317 D3; test
-  `province_slices_are_the_provinces_in_turn`).
+  `province_slices_are_the_provinces_in_turn`). A part's
+  `settle` also pays accounts of no part: they move by the integer sum of the part's payments when the parts are put
+  back, so the ledger and the journal are those of one transfer after another
+  (`settled_payments_are_transfers_in_turn`). `use_up` takes goods off a holder and leaves the tally of what is
+  destroyed, a sum of `f64` that depends on its order, to `tally_destroyed`.
 - `track(flows, accounts)` (flow ids below 64) makes the ledger keep, for each of the first `accounts`
   accounts opened, the net amount of this
   tick's entries of those flows as it posts them, from `transfer` and `post_all` alike;

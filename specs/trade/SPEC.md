@@ -268,9 +268,13 @@ each origin's fill; iceberg losses apply per leg, the border loss on the crossin
 O(sum_A n_A^2 + P k + G^2 + C^2), with k gateways per country, G about 600 and C countries (the
 scale factors).
 
-**Dispatch (ADR 0097).** Each good's dispatch is one serial pass per buyer class that adds every
-leg's terms to its targets in a fixed order, so its bits do not depend on the thread count; the
-tick runs the goods in parallel. Losses and duties multiply by the reciprocals the kernel stores
+**Dispatch (ADR 0097).** Each good's dispatch is one pass per buyer class that adds every leg's
+terms to its targets in a fixed order, so its bits do not depend on the thread count. The tick runs
+the goods in parallel, and a good shares its pass out in blocks: domestic and access legs by
+origin country, crossings and the last leg to buyers by destination country, each block with about
+as many legs (`Blocks`, fixed when the kernel is built and not by the thread count, #1939). No
+target is in two blocks, so the bits are those of one pass; only `lost` and `selected`, which the
+invariants read, add up block by block. Losses and duties multiply by the reciprocals the kernel stores
 (1 / tau, 1 / (tau (1 + nu) D ntb), 1 / (1 + t)), and the divisions by the price p_o, the onward access
 z_a and the destination access y_b are by reciprocals hoisted per origin, per origin gateway and
 per destination gateway (by division where y_b or z_a is subnormal and its reciprocal

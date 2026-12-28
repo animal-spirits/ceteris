@@ -79,25 +79,44 @@ pub struct ProvinceLedger<'a> {
     tracked: u64,
     parts: [Part<'a>; 3],
     journal: Vec<Entry>,
+    outside: Vec<Outside>,
     created: Vec<f64>,
     destroyed: Vec<f64>,
+}
+
+/// What a province's task paid an account of none of its runs, on balance, and what of that in tracked flows.
+struct Outside {
+    account: AccountId,
+    paid: i128,
+    tallied: i128,
 }
 
 /// What a province's task leaves for [`Ledger::put_province_slices`].
 pub struct ProvinceTotals {
     journal: Vec<Entry>,
+    outside: Vec<Outside>,
     created: Vec<f64>,
     destroyed: Vec<f64>,
 }
 
 impl<'a> ProvinceLedger<'a> {
-    fn locate(&self, a: AccountId) -> (usize, usize) {
+    fn find(&self, a: AccountId) -> Option<(usize, usize)> {
         let i = a.0 as usize;
         self.parts
             .iter()
             .position(|p| i >= p.base && i - p.base < p.money.len())
             .map(|r| (r, i - self.parts[r].base))
+    }
+
+    fn locate(&self, a: AccountId) -> (usize, usize) {
+        self.find(a)
             .unwrap_or_else(|| panic!("account {a:?} is outside the province"))
+    }
+
+    /// The money of `a`, an account of the province.
+    pub fn money_wide(&self, a: AccountId) -> i128 {
+        let (r, o) = self.locate(a);
+        self.parts[r].money[o]
     }
 
     pub fn goods(&self, a: AccountId, good: usize) -> f64 {
@@ -125,6 +144,12 @@ impl<'a> ProvinceLedger<'a> {
         self.destroyed[good] += qty;
     }
 
+    /// [`ProvinceLedger::destroy`] without its tally, for the caller to add in the order it must run
+    /// ([`Ledger::tally_destroyed`]).
+    pub fn use_up(&mut self, a: AccountId, good: usize, qty: f64) {
+        *self.slot(a, good) -= qty;
+    }
+
     pub fn transfer(&mut self, flow: Flow, from: AccountId, to: AccountId, amount: i64) {
         let (fr, fo) = self.locate(from);
         let (tr, to_o) = self.locate(to);
@@ -149,10 +174,47 @@ impl<'a> ProvinceLedger<'a> {
         }
     }
 
+    /// [`ProvinceLedger::transfer`] of a payment, nothing for 0, that also takes accounts outside the province. Those
+    /// move by the integer sum of the task's payments in [`Ledger::put_province_slices`], so an overflow is caught
+    /// at that sum, as in [`Ledger::post`]. For a few such accounts a task: each payment searches them.
+    pub fn settle(&mut self, flow: Flow, from: AccountId, to: AccountId, amount: i64) {
+        if amount == 0 {
+            return;
+        }
+        let tracked = tracks(self.tracked, flow);
+        for (a, x) in [(from, -i128::from(amount)), (to, i128::from(amount))] {
+            let Some((r, o)) = self.find(a) else {
+                let at = (self.outside.iter().rposition(|s| s.account == a)).unwrap_or_else(|| {
+                    self.outside.push(Outside {
+                        account: a,
+                        paid: 0,
+                        tallied: 0,
+                    });
+                    self.outside.len() - 1
+                });
+                self.outside[at].paid += x;
+                self.outside[at].tallied += if tracked { x } else { 0 };
+                continue;
+            };
+            let p = &mut self.parts[r];
+            p.money[o] = moved(p.money[o], p.wide[o], x);
+            if tracked && let Some(tally) = p.tally.get_mut(o) {
+                *tally = add_tally(*tally, x);
+            }
+        }
+        self.journal.push(Entry {
+            flow,
+            from,
+            to,
+            amount,
+        });
+    }
+
     /// Ends the slices' borrow of the ledger, keeping the journal block and the partials.
     pub fn finish(self) -> ProvinceTotals {
         ProvinceTotals {
             journal: self.journal,
+            outside: self.outside,
             created: self.created,
             destroyed: self.destroyed,
         }
@@ -215,8 +277,7 @@ impl<const N: usize> Collection<'_, N> {
             l.money[t] = l.moved(t, std::mem::take(&mut self.received[k]));
             let paid = std::mem::take(&mut self.tallied[k]);
             if let Some(tally) = l.tally.get_mut(t) {
-                *tally =
-                    (tally.checked_add(paid)).unwrap_or_else(|| overflow("tally overflow".into()));
+                *tally = add_tally(*tally, paid);
             }
         }
     }
@@ -253,9 +314,12 @@ fn tracks(mask: u64, flow: Flow) -> bool {
 /// so leaving the range takes more than 2^64 entries on one account in one tick; the check
 /// keeps that loud rather than wrapping (#911).
 fn credit(tally: i128, amount: i64) -> i128 {
-    tally
-        .checked_add(i128::from(amount))
-        .unwrap_or_else(|| overflow("tally overflow".into()))
+    add_tally(tally, i128::from(amount))
+}
+
+/// A tally plus a sum of tracked amounts, checked as [`credit`] is.
+fn add_tally(tally: i128, sum: i128) -> i128 {
+    (tally.checked_add(sum)).unwrap_or_else(|| overflow("tally overflow".into()))
 }
 
 /// Adds a tracked payment of `amount` from account `f` to account `t` to the tallies kept.
@@ -763,6 +827,7 @@ impl Ledger {
                     })
                 }),
                 journal: self.journal.buffer(),
+                outside: Vec::new(),
                 created: vec![0.0; ng],
                 destroyed: vec![0.0; ng],
             })
@@ -774,6 +839,14 @@ impl Ledger {
     /// partials in that order (RFC 0317 D3 B).
     pub fn put_province_slices(&mut self, done: Vec<ProvinceTotals>) {
         for d in done {
+            for x in &d.outside {
+                let i = x.account.0 as usize;
+                debug_assert!(self.is_open(x.account));
+                self.money[i] = self.moved(i, x.paid);
+                if let Some(tally) = self.tally.get_mut(i) {
+                    *tally = add_tally(*tally, x.tallied);
+                }
+            }
             if d.journal.is_empty() {
                 self.journal.pool.push(d.journal);
             } else {
@@ -827,6 +900,11 @@ impl Ledger {
                     }
                 }
             });
+    }
+
+    /// Counts `used`, taken off its holders by [`ProvinceLedger::use_up`], as destroyed, one quantity after another.
+    pub fn tally_destroyed(&mut self, good: usize, used: impl Iterator<Item = f64>) {
+        used.for_each(|q| self.destroyed[good] += q);
     }
 
     /// Quantity of `good` destroyed this tick (the tally the goods identity checks).
@@ -1183,6 +1261,44 @@ mod tests {
         b.put_province_slices(done);
         assert_eq!(a, b);
         assert_eq!(a.journal().len(), 5);
+    }
+
+    #[test]
+    fn settled_payments_are_transfers_in_turn() {
+        let (mut a, mut b) = (Ledger::new(1), Ledger::new(1));
+        let ids: Vec<AccountId> = (0..6).map(|_| (a.open(), b.open()).0).collect();
+        // two tasks with accounts 1 and 2, and 4; the others are shared
+        let runs = [[1..3, 0..0, 0..0], [4..5, 0..0, 0..0]];
+        let pays = [
+            vec![
+                (1, 0, 0, 9),
+                (1, 1, 5, 4),
+                (0, 2, 0, -3),
+                (1, 5, 2, 6),
+                (1, 0, 5, 2),
+                (1, 1, 2, 0),
+            ],
+            vec![(1, 4, 0, 5), (0, 5, 4, 8)],
+        ];
+        for l in [&mut a, &mut b] {
+            l.begin_tick();
+            l.track(&[Flow(1)], 5);
+        }
+        let mut slices = b.province_slices(&runs);
+        for (slice, pays) in slices.iter_mut().zip(&pays) {
+            for &(flow, f, t, x) in pays {
+                slice.settle(Flow(flow), ids[f], ids[t], x);
+                if x != 0 {
+                    a.transfer(Flow(flow), ids[f], ids[t], x);
+                }
+            }
+        }
+        assert_eq!(slices[0].money_wide(ids[2]), 9);
+        let done = slices.into_iter().map(ProvinceLedger::finish).collect();
+        b.put_province_slices(done);
+        assert_eq!(a, b);
+        assert_eq!(a.journal().len(), 7);
+        assert!(ids[..5].iter().all(|&i| a.tally(i) == b.tally(i)));
     }
 
     #[test]

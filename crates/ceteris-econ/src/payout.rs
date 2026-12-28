@@ -36,23 +36,16 @@ impl Payouts {
 
     /// The part of the gap between what an enterprise earns and what its payout follows that this month closes.
     pub fn step(&self) -> f64 {
-        if self.months < WARM_UP {
+        if self.learning() {
             1.0 / f64::from(self.months + 1)
         } else {
             1.0 - libm::pow(1.0 - SPEED, 1.0 / 12.0)
         }
     }
 
-    /// What enterprise `e`, which has earned `earned` this month after its costs, would pay its owners. The first [`WARM_UP`]
-    /// months it pays all of it and averages what it earns. `step` is the month's ([`Payouts::step`]).
-    pub fn pay(&mut self, e: usize, earned: f64, step: f64) -> f64 {
-        let learning = self.months < WARM_UP;
-        self.usual[e] += step * (earned - self.usual[e]);
-        if learning {
-            earned.max(0.0)
-        } else {
-            self.usual[e].clamp(0.0, earned.max(0.0))
-        }
+    /// Whether this is one of the first [`WARM_UP`] months.
+    pub fn learning(&self) -> bool {
+        self.months < WARM_UP
     }
 
     /// Scales enterprise `e`'s amounts by `r`, for a new unit of money.
@@ -82,6 +75,18 @@ impl Payouts {
     }
 }
 
+/// What an enterprise that has earned `earned` this month after its costs would pay its owners; `usual` is its
+/// [`Payouts::usual`]. The first [`WARM_UP`] months, with `learning`, it pays all of it and averages what it earns. `step` is
+/// the month's ([`Payouts::step`]).
+pub(crate) fn pay(usual: &mut f64, learning: bool, earned: f64, step: f64) -> f64 {
+    *usual += step * (earned - *usual);
+    if learning {
+        earned.max(0.0)
+    } else {
+        usual.clamp(0.0, earned.max(0.0))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,7 +96,8 @@ mod tests {
         let mut p = Payouts::new(1);
         (0..months)
             .map(|t| {
-                let paid = p.pay(0, earned(t), p.step());
+                let (learning, step) = (p.learning(), p.step());
+                let paid = pay(&mut p.usual[0], learning, earned(t), step);
                 p.months += 1;
                 paid
             })
