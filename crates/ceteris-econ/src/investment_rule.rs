@@ -13,6 +13,7 @@
 //! without them (ADR 0695).
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
+use rayon::prelude::*;
 
 /// Tags the rule's part of the capital section, present only when the rule is on.
 pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F48;
@@ -358,6 +359,7 @@ impl OrderRule {
             self.base_x = x.clone();
         }
         let z: Vec<f64> = (0..x.len())
+            .into_par_iter()
             .map(|j| {
                 if self.base_x.is_empty() {
                     1.0
@@ -423,14 +425,18 @@ impl OrderRule {
             self.made_dearness[ca] += step;
             *change = 12.0 / q * step / d.wear;
         }
+        let level: Vec<f64> = (0..cells)
+            .map(|ca| {
+                output_change[ca / n]
+                    * libm::pow(cost[ca], -self.sigma)
+                    * libm::exp(self.made_dearness[ca])
+            })
+            .collect();
         for (j, (out, &o)) in order.iter_mut().zip(&self.reference).enumerate() {
             let c = self.country[j / n] as usize;
             let ca = c * n + j % n;
             if den[ca] > 0.0 {
-                let level = output_change[c]
-                    * libm::pow(cost[ca], -self.sigma)
-                    * libm::exp(self.made_dearness[ca]);
-                *out = o * level * (1.0 + change[c] + dearness[ca]).max(0.0) * z[j]
+                *out = o * level[ca] * (1.0 + change[c] + dearness[ca]).max(0.0) * z[j]
                     / (num[ca] / den[ca]);
             }
         }

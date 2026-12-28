@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### The money sections run on every core (#1939)
+
+- Full cost, investment, monetary policy's view of output, the work that profits pay for, the netted payments of trade and the check of public budgets are spread over the cores. No result moves. With the money sections on a month on the CI pack takes 65 ms instead of 79 with 4 threads.
+
 ### BEHAVIOUR: very small families grow again, and poor countries' lives no longer too fast (RFC 0674, #1920)
 
 - With `section.population` on (off by default), births per woman below 1.77 go back towards it, 11% of the way in five years. They stayed where they were.

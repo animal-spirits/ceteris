@@ -338,9 +338,11 @@ fn work_due<T: Real>(w: &EconWorld<T>) -> Vec<f64> {
     };
     let ng = w.inputs.n_goods();
     let price: Vec<f64> = w.price_index.iter().map(|p| p.value()).collect();
-    let mut need = vec![0.0; ng];
-    (w.inputs.enterprises.province.iter().enumerate())
-        .map(|(e, &i)| capital.need_cost(e, &price[i as usize * ng..][..ng], &mut need))
+    (w.inputs.enterprises.province.par_iter().enumerate())
+        .map_init(
+            || vec![0.0; ng],
+            |need, (e, &i)| capital.need_cost(e, &price[i as usize * ng..][..ng], need),
+        )
         .collect()
 }
 
