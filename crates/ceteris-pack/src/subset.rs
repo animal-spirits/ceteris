@@ -25,6 +25,7 @@ use crate::table::{self, hex};
 const NONE: u32 = u32::MAX;
 
 mod mortality;
+mod people;
 
 /// Tables copied unchanged.
 const COPIED: [&str; 4] = [
@@ -60,7 +61,7 @@ pub enum Rule {
     /// (`econ_use_by_origin`) over their total use.
     Consolidated,
     /// Mean weighted by the members' GDP times another column, GDP-weighted where that weight
-    /// vanishes (ADR 0893).
+    /// vanishes (ADR 0893); for the population rates by the column alone (RFC 0663).
     MeanBy(String),
     /// GDP-weighted mean over the members with a flag set, 0 with none (ADR 0893).
     MeanIf(String),
@@ -1124,30 +1125,23 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
     )?;
     tables.push((crate::econ::mortality::TABLE, standard));
     tables.push((crate::econ::mortality::COUNTRY_TABLE, country_mortality));
-    tables.push((
-        crate::econ::fertility::TABLE,
-        agg(
-            crate::econ::fertility::TABLE,
-            &t(crate::econ::fertility::TABLE)?,
-            &["country"],
-        )?,
-    ));
-    tables.push((
-        crate::econ::progression::TABLE,
-        agg(
-            crate::econ::progression::TABLE,
-            &t(crate::econ::progression::TABLE)?,
-            &["country"],
-        )?,
-    ));
-    tables.push((
-        crate::econ::headship::TABLE,
-        agg(
-            crate::econ::headship::TABLE,
-            &t(crate::econ::headship::TABLE)?,
-            &["country"],
-        )?,
-    ));
+    // the other population rates by the people they act on, so that every member counts alike (RFC 0663)
+    let persons = people::people(&cohorts, &province_country, codes.len())?;
+    let alike = vec![1.0; codes.len()];
+    type Weigh = fn(&Table, &people::People) -> Result<Table, String>;
+    let rates: [(&str, Weigh); 3] = [
+        (crate::econ::fertility::TABLE, people::fertility),
+        (crate::econ::progression::TABLE, people::progression),
+        (crate::econ::headship::TABLE, people::headship),
+    ];
+    for (name, weigh) in rates {
+        let table = t(name)?;
+        let weighed = weigh(&table, &persons)?;
+        let of = rule_name(name);
+        let row = aggregate(config, &of, &weighed, &["country"], &map, row_index, &alike)?;
+        let added = weighed.names.len() - table.names.len();
+        tables.push((name, people::without(row, added)));
+    }
 
     // the public finances, in a pack that has them (ADR 0983)
     for name in crate::econ::fiscal::TABLES {

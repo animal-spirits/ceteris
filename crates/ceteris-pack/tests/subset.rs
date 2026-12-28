@@ -513,20 +513,24 @@ use = "sum"
 [rules.econ_fertility]
 country = "key"
 edu = "key"
-tfr = "mean"
-mu = "mean"
+tfr = "mean_by:women"
+mu = "mean_by:births"
 tfr_estimated = "any"
+women = "sum"
+births = "sum"
 [rules.econ_progression]
 country = "key"
 sex = "key"
 band = "key"
-"rho_*" = "mean"
-"rate_*" = "mean"
+rho_1 = "mean_by:from_1"
+rate_1 = "mean_by:from_1"
+"from_*" = "sum"
 [rules.econ_headship]
 country = "key"
 band = "key"
 sex = "key"
-h = "mean"
+h = "mean_by:persons"
+persons = "sum"
 year = "const:0"
 fallback = "any"
 [rules.econ_currencies]
@@ -614,26 +618,34 @@ fn dropped_countries_aggregate_by_rule() {
     assert_eq!(fert.rows(), 6);
     let (tfr, mu) = (col_f(&fert, "tfr"), col_f(&fert, "mu"));
     assert_eq!(&tfr[..4], &[2.0, 1.5, 3.0, 2.5]);
-    assert!((tfr[4] - (6.0 * 30.0 + 2.0 * 10.0) / 40.0).abs() < 1e-12);
-    assert!((tfr[5] - (4.0 * 30.0 + 1.0 * 10.0) / 40.0).abs() < 1e-12);
-    assert!((mu[4] - (26.0 * 30.0 + 30.0 * 10.0) / 40.0).abs() < 1e-12);
-    assert!((mu[5] - (28.0 * 30.0 + 32.0 * 10.0) / 40.0).abs() < 1e-12);
-    // kept countries keep their rows; the rest of world's are gdp-weighted by sex and band
+    // C (province 3) and D (4) by their women from 15 to 49 at the level, and the mean age by their births
+    let mean = |x: [f64; 2], w: [f64; 2]| (x[0] * w[0] + x[1] * w[1]) / (w[0] + w[1]);
+    let women = |e: u8| [3, 4].map(|p| (3..10).map(|a| persons((p, a, 1, e)) as f64).sum::<f64>());
+    let near = |x: f64, y: f64| assert!((x - y).abs() < 1e-12, "{x} {y}");
+    let ([w0, w1], rates) = ([women(0), women(1)], [[6.0, 2.0], [4.0, 1.0]]);
+    near(tfr[4], mean(rates[0], w0));
+    near(tfr[5], mean(rates[1], w1));
+    near(mu[4], mean([26.0, 30.0], [6.0 * w0[0], 2.0 * w0[1]]));
+    near(mu[5], mean([28.0, 32.0], [4.0 * w1[0], w1[1]]));
+    assert_eq!(fert.names.len(), 5, "the weights are left out");
+    // kept countries keep their rows; the rest of world's are weighted by their persons of the sex and band
     let p = read(&out.join("econ_progression.arrow")).unwrap();
     assert_eq!(p.rows(), 6);
     let (rho, rate) = (col_f(&p, "rho_1"), col_f(&p, "rate_1"));
     assert_eq!(&rho[..4], &[0.1, 0.2, 0.3, 0.4]);
-    assert!((rho[4] - (0.5 * 30.0 + 0.9 * 10.0) / 40.0).abs() < 1e-12);
-    assert!((rho[5] - (0.6 * 30.0 + 0.2 * 10.0) / 40.0).abs() < 1e-12);
-    assert!((rate[5] - (0.06 * 30.0 + 0.02 * 10.0) / 40.0).abs() < 1e-12);
+    let of =
+        |s: u8, a: u8| [3, 4].map(|p| (0..4).map(|e| persons((p, a, s, e)) as f64).sum::<f64>());
+    near(rho[4], mean([0.5, 0.9], of(0, 2)));
+    near(rho[5], mean([0.6, 0.2], of(1, 2)));
+    near(rate[5], mean([0.06, 0.02], of(1, 2)));
     // headship: kept countries keep their rows, year and flag; the rest of world's rate is
-    // gdp-weighted by band and sex, with no census year and the flag of any member
+    // weighted by their persons of the band and sex, with no census year and the flag of any member
     let hs = read(&out.join("econ_headship.arrow")).unwrap();
     assert_eq!(hs.rows(), 6);
     let h = col_f(&hs, "h");
     assert_eq!(&h[..4], &[0.8, 0.2, 0.7, 0.3]);
-    assert!((h[4] - (0.9 * 30.0 + 0.5 * 10.0) / 40.0).abs() < 1e-12);
-    assert!((h[5] - (0.1 * 30.0 + 0.3 * 10.0) / 40.0).abs() < 1e-12);
+    near(h[4], mean([0.9, 0.5], of(0, 8)));
+    near(h[5], mean([0.1, 0.3], of(1, 8)));
     assert_eq!(col_u(&hs, "year"), [2000, 2000, 0, 0, 0, 0]);
     let fallback = hs.names.iter().position(|n| n == "fallback").unwrap();
     assert_eq!(

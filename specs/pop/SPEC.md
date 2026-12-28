@@ -66,6 +66,9 @@ fixture carries the same tables. A missing column in a source fails the build.
 | `econ_progression.arrow` | country, sex, start band 2..6 | rho into education 1, 2, 3 (ADR 0720, the record) and rate into 1, 2, 3: start band 2 the fitted entry split `r_k` (ADR 0731), bands 3..6 the fitted yearly rates `m_{b,k}` (ADR 0730); clamped ratios and rates counted in the build log |
 | `econ_headship.arrow` | country, band 0..20, sex | `h` (households per person, in [0, 1], zero in bands 0 to 2), `year` of the census (0 on a fallback row), Boolean `fallback` (the rates are a group's, not the country's own); a country split from both-sex rows or scaled from all-ages households has its own `year` and `fallback` false; the build log counts the records (those scaled from all-ages households among them, which count toward the data test's floor of 50), the fallback levels, the clamped bands, the unusable records and the records with groups that leave out sizes (ADR 0775), and names the split and scaled countries with their group's level (RFC 0497, ADRs 0767, 0771, 0772) |
 
+The CI pack's rest of world takes its members' rates by the people they act on (ADR 1192): `tfr` by the women from 15 to 49 of the level, `mu` by
+births, `rho` and `rate` into level k by those at level k - 1 in the band (at band 2 the whole band), `h` by persons. Its mortality is ADR 0897's.
+
 Derived, not stored: working-age population and households.
 
 **Labour force and heads (RFC 0583, `people.rs`).** Every month opens by reading the econ pops, one per
