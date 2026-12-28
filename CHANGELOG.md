@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### DATA: people weigh the rest of world's population rates (RFC 0663, #1670)
+
+- `pack subset` averages the births, schooling and headship of the countries it merges by the people that each rate acts on, where it took their GDP. The committed CI pack changes at its next cut.
+
 ### BEHAVIOUR: families get smaller (RFC 0662, #1920)
 
 - With `section.population` on, women of the same schooling have fewer children each year, by 0.049 births per woman, until their country has 1.77. Before, they had as many as in 2000 for ever, and only more schooling lowered births.
