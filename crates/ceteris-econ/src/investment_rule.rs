@@ -393,7 +393,7 @@ impl OrderRule {
         // the user costs that orders read, of a year ago, make room for this quarter's
         self.past.extend(now);
         let cost: Vec<f64> = self.past.drain(..cells + output_change.len()).collect();
-        // what the change in wanted capital adds to orders, over O0
+        // what the change in wanted capital adds to the orders that keep capital, over them (RFC 0665)
         let quarterly = |yearly: f64| 1.0 - libm::pow(1.0 - yearly, q / 12.0);
         let (closing, cost_closing) = (quarterly(CLOSING), quarterly(COST_CLOSING));
         let change: Vec<f64> = (0..output_change.len())
@@ -430,7 +430,8 @@ impl OrderRule {
                 let level = output_change[c]
                     * libm::pow(cost[ca], -self.sigma)
                     * libm::exp(self.made_dearness[ca]);
-                *out = o * (level + change[c] + dearness[ca]).max(0.0) * z[j] / (num[ca] / den[ca]);
+                *out = o * level * (1.0 + change[c] + dearness[ca]).max(0.0) * z[j]
+                    / (num[ca] / den[ca]);
             }
         }
         self.profit.fill(0.0);
@@ -760,7 +761,7 @@ mod tests {
         let orders = run(&mut dear, 3, priced(rise, 1.0));
         for (a, d) in DEARNESS.iter().enumerate() {
             let made = -0.01 * d.at_once;
-            let want = libm::exp(made) + 4.0 * made / d.wear;
+            let want = libm::exp(made) * (1.0 + 4.0 * made / d.wear);
             let got = total(&orders, 0, a) / total(&held, 0, a);
             assert!((got - want).abs() < 1e-9, "{a}: {got} {want}");
             assert_eq!(total(&orders, 1, a), total(&held, 1, a));
@@ -881,7 +882,7 @@ mod tests {
         let part = |yearly: f64| 4.0 * (1.0 - libm::pow(1.0 - yearly, 0.25)) / INVESTMENT_RATE;
         let closing = part(CLOSING);
         let m = 1.0 + r.gain * 0.1;
-        let want = m + closing * SALES * libm::log(m);
+        let want = m * (1.0 + closing * SALES * libm::log(m));
         assert!((total(&order, 0, 0) / total(&r.reference, 0, 0) - want).abs() < 1e-12);
         // country 1's user cost reaches its orders a year later (RFC 0633)
         assert_eq!(total(&order, 1, 0), total(&r.reference, 1, 0));
@@ -890,7 +891,7 @@ mod tests {
         let worn = (4.0 * r.delta[0] + 1.5 * r.delta[1]) / 5.5;
         let long = 0.02 * (1.0 - crate::entry_exit::PASS_THROUGH);
         let want = libm::pow(k(0.05, 0.5) / k(0.05, 0.03), -SIGMA)
-            - part(COST_CLOSING) * SIGMA * libm::log((long + worn) / (0.02 + worn));
+            * (1.0 - part(COST_CLOSING) * SIGMA * libm::log((long + worn) / (0.02 + worn)));
         assert!((total(&order, 1, 0) / total(&r.reference, 1, 0) - want).abs() < 1e-12);
     }
 
@@ -911,6 +912,34 @@ mod tests {
         };
         let (first, last) = (fall(12), fall(120));
         assert!(first > 0.12 && (last - 0.1).abs() < 1e-3, "{first} {last}");
+    }
+
+    /// A drop of output by a hundredth takes the same share off the orders of a country at its opening size, at half and at twice
+    /// it (RFC 0665).
+    #[test]
+    fn a_change_moves_the_same_share_of_orders_at_any_size() {
+        let fall = |size: f64| {
+            let at = |y: f64| {
+                move |_: u32| {
+                    let mut o = obs([1.0, 0.5, 2.0], [0.07, 0.05]);
+                    o.output[0] = y;
+                    o
+                }
+            };
+            let mut r = rule(0.0);
+            run(&mut r, 3, at(100.0));
+            let before = total(&run(&mut r, 1200, at(100.0 * size)), 0, 0);
+            1.0 - total(&run(&mut r, 3, at(99.0 * size)), 0, 0) / before
+        };
+        let opening = fall(1.0);
+        assert!(opening > 0.006, "{opening}");
+        for size in [0.5, 2.0] {
+            assert!(
+                (fall(size) / opening - 1.0).abs() < 1e-9,
+                "{size}: {}",
+                fall(size)
+            );
+        }
     }
 
     /// The rule's part of a snapshot reads back to the same state, mid-quarter.

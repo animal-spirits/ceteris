@@ -23,6 +23,8 @@ pub fn unit_costs(w: &EconWorld) -> Vec<(usize, f64)> {
         .map(|e| {
             let (i, x) = (ent.province[e] as usize, market(e));
             let (a, l0) = crate::systems::tech(inp, &w.scratch.drift, &w.scratch.cap, e);
+            // normal labour follows the workforce (RFC 0665)
+            let normal = l0 * (w.labour_supply(i) / lay.labour_supply[i]);
             let row = &index[i * ng..(i + 1) * ng];
             let inputs: f64 = (row.iter().enumerate())
                 .map(|(k, p)| (lay.coef[e][k], p))
@@ -33,9 +35,9 @@ pub fn unit_costs(w: &EconWorld) -> Vec<(usize, f64)> {
             let a_va = lay.a_va[e];
             let labour = if w.output[e] > 0.0 {
                 let ordered = w.markets.demand[x] * w.output[e] / made[x];
-                labour_for_value_added(ordered * a_va, a, va0, l0, s_l, rho).min(l0)
+                labour_for_value_added(ordered * a_va, a, va0, l0, s_l, rho).min(normal)
             } else {
-                l0
+                normal
             };
             let more = marginal_value_added(a, va0, l0, s_l, rho, labour);
             (x, inputs + a_va * w.wage[i] / more)

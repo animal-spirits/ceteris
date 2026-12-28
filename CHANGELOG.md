@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### BEHAVIOUR: investment and full cost follow the size of a country (RFC 0665, #1924)
+
+- With `section.investment_rule` on (off by default), what a change of the capital that firms want adds to orders is a share of the month's orders, where it was one of the orders of the first month. In a country whose output had halved investment swung twice as hard.
+- With `section.full_cost` on (off by default), the normal employment that bounds a seller's cost moves with the workforce.
+
 ### BEHAVIOUR: spare stock is goods (RFC 0664, #1907)
 
 - With `section.full_cost` on (off by default), the price of a seller that cannot fill all its orders from what it made and its stock above target moves toward its full cost by the share that it cannot fill. Before, it jumped to full cost at the first order too many, even with years of unsold stock: with `section.markdowns` on as well prices settled up to 6% off, and a world at rest never came quite to rest.
