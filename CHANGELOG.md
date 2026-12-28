@@ -29,6 +29,10 @@
 
 - `calibrate` with the distance fit on searches the border frictions and the elasticity of coal and other mining outwards from the values fitted before. From the far ends of their bands one try could take hours on the full pack. The fit moves within its own tolerance. The CI pack, which has no distance fit, does not change.
 
+### Gradient runs follow the full cost of a short market (RFC 0672, #1931)
+
+- The smoothed calibration build takes soft forms of the four kinks of `section.full_cost`, and derivatives with respect to `econ.sigma_fl` pass through it. An ordinary run keeps its results to the last bit.
+
 ### BEHAVIOUR: gradual refill, contract shares and full cost are on by default (RFC 0666, #1907)
 
 - Every world opens with `section.local_refill`, `section.contract_shares` and `section.full_cost` on. With the money anchor (`trade.anchor`) `section.full_cost` stays off. The value 0 at the start of a run switches one off. All state hashes change; a calm run moves by 0.03% at most.
