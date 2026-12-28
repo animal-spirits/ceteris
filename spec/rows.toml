@@ -2853,7 +2853,8 @@ status = "accepted"
 rows = "0486"
 topic = "[The floating gain is fitted once outside the model to the median one-year CPI expectation of the Philadelphia Fed and ECB Surveys of Professional Forecasters, 2000 to 2010, within P45's prior; never tuned to model output](../rfcs/0398-inflation-expectations-per-currency-area.md)"
 sections = "12.2, 15.3, 17.1"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0671 D1"
 
 [[entry]]
 rows = "0487"
@@ -7229,9 +7230,27 @@ sections = "8.2"
 status = "accepted"
 
 [[entry]]
+rows = "1207"
+topic = "[P45, the share of last month's surprise by which people move the inflation they expect, is 0.013 a month with a range of 0.005 to 0.030, the value that Cieslak and Povala (2015) fit to surveys with this rule; it replaces the owner's start of 0.006 and the fit of ADR 0486; the static digest writes the default as 0.006, so calibrated packs keep theirs (#852)](../rfcs/0671-how-fast-people-learn-inflation.md)"
+sections = "12.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1208"
+topic = "[A freely falling currency's expectation gain (ADR 0485) is 0.17 a month, which Moffatt and Salies (2003) fit to Hungary's prices and money of 1921 to 1925 with this rule; until a run can tell when a currency falls freely it takes P45 (#852)](../rfcs/0671-how-fast-people-learn-inflation.md)"
+sections = "9.2, 12.2"
+status = "accepted"
+
+[[entry]]
 rows = "1209"
 topic = "[In the smoothed calibration build the four kinks of section.full_cost take the soft minimum and maximum of ADR 0530 at its tau: stock above target and the unfilled share over the orders, the rise to the cost over the price, labour over normal labour; econ.sigma_fl enters the cost through the seeds; without a tau the release build keeps its bits (#1931)](../rfcs/0672-smooth-full-cost-in-gradient-runs.md)"
 sections = "15.2, 15.7"
+status = "accepted"
+
+[[entry]]
+rows = "1210"
+topic = "[Entrants keep moving the return they expect by 0.006 of a month's surprise (P317), a number of their own now that P45 is taken from surveys of inflation; section.entry_exit is off by default (#852)](../rfcs/0671-how-fast-people-learn-inflation.md)"
+sections = "7.4, 17.1"
 status = "accepted"
 
 [[entry]]

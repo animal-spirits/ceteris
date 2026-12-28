@@ -1,6 +1,7 @@
 //! Digests and block limits: elasticity runs, gains, caps and active cells.
 
 use super::*;
+use ceteris_trade::params::EXPECTATION_GAIN;
 
 /// BLAKE3 over the inputs digest and both parameter sets except the write-off threshold P148
 /// and the price clip P03c (RFC 0371), which the snapshot header carries after the digest:
@@ -104,7 +105,17 @@ pub fn static_digest(inputs: &EconInputs, params: &EconParams, trade: &TradePara
     e.f64(*theta_scale);
     // the wage clip holds the slot the one clip of prices and wages held before RFC 0371, so
     // calibrated packs and fit caches keep their digests
-    e.f64s(&[*kappa1, *kappa2, *c_max_wage, *expectation_gain]);
+    // P45's default likewise holds the slot of its first value, which no calibration depends on (RFC 0671)
+    let first = 0.006;
+    let gain = if *expectation_gain == EXPECTATION_GAIN {
+        first
+    } else {
+        *expectation_gain
+    };
+    e.f64s(&[*kappa1, *kappa2, *c_max_wage, gain]);
+    if *expectation_gain == first {
+        e.u8(0xF2);
+    }
     // reaches the dynamics only through the calibration's market elasticities
     if inputs.market_elasticity.is_some() {
         e.f64(*gain_share);

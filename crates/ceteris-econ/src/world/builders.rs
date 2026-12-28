@@ -692,10 +692,9 @@ impl EconWorld {
                 }
             })
             .collect();
-        let gain = self.trade.expectation_gain;
         self.firms = Some(crate::entry_exit::Firms::new(
             scale,
-            gain,
+            crate::entry_exit::GAIN,
             inp.n_countries(),
         ));
     }

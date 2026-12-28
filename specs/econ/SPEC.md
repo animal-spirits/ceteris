@@ -1255,7 +1255,7 @@ below the cap the price level is set by initial money and comparisons use a worl
 
 **Firm entry and exit (7.4; ADRs 0202, 1024 to 1027, 1055 to 1057; `entry_exit.rs`, `systems/firms.rs`).** With `section.entry_exit` on, system 244 reads each month per enterprise e
 the return `r_e = max((p_VA VA - w L) / (VA0 (1 - s_L)) x w0 / w, -1)` at posted prices, the share `f_e` of its debt (overdraft plus term loan) written off
-at E4, and the share `b_e` its bank rolled over. In the last month of a quarter, `r^e` moves to the quarter's mean at the gain P45 taken to a quarter, and with
+at E4, and the share `b_e` its bank rolled over. In the last month of a quarter, `r^e` moves to the quarter's mean at the gain P317 (0.006 a month, `entry_exit::GAIN`, ADR 1210) taken to a quarter, and with
 `F` the quarter's failed share, `z` the country's `z_b`, `zeta = 1.05`:
 
 - cutoff rise `rho = max(J / (r^e ell), 1)`, at most 1,000 (its limit without surplus), `ell` the firms' lower bound;
@@ -2321,7 +2321,7 @@ rev 226 (Task 21); re-grep again before editing.
 - Register (17.1): P39 to P43 are in DESIGN already (lines 1104 to 1108, with ADR 0019's renumbering of
   the old P37 to P41). Add:
   - P44 route-choice dispersion theta_r (ADR 0017; 41 to 182, value 111.5; unused in P2, deferred) and
-    P45 expectation gain g of pi^e (ADR 0019; 0.004 to 0.65 per month, start 0.006), from the trade SPEC.
+    P45 expectation gain g of pi^e (ADRs 0019 and 1207; 0.013 per month), from the trade SPEC.
   - P46 PIGL price parameters (sigma_B, phi, gamma, with the Dt weights theta) and P47 PIGL Engel
     parameter eps (ADR 0021), from this SPEC. P06 stays the goods substitution within a PIGL category
     and P07 stays the S03 row, so DESIGN 1955 ("P06 and P07 become the PIGL price and Engel
