@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: gradual refill, contract shares and full cost are on by default (RFC 0666, #1907)
+
+- Every world opens with `section.local_refill`, `section.contract_shares` and `section.full_cost` on. With the money anchor (`trade.anchor`) `section.full_cost` stays off. The value 0 at the start of a run switches one off. All state hashes change; a calm run moves by 0.03% at most.
+
 ### How often firms close is checked against a record (RFC 0668, #535)
 
 - With `section.entry_exit` on (off by default), 9.6% of firms close in a calm year. Canada's record of 2000 to 2008 has 9.0% closing and 10.8% starting. Nothing changes in a run.

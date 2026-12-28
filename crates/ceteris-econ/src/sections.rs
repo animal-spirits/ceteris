@@ -199,6 +199,10 @@ pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static
     Ok((demography, cohorts))
 }
 
+/// The sections that a world opens with (RFC 0666). The value 0 at the start of a run switches one off. With the money anchor
+/// (`trade.anchor`), a price rule of its own, `full_cost` stays off.
+pub const ON_BY_DEFAULT: [&str; 3] = ["local_refill", "full_cost", "contract_shares"];
+
 pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditError> {
     let unknown = || EditError::UnknownTarget(target.to_string());
     let name = target.strip_prefix("section.").ok_or_else(unknown)?;
@@ -481,15 +485,15 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             Ok(())
         }
         "markdowns" => {
-            w.markets.markdowns |= on;
+            w.markets.markdowns = on;
             Ok(())
         }
         "local_refill" => {
-            w.gradual_refill |= on;
+            w.gradual_refill = on;
             Ok(())
         }
         "full_cost" => {
-            w.full_cost |= on;
+            w.full_cost = on;
             Ok(())
         }
         "outside_option" => {
@@ -497,7 +501,7 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             Ok(())
         }
         "contract_shares" => {
-            w.contract_shares |= on;
+            w.contract_shares = on;
             Ok(())
         }
         "consumption" => {

@@ -46,7 +46,8 @@ pub enum Surface {
         prefix: &'static str,
     },
     /// The string arms of the first `match` in a function, a constant's value for a constant
-    /// arm: the section targets, named `prefix.arm`, off unless a run switches them on.
+    /// arm: the section targets, named `prefix.arm`, off unless a run switches them on or
+    /// the file's `ON_BY_DEFAULT` names them.
     Arms {
         file: &'static str,
         func: &'static str,
@@ -216,6 +217,24 @@ fn fields(text: &str, ty: &str, enums: &BTreeSet<String>) -> Result<Vec<(String,
     Ok(out)
 }
 
+/// The strings of the constant `ON_BY_DEFAULT` of `text`, none where it has no such constant.
+fn on_by_default(text: &str) -> Result<BTreeSet<String>, String> {
+    let Some(at) = text.find("const ON_BY_DEFAULT:") else {
+        return Ok(BTreeSet::new());
+    };
+    let list = text[at..]
+        .split_once('=')
+        .and_then(|(_, rest)| rest.split_once(';'))
+        .ok_or("ON_BY_DEFAULT is no list")?;
+    Ok(list
+        .0
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect())
+}
+
 /// The string targets of the first `match` in function `func` of `text`: each string or
 /// string-constant alternative of each arm. Any other pattern but `_` is an error, so no
 /// target escapes the scan unread.
@@ -340,10 +359,12 @@ pub fn scan(
             ),
             Surface::Arms { file, func, prefix } => (
                 file,
-                source(file).and_then(|t| arms(&t, func)).map(|v| {
-                    v.into_iter()
-                        .map(|a| (format!("{prefix}.{a}"), "off".to_string()))
-                        .collect()
+                source(file).and_then(|t| {
+                    let on = on_by_default(&t)?;
+                    let default = |a: &String| if on.contains(a) { "on" } else { "off" };
+                    Ok((arms(&t, func)?.into_iter())
+                        .map(|a| (format!("{prefix}.{a}"), default(&a).to_string()))
+                        .collect())
                 }),
             ),
             Surface::Mode { file, ty, name } => (
@@ -634,6 +655,8 @@ impl Default for Params {
 ";
 
     const SECTIONS: &str = "\
+pub const ON_BY_DEFAULT: [&str; 1] = [\"re_storage\"];
+
 pub fn switch(w: &mut W, target: &str, value: f64) -> Result<(), E> {
     let on = match value {
         0.0 => false,
@@ -715,7 +738,7 @@ pub enum Storage {
             ("p.mode", "Mode::A"),
             ("p.rho", "[1.0; 5]"),
             ("section.monetary", "off"),
-            ("section.re_storage", "off"),
+            ("section.re_storage", "on"),
         ];
         assert_eq!(
             got,
@@ -754,7 +777,7 @@ pub enum Storage {
         "| `p.mode` | `params.rs` | `Mode::A` | ADRs 0091 and 0354 | dated | #5 | P9 2026-12-30 | |",
         "| `p.rho` | `params.rs` | `[1.0; 5]` | ADR 0580 | dated | #2 | P5b 2026-12-23 | |",
         "| `section.monetary` | `sections.rs` | `off` | ADR 0354 | dated | #3 | R 2027-01-03 | |",
-        "| `section.re_storage` | `sections.rs` | `off` | ADR 0091 | dated | #4 | P9 2026-12-30 | |",
+        "| `section.re_storage` | `sections.rs` | `on` | ADR 0091 | dated | #4 | P9 2026-12-30 | |",
     ];
 
     #[test]

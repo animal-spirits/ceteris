@@ -7162,6 +7162,12 @@ sections = "8.2"
 status = "accepted"
 
 [[entry]]
+rows = "1196"
+topic = "[Every world opens with section.local_refill, section.contract_shares and section.full_cost on, the last not with the money anchor, a price rule of its own (ADR 1133); the value 0 at the start of a run switches one off; ends their default questions under ADR 0354; section.markdowns stays off, since countries never settle with it after borders a tenth dearer (#1907, #1932)](../rfcs/0666-sections-on-by-default.md)"
+sections = "8.2, 7.4, 14"
+status = "accepted"
+
+[[entry]]
 rows = "1197"
 topic = "[With section.contract_shares on, off by default until the next approval of the goldens, the enterprises of a province share a scarce local good in proportion to what each used at the opening, and what one does not need goes to the others; amends ADR 0093 (#1904, #1907)](../rfcs/0667-scarce-local-goods-are-shared-by-contract.md)"
 sections = "8.2, 14.2"

@@ -190,7 +190,7 @@ const REPRICE: SystemId = SystemId(208);
 const LABOUR: SystemId = SystemId(202);
 
 /// Systems 201 to 209 (E0 to E4) in their order, on any number type, with T4 by
-/// [`reprice_rule`]. [`schedule`] runs them with T4 by [`reprice`], and [`gradient_tick`] as
+/// the rule and full cost. [`schedule`] runs them with T4 by [`reprice`], and [`gradient_tick`] as
 /// they are.
 pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorld<T>>> {
     let def = |id, name, run| SystemDef {
@@ -225,7 +225,7 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
             pay_sales(w)
         }),
         def(REPRICE.0, "reprice", |w, ctx| {
-            reprice_rule(w);
+            reprice_gradient(w);
             crate::channels::after_reprice(w, ctx.tick)
         }),
         def(209, "distribute", |w, ctx| distribute(w, ctx.tick)),
@@ -233,7 +233,7 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
 }
 
 /// Systems 201 to 209 of tick `tick` in a gradient run (ADR 0475): [`econ_systems`] after the
-/// start of the tick, so T4 is [`reprice_rule`] (the price anchor is off in a lifted world). The
+/// start of the tick, so T4 is `reprice_gradient` (the price anchor is off in a lifted world). The
 /// mechanisms [`EconWorld::lift`] refuses are off, so their systems do nothing, and system 210
 /// only checks; a release world run through this equals the schedule bit for bit.
 pub fn gradient_tick<T: Real + Send + Sync + 'static>(w: &mut EconWorld<T>, tick: u32) {

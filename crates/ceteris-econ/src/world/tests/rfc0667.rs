@@ -8,6 +8,11 @@ fn on(mut w: EconWorld) -> EconWorld {
     w
 }
 
+fn off(mut w: EconWorld) -> EconWorld {
+    switch(&mut w, "section.contract_shares", 0.0).unwrap();
+    w
+}
+
 fn after(w: EconWorld, months: u32) -> EconWorld {
     let mut s = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
     s.run_until(months).unwrap_or_else(|v| panic!("{v}"));
@@ -17,7 +22,10 @@ fn after(w: EconWorld, months: u32) -> EconWorld {
 /// A calm run, where no local good is short, is the same with the section on.
 #[test]
 fn a_calm_run_is_unchanged() {
-    let (off, first) = (after(invest_world(), 12), after(on(invest_world()), 12));
+    let (off, first) = (
+        after(off(invest_world()), 12),
+        after(on(invest_world()), 12),
+    );
     assert_eq!(off.output, first.output);
     assert_eq!(off.markets.price, first.markets.price);
 }
@@ -70,7 +78,7 @@ fn what_enterprises_lack_lifts_its_price_to_its_cost() {
         crate::systems::reprice(&mut w);
         (w.markets.demand[k], w.markets.price[k])
     };
-    let (without, with) = (month(stopped.clone()), month(on(stopped)));
+    let (without, with) = (month(off(stopped.clone())), month(on(stopped)));
     assert!(with.0 <= without.0, "{with:?} {without:?}");
     assert!(with.1 > without.1, "{with:?} {without:?}");
 }

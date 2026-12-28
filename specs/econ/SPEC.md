@@ -710,9 +710,9 @@ zero, so the steady state (and the GE reference) is that of the lagged rule.
 
 With `section.capital` on, the order adds the goods `n_k` that the enterprise's pipeline needs this month at full progress: `(1 + cover + L_k) n_k` of a traded good and `n_k` of a local one, which cannot be stocked (ADR 1048).
 
-With `section.local_refill` on, the order of a local good closes P229 = 40% of the gap to its target `(1 + cover) coef_k Y_plan,k` a month; stock above the target is used first, and `n_k` is ordered in full (ADRs 1049, 1086 and 1087, `LOCAL_REFILL`, `world/tests/rfc0602.rs`).
+With `section.local_refill` on (the default, ADR 1196), the order of a local good closes P229 = 40% of the gap to its target `(1 + cover) coef_k Y_plan,k` a month; stock above the target is used first, and `n_k` is ordered in full (ADRs 1049, 1086 and 1087, `LOCAL_REFILL`, `world/tests/rfc0602.rs`).
 
-With `section.contract_shares` on (RFC 0667, ADR 1197; `contract_shares.rs`), a province whose fills fall short shares its local goods by contract instead, in E2 and in E1's labour cap. Outputs start at their caps and only fall. Good by good, where its users' uncovered needs exceed what its producer leaves, user u draws at most
+With `section.contract_shares` on (the default, ADR 1196; RFC 0667, ADR 1197; `contract_shares.rs`), a province whose fills fall short shares its local goods by contract instead, in E2 and in E1's labour cap. Outputs start at their caps and only fall. Good by good, where its users' uncovered needs exceed what its producer leaves, user u draws at most
 
 ```
 most_u = lambda a_u Y0_u,   lambda: sum_u min( need_u, most_u ) = left,   Y0 = A VA0 / a_VA

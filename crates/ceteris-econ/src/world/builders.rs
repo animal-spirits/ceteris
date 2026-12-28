@@ -13,6 +13,14 @@ impl<T: Real> EconWorld<T> {
                 .sum(),
         }
     }
+
+    /// Labour supply of province `i` in the units of `employment`.
+    pub fn labour_supply(&self, i: usize) -> f64 {
+        match &self.segments {
+            None => self.people.supply[i],
+            Some(s) => s.labour_supply(i),
+        }
+    }
 }
 
 impl EconWorld {
@@ -135,10 +143,10 @@ impl EconWorld {
             lending_limits: None,
             forecasts: None,
             export_prices: None,
-            gradual_refill: false,
-            full_cost: false,
+            gradual_refill: true,
+            full_cost: trade.anchor.is_none(),
             outside_option: false,
-            contract_shares: false,
+            contract_shares: true,
             disease: None,
             demand_base: None,
             events: EventLog::default(),
@@ -264,14 +272,6 @@ impl EconWorld {
         assert_eq!(settlement.income.len(), self.inputs.n_countries());
         self.settlement = Some(settlement);
         self
-    }
-
-    /// Labour supply of province `i` in the units of `employment`.
-    pub fn labour_supply(&self, i: usize) -> f64 {
-        match &self.segments {
-            None => self.people.supply[i],
-            Some(s) => s.labour_supply(i),
-        }
     }
 
     /// Switches monetary policy (system 230) on, one bank per country.
@@ -1713,10 +1713,10 @@ impl EconWorld<f64> {
             lending_limits: None,
             forecasts: None,
             export_prices: None,
-            gradual_refill: false,
-            full_cost: false,
+            gradual_refill: self.gradual_refill,
+            full_cost: self.full_cost,
             outside_option: false,
-            contract_shares: false,
+            contract_shares: self.contract_shares,
             disease: None,
             demand_base: self.demand_base.clone(),
             events: self.events.clone(),
