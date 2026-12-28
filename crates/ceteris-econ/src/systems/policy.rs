@@ -56,7 +56,7 @@ pub(super) fn output_and_potential_by(
     for (e, &l) in w.employment.iter().enumerate() {
         let i = inp.enterprises.province[e] as usize;
         let c = group[i] as usize;
-        let (a, l0) = tech(inp, &w.scratch.drift, &w.scratch.cap, e);
+        let (a, l0) = tech_at_work(w, e);
         let va0 = inp.enterprises.va0[e];
         let at = |l: f64| value_added(a, va0, l0, inp.ent_s_l(e), r, l);
         output[c] += at(l);
@@ -166,6 +166,7 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
         }
         _ => vec![0.0; w.inputs.n_countries()],
     };
+    let hours: Vec<f64> = (0..w.inputs.n_provinces()).map(|i| w.hours(i)).collect();
     let Some(government) = &mut w.fiscal else {
         return;
     };
@@ -180,7 +181,7 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
     };
     let mut province_bill = vec![0.0; inp.n_provinces() * ns];
     for (e, &p) in inp.enterprises.province.iter().enumerate() {
-        let (p, wage) = (p as usize, w.wage[p as usize]);
+        let (p, wage) = (p as usize, w.wage[p as usize] * hours[p as usize]);
         for skill in 0..ns {
             province_bill[p * ns + skill] += match segments {
                 None => wage * w.employment[e],

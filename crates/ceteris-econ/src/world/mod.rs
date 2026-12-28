@@ -368,6 +368,8 @@ pub struct EconWorld<T: Real = f64> {
     pub full_cost: bool,
     /// Whether the floor of the wage moves with the country's real wage (RFC 0661, `section.outside_option`).
     pub outside_option: bool,
+    /// The epidemics of new diseases, while `section.epidemics` is on (RFC 0669).
+    pub epidemics: Option<crate::epidemic::Epidemics>,
     /// Whether scarce local goods are shared by what each enterprise used at the opening (RFC 0667, `section.contract_shares`).
     pub contract_shares: bool,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds

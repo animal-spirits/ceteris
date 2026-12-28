@@ -295,6 +295,18 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P302 | Elasticity of the value of non-employment to what work pays in the country (8.7, ADR 1187) | Labour | 0.8; 0.8 to 1 | Chodorow-Reich and Karabarbounis (2016): above 0.8 and typically close to 1 | Literature | literature | 0 | 1.0 |
 | P303 | Births per woman that a country's rate falls by a year at the same schooling (6.2, ADR 1190) | Population | 0.049; 0.041 to 0.062 | Schoumaker and Sanchez-Paez (2026): the median of 72 countries, and those of sub-Saharan Africa and of Latin America | Literature | literature | 0 | 1.0 |
 | P304 | Births per woman at which that fall ends (6.2, ADR 1190) | Population | 1.77; 1.4 to 2.1 | Myrskyla, Goldstein and Cheng (2012), Table 2: women born in 1975 in 37 countries; Spain and Italy below, replacement above | Literature | literature | 0 | 1.0 |
+| P305 | Chance that a year brings a new disease with a toll above P306 (13.3, ADR 1201) | Population | 0.133; 0.067 to 0.27 | Marani et al. (2021) as corrected, in Glennerster, Snyder and Tan (2023): 7 of 20 years, 38% of the epidemics; half and double are their range | Literature | literature | 0 | 1.0 |
+| P306 | Least toll, deaths per thousand people and year (13.3, ADR 1201) | Population | 0.001 | The same | Literature | literature | 0 | 1.0 |
+| P307 | Scale of the tolls' generalized Pareto distribution (13.3, ADR 1201) | Population | 0.0113 | The same | Literature | literature | 0 | 1.0 |
+| P308 | Its shape (13.3, ADR 1201) | Population | 1.41 | The same | Literature | literature | 0 | 1.0 |
+| P309 | The highest toll (13.3, ADR 1201) | Population | 17.8; 8.9 to 35.6 | The same: 100 million dead of 1918; half and double are their range | Literature | literature | 0 | 1.0 |
+| P310 | Fall of the log of what a person passes on, per share of the people who die in a day (13.3, ADR 1203) | Population | 250,000 | Atkeson (2021) | Literature | literature | 0 | 1.0 |
+| P311 | Part of it left after nine months (13.3, ADR 1203) | Population | 0.375 | The same | Literature | literature | 0 | 1.0 |
+| P312 | Part of the deaths that people react to that are the whole world's (13.3, ADR 1203) | Population | 0.5; 0 to 1 | No estimate: hours lost in 2020 hardly differed by income where deaths did (ILO 2021) | Data (shortcut) | data | 0 | 1.0 |
+| P313 | Hours of work lost at the full reaction (13.3, ADR 1203) | Population | 0.23 | Fitted to the 13.8% of a year's hours lost from 2020 to 2022 (ILO Monitor, 7th and 10th editions) | Calibrated | data | 0 | 1.0 |
+| P314 | Part of people's days spent abroad (13.3, ADR 1202) | Population | 0.0013 | 699 million arrivals in 2000 of four days each (World Tourism Organization 2001; UN Tourism) | Data | data | 0 | 1.0 |
+| P315 | The most that people cut what they pass on (13.3, ADR 1203) | Population | 0.77; 0.67 to 0.85 | Brauner et al. (2021), 41 countries | Literature | literature | 0 | 1.0 |
+| P316 | The world's income per head in 2000 over that of 2020 (13.3, ADR 1203) | Population | 0.68 | Bolt and van Zanden (2024) | Data | data | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 

@@ -302,6 +302,17 @@ excess death probability `x * excess_q (1 - treat_eff c_t)` is added to the Bras
 bought from the health budget by `coverage_from_budget`. Excess is over the cause-group path;
 the communicable component is not yet reduced by the disease share (open until fitted).
 
+**Epidemics (RFC 0669, `epidemic.rs`).** With `section.epidemics` on, province `p` starts a new disease in a month with chance
+`(1 - (1 - P305)^(1/12)) N_p / N`. Its toll `T`, deaths per thousand people and year, is `min(P306 + P307 / P308 ((1 - u)^(-P308) - 1), P309)`.
+Each country holds the shares `S`, `E`, `I` of its people and the dying `X`, in steps of half a day:
+`S' = -b S J + w (1 - S - E - I) - v S`, `E' = b S J - E / d1`, `I' = E / d1 - I / d2`, `X' = m r_c I / d2 - X / 30`, deaths `X / 30`, with
+`J = (1 - 2 P314) I + 2 P314 I_world`, `b = R / d2 (1 - P315 q_c)`, `w = 1 / 547.5`, and `v = 0.004` from day 365 on. `R`, `d1`, `d2` and the risk by age
+behind the country's mean risk `r_c` are those of one of five pandemics. People react by
+`q_c = f(day) (1 - exp(-P310 / P315 y (D_c + D_world) / 2))`, `D` the deaths of a day, `y` the world's real income per head against 2020's, `f` falling from
+1 to P311 around day 285, and lose `P313 q_c` of their hours. `m` is solved by bisection for a toll of `3 T` in 36 months; where `m r = 0.3` falls
+short, `R` is. After 36 months the epidemic ends. The deaths of a month add to the death chances of system 220 by the risk of each age group, and the
+hours lost take `(1 - lost)^{s_L}` of next month's output of an enterprise with labour share `s_L` (econ SPEC, E0).
+
 **Skills and switching (Branch C, ADRs 0105, 0519 to 0524, 1007 to 1010; `segments.rs`).**
 `section.skills` splits a province's workers into two groups, high = tertiary and low = the rest, and
 `section.sector_switching` into its sectors, one per good. With both on a segment is (province, sector,
@@ -454,6 +465,7 @@ table, not ID order.
 | System ID | Name | Reads | Writes | Steps, in order |
 |---|---|---|---|---|
 | 223 | education (annual, month 0) | N, the progression rates and entry split per country (ADRs 0730, 0731), the year's sums of real household income and person-months (220) and of real education spending and student-months (232, fiscal on), the references | N, the response f's income and spending ratios per country, the references (first year), sums cleared | measure the year (A3): income per person and education spending per student against their first-year references, per country; education progression in bands 15-19 to 30-34 at each province's country's f, from the top level down; persons only change cells within their province (ageing moved to 220 every month, ADR 0918) |
+| 226 | epidemics | running epidemics, persons by province and age group, real output | running epidemics, the month's chance of dying of one per (province, age group), hours of work lost per country, the event log | step every running epidemic by 30 days; one uniform per province decides whether a new one breaks out, two more its toll and which past pandemic it takes after (RFC 0669; `epidemic.rs`) |
 | 220 | demography | N, death, age, birth and entry carries, alpha, beta, e100, the rate factors and exit rates per country, TFR, tempo, disease prevalence, pops' income of the tick (E4), price levels | N, carries, prevalence, births and deaths per province, the year's income and person-month sums (education on) | add the tick's real household income and persons per country (A3); on the month-start stock, each country's carried deaths shared over its (age group, sex) groups, then each group's over its cells (Brass table times the rate factor, with disease's excess hazard; ADRs 0917, 0934, 0955), then each (country, group, sex)'s carried exits to the next age group shared over its cells, each capped at its count less its deaths (ADRs 0918, 0936), band 10-14's exits split across levels on entry to 15-19 (ADRs 0730, 0731), then each (country, sex)'s carried births shared over its provinces into age 0 (ADR 0935), then the disease step; a country's provinces are rounded together, countries apart; checks each province's change against its births less deaths |
 | 225 | sectors | segment wages of the tick (E1), shares, pulls | expected segment wages, shares | the expected wage of each segment, then a month of moves between the sectors of each province and skill |
 | 227 | migration | V, costs, wages, N, A_od, Q_d, diaspora, departure, destination and admission carries | N, diaspora stock, carries, net arrivals per province | from the pre-tick counts, each origin's carried departures shared over its cells (ADR 0937), its carried destination totals and the drawn allocation of cells to destinations (ADRs 0929, 0930), each origin from its own state alone; domestic moves made, foreign applications rationed by each destination's cap with carried totals (ADR 0931), admitted and irregular moved; checks each province's change against its arrivals less departures |

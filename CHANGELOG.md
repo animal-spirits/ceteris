@@ -10,6 +10,10 @@
 
 - With `section.entry_exit` on (off by default), 9.6% of firms close in a calm year. Canada's record of 2000 to 2008 has 9.0% closing and 10.8% starting. Nothing changes in a run.
 
+### New diseases break out by chance (RFC 0669, #222)
+
+- With `section.epidemics` on (off by default, needs `section.population`), a new disease breaks out about once in eight years, almost always a small one. One as deadly as that of 2020 comes about once a century, as in the record since 1600. It spreads from country to country, kills by age as one of the five pandemics from 1918 on did, and people who keep apart while many die lose hours of work. The event log says where each began and how deadly it is.
+
 ### BEHAVIOUR: investment and full cost follow the size of a country (RFC 0665, #1924)
 
 - With `section.investment_rule` on (off by default), what a change of the capital that firms want adds to orders is a share of the month's orders, where it was one of the orders of the first month. In a country whose output had halved investment swung twice as hard.

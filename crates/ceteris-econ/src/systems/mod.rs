@@ -64,6 +64,7 @@ mod e1_labour;
 mod e2_produce;
 mod e3_demand;
 mod e4_distribute;
+mod epidemics;
 mod firms;
 mod housing;
 mod policy;
@@ -80,6 +81,7 @@ pub use e1_labour::*;
 pub use e2_produce::*;
 pub use e3_demand::*;
 pub use e4_distribute::*;
+pub use epidemics::*;
 pub use firms::*;
 pub use housing::*;
 pub use policy::*;
@@ -102,12 +104,13 @@ pub const LOCAL_REFILL: f64 = 0.4;
 pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
 
 /// The seed of a run that names none: a lone run from the CLI or a test. An ensemble member and a
-/// workbench branch run on their own seed (RFC 0517). The schedule draws in five systems: the
+/// workbench branch run on their own seed (RFC 0517). The schedule draws in six systems: the
 /// monetary system (230), with regime hazards on, one uniform per country and tick on the regime
 /// stream (`regime_hazard::KIND`); investment (234), with banks on, one per country with a weak bank and tick (`banks::RUN_KIND`,
 /// RFC 0608); risk appetite (238), once on, two normals for the world (`risk::KIND`, RFC 0620); and migration (227), with migration on, the steps of its
 /// controlled rounding on a stream per (tick, origin) (`migration::KIND`, ADR 0930); and housing (236), with
-/// lending limits on, one per country and tick (`lending_limits::KIND`, RFC 0660); the seed
+/// lending limits on, one per country and tick (`lending_limits::KIND`, RFC 0660); and epidemics (226), once on, one per
+/// province and tick and two more for an outbreak (`epidemic::KIND`, RFC 0669); the seed
 /// changes a state only through these.
 pub const SEED: Seed = Seed(42);
 
@@ -149,6 +152,7 @@ pub fn schedule() -> Schedule<EconWorld> {
         at(223, "education", Cadence::Annual { month: 0 }, |w, _| {
             education(w)
         }),
+        def(226, "epidemics", epidemics),
         def(220, "demography", |w, _| demography(w)),
         def(225, "sectors", |w, _| sector_switching(w)),
         def(227, "migration", |w, ctx| {
@@ -202,6 +206,9 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
     vec![
         def(201, "deliver", |w, ctx| {
             w.advance_kernel();
+            w.scratch.hours = (w.epidemics.iter().flat_map(|x| &x.idle))
+                .map(|idle| 1.0 - idle)
+                .collect();
             if let Some((_, cohorts)) = &w.pop {
                 let before = w.people.supply.clone();
                 w.people.read(&w.inputs, &w.params.edu_eff, cohorts);
@@ -305,6 +312,24 @@ pub(crate) fn tech(inp: &EconInputs, drift: &[[f64; 2]], cap: &[f64], e: usize) 
     let [a, l0] = drift[inp.country_of(inp.enterprises.province[e] as usize)];
     let k = cap.get(e).copied().unwrap_or(1.0);
     (inp.enterprises.a[e] * a * k, inp.enterprises.l0[e] * l0)
+}
+
+/// [`tech`] of enterprise `e` at the hours that its workers put in this month, where an epidemic keeps them at home (ADR 1204).
+/// Hiring goes by [`tech`]: those at home are still employed.
+pub(crate) fn tech_at_work<T: Real>(w: &EconWorld<T>, e: usize) -> (f64, f64) {
+    let inp = &*w.inputs;
+    let (a, l0) = tech(inp, &w.scratch.drift, &w.scratch.cap, e);
+    let hours = w.hours(inp.enterprises.province[e] as usize);
+    (at_hours(a, hours, inp.ent_s_l(e)), l0)
+}
+
+/// The productivity `a` of workers with the labour share `s_l` who put in the part `hours` of their hours.
+fn at_hours(a: f64, hours: f64, s_l: f64) -> f64 {
+    if hours == 1.0 {
+        a
+    } else {
+        a * libm::pow(hours, s_l)
+    }
 }
 
 pub(crate) fn pay(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountId, amount: i64) {

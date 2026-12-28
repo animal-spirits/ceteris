@@ -317,7 +317,8 @@ status = "accepted"
 rows = "0051"
 topic = "[A fat-tailed hazard library for rare events](../rfcs/0051-fat-tailed-hazard-library.md)"
 sections = "13.1, 13.3, 13.4, 13.5, 11.2, 19.4, 15.4"
-status = "proposed"
+status = "accepted"
+status_by = "RFC 0669 D1"
 
 [[entry]]
 rows = "0052"
@@ -7183,4 +7184,34 @@ status = "accepted"
 rows = "1199"
 topic = "[P219, the share of firms that close in a quarter whatever they earn, stays one rate of 2.5% for every industry: at rest 9.6% of firms close in a year, between the 9.0% and 10.8% that closed and started in Canada from 2000 to 2008; the default of section.entry_exit no longer waits for the tables of ADR 0495 (#535, #1907)](../rfcs/0668-how-often-firms-close.md)"
 sections = "7.4, 15.7, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1200"
+topic = "[ADR 0051's hazard library holds for 1.0 for pandemics and chokepoints: each hazard brings its own frequency, severity and pooling, and draws one uniform per place and month (ADR 0241); earthquakes, storms, floods and eruptions are minors after 1.0, war severity is 2.0 (#222)](../rfcs/0669-new-diseases-break-out-by-chance.md)"
+sections = "13.1, 13.3"
+status = "accepted"
+
+[[entry]]
+rows = "1201"
+topic = "[With section.epidemics on, off by default, a new disease breaks out at the world rate P305 of 0.133 a year, shared over the provinces by their people until the pack has livestock, forest edge and wildlife trade, and its toll is drawn from the generalized Pareto distribution of the record since 1600 (P306 to P309), whose worst draws stand at the highest estimate of 1918; amends ADR 0242 (#222)](../rfcs/0669-new-diseases-break-out-by-chance.md)"
+sections = "13.3, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1202"
+topic = "[An epidemic is a daily SEIR model of every country, whose people mix among themselves and, for P314 of their days, with everybody else's; it takes its speed and its ages of death from one of the five pandemics from 1918 on, by equal chance, its deadliness is solved for the toll drawn, and after three years it is an ordinary disease; amends ADR 0242 (#222)](../rfcs/0669-new-diseases-break-out-by-chance.md)"
+sections = "13.3"
+status = "accepted"
+
+[[entry]]
+rows = "1203"
+topic = "[People cut what they pass on by at most P315, by the deaths of the last weeks, half their country's and half the world's (P310, P312), lose hours of work in proportion (P313), do 37.5% of it after nine months (P311), and do more of it in a richer world (P316); amends ADR 0242 (#222)](../rfcs/0669-new-diseases-break-out-by-chance.md)"
+sections = "13.3"
+status = "accepted"
+
+[[entry]]
+rows = "1204"
+topic = "[An epidemic's deaths go to the age groups of every province on top of ordinary mortality, and the hours of work it takes lower what each enterprise makes at its labour share, its people still employed (#222)](../rfcs/0669-new-diseases-break-out-by-chance.md)"
+sections = "13.3"
 status = "accepted"

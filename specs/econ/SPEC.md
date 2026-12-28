@@ -1067,6 +1067,10 @@ P153 enter the static digest and snapshots only where some drift is nonzero. The
 test, the P2 gate (`--no-drift`) and the benchmark run with S23 off
 (`drift_off_keeps_the_steady_state`).
 
+With `section.epidemics` on, last month's lost hours `h_c` multiply the A of an enterprise of labour share `s_L` in country c by
+`(1 - h_c)^{s_L}` in E2, in the output that E3 orders for and in the output that policy reads, and its wage bill by `1 - h_c`. Hiring
+in E1 goes by the A without it (RFC 0669, ADR 1204; `systems::tech_at_work`).
+
 **Transfers (ADR 0100 as amended by ADRs 0299, 0300, 0315 and 0318 to 0321; S22 `EconParams::transfers`).**
 At E4, after dividends and rebates, each country receives
 
