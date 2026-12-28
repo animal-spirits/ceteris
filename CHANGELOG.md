@@ -33,6 +33,14 @@
 
 - The smoothed calibration build takes soft forms of the four kinks of `section.full_cost`, and derivatives with respect to `econ.sigma_fl` pass through it. An ordinary run keeps its results to the last bit.
 
+### BEHAVIOUR: price cuts on unsold stock are on by default (RFC 0673, #1907, #1932)
+
+- Every world opens with `section.markdowns` on: sellers with more than twice the stock they aim for cut its price until it clears, and its makers stop until then. The value 0 at the start of a run switches it off. All state hashes change.
+
+### BEHAVIOUR: people change the inflation they expect twice as fast (RFC 0671, #852)
+
+- The inflation that prices and wages follow moves by 1.3% of each month's surprise, which others have fitted to surveys with the same rule. It was 0.6%. All state hashes change. In 50 calm years output and jobs move by 0.01% at most and price levels by 0.07%. Calibrated packs stay valid.
+
 ### Makers stop at a full warehouse (RFC 0670, #1932)
 
 - With `section.markdowns` on (off by default), makers of a good that keeps a stock stop at twice its target, where sellers start to cut the price, and their price falls while they stand idle. Before, a small industry could grow a hundredfold for orders that were not there and stop and start again every few years, and Slovenia never came to rest after borders grew a tenth dearer.

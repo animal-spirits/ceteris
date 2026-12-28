@@ -331,7 +331,7 @@ calibration.
 With `section.output_target` or `section.markdowns` on, Q in this step is the output that the makers would make if they could sell it,
 `Scratch::spare` (econ SPEC, Output target; ADRs 1094 and 1206); the stock and the sales are those of the output made.
 
-**Markdowns (RFC 0592, ADRs 1030 and 1031; `section.markdowns`, off by default).** With `Markets::markdowns` on, a market
+**Markdowns (RFC 0592, ADRs 1030, 1031 and 1211; `section.markdowns`, on by default).** With `Markets::markdowns` on, a market
 of a good without competitive storage that has orders and holds more than M = P224 (2) times its target stock takes the lower of the step above and
 
 ```
@@ -1226,7 +1226,7 @@ collapse ADR 0090 places beyond P2's range.
 | P158 | Elasticity epsilon of the distance cost D (ADR 0272) | Calibrated: the pooled PPML distance coefficient of the model equals the data's (`ceteris_calibrate::epsilon`, econ SPEC Calibration); 0 without the distance tables | Calibrated |
 | P179 | Scale s_c of epsilon per theta class (ADR 0415) | Calibrated to each class's own distance coefficient | Calibrated |
 | P43 | Time cost of transit lambda_g, ad valorem per day | manufactures (goods 4 to 6) 0.006 to 0.021, start 0.010 (Hummels and Schaur 2013); food 0.003 to 0.010, start 0.005; primary (goods 0 to 2) 0 to 0.006, start 0.002 | Literature for manufactures; free for food and primary |
-| P45 | Expectation gain g of pi^e (ADR 0019) | 0.004 to 0.65 per month. Low end: Poledna et al. (2023, EER 151, Section 3.3 p. 7; IIASA WP 2020 version, Appendix A.1.2 eqs. 8 to 10 pp. 23 to 24) let firms scale every cost component of the price by (1 + pi^e) (unit pass-through), with pi^e from an AR(1) on past inflation re-estimated by OLS every quarter on all data since 1997Q1: decreasing-gain learning, gain 1/n on the mean, 0.011 to 0.019 per quarter over their reference quarters 2010 to 2019 (n = 53 to 91), about 0.004 to 0.006 per month. High end: the adaptive heuristic of 12.2, p^e_{t+1} = w p_{t-1} + (1 - w) p^e_t (Anufriev and Hommes 2012, AEJ Micro 4(4), eq. 6 p. 45), w = 0.65 in their four-heuristic model (Table 1 p. 51; Figure 4 p. 44 also 0.25; individual estimates up to 1, fn. 4 p. 45), per experimental period, which has no calendar length Start 0.006, the Poledna end (owner decision 2026-10-24, MIGRATION Task 6; at kappa1 0.02 every value in the prior broke V1) | Literature |
+| P45 | Expectation gain g of pi^e (ADR 0019), `params::EXPECTATION_GAIN` | 0.013 per month, range 0.005 to 0.030 (RFC 0671, ADR 1207). Cieslak and Povala (2015, RFS 28(10), p. 2865) fit this rule to surveys of expected inflation in the United States and keep 0.987 of the old value a month; values used before them keep 0.974 to 0.995; Markiewicz and Pick (2014, DNB WP 411, Table 2) fit 0.086 a quarter to the US Survey of Professional Forecasters. Was 0.006 (owner decision 2026-10-24, MIGRATION Task 6) in a prior of 0.004 to 0.65, from Poledna et al. (2023), whose firms re-estimate an AR(1) on a growing sample (gain 1/n), to the adaptive heuristic of Anufriev and Hommes (2012), per experimental period. The static digest writes the default as 0.006, so calibrated packs keep theirs | Literature |
 | P44 | Route-choice dispersion theta_r (ADR 0017); unused in P2 (ADR 0017 deferred) | 41 to 182, value 111.5: Fan, Lu and Luo (2021, pp. 21 and 23, Table 3; Table 4 p. 28), routing elasticity on China's road network from exporters' port choice and price gaps, 111.5 (s.e. 35.4; bootstrap p10 to p90 103.5 to 127.3), prior = estimate +- 2 s.e. The other route-choice models set it equal to the trade elasticity by assumption: 8 in Allen and Arkolakis (2022, p. 2936) and Fuchs and Wong (2026, pp. 16 and 36), 4 in Ganapati, Wong and Ziv (2024, p. 268; p. 254 fn. 27 names a separate route elasticity as an alternative, not estimated). On the P1 graph the spectral radius at the prior's upper end is 2.96 (coal) to 6.04 (machinery), and radius 0.99 needs theta_r 4,700 to 880,000 (MIGRATION Task 4 report), so no value in the prior passes | Literature |
 
 Data, not parameters: weight per value w_g (BACI 2000), tariffs t (WDI applied rates, CEPII
@@ -1503,8 +1503,8 @@ with the per-cell gain of ADR 0263, M4 Pro on AC, the B scratch pack, criterion 
   With the masses and the nu fit (2026-10-30, ADR 0097): the 300 pack fits nu but its calibration
   fails in pass 3's Sinkhorn (100,000 sweeps, residual 4.2e-5); no count is proposed.
 - Expectations are adaptive only (S04); sourcing uses posted prices (naive). Each currency area has its own pi^e,
-  every float at the one gain P45; the gain of the freely falling class waits for #947 (`specs/money/SPEC.md`,
-  Expectations; ADRs 0484 to 0487).
+  every float at the one gain P45; the gain of the freely falling class, 0.17 a month (ADR 1208), waits for a rule
+  that says when a currency falls freely (`specs/money/SPEC.md`, Expectations; ADRs 0484 to 0487).
   Heuristic switching (12.2, P19) stays out of 1.0 unless an ablation shows an out-of-sample
   gain (ADR 0488).
 - Freight capacity and endogenous freight rates (8.4) are P8.

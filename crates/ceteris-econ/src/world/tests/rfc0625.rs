@@ -4,9 +4,11 @@ use super::rfc0597::{run, world};
 use super::*;
 use crate::sections::switch;
 
-/// Countries 0 and 1 share the currency 1, country 3 floats alone as currency 2, country 2 has the numeraire.
+/// Countries 0 and 1 share the currency 1, country 3 floats alone as currency 2, country 2 has the numeraire. Exporters who lose
+/// orders do not cut the price of their unsold stock here (`section.markdowns`), which would hide how slowly posted prices move.
 fn open(on: bool) -> EconWorld {
     let mut w = world().with_currencies(vec![1, 1, 0, 2]);
+    switch(&mut w, "section.markdowns", 0.0).unwrap();
     if on {
         switch(&mut w, "section.export_prices", 1.0).unwrap();
     }

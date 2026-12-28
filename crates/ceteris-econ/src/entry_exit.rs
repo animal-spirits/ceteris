@@ -36,6 +36,10 @@ pub const SCALE: f64 = 0.89;
 /// surprise in the policy rate (Gurkaynak, Sack and Swanson 2005, Table 5).
 pub const PASS_THROUGH: f64 = 0.2;
 
+/// P317, the share of a month's surprise in surplus over the wage by which entrants move the return they expect. Firms that
+/// learn from all they have seen have 0.004 to 0.006 (Poledna et al. 2023, on their sample; RFC 0671).
+pub const GAIN: f64 = 0.006;
+
 /// The largest rise of the cutoff in a quarter: a cell without surplus keeps its largest firms.
 const MAX_RISE: f64 = 1e3;
 
@@ -138,7 +142,7 @@ pub struct Firms {
 }
 
 impl Firms {
-    /// Every cell at its base, with scale elasticities `scale` and monthly expectation gain `gain` (P45),
+    /// Every cell at its base, with scale elasticities `scale` and monthly expectation gain `gain` ([`GAIN`]),
     /// in `countries` countries.
     pub fn new(scale: Vec<f64>, gain: f64, countries: usize) -> Self {
         let n = scale.len();

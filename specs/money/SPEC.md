@@ -328,16 +328,16 @@ after T4: `pi^e_a <- pi^e_a + g_a (ln(I_a,t / I_a,t-1) - pi^e_a)`, I_a the 12.2 
 area's countries (buyer prices weighted by base consumption, local goods at p_c, ADR 0284).
 Price and wage rules in a country read its area's pi^e. The gain follows the area's coarse
 Ilzetzki, Reinhart and Rogoff class at the tick (Regime): classes 3, 4 and 6 take g_f (P45,
-fitted once outside the model to the median one-year CPI expectation of the Philadelphia Fed
-SPF and the ECB SPF, 2000:Q1 to 2010:Q4, within P45's prior, ADR 0486); classes 1 and 2 set
+0.013 a month, which others fitted to surveys of expected inflation with this rule, RFC 0671,
+ADR 1207); classes 1 and 2 set
 pi^e_a to the anchor area's pi^e (a basket or an anchor outside the model takes g_f); class 5
-takes a gain read from Cagan (1956) at the build, registered as literature, and g_f until then
-(ADR 0485). A regime change switches the rule and keeps the current pi^e_a. With the currencies
+takes 0.17 a month, fitted with this rule to Hungary's prices and money of 1921 to 1925 (Moffatt
+and Salies 2003; ADR 1208), and g_f until the model can say when a currency falls freely. A regime change switches the rule and keeps the current pi^e_a. With the currencies
 layer off there is one area, the world, and the update is the P2 rule bit for bit. Built (#778;
 `EconWorld::update_expectation`, `area_price_index`, `expected_inflation_at`): a hard peg or
 follower whose anchor country is in another area takes that area's pi^e, through chains of pegs;
-a peg on its own area or a cycle floats. The Regime component has no freely falling class until
-the derived 2000 regimes are in the pack (#947, ADR 0677), so every float takes P45 (shortcut). One
+a peg on its own area or a cycle floats. The pack has the classes of 2000 (ADR 0677), but no
+rule moves a currency into or out of class 5 in a run, so every float takes P45 (shortcut, #1949). One
 heuristic per expectation: Brock and Hommes (1997) switching (P19) is out of 1.0 unless an
 ablation on the 15.7 scores shows a gain (ADR 0488). The survey check (ADR 0487): on 2011:Q1 to
 2018:Q4, the Coibion and Gorodnichenko (2015) regression of the four-quarter ex-post error on
@@ -558,7 +558,7 @@ none changes after seeing results without an RFC (development laws).
 | ID | Name | Prior / value | Class |
 |---|---|---|---|
 | P35 | Taylor-rule coefficients; intercept is the 2000 initial r* | Inflation above 1, output positive | literature, calibrated |
-| P45 | Expectation gain by regime class (ADR 0485): g_f for floats, Cagan (1956) for class 5 | 0.004 to 0.65 per month, start 0.006 | data (g_f, ADR 0486), literature |
+| P45 | Expectation gain by regime class (ADR 0485): g_f for floats; 0.17 for class 5 once a run knows the class (ADR 1208) | 0.013 per month, range 0.005 to 0.030 | literature (RFC 0671) |
 | P37 | Consumption rule: impact propensity a1, wealth correction lambda, expected-income speed g, target balance ratio w* | spec/17 | a1, lambda calibrated to intertemporal MPCs; g literature; w* data |
 | P10 | Depreciation by asset class (range widened to 1 to 35%, ADR 0204) | PWT rates | data |
 | P50, P52 | sigma_g by theta class (range 2 to 11, ADR 0202); entry cost f_e | Zipf 1.05; OECD SDBS, Eurostat SBS | literature, data |

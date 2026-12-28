@@ -17,6 +17,10 @@ pub const GOOD2_THETA: f64 = 9.27;
 /// moving the default would be a coin flip. Runs on the pack take this value ([`TradeParams::fitted`]).
 pub const GOOD2_THETA_FITTED: f64 = 8.907_480_159_099_475;
 
+/// P45: the share of last month's surprise in inflation by which people move the inflation they expect. Cieslak and Povala
+/// (2015, p. 2865) fit this rule to surveys of expected inflation and keep 0.987 of the old value a month (RFC 0671, ADR 1207).
+pub const EXPECTATION_GAIN: f64 = 0.013;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TradeParams {
     /// The goods these parameters are for: every per-good field has one entry per good.
@@ -86,11 +90,7 @@ pub struct TradeParams {
     /// province.
     pub c_max_wage: f64,
     /// P45 expectation gain g: pi^e <- pi^e + g (ln(I_t / I_{t-1}) - pi^e) per month, I the
-    /// world price index (ADR 0019). Prior 0.004 to 0.65: Poledna et al. (2023) learn an AR(1)
-    /// on inflation by OLS over an expanding sample (gain 1/n, about 0.004 to 0.006 per month
-    /// over their reference quarters); the adaptive heuristic of Anufriev and Hommes (2012,
-    /// Table 1) weights the last observation 0.65 per period. Start 0.006, the Poledna end
-    /// (owner decision, 2026-10-24, MIGRATION Task 6).
+    /// world price index (ADR 0019), [`EXPECTATION_GAIN`] by default. Range 0.005 to 0.030 (RFC 0671).
     pub expectation_gain: f64,
     /// P05 non-tariff border friction nu per good, ad valorem equivalent (ADRs 0092, 0276): the
     /// default is the prior's start; a calibrated pack carries the values that match the ICIO
@@ -473,7 +473,7 @@ impl Default for TradeParams {
             kappa2: 0.0,
             c_max: 0.3,
             c_max_wage: 0.1,
-            expectation_gain: 0.006,
+            expectation_gain: EXPECTATION_GAIN,
             border_nu: vec![0.3; p2::N],
             time_cost: vec![
                 0.002, 0.002, 0.002, 0.005, 0.010, 0.010, 0.010, 0.0, 0.0, 0.0,
