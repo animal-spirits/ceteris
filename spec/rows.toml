@@ -7160,3 +7160,15 @@ rows = "1195"
 topic = "[The normal employment that bounds the cost of a seller short of goods moves with the workforce of its province; amends ADR 1130 (#1924)](../rfcs/0665-rules-that-follow-the-size-of-a-country.md)"
 sections = "8.2"
 status = "accepted"
+
+[[entry]]
+rows = "1197"
+topic = "[With section.contract_shares on, off by default until the next approval of the goldens, the enterprises of a province share a scarce local good in proportion to what each used at the opening, and what one does not need goes to the others; amends ADR 0093 (#1904, #1907)](../rfcs/0667-scarce-local-goods-are-shared-by-contract.md)"
+sections = "8.2, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1198"
+topic = "[With section.contract_shares on, what an enterprise would have used of a scarce local good this month, at the output that its labour target and its traded inputs allow, counts among the orders that the full cost rule (ADRs 1130, 1193) takes as unfilled; it is not bought (#1904, #1907)](../rfcs/0667-scarce-local-goods-are-shared-by-contract.md)"
+sections = "8.2"
+status = "accepted"

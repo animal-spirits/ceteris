@@ -7,6 +7,10 @@
 - With `section.investment_rule` on (off by default), what a change of the capital that firms want adds to orders is a share of the month's orders, where it was one of the orders of the first month. In a country whose output had halved investment swung twice as hard.
 - With `section.full_cost` on (off by default), the normal employment that bounds a seller's cost moves with the workforce.
 
+### Scarce local goods are shared by contract (RFC 0667, #1904)
+
+- With `section.contract_shares` on (off by default), enterprises of a province share power, building or services that are short by what each used at the opening. Shared by what each wants, a shortage of two of them could fall to nothing and stop the province for good. With `section.full_cost` on, what enterprises go without moves the good's price toward its cost, so that it pays to make it again.
+
 ### BEHAVIOUR: spare stock is goods (RFC 0664, #1907)
 
 - With `section.full_cost` on (off by default), the price of a seller that cannot fill all its orders from what it made and its stock above target moves toward its full cost by the share that it cannot fill. Before, it jumped to full cost at the first order too many, even with years of unsold stock: with `section.markdowns` on as well prices settled up to 6% off, and a world at rest never came quite to rest.

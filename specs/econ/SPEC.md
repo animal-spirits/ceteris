@@ -712,6 +712,14 @@ With `section.capital` on, the order adds the goods `n_k` that the enterprise's 
 
 With `section.local_refill` on, the order of a local good closes P229 = 40% of the gap to its target `(1 + cover) coef_k Y_plan,k` a month; stock above the target is used first, and `n_k` is ordered in full (ADRs 1049, 1086 and 1087, `LOCAL_REFILL`, `world/tests/rfc0602.rs`).
 
+With `section.contract_shares` on (RFC 0667, ADR 1197; `contract_shares.rs`), a province whose fills fall short shares its local goods by contract instead, in E2 and in E1's labour cap. Outputs start at their caps and only fall. Good by good, where its users' uncovered needs exceed what its producer leaves, user u draws at most
+
+```
+most_u = lambda a_u Y0_u,   lambda: sum_u min( need_u, most_u ) = left,   Y0 = A VA0 / a_VA
+```
+
+and makes min(Y_u, (stock_u + most_u) / a_u) (with S24 a part phi of the shortage binds), until every good fits to 1e-12 of its flows. A maker of a local good whose output falls below 1e-12 of its opening output makes none. Where 4,096 passes are not enough, the chain's fills serve. If each maker of a local good can make a share x of its opening output, every enterprise makes the lesser of its cap and x Y0: at the opening the users take no more than is made, sum_u a_u Y0_u <= (1 - own) Y0, so a part of x of each good is enough for x of each output, and no cut goes below it. So no province falls to 0 while its makers have capacity. Where every fill is 1 nothing changes, to the bit.
+
 **Effective demand for inputs (ADR 0266; owner decision 2026-10-30T22:43Z).** Once E1 caps labour
 at what traded inputs allow (Labour, Input cap), Y_cap is itself cut by the scarcest input, and
 planning every order on it brings back the ratchet the 2026-10-24 decision ruled out: the short
@@ -747,6 +755,11 @@ meets. So:
 - Every other input, local ones included, is ordered on constrained output Y_cap = VA(L) / a_VA at
   this tick's employment: complementary inputs scale with the binding shortage instead of piling
   up stocks the enterprise cannot use.
+- With `section.contract_shares` on, what a local input that held output back in E1's chain (its stock and
+  part allow no more than the output, within the same margin) would have added is not ordered. The
+  units coef_k (VA(L_served) - VA(L)) / a_VA, L_served the employment E1 would have allocated on targets
+  that the traded inputs alone cap (`Scratch::served`), join the market's orders in the full cost rule
+  alone (`Scratch::unserved`; RFC 0667, ADR 1198).
 
 Where no cap binds both are Y_cap and the rule is the one above, so the steady state, the
 reference model and the calibration are unchanged; the fixture's calibrated state and the scratch
