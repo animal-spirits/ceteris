@@ -169,7 +169,7 @@ fn value_at(amount: i128, rate: f64) -> Option<i128> {
 /// c from the financier to the mint, and `value` from the bank's reserve account to the
 /// numeraire's financier, both under [`RESERVES`]. A negative amount is the bank selling c for
 /// reserves. `value` is [`value_at`] of `amount`, so both legs are absorbable.
-fn trade(cur: &Currencies, ledger: &mut Ledger, c: usize, amount: i128, value: i128) {
+pub(crate) fn trade(cur: &Currencies, ledger: &mut Ledger, c: usize, amount: i128, value: i128) {
     move_wide(ledger, RESERVES, cur.financier[c], cur.mint[c], amount);
     let numeraire = cur.financier[cur.numeraire as usize];
     move_wide(ledger, RESERVES, cur.reserve[c], numeraire, value);
@@ -178,7 +178,7 @@ fn trade(cur: &Currencies, ledger: &mut Ledger, c: usize, amount: i128, value: i
 /// The most of c that `reserves` buy at `parity`, with its value: the integer value is at most
 /// the balance (the f64 quotient can round past it near 2^53), and none where no amount is
 /// absorbable.
-fn sellable(reserves: i128, parity: f64) -> Option<(i128, i128)> {
+pub(crate) fn sellable(reserves: i128, parity: f64) -> Option<(i128, i128)> {
     let avail = reserves.max(0);
     let quotient = (avail as f64 / parity).floor();
     if !(quotient.is_finite() && quotient >= 0.0) {

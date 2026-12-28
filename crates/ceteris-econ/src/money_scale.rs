@@ -74,6 +74,8 @@ struct Plan {
     one_off: Vec<(usize, i64)>,
     /// (country, new amount set aside for purchases) of the fiscal system (RFC 0587).
     reserve: Vec<(usize, [i128; 2])>,
+    /// What each country owes the IMF, where the currency is the numeraire (RFC 0659).
+    fund: Vec<crate::fund::Loan>,
     /// The banks' books (RFC 0589).
     banks: Option<crate::banks::Banks>,
 }
@@ -140,6 +142,20 @@ impl EconWorld {
                 }
             }
         }
+        let numeraire =
+            |cur: &crate::currency::Currencies| cur.of_country[country] == cur.numeraire;
+        let fund = match &self.fiscal {
+            Some(g) if self.currencies.as_ref().is_some_and(numeraire) => (g.fund.iter())
+                .map(|l| {
+                    Some(crate::fund::Loan {
+                        part: scaled(l.part, lambda)?,
+                        owed: scaled(l.owed, lambda)?,
+                        ..*l
+                    })
+                })
+                .collect::<Option<Vec<_>>>()?,
+            _ => Vec::new(),
+        };
         let banks = match &self.banks {
             None => None,
             Some(b) => {
@@ -161,6 +177,7 @@ impl EconWorld {
             after,
             one_off,
             reserve,
+            fund,
             banks,
         })
     }
@@ -192,6 +209,9 @@ impl EconWorld {
         if let Some(g) = &mut self.fiscal {
             for &(c, x) in &plan.one_off {
                 g.one_off[c] = x;
+            }
+            if !plan.fund.is_empty() {
+                g.fund = plan.fund;
             }
             if let Some(p) = &mut g.purchases {
                 for &(c, x) in &plan.reserve {

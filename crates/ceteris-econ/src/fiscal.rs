@@ -157,6 +157,8 @@ pub struct Government {
     /// The government's own purchases (RFC 0587), which `section.fiscal` opens; `None` while pops
     /// buy the government's share of final demand (ADR 0361).
     pub purchases: Option<Purchases>,
+    /// Per country, what it owes the IMF (RFC 0659); empty before the first programme.
+    pub fund: Vec<crate::fund::Loan>,
 }
 
 /// What each government buys itself (RFCs 0587, 0588): for its consumption and for investment, a
@@ -181,6 +183,9 @@ pub struct Purchases {
 /// Tag of [`Purchases`] in the fiscal section.
 const PURCHASES_TAG: u32 = 0x3A6E_6F15;
 
+/// Tag of the IMF's loans in the fiscal section, written only after a first programme.
+const FUND_TAG: u32 = 0x3A6E_6F16;
+
 /// Tag of the standing purchases in the fiscal section, written only when one is nonzero.
 const FINAL_DEMAND_TAG: u32 = 0x3A6E_6F12;
 
@@ -197,6 +202,8 @@ pub struct Budget {
     pub interest: i128,
     /// The part of the debt that a default takes from its holders (RFC 0654).
     pub forgiven: i128,
+    /// What the IMF lends less what it is paid (RFC 0659).
+    pub fund: i128,
 }
 
 impl Budget {
@@ -234,6 +241,7 @@ impl Government {
             one_off: vec![0; n_countries],
             final_demand: Vec::new(),
             purchases: None,
+            fund: Vec::new(),
         }
     }
 
@@ -327,7 +335,7 @@ impl Government {
 
     /// One tick: set the bases the tick measured (`None` leaves an instrument's base as it is),
     /// collect, add what E4 collected, spend, pay interest on `debt` (each country's at the
-    /// start of the tick, ADR 0871) at its rate less `left_out`, the month's part of [`Government::trend`] that the run did not make itself, spending by its [`BudgetRule`] at each country's output gap `gap`, a log, set next month's purchases aside with what this month's left ([`Government::keep_unspent`]), then update capacity. Returns each country's budget for the
+    /// start of the tick, ADR 0871) at its rate less `left_out`, the month's part of [`Government::trend`] that the run did not make itself, spending by its [`BudgetRule`] at each country's output gap `gap`, a log, set next month's purchases aside with what this month's left ([`Government::keep_unspent`]), then update capacity. `fund`: what the IMF lends it this month less what it pays back, and what it then owes it; empty without one. Returns each country's budget for the
     /// ledger, whose deficit the account then carries.
     pub fn step(
         &mut self,
@@ -335,6 +343,7 @@ impl Government {
         debt: &[i128],
         gap: &[f64],
         left_out: &[f64],
+        fund: &[[i128; 2]],
     ) -> Vec<Budget> {
         assert_eq!(
             [debt.len(), gap.len(), left_out.len()],
@@ -361,14 +370,17 @@ impl Government {
                 }
             };
             let total = (0..N_REVENUE).map(at_reference).sum::<i128>() as f64;
+            let [lent, owed] = fund.get(c).copied().unwrap_or_default();
             let shares = &self.spending_share[c];
             let factor = self.rule.get_mut(c).map_or(1.0, |r| {
-                r.factor(shares.iter().sum(), total, debt[c] as f64, gap[c])
+                let debt = (debt[c] + owed) as f64;
+                r.factor(shares.iter().sum(), total, debt, gap[c])
             });
             let interest = minor((debt[c] as f64) * (self.interest_rate[c] - left_out[c]));
             let mut spending = shares.map(|s| minor(s * total * factor));
             if self.rule.get(c).is_some_and(|r| r.shut_out) {
-                let left = revenue.iter().sum::<i128>() - interest - i128::from(self.transfer[c]);
+                let left =
+                    revenue.iter().sum::<i128>() - interest - i128::from(self.transfer[c]) + lent;
                 let planned = spending.iter().sum::<i128>().max(1) as f64;
                 let part = (left as f64 / planned).clamp(0.0, 1.0);
                 spending = spending.map(|x| minor(x as f64 * part));
@@ -398,6 +410,7 @@ impl Government {
                 purchases,
                 interest,
                 forgiven: 0,
+                fund: lent,
             });
         }
         budgets
@@ -455,6 +468,10 @@ impl Government {
             for &x in p.reserve.as_flattened() {
                 e.i128(x);
             }
+        }
+        if !self.fund.is_empty() {
+            e.u32(FUND_TAG);
+            crate::fund::encode(&self.fund, e);
         }
     }
 
@@ -566,8 +583,15 @@ impl Government {
         } else {
             None
         };
+        let fund = if d.peek_count() == Ok(FUND_TAG as usize) {
+            d.u32()?;
+            crate::fund::decode(d, n)?
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             purchases,
+            fund,
             one_off: vec![0; n],
             reference_rate: reference_rate.to_vec(),
             transfer,
@@ -908,6 +932,7 @@ mod tests {
             &[7_000_000, 7_000_000],
             &[0.0; 2],
             &[0.0; 2],
+            &[],
         );
         assert_eq!(
             (budgets[0].interest, budgets[1].interest),

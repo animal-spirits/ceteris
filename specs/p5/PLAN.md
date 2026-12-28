@@ -106,7 +106,7 @@ P3's and P4's constraints carry over (determinism at 1, 3 and all threads with `
 
 ## Branch G: `p5/sovereign-and-flows` (spec/09 sections 9.4, 9.5, 9.12; ADR 0043)
 
-- [~] (the premium on new debt and the default hazard are in the tick, RFC 0654, #217; IMF lending waits) **G1** Sovereign debt, default hazard, spreads from debt and stress, IMF lending into arrears under conditionality. Test: `spreads_respond_to_debt_and_stress` (gate item 4).
+- [~] (the premium on new debt and the default hazard are in the tick, RFC 0654, #217; the IMF lends after a default, RFC 0659) **G1** Sovereign debt, default hazard, spreads from debt and stress, IMF lending into arrears under conditionality. Test: `spreads_respond_to_debt_and_stress` (gate item 4).
 - [~] (one haircut and one mean time away from the market, set from data, RFC 0654; creditor classes and bargaining wait for their claims in the pack) **G2** Creditor classes, restructuring by bargaining on capacity to pay with holdouts reduced by collective action clauses, market exclusion with a reputation period (P175, P176). Tests: `haircut_distribution_and_default_durations_within_tolerance_of_cruces_trebesch`; `larger_haircuts_give_deeper_post_default_losses`.
 - [ ] **G3** Capital flows, reserves, the global financial cycle, the dollar and capital controls (9.5, 9.12). Test: `flows_off_equals_status_quo`; `current_account_and_financial_account_close_each_tick`. Risk appetite is built (RFC 0620); the rest waits.
 

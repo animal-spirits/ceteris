@@ -26,6 +26,7 @@ pub mod fiscal_start;
 pub mod fixture;
 pub mod flows;
 pub mod full_cost;
+pub mod fund;
 pub mod fx;
 pub mod health;
 pub mod hlw;

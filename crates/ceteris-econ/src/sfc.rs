@@ -377,7 +377,7 @@ fn rates(w: &EconWorld) -> &[f64] {
 
 /// The loans and deposits rows of state `c`: its enterprises' term loans and the households'
 /// deposits that fund them, zero with banks off. What a run took out of a bank (RFC 0608) households hold on the central bank,
-/// which lends it to the bank.
+/// which lends it to the bank. A government owes the IMF abroad (RFC 0659), in its own money at the rate of the day.
 fn term_book(w: &EconWorld, c: usize) -> [[i128; N_SECTOR]; 2] {
     let mut rows = [[0i128; N_SECTOR]; 2];
     if let Some(book) = w.banks.as_ref().and_then(|b| b.books[c].as_ref()) {
@@ -389,6 +389,13 @@ fn term_book(w: &EconWorld, c: usize) -> [[i128; N_SECTOR]; 2] {
         rows[0][HOUSEHOLDS] = -homes;
         [rows[1][HOUSEHOLDS], rows[1][BANKS]] = [deposits, run - deposits];
         (rows[0][CENTRAL_BANK], rows[1][CENTRAL_BANK]) = (run, -run);
+    }
+    if let (Some(g), Some(cur)) = (&w.fiscal, &w.currencies)
+        && let Some(loan) = g.fund.get(c)
+    {
+        let owed = (loan.owed as f64 / cur.e[cur.of_country[c] as usize]).round() as i128;
+        rows[0][ROW] += owed;
+        rows[0][GOVERNMENT] -= owed;
     }
     rows
 }

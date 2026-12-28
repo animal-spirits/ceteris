@@ -11,6 +11,7 @@ use ceteris_econ::ensemble::member_sim;
 use ceteris_econ::events::SOVEREIGN_DEFAULT;
 use ceteris_econ::fixture::{made_up_government, united_states_banks};
 use ceteris_econ::sections::switch;
+use ceteris_econ::systems::price_levels;
 use ceteris_econ::{EconInputs, EconParams};
 use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
@@ -18,8 +19,9 @@ use ceteris_geo::pack::Pack;
 use ceteris_run::ensemble::register_priors;
 
 /// By year and country, debt over GDP and the interest rate on it; the defaults, country and year; and for each default the business
-/// loans of the country's banks a year after it over those of the month before it.
-type Run = (Vec<Vec<[f64; 2]>>, Vec<(usize, u32)>, Vec<f64>);
+/// loans of the country's banks a year after it over those of the month before it, and the government's spending at constant prices
+/// over the year after it, over that of the year before.
+type Run = (Vec<Vec<[f64; 2]>>, Vec<(usize, u32)>, Vec<[f64; 2]>);
 
 /// Members 0 to `MEMBERS` (4) for `YEARS` (50): one made-up government everywhere, which owes `DEBT` (60) percent of
 /// GDP at first and takes `SURPLUS` (0) thousandths of GDP a year more than it spends before interest.
@@ -64,7 +66,7 @@ fn what_governments_owe() {
         {
             switch(sim.world_mut(), s, 1.0).unwrap();
         }
-        let (mut rows, mut loans) = (Vec::new(), Vec::new());
+        let (mut rows, mut loans, mut spent) = (Vec::new(), Vec::new(), Vec::new());
         for month in 1..=12 * years {
             if let Err(stop) = sim.step() {
                 println!("member {member} stops in month {month}: {stop}");
@@ -73,6 +75,9 @@ fn what_governments_owe() {
             let books = sim.world().banks.iter().flat_map(|b| &b.books);
             let lent = books.map(|b| b.as_ref().map_or(0, |b| b.loans.iter().sum::<i128>()) as f64);
             loans.push(lent.collect::<Vec<_>>());
+            let budgets = sim.world().scratch.fiscal.budgets.iter();
+            let real = budgets.zip(price_levels(sim.world()));
+            spent.push(real.map(|(b, p)| b.spending as f64 / p).collect::<Vec<_>>());
             if month % 12 == 0 {
                 let g = sim.world().fiscal.as_ref().unwrap();
                 let of = g.rule.iter().zip(&g.interest_rate);
@@ -87,7 +92,12 @@ fn what_governments_owe() {
             years.push((c, 2000 + e.tick / 12));
             let at = |t: usize| loans.get(t).and_then(|x| x.get(c)).copied();
             let before = t.checked_sub(1).and_then(at);
-            credit.push(before.zip(at(t + 12)).map_or(f64::NAN, |(x, y)| y / x));
+            let credit_left = before.zip(at(t + 12)).map_or(f64::NAN, |(x, y)| y / x);
+            let year = |from: Option<usize>| -> f64 {
+                let months = from.and_then(|f| spent.get(f..f + 12));
+                months.map_or(f64::NAN, |m| m.iter().map(|x| x[c]).sum())
+            };
+            credit.push([credit_left, year(Some(t)) / year(t.checked_sub(12))]);
         }
         (rows, years, credit)
     };
@@ -113,10 +123,18 @@ fn what_governments_owe() {
         if banks {
             let of = defaults.iter().zip(credit);
             let of: Vec<String> = of
-                .map(|((c, y), x)| format!("{} {y} {x:.3}", codes[*c]))
+                .map(|((c, y), x)| format!("{} {y} {:.3}", codes[*c], x[0]))
                 .collect();
             println!("  loans a year after a default: {}", of.join(", "));
         }
+        let kept: Vec<f64> = (credit.iter().map(|x| x[1]))
+            .filter(|x| x.is_finite())
+            .collect();
+        println!(
+            "  spending in the year after a default over the year before: mean {:.3} of {}",
+            kept.iter().sum::<f64>() / kept.len() as f64,
+            kept.len()
+        );
         let last = rows.iter().rev().take(10).flatten();
         let dearest = last.map(|x| x[1]).fold(0.0, f64::max);
         println!(

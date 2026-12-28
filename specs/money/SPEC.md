@@ -411,8 +411,17 @@ not left defaults with probability `1 - (1 - h_c)^(1/12)`, `h_c = P284 (P283[k] 
 where its debt has no holders. Its holders pay `P175 D_c`, at most what they hold, to the government under `GOV_DEBT`, before interest is
 charged, and the event log takes the country and the part lost. Lenders are then away and come back each month with probability
 `1 / (12 P176)`. While they are, every category of spending is scaled so that spending and interest come to at most the revenue. Not
-built: creditor classes and their bargaining, the state's own choice to default, IMF lending, losses of banks (#575). Tests:
+built: creditor classes and their bargaining, the state's own choice to default. Tests:
 `world/tests/rfc0654.rs`; `debt_report` runs it for decades on the CI pack.
+
+**The IMF (9.4; ADRs 1179 to 1181; `fund.rs`).** A default of country c with no programme open starts one of `F = P294 D_c / d_c e_k`
+numeraire, `D_c` its debt before the haircut and `k` its currency. It lends `F / P295` in each of P295 months; in the P296 after them,
+with `n` left, it is paid `owed / n`. Interest is `owed R / 12`, `R` the policy rate of the numeraire's bank. A loan of `x` moves `x`
+from the numeraire's financier to k's reserve account and `x / e_k` from k's mint to k's financier under `RESERVES`, then `x / e_k` from
+there to the government under `LOAN`. What it pays goes back the same way, interest under `INTEREST`, and the bank sells reserves for
+it as far as they reach. While lenders are away, `x / e_k` less what the government pays the Fund adds to the revenue that bounds its
+spending. What it owes is part of `d_c`. In the sheets it is a loan of the rest of the world to the government, at the rate of
+the day. Tests: `fund.rs`, `world/tests/rfc0659.rs`.
 
 **Flows (9.5, 9.12; ADR 0168).** Gross flows emerge from portfolio rebalancing in the demand
 system; global risk appetite is the state below; capital controls and sanctions are weights and
