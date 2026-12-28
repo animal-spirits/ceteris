@@ -733,7 +733,7 @@ fn set_capital_buffer(w: &mut EconWorld, target: &str, v: f64) -> Result<(), Edi
 }
 
 /// `mortgage_limit.<country>` (ADR 1077): the part `v` of a home's value taken off what the country's banks may lend on it,
-/// from this tick until set again; 0 lifts it. Refused with banks or housing off, for a country without banks and
+/// from this tick until set again; 0 lifts it. The government's own rule leaves it there (RFC 0660). Refused with banks or housing off, for a country without banks and
 /// outside 0 to [`crate::banks::MOST_HOME_LIMIT`].
 fn set_mortgage_limit(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
     let [c] = indices::<1>(target, "mortgage_limit")?;
@@ -748,6 +748,9 @@ fn set_mortgage_limit(w: &mut EconWorld, target: &str, v: f64) -> Result<(), Edi
     match banks.books.get_mut(c).and_then(Option::as_mut) {
         Some(b) if (0.0..=crate::banks::MOST_HOME_LIMIT).contains(&v) => {
             b.home_limit = v;
+            if let Some(l) = &mut w.lending_limits {
+                l.held[c] = true;
+            }
             Ok(())
         }
         _ => Err(EditError::OutOfRange(target.to_string())),

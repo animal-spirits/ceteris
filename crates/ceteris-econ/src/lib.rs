@@ -36,6 +36,7 @@ pub mod investment;
 pub mod investment_rule;
 pub mod krylov;
 pub mod labour;
+pub mod lending_limits;
 pub mod local;
 pub mod migration;
 pub mod migration_start;

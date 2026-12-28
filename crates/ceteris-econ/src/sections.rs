@@ -56,6 +56,9 @@
 //! `section.dear_money` has households buy less while their bank's rate is above its neutral one ([`crate::dear_money`], RFC
 //! 0653), over `section.consumption` and `section.monetary`.
 //!
+//! `section.lending_limits` has governments limit mortgages by themselves ([`crate::lending_limits`], RFC 0660), over
+//! `section.banks` and `section.housing`.
+//!
 //! `section.risk_appetite` switches on the premium that lenders everywhere ask ([`crate::risk`], RFC 0620) over
 //! `section.investment_rule`.
 //!
@@ -436,6 +439,27 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             if on && w.dear_money.is_none() {
                 let n = w.inputs().n_countries();
                 w.dear_money = Some(crate::dear_money::DearMoney::new(n));
+            }
+            Ok(())
+        }
+        "lending_limits" => {
+            for (needs, has) in [
+                ("section.banks", w.banks.is_some()),
+                ("section.housing", w.housing.is_some()),
+            ] {
+                if on && !has {
+                    return Err(EditError::NeedsSection {
+                        target: target.to_string(),
+                        needs: needs.into(),
+                    });
+                }
+            }
+            if on && w.lending_limits.is_none() {
+                let books = w.banks.iter().flat_map(|b| &b.books);
+                let held = books
+                    .map(|b| b.as_ref().is_some_and(|b| b.home_limit > 0.0))
+                    .collect();
+                w.lending_limits = Some(crate::lending_limits::LendingLimits::new(held));
             }
             Ok(())
         }

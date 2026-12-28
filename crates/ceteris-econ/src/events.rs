@@ -27,6 +27,10 @@ pub const RISK_SURPRISE: EventKind = EventKind(1);
 /// System 232: a government defaulted (RFC 0654). The subject is the country; the value is the part of its debt that its lenders lost.
 pub const SOVEREIGN_DEFAULT: EventKind = EventKind(1);
 
+/// System 236: a government moved its limit on mortgages (RFC 0660). The subject is the country; the value is the change of the part of a
+/// home's value that the limit takes off.
+pub const LENDING_LIMIT: EventKind = EventKind(1);
+
 /// Writes the tagged section.
 pub fn encode(log: &EventLog, e: &mut Encoder) {
     e.u32(SNAPSHOT_TAG);

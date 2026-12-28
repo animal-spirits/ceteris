@@ -14,7 +14,9 @@ use std::sync::Arc;
 
 use ceteris_calibrate::benchmark;
 use ceteris_calibrate::policy_shock::{self, BANKS, SECTIONS};
+use ceteris_core::schedule::SystemId;
 use ceteris_econ::ensemble::member_sim;
+use ceteris_econ::events::LENDING_LIMIT;
 use ceteris_econ::fixture::united_states_banks;
 use ceteris_econ::sections::switch;
 use ceteris_econ::systems::price_levels;
@@ -107,6 +109,18 @@ fn run(inputs: &Arc<EconInputs>, member: Option<u64>, years: usize, banks: bool)
             }
             sum.fill([0.0; 3]);
         }
+    }
+    let log = sim.world().events().events().iter();
+    let moved: Vec<f64> = (log.filter(|e| e.kind == LENDING_LIMIT && e.system == SystemId(236)))
+        .map(|e| e.value)
+        .collect();
+    if !moved.is_empty() {
+        let tighter = moved.iter().filter(|v| **v > 0.0).count();
+        println!(
+            "member {member}: limits on mortgages tightened {tighter} times and loosened {} times in {} country-years",
+            moved.len() - tighter,
+            n * years
+        );
     }
     q
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: governments limit mortgages by themselves (RFC 0660, #219)
+
+- `section.lending_limits`, off by default, over `section.banks` and `section.housing`. A country tightens its limit on what may be lent on a home in about 7.5% of years, by 7.1 points, and loosens it as often once it has one, by 7.9. It tightens more often as credit grows faster than output. Before, only a scenario moved limits. Snapshots without the section are unchanged.
+
 ### BEHAVIOUR: the IMF lends to governments that lenders shut out (RFC 0659, #217)
 
 - With `section.fiscal`, `section.monetary` and `section.currencies` on, a government that defaults gets 4% of its GDP over three years and pays it back over the next two. Before, it had to live on its revenue from the first month. Snapshots without such a loan are unchanged.

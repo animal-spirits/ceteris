@@ -354,6 +354,8 @@ pub struct EconWorld<T: Real = f64> {
     pub payouts: Option<crate::payout::Payouts>,
     /// What households have heard of their banks' stances, while `section.dear_money` is on (RFC 0653).
     pub dear_money: Option<crate::dear_money::DearMoney>,
+    /// How governments limit mortgages by themselves, while `section.lending_limits` is on (RFC 0660).
+    pub lending_limits: Option<crate::lending_limits::LendingLimits>,
     /// What each market expects to sell, while `section.output_target` is on (RFC 0621).
     pub forecasts: Option<crate::output_target::Forecasts>,
     /// The prices that exporters post abroad, while `section.export_prices` is on (RFC 0625).
