@@ -13,6 +13,9 @@
 
 Still to come: the budgets, on the owner's machine.
 
+On the CI pack with 4 threads a month with those sections takes about 51 ms, 55 before #1942's second change. The full pack has not
+been measured.
+
 ## Crises (26 December 2026)
 
 `crises_start_as_often_as_in_the_data`: members 0 to 3 for 20 years on the CI pack, 32 countries, with the sections of the

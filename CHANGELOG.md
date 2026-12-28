@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Payouts, lending and the markets of local goods run on every core (#1942)
+
+- What enterprises pay their owners, their interest and their loans, what households plan to spend, and the markets of local goods are worked out for blocks of provinces at once. What each enterprise makes, which monetary policy, budgets, investment and housing all read, is worked out once a month and not by each. No result moves. On the CI pack with 4 threads a month with banks and budgets on takes about 51 ms, 55 before.
+
 ### One good's shipments run on several cores (#1939, #1941)
 
 - The dispatch of a good and the payments of its crossings are shared out within the good, where each good was one task, and firms' investment works out its independent parts at the same time. No result moves. It helps machines with more cores than traded goods: two goods on 4 threads take a quarter less.
