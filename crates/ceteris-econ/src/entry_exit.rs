@@ -11,7 +11,8 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 /// Opens the entry and exit section of a snapshot, which follows the banks one.
 pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F0F;
 
-/// P219, the share of firms that die in a quarter whatever their profit (Bilbiie, Ghironi and Melitz 2012).
+/// P219, the share of firms that die in a quarter whatever their profit (Bilbiie, Ghironi and Melitz 2012). In Canada 10.8%
+/// of the firms are new in a year and 9.0% close within it, 2000 to 2008 (Ciobanu and Wang 2012; RFC 0668).
 pub const DEATH: f64 = 0.025;
 
 /// P220, a quarter's growth in firms per unit of the value of an entrant over its cost, near the base: 0.389
@@ -301,6 +302,13 @@ mod tests {
         let c = settle(1.0);
         assert!((c.count - 1.0).abs() < 1e-9 && (c.size - 1.0).abs() < 1e-9);
         assert!((c.closures - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn firms_close_as_often_as_in_canadas_record() {
+        // Ciobanu and Wang (2012), Table 1, number of firms, a year: closed and new
+        let closed = 1.0 - libm::pow(1.0 - DEATH, 4.0);
+        assert!((0.090..0.108).contains(&closed), "{closed}");
     }
 
     #[test]
