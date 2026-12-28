@@ -331,7 +331,7 @@ calibration.
 With `section.output_target` or `section.markdowns` on, Q in this step is the output that the makers would make if they could sell it,
 `Scratch::spare` (econ SPEC, Output target; ADRs 1094 and 1206); the stock and the sales are those of the output made.
 
-**Markdowns (RFC 0592, ADRs 1030 and 1031; `section.markdowns`, off by default).** With `Markets::markdowns` on, a market
+**Markdowns (RFC 0592, ADRs 1030, 1031 and 1211; `section.markdowns`, on by default).** With `Markets::markdowns` on, a market
 of a good without competitive storage that has orders and holds more than M = P224 (2) times its target stock takes the lower of the step above and
 
 ```

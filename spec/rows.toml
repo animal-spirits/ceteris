@@ -7254,6 +7254,12 @@ sections = "7.4, 17.1"
 status = "accepted"
 
 [[entry]]
+rows = "1211"
+topic = "[A world opens with section.markdowns on too, as the gates run, since its makers stop at a full warehouse (ADR 1205) and every country settles after borders a tenth dearer; its value 0 at the start of a run switches it off (#1907, #1932)](../rfcs/0673-price-cuts-on-by-default.md)"
+sections = "8.2, 14.2"
+status = "accepted"
+
+[[entry]]
 rows = "1212"
 topic = "[A country whose births per woman are below P304 = 1.77 closes its distance to it by 11% in five years (P318 = 0.89 is left), as the countries whose rate had turned up by 2010 did (#1920)](../rfcs/0674-very-small-families-grow-again.md)"
 sections = "6.2, 17.1"

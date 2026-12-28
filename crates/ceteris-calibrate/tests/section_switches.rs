@@ -758,9 +758,14 @@ fn markdowns_switch_on() {
     };
     let codes = benchmark::codes(&pack).unwrap();
     let shocks = shock::parse("border 2\n", &codes, benchmark::n_goods(&pack).unwrap()).unwrap();
-    let off = benchmark::world(&pack, &shocks, None).unwrap();
-    let mut on = off.clone();
-    apply_edit(&mut on, &switch("section.markdowns")).unwrap();
+    // on by default (RFC 0673)
+    let on = benchmark::world(&pack, &shocks, None).unwrap();
+    let mut off = on.clone();
+    let edit = Edit {
+        value: 0.0,
+        ..switch("section.markdowns")
+    };
+    apply_edit(&mut off, &edit).unwrap();
     let after = |w: EconWorld| {
         let mut sim = Sim::new(w, schedule(), SEED);
         for _ in 0..60 {
