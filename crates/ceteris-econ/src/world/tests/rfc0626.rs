@@ -97,3 +97,31 @@ fn spare_stock_fills_orders() {
         assert_eq!(raised > 0, asks, "{months} times the target: {raised}");
     }
 }
+
+/// RFC 0665: normal employment follows the workforce of the province, and with it the cost of orders beyond it.
+#[test]
+fn normal_employment_follows_the_workforce() {
+    let mut w = repriced(true, 1.0, 1.0).0;
+    w.markets.demand.iter_mut().for_each(|x| *x *= 100.0);
+    let labour_at = |w: &EconWorld, size: f64| -> Vec<f64> {
+        let (inp, rho) = (&*w.inputs, crate::production::rho(w.params.sigma_fl));
+        (0..inp.n_enterprises())
+            .map(|e| {
+                let (a, l0) = crate::systems::tech(inp, &w.scratch.drift, &w.scratch.cap, e);
+                let (va0, s_l) = (inp.enterprises.va0[e], inp.ent_s_l(e));
+                let i = inp.enterprises.province[e] as usize;
+                let more = crate::production::marginal_value_added(a, va0, l0, s_l, rho, size * l0);
+                w.layout.a_va[e] * w.wage[i] / more
+            })
+            .collect()
+    };
+    let opening = unit_costs(&w);
+    for size in [0.5, 2.0] {
+        let mut other = w.clone();
+        other.people.supply.iter_mut().for_each(|x| *x *= size);
+        let (was, now) = (labour_at(&w, 1.0), labour_at(&w, size));
+        for (e, ((_, a), (_, b))) in opening.iter().zip(unit_costs(&other)).enumerate() {
+            assert!((b - a - (now[e] - was[e])).abs() < 1e-12 * a, "{size}: {e}");
+        }
+    }
+}
