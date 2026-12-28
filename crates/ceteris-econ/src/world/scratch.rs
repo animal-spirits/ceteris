@@ -8,6 +8,10 @@ use super::*;
 pub struct Scratch<T: Real = f64> {
     /// Per country, this tick's output over what last tick's workforce would make; empty with population off.
     pub workforce_growth: Vec<f64>,
+    /// The part of the hours of work that epidemics leave this month, per country; empty without one (RFC 0669).
+    pub hours: Vec<f64>,
+    /// The chance that this month's epidemics kill a person, `[province * N_AGE + age group]`; empty without one (RFC 0669).
+    pub epidemic_deaths: Vec<f64>,
     /// Channel recording and shutdown ([`crate::channels`]); configuration, not state.
     pub channels: crate::channels::Channels,
     /// Output Y of each enterprise at E2.
@@ -89,8 +93,8 @@ pub struct Scratch<T: Real = f64> {
     pub money_scaled: Option<usize>,
     /// How this month's search for clearing prices ended (RFC 0465); nothing without them.
     pub clearing: crate::clearing::Search,
-    /// T2b's netted entries, and the sums over goods they come from.
-    pub netted: Vec<Entry>,
+    /// T2b's netted entries in blocks, and the sums over goods they come from.
+    pub netted: Vec<Vec<Entry>>,
     pub buyer_tot: Vec<i64>,
     pub edge_tot: Vec<i64>,
     /// The price refresh of E3 when [`EconWorld::start_refresh`] began it early.
@@ -124,6 +128,12 @@ pub struct Scratch<T: Real = f64> {
     /// `section.output_target` (RFC 0621).
     pub spare: Vec<f64>,
     pub notional: Vec<T>,
+    /// Per enterprise, the employment E1 would have allocated on targets that only the traded inputs cap (RFC 0667). Empty
+    /// without `section.contract_shares`.
+    pub served: Vec<T>,
+    /// Per market, the units of a scarce local good that enterprises could not get (`systems::demand`, RFC 0667). Empty without
+    /// `section.contract_shares`.
+    pub unserved: Vec<T>,
     /// Per country, this tick's multipliers of A and of L0 from the initial drift
     /// (`systems::drift`, ADR 0103), set at E0; 1 until then.
     pub drift: Vec<[f64; 2]>,
@@ -164,6 +174,8 @@ impl Scratch {
         Self {
             channels: Default::default(),
             workforce_growth: Vec::new(),
+            hours: Vec::new(),
+            epidemic_deaths: Vec::new(),
             produced: vec![0.0; n_ent],
             input_before: vec![0.0; n_ent * ng],
             input_used: vec![0.0; n_ent * ng],
@@ -211,6 +223,8 @@ impl Scratch {
             short: vec![0; n_ent],
             spare: Vec::new(),
             notional: vec![0.0; n_ent],
+            served: Vec::new(),
+            unserved: Vec::new(),
             drift: vec![[1.0; 2]; nc],
             lost_loans: Vec::new(),
             mortgage_due: Vec::new(),
@@ -232,6 +246,8 @@ impl Scratch<f64> {
         let c2 = |v: &[[f64; 2]]| v.iter().map(|&[a, b]| [U::cst(a), U::cst(b)]).collect();
         Scratch {
             workforce_growth: self.workforce_growth.clone(),
+            hours: self.hours.clone(),
+            epidemic_deaths: self.epidemic_deaths.clone(),
             channels: self.channels.clone(),
             produced: c(&self.produced),
             input_before: c(&self.input_before),
@@ -282,6 +298,8 @@ impl Scratch<f64> {
             short: self.short.clone(),
             spare: self.spare.clone(),
             notional: c(&self.notional),
+            served: c(&self.served),
+            unserved: c(&self.unserved),
             drift: self.drift.clone(),
             lost_loans: self.lost_loans.clone(),
             mortgage_due: self.mortgage_due.clone(),

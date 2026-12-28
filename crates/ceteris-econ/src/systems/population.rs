@@ -14,6 +14,15 @@ pub fn education(w: &mut EconWorld) {
             p.drivers.measure();
         }
         let country: Vec<usize> = (0..inp.n_provinces()).map(|p| inp.country_of(p)).collect();
+        if let (Some(health), Some(table), Some(p)) =
+            (&mut d.health, &mut d.mortality, &d.education)
+            && !p.drivers.income_ratio.is_empty()
+        {
+            health.year(table, cohorts, &country, |c| p.drivers.income_ratio(c));
+            if let Some(f) = &mut d.fertility {
+                crate::births::year(&mut f.tfr, cohorts, &country);
+            }
+        }
         d.year_in(cohorts, &country);
     }
 }
@@ -98,7 +107,14 @@ pub fn demography(w: &mut EconWorld) {
     };
     let before = cohorts.province_totals();
     let country: Vec<usize> = (0..inp.n_provinces()).map(|p| inp.country_of(p)).collect();
-    let extra = w.disease.as_ref().map(|(dis, cov)| dis.excess_q(cov));
+    let mut extra = w.disease.as_ref().map(|(dis, cov)| dis.excess_q(cov));
+    let epidemic = std::mem::take(&mut w.scratch.epidemic_deaths);
+    if !epidemic.is_empty() {
+        let all = extra.get_or_insert_with(|| vec![0.0; epidemic.len()]);
+        for (q, more) in all.iter_mut().zip(&epidemic) {
+            *q += more;
+        }
+    }
     let flows = d.month_with(cohorts, &country, extra.as_deref());
     if let Some((dis, cov)) = &mut w.disease {
         dis.step(cov);

@@ -68,7 +68,7 @@ licences in `sources.toml`, byte-identical rebuilds, `tests/golden/p2-pack.txt`)
 | Table | Rows | Content | Sources |
 |---|---|---|---|
 | `econ_goods.arrow` | 10 | name, traded flag, weight per value w_g (t per unit), inventory coverage prior; optional storable flag, tariff group (0 primary, 1 manufactured) and PIGL category (0 A, 1 M, 2 S) | BACI HS92 2000 (tonnes and values, OECD BTiGE HS to CPA key) |
-| `econ_countries.arrow` | 242 | ICIO economy or imputation donor, World Bank region (`region`, every country's: the override table's, else its first economy's or sovereign's in WDI; empty for an aggregate; ADR 0430), VA basis and income source, IO basis (`io_basis`: `icio`, `ras` or `donor`, ADR 0286; Donor table balance, below), national VA by good (10), final demand shares (10) and government's (`gov_g`, GGFC and NPISH) and investment's (`inv_g`, GFCF) parts of them (10 each, ADRs 0099, 0302: each good's inventory change shared over the three in proportion to their purchases, households the rest), labour share, unemployment rate, natural rate u* (mean unemployment rate 1995 to 2005, ADR 0089), the labour share of each good (`labour_share_g`, 10, with `labour_share_pooled` and `labour_share_clipped`) and the wealth shares of the bottom 50%, middle 40% and top 10% (`wealth_0` to `wealth_2`, from the Gini 2000 for every country; Factor shares, below; ADRs 0307, 0308, 0311), labour shares where SEA is in the fetch cache, the foreign-owned share of each good (`foreign_g`, 10, nonzero for goods 1 to 6) and each host's owners by country index (`owner_c`, one per country, summing to 1 where a share is nonzero), with `foreign_source` `aamne`, `donor` or `none` and `foreign_capped` (Foreign owners, below; ADR 0309), where AAMNE is in the fetch cache, participation rate, working-age share, education shares (3), GDP 2000, Gini 2000 and its source (`gini_source`: `swiid`, `wdi` or `donor`), coal share of good 2, price level p_c (`price_level`, the base price of local goods, ADR 0098, with `price_level_source` `pwt`, `wdi` or `donor`, `price_level_imputed` where it is not PWT's and `price_level_basis`, PWT's `i_cig` of 2000 for a PWT level, ADR 0429; Price levels, below); current account 2000 (`ca_2000`, USD, 0 where missing, with `ca_missing`), the transfer ratio -CA_c / GDP_c of 2000 (`transfer`) and of each year 2000 to 2024 (`transfer_2000` to `transfer_2024`; Transfers, below; ADR 0315); the initial drift (`g_a` per year, `f_gap`, `drift_source`; Initial drift, below; ADR 0103); an imputed flag per series | ICIO, PWT 11 (labsh; rtfpna, rnna, rgdpna, csh_i, delta and pop 1995 to 2000 for the drift), ILOSTAT (modelled estimates: 2000 rates, and 1995 to 2005 for u*), WIC reconstruction (Barro-Lee cross-check), WDI; Gini (ADR 0098): SWIID disposable-income Gini (CC0) nearest year 1995 to 2005, else WDI SI.POV.GINI (income and consumption surveys mixed, flagged imputed), else the donor's (flagged imputed); WIID is non-commercial; price level (ADRs 0282, 0289, 0317): PWT 11 pl_da, else the level WDI's NY.GDP.MKTP.CD, NY.GDP.PCAP.PP.CD and SP.POP.TOTL imply (CC BY 4.0), else the donor's; current account (ADRs 0100, 0319, 0300): WDI BN.CAB.XOKA.CD (CC BY 4.0), GDP of each year WDI NY.GDP.MKTP.CD; labour shares by good: WIOD SEA 2016 LAB and VA of 2000 (CC BY 4.0); wealth shares: the Gini 2000 above and P161, the Federal Reserve DFA 2000Q1 top-10% net worth share (US government work); foreign owners: OECD Analytical AMNE 2026 edition (ICIO 2025 grid), GVA by ownership and the bilateral output matrix of 2000 (OECD terms) |
+| `econ_countries.arrow` | 242 | ICIO economy or imputation donor, World Bank region (`region`, every country's: the override table's, else its first economy's or sovereign's in WDI; empty for an aggregate; ADR 0430), VA basis and income source, IO basis (`io_basis`: `icio`, `ras` or `donor`, ADR 0286; Donor table balance, below), national VA by good (10), final demand shares (10) and government's (`gov_g`, GGFC and NPISH) and investment's (`inv_g`, GFCF) parts of them (10 each, ADRs 0099, 0302: each good's inventory change shared over the three in proportion to their purchases, households the rest), labour share, unemployment rate, natural rate u* (mean unemployment rate 1995 to 2005, ADR 0089), the labour share of each good (`labour_share_g`, 10, with `labour_share_pooled` and `labour_share_clipped`) and the wealth shares of the bottom 50%, middle 40% and top 10% (`wealth_0` to `wealth_2`, from the Gini 2000 for every country; Factor shares, below; ADRs 0307, 0308, 0311), labour shares where SEA is in the fetch cache, the foreign-owned share of each good (`foreign_g`, 10, nonzero for goods 1 to 6) and each host's owners by country index (`owner_c`, one per country, summing to 1 where a share is nonzero), with `foreign_source` `aamne`, `donor` or `none` and `foreign_capped` (Foreign owners, below; ADR 0309), where AAMNE is in the fetch cache, participation rate, working-age share, education shares (3), GDP 2000, Gini 2000 and its source (`gini_source`: `swiid`, `wdi` or `donor`), coal share of good 2, price level p_c (`price_level`, the base price of local goods, ADR 0098, with `price_level_source` `pwt`, `wdi` or `donor`, `price_level_imputed` where it is not PWT's and `price_level_basis`, PWT's `i_cig` of 2000 for a PWT level, ADR 0429; Price levels, below); current account 2000 (`ca_2000`, USD, 0 where missing, with `ca_missing`), the transfer ratio -CA_c / GDP_c of 2000 (`transfer`) and of each year 2000 to 2024 (`transfer_2000` to `transfer_2024`; Transfers, below; ADR 0315); the initial drift (`g_a` per year, `f_gap`, `drift_source`; Initial drift, below; ADR 0103); how strongly investment follows the growth of an industry (`investment_elasticity`, Wurgler 2000, Table 2, 0.429 outside his 65 countries with `investment_elasticity_imputed`; ADR 0695); an imputed flag per series | ICIO, PWT 11 (labsh; rtfpna, rnna, rgdpna, csh_i, delta and pop 1995 to 2000 for the drift), ILOSTAT (modelled estimates: 2000 rates, and 1995 to 2005 for u*), WIC reconstruction (Barro-Lee cross-check), WDI; Gini (ADR 0098): SWIID disposable-income Gini (CC0) nearest year 1995 to 2005, else WDI SI.POV.GINI (income and consumption surveys mixed, flagged imputed), else the donor's (flagged imputed); WIID is non-commercial; price level (ADRs 0282, 0289, 0317): PWT 11 pl_da, else the level WDI's NY.GDP.MKTP.CD, NY.GDP.PCAP.PP.CD and SP.POP.TOTL imply (CC BY 4.0), else the donor's; current account (ADRs 0100, 0319, 0300): WDI BN.CAB.XOKA.CD (CC BY 4.0), GDP of each year WDI NY.GDP.MKTP.CD; labour shares by good: WIOD SEA 2016 LAB and VA of 2000 (CC BY 4.0); wealth shares: the Gini 2000 above and P161, the Federal Reserve DFA 2000Q1 top-10% net worth share (US government work); foreign owners: OECD Analytical AMNE 2026 edition (ICIO 2025 grid), GVA by ownership and the bilateral output matrix of 2000 (OECD terms) |
 | `econ_io.arrow` | countries x 10 x 10 | input coefficient a_kg (units of k per unit of g); binding weight phi_kg (ADR 0577), absent in packs before it | ICIO 2000, aggregated; imputed economies the donor's, RAS-balanced where `io_basis` is `ras` (BACI 2000 trade by good) |
 | `econ_provinces.arrow` | 4,594 | population 2000, working-age population, VA by good (10, million USD per year), with an imputed flag and the proxy level per good | WorldPop 2000 aggregated through the H3 cells, scaled to WDI national totals, else UN WPP 2024 totals (Western Sahara: WDI has no row, WorldPop's cells give 811 people against WPP's 271,943; ADR 0098); VA downscaled as below |
 | `econ_pops.arrow` | 4,594 x 3 | province, education level, population, working-age population, labour force, imputed flag | provinces split by their country's education shares; labour force at the country's participation rate of the working-age population |
@@ -710,7 +710,15 @@ zero, so the steady state (and the GE reference) is that of the lagged rule.
 
 With `section.capital` on, the order adds the goods `n_k` that the enterprise's pipeline needs this month at full progress: `(1 + cover + L_k) n_k` of a traded good and `n_k` of a local one, which cannot be stocked (ADR 1048).
 
-With `section.local_refill` on, the order of a local good closes P229 = 40% of the gap to its target `(1 + cover) coef_k Y_plan,k` a month; stock above the target is used first, and `n_k` is ordered in full (ADRs 1049, 1086 and 1087, `LOCAL_REFILL`, `world/tests/rfc0602.rs`).
+With `section.local_refill` on (the default, ADR 1196), the order of a local good closes P229 = 40% of the gap to its target `(1 + cover) coef_k Y_plan,k` a month; stock above the target is used first, and `n_k` is ordered in full (ADRs 1049, 1086 and 1087, `LOCAL_REFILL`, `world/tests/rfc0602.rs`).
+
+With `section.contract_shares` on (the default, ADR 1196; RFC 0667, ADR 1197; `contract_shares.rs`), a province whose fills fall short shares its local goods by contract instead, in E2 and in E1's labour cap. Outputs start at their caps and only fall. Good by good, where its users' uncovered needs exceed what its producer leaves, user u draws at most
+
+```
+most_u = lambda a_u Y0_u,   lambda: sum_u min( need_u, most_u ) = left,   Y0 = A VA0 / a_VA
+```
+
+and makes min(Y_u, (stock_u + most_u) / a_u) (with S24 a part phi of the shortage binds), until every good fits to 1e-12 of its flows. A maker of a local good whose output falls below 1e-12 of its opening output makes none. Where 4,096 passes are not enough, the chain's fills serve. If each maker of a local good can make a share x of its opening output, every enterprise makes the lesser of its cap and x Y0: at the opening the users take no more than is made, sum_u a_u Y0_u <= (1 - own) Y0, so a part of x of each good is enough for x of each output, and no cut goes below it. So no province falls to 0 while its makers have capacity. Where every fill is 1 nothing changes, to the bit.
 
 **Effective demand for inputs (ADR 0266; owner decision 2026-10-30T22:43Z).** Once E1 caps labour
 at what traded inputs allow (Labour, Input cap), Y_cap is itself cut by the scarcest input, and
@@ -747,6 +755,11 @@ meets. So:
 - Every other input, local ones included, is ordered on constrained output Y_cap = VA(L) / a_VA at
   this tick's employment: complementary inputs scale with the binding shortage instead of piling
   up stocks the enterprise cannot use.
+- With `section.contract_shares` on, what a local input that held output back in E1's chain (its stock and
+  part allow no more than the output, within the same margin) would have added is not ordered. The
+  units coef_k (VA(L_served) - VA(L)) / a_VA, L_served the employment E1 would have allocated on targets
+  that the traded inputs alone cap (`Scratch::served`), join the market's orders in the full cost rule
+  alone (`Scratch::unserved`; RFC 0667, ADR 1198).
 
 Where no cap binds both are Y_cap and the rule is the one above, so the steady state, the
 reference model and the calibration are unchanged; the fixture's calibrated state and the scratch
@@ -775,8 +788,13 @@ market's expected orders `o`, set to the first month's orders D and then `o += (
 the market can use is `y = max(o + (1 - (1 - P261)^(1/3)) (s_g o - S), 0)`, S its stock and s_g its coverage; for a local good and a good with
 competitive storage, which hold no target stock, `y = o`. Each enterprise's target L* is at most the labour that makes its share of y by base
 output, before the input and chain caps below. The wage rule reads the capped targets. `Scratch::spare` keeps, per market, the output of the
-labour that the uncapped targets would give this month, by the same allocation, over the output of the labour hired, at least 1; T4 reads Q
-times it (trade SPEC). The frictionless wage and fixed prices (ADR 0911) do not read it. Tests: `world/tests/rfc0621.rs`.
+labour that the uncapped targets would give this month, by the same allocation, over the output of the labour hired, at least 1, and 1 where
+that output is too small for a ratio; T4 reads Q times it (trade SPEC). In frictionless mode only local goods have the cap (ADR 1159): the wage
+clears on the targets under both caps, the input cap and this one, and the uncapped targets are those of that wage (ADR 1160). Fixed prices
+(ADR 0911) do not read it. With the
+section on an enterprise of a local good earns p times the units its market sold, its part by output, and not p times what it made (`paid_on_sale`; ADRs
+1151 to 1153), in a frictionless run too; a loss stays with it (Income). Tests: `world/tests/rfc0621.rs`,
+`rfc0649.rs`, `rfc0652.rs`.
 
 **Input cap (ADR 0266).** An enterprise does not hire labour it cannot equip: production is
 fixed-coefficient (Leontief), so labour demand is bounded by the scarcest input (quantity
@@ -859,6 +877,10 @@ fixture with one province's A cut to a fifth, wages and employment within V1's 1
 1,200 ticks; 1.56 without the floor). Every floor is slack at the data state, so runs where none
 binds are unchanged bit for bit; a state edit that sets a wage below its floor is lifted to it in
 the next tick (the P3 workbench golden's `tariff` branch).
+With `section.outside_option` on (RFC 0661, ADRs 1186 to 1188; `outside_option.rs`), in both modes, floor_t is multiplied by
+x_c^P302, x_c = sum_i S_i w_i,t-1 / (w0_i A_c P_i / P0_i) / sum_i S_i over the provinces of country c, S_i the labour
+they supply, A_c the drift multiplier and P_i at the prices the floor reads. x_c is 1 at the base. The switch marks the
+snapshot with the tag 0x3A6E_6F4D. The reference keeps the fixed floor until both change together (`world/tests/rfc0661.rs`).
 
 **Stability and the gain cap (ADRs 0510, 0511).** Near the steady state a province's real-wage
 deviation moves by 1 - kappa_w Lambda_i a month at a rise and 1 - (1 - delta_w) kappa_w Lambda_i
@@ -957,7 +979,7 @@ income_k = w_i * e_k * employed_k                  (wages, local)
 pool_c = sum_(e in c) (1 - f_e) profit_e + sum_h o_h,c sum_(e in h) f_e profit_e, f_e the
 foreign-owned share of e's country and good and o_h,c country c's share of host h's foreign-owned
 profits (ADR 0310; f = 0 and pool_c the national sum without foreign owners). Foreign dividends
-are income of the owners' pops, so they enter Y, the transfer base. With capital on, enterprise e pays its owners abroad `f_e (profit_e + I_e)`, at most what it pays out, and the rest at home, `I_e` the cost of the month's work on its pipelines at its buyer prices (ADR 1116), and Y_c adds `sum_(e in c) I_e` to the pops' income of the same month (ADR 1115). With a government or state-owned enterprises on, Y_c is also of the same month and adds what the state received before the pops were paid: royalties, duties, the tax on profits and its dividends (ADR 1127).
+are income of the owners' pops, so they enter Y, the transfer base. With capital on, enterprise e pays its owners abroad `f_e (profit_e + I_e)`, at most what it pays out, and the rest at home, `I_e` the cost of the month's work on its pipelines at its buyer prices (ADR 1116). What the owners at home then lack, `K_c`, with what they pay enterprises whose base surplus doesn't cover their orders (ADR 1155), every pop gives up by its income of the month: pop k gets `d_k (P_c + K_c) - K_c y_k / sum_c y`, `P_c` the pool and `y_k` what it was paid before plus `d_k (P_c + K_c)`, at least 0; the plain split where `K_c` is more than the sum (ADR 1156, `invest_by_income`; tests `world/tests/rfc0650.rs`). Y_c adds `sum_(e in c) I_e` to the pops' income of the same month (ADR 1115). With a government or state-owned enterprises on, Y_c is also of the same month and adds what the state received before the pops were paid: royalties, duties, the tax on profits and its dividends (ADR 1127).
 
 *Dividend shares (ADR 0308; `wealth::dividend_shares`, `EconInputs::set_dividend_shares`).*
 Fixed at load from the country's wealth shares W_b of the bottom 50%, middle 40% and top 10%,
@@ -979,7 +1001,7 @@ plus the losses it carries, paid only when positive (limited liability, owner 20
 loss stays with the enterprise as retained losses and later cash flow repays it before any
 payout, so enterprises pay no negative dividend), and in the profit pool each province market's
 signed cash flow (trade SPEC), so the pool is sum over the country's enterprises and markets.
-Markets keep the signed rule (ADR 0112, Markets). Retained losses beyond M months of base sales
+Markets keep the signed rule (ADR 0112, Markets), except that with `section.output_target` on they pay for a local good when it is sold (ADR 1151). Retained losses beyond M months of base sales
 are written off against the country's pops (loss write-off, ADR 0112, below). Transfers D_c
 (below) are paid after the rebates and are not income. Shares are fixed
 at load. At a steady state profit_e = (1 - s_L) VA0_e > 0, no loss is carried, nothing is
@@ -1045,6 +1067,10 @@ P153 enter the static digest and snapshots only where some drift is nonzero. The
 test, the P2 gate (`--no-drift`) and the benchmark run with S23 off
 (`drift_off_keeps_the_steady_state`).
 
+With `section.epidemics` on, last month's lost hours `h_c` multiply the A of an enterprise of labour share `s_L` in country c by
+`(1 - h_c)^{s_L}` in E2, in the output that E3 orders for and in the output that policy reads, and its wage bill by `1 - h_c`. Hiring
+in E1 goes by the A without it (RFC 0669, ADR 1204; `systems::tech_at_work`).
+
 **Transfers (ADR 0100 as amended by ADRs 0299, 0300, 0315 and 0318 to 0321; S22 `EconParams::transfers`).**
 At E4, after dividends and rebates, each country receives
 
@@ -1091,7 +1117,10 @@ not the next month's receipts `y`. With both sections on, a pop also saves `s` f
 system 233 `s += P263 (P262 d - s)`, `d` the pop's share by dividends (by population where a country has none) of the
 rise of its government's debt in the tick, and `C` falls by `s` within its bounds. The sum of those cuts, `saved` (minor
 units, in the snapshot, moved by a money scale and a redenomination as the balance is), is taken off `B` and `A` before
-the rule reads them (ADRs 1097, 1098; `world/tests/rfc0623.rs`).
+the rule reads them (ADRs 1097, 1098; `world/tests/rfc0623.rs`). With `section.dear_money` on, `C` is then multiplied by `exp(-P281 h_c)`,
+`h_c += (1 - (1 - P282)^(1/3)) (pull_c - h_c)` each month at E3 before the pops spend, 0 at the start, `pull_c` what `fx::pull` expects the
+stance of country c's bank to earn (`specs/money/SPEC.md`, exchange rates). `h_c` is in the snapshot (ADRs 1161 to 1164; `dear_money.rs`,
+`world/tests/rfc0653.rs`).
 
 *Three demanders (ADR 0099 as accepted by ADRs 0301 to 0306, RFC 0301).* Where the inputs split final
 demand (`Countries::gov`, `inv`), a pop's spending M (the C above) is split over three demanders: government buys
@@ -1278,7 +1307,9 @@ PLAN Tasks 18b to 18d). Values are held fixed and prices solved first:
    round, and is an error only if it is still there once the rounds settle. A target within `MET_REL` of the share's
    floor is met at target (1 + MET_REL) instead of at the bracket's end (ADR 0635). RFC 0364 (ADRs 0398 to 0402, P183; not yet in code, #664)
    replaces Brent by a bracketed Newton iteration per group, takes the upper ends in one scaling and
-   seeds later rounds from the previous round's roots. Until it lands: within a
+   seeds later rounds from the previous round's roots. Until it lands: a trial's border fits bracket each nu around the
+   inputs' own, widened fourfold until the root is inside (ADR 1213), and theta_2 is searched the same
+   way; a group whose share lies on its floor, and a fit outside a trial, takes the wide bracket: within a
    round the roots (five on the 2000 pack) are found by Brent's method per group, its bracket narrowed to 1e-9 in
    nu over [0, 10] (the upper end halved where the scaling fails there, on a scaling failure
    only), the groups sharing each evaluation and every scaling starting from the scaling at nu

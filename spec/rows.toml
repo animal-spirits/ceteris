@@ -317,7 +317,8 @@ status = "accepted"
 rows = "0051"
 topic = "[A fat-tailed hazard library for rare events](../rfcs/0051-fat-tailed-hazard-library.md)"
 sections = "13.1, 13.3, 13.4, 13.5, 11.2, 19.4, 15.4"
-status = "proposed"
+status = "accepted"
+status_by = "RFC 0669 D1"
 
 [[entry]]
 rows = "0052"
@@ -6871,4 +6872,364 @@ status = "accepted"
 rows = "1147"
 topic = "[Every central bank but the numeraire's gets them, pegged or floating, from the numeraire's mint once section.monetary and section.fx are both on (#1894)](../rfcs/0647-central-banks-start-with-reserves.md)"
 sections = "9.2, 9.5"
+status = "accepted"
+
+[[entry]]
+rows = "1148"
+topic = "[In each decade of a run without a shock the standard deviation of inflation over a year is at most the record's, in every economy of Balatti (2020, Table 1); a small lasting cycle is allowed (#1896)](../rfcs/0648-a-calm-run-is-calmer-than-the-record.md)"
+sections = "15.2"
+status = "accepted"
+
+[[entry]]
+rows = "1149"
+topic = "[The draws of a fit are held to ADR 1148 over 100 years before they are used, and one that breaks it is dropped; the priors stay as they are (#1896)](../rfcs/0648-a-calm-run-is-calmer-than-the-record.md)"
+sections = "15.2"
+status = "accepted"
+
+[[entry]]
+rows = "1150"
+topic = "[One run of 20 years at the default parameters, in the sections of the rate-shock gate with banks, is held to ADR 1148 on the CI pack in the pack CI (#1896, #1848)](../rfcs/0648-a-calm-run-is-calmer-than-the-record.md)"
+sections = "15.2"
+status = "accepted"
+
+[[entry]]
+rows = "1151"
+topic = "[With section.output_target on, a market pays the enterprises of a local good the posted price for the units it sold, each by its part of the output, and not for what they made; amends ADR 0112 (Markets) (#985)](../rfcs/0649-services-are-paid-for-when-sold.md)"
+sections = "7.3, 8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1152"
+topic = "[The loss of a local good that nobody bought stays with the enterprise under the rules for its other losses, and no owner is charged for it (#985)](../rfcs/0649-services-are-paid-for-when-sold.md)"
+sections = "7.3"
+status = "accepted"
+
+[[entry]]
+rows = "1153"
+topic = "[The rule holds where section.output_target is on, in frictionless runs too (#985)](../rfcs/0649-services-are-paid-for-when-sold.md)"
+sections = "7.3"
+status = "accepted"
+
+[[entry]]
+rows = "1154"
+topic = "[With section.capital on, the orders at switch-on stay in the province whose pops made them, split over its enterprises by base gross operating surplus, and what a province without surplus invests is split over the country's so; amends ADR 0616 (#1899)](../rfcs/0650-investment-starts-where-it-was.md)"
+sections = "7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1155"
+topic = "[The part of its investment that an enterprise's base surplus does not cover is fixed at switch-on and paid by its country's owners out of the month's payouts, at most those (#1899)](../rfcs/0650-investment-starts-where-it-was.md)"
+sections = "7.4, 9.5"
+status = "accepted"
+
+[[entry]]
+rows = "1156"
+topic = "[What enterprises keep of their profits for investment is taken from each of the country's pops by its income of the month, as in the data state, and not from the owners by wealth; amends ADR 0615 (#1899)](../rfcs/0650-investment-starts-where-it-was.md)"
+sections = "7.4, 9.5"
+status = "accepted"
+
+[[entry]]
+rows = "1157"
+topic = "[A central bank's reserves at the start are its own where the pack has them: `Total Reserves` of wb-gem in December of the year before over that year's GDP at market rates, for a shared currency summed over the members that have both (#1894)](../rfcs/0651-each-banks-own-reserves.md)"
+sections = "9.2, 9.5"
+status = "accepted"
+
+[[entry]]
+rows = "1158"
+topic = "[`econ_monetary` holds `reserves` and `reserves_source`; a currency that the record lacks has a null source and starts with P280, as does every currency of a pack without the columns (#1894)](../rfcs/0651-each-banks-own-reserves.md)"
+sections = "9.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1159"
+topic = "[With section.output_target on, a frictionless run's enterprises of local goods hire for no more than they expect to sell, and the wage clears the labour market on the targets under that cap and the input caps; traded goods have no such cap there; amends ADRs 1093 and 1153 (#985)](../rfcs/0652-a-service-is-made-to-order.md)"
+sections = "7.3"
+status = "accepted"
+
+[[entry]]
+rows = "1160"
+topic = "[There the price rule's output is what the enterprises would make at the wage that clears if they could sell it, by the allocation of ADR 1094 (#985)](../rfcs/0652-a-service-is-made-to-order.md)"
+sections = "7.3, 8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1161"
+topic = "[With section.dear_money on, what the consumption rule would spend is multiplied by exp(-P281 h), h what the country's households have heard of the return that their bank's stance is expected to earn (ADR 1102); the rest stays in their balance (#1906)](../rfcs/0653-households-buy-less-while-money-is-dear.md)"
+sections = "8.6, 9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1162"
+topic = "[P281 is 0.2 for every household, the mean of micro estimates of the elasticity of intertemporal substitution corrected for selective reporting (Havranek 2015) (#1906)](../rfcs/0653-households-buy-less-while-money-is-dear.md)"
+sections = "8.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1163"
+topic = "[Households hear of the stance late: P282, a quarter of the gap closes in a quarter (Carroll, Crawley, Slacalek, Tokuoka and White 2020) (#1906)](../rfcs/0653-households-buy-less-while-money-is-dear.md)"
+sections = "8.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1164"
+topic = "[section.dear_money is a switch, off by default, over section.consumption and section.monetary, and joins the P5b configuration of the rate-shock score; after the P5a verdict it becomes part of section.consumption (#1906)](../rfcs/0653-households-buy-less-while-money-is-dear.md)"
+sections = "8.6, 14"
+status = "accepted"
+
+[[entry]]
+rows = "1165"
+topic = "[With monetary policy on, new public debt pays P21 per unit of debt over GDP above that of the first month on top of the rate of ADR 1065, by published regressions of spreads on debt; the logit of ADR 0490, which has run and measures no effect of debt, no longer sets it (#217, #859)](../rfcs/0654-governments-pay-for-their-debt-and-can-default.md)"
+sections = "9.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1166"
+topic = "[P21 is 0.0447 for countries below the high-income floor, 0.0257 for rich ones whose bank serves others as much and 0.0031 for rich ones with a bank of their own, one that makes more than half of its currency's GDP (Dell'Erba, Hausmann and Panizza 2013) (#217)](../rfcs/0654-governments-pay-for-their-debt-and-can-default.md)"
+sections = "9.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1167"
+topic = "[The premium that lenders everywhere ask (ADR 1090) adds to the rate of new public debt in full, but for rich countries with a bank of their own (#217)](../rfcs/0654-governments-pay-for-their-debt-and-can-default.md)"
+sections = "9.4, 9.12"
+status = "accepted"
+
+[[entry]]
+rows = "1168"
+topic = "[A government defaults by chance, with a yearly probability of P284 = 0.49 of its spread: P283 for a country without debt, P21 for all its debt and what lenders ask of everyone; a rich country with a bank of its own never does; amends ADR 0043 (#217)](../rfcs/0654-governments-pay-for-their-debt-and-can-default.md)"
+sections = "9.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1169"
+topic = "[In a default the holders of the debt lose P175 = 37% of it, the mean of 180 restructurings, at most what they hold; bargaining between classes of creditors waits for their claims in the pack; amends ADR 0043 (#217)](../rfcs/0654-governments-pay-for-their-debt-and-can-default.md)"
+sections = "9.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1170"
+topic = "[After a default lenders stay away for P176 = 5.1 years on average, with the same chance to come back each month, and the government spends what interest leaves of its revenue; amends ADR 0043 (#217)](../rfcs/0654-governments-pay-for-their-debt-and-can-default.md)"
+sections = "9.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1171"
+topic = "[While last year's deficit, interest included, is above P285 = 4.75% of GDP, a government adds P286 = 1.5% of GDP a year to its primary balance; it keeps the effort when the deficit is no longer large and gives it up at the same speed in surplus (#1910)](../rfcs/0655-governments-close-large-deficits.md)"
+sections = "9.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1172"
+topic = "[A bank holds bonds of its own government worth P287 = 1.1 times its capital in an emerging country and P288 = 0.6 times in a rich one; they are not on its book until a default (#575)](../rfcs/0656-banks-lose-when-their-government-defaults.md)"
+sections = "9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1173"
+topic = "[In its government's default a bank loses the holders' share of its bonds out of its capital, and the other holders that much less (#575)](../rfcs/0656-banks-lose-when-their-government-defaults.md)"
+sections = "9.4, 9.11"
+status = "accepted"
+
+[[entry]]
+rows = "1174"
+topic = "[A bank does not renew P289 = 1.5% of its loans a year for each point that its capital ratio is below its own of 2000 (#575)](../rfcs/0656-banks-lose-when-their-government-defaults.md)"
+sections = "9.11, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1175"
+topic = "[Life expectancy moves in three parts: the longest-lived country goes on, half of what income does not explain of the others' distance to it closes in P292 = 32.8 years, and income counts with an elasticity of P291 = 0.051; no response to health spending until the pack has it (#1783)](../rfcs/0657-lives-grow-longer.md)"
+sections = "6.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1176"
+topic = "[The Brass levels of the longest-lived country fall by the same amount each year, set so that its life expectancy gains P290 = 0.2325 years a year at first (#1783)](../rfcs/0657-lives-grow-longer.md)"
+sections = "6.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1177"
+topic = "[Income is per person at the purchasing power of 2000, over that of the high-income countries, averaged over P293 = 5 years (#1783)](../rfcs/0657-lives-grow-longer.md)"
+sections = "6.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1178"
+topic = "[P261, the part of a gap of stock that enterprises plan to close in a quarter, is 12.5%, the middle of the 5% to 20% that quarterly studies of aggregates find, no longer 35%; amends ADR 1093 (#1904)](../rfcs/0658-stocks-refill-slowly.md)"
+sections = "7.3, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1179"
+topic = "[Every government that defaults gets a programme of the IMF, one at a time; loans to central banks short of reserves wait for data on short-term debt (#217)](../rfcs/0659-the-imf-lends-to-governments-shut-out.md)"
+sections = "9.4"
+status = "accepted"
+
+[[entry]]
+rows = "1180"
+topic = "[A programme is P294 = 4% of GDP, paid out over P295 = 3 years and paid back over P296 = 2 more, at the policy rate of the numeraire's bank (#217)](../rfcs/0659-the-imf-lends-to-governments-shut-out.md)"
+sections = "9.4, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1181"
+topic = "[The IMF's dollars go from the world's financiers to the central bank, which pays the government their value in new money; a government shut out by lenders spends that much more, within its plans, and a default does not cut what it owes the IMF (#217)](../rfcs/0659-the-imf-lends-to-governments-shut-out.md)"
+sections = "9.4, 9.5"
+status = "accepted"
+
+[[entry]]
+rows = "1182"
+topic = "[Every country tightens its limit on what may be lent on a home P297 = 7.5% of the time a year, and one with a limit loosens it P298 = 7.7% of the time (#219)](../rfcs/0660-governments-limit-mortgages.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1183"
+topic = "[A rise of loans and mortgages over yearly GDP in three years multiplies the rate of tightening by exp(P299 g) and divides that of loosening by it, P299 = 3.95; a crisis has no effect of its own until a study measures one (#219)](../rfcs/0660-governments-limit-mortgages.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1184"
+topic = "[A tightening takes P300 = 7.1 points off and a loosening gives P301 = 7.9 back, within 0 to 25 (#219)](../rfcs/0660-governments-limit-mortgages.md)"
+sections = "9.10, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1185"
+topic = "[section.lending_limits is a switch, off by default, over section.banks and section.housing; a limit that an edit has set stays, and every move is in the event log (#219)](../rfcs/0660-governments-limit-mortgages.md)"
+sections = "9.10, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1186"
+topic = "[The wage floors of a country's provinces are multiplied by its mean real wage of last month over that of the base grown with productivity, to the power P302; amends ADRs 0567 and 0569 while section.outside_option is on (#1904)](../rfcs/0661-what-not-working-is-worth.md)"
+sections = "8.7"
+status = "accepted"
+
+[[entry]]
+rows = "1187"
+topic = "[P302 = 0.8, the least that Chodorow-Reich and Karabarbounis find for the elasticity of the value of not working, so that a floor that binds in a whole country still comes to rest above zero (#1904)](../rfcs/0661-what-not-working-is-worth.md)"
+sections = "8.7, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1188"
+topic = "[section.outside_option is a switch, off by default; it becomes the default at the next approval of the goldens, together with the reference's floor (#1904, #1907)](../rfcs/0661-what-not-working-is-worth.md)"
+sections = "8.7, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1189"
+topic = "[Births fall in two parts: with schooling, each level of education at its own rate, and once a year at the same schooling by the same number in every country that is above the floor; income, cities and child survival have no effect of their own (#1920)](../rfcs/0662-families-get-smaller.md)"
+sections = "6.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1190"
+topic = "[At the same schooling a country's rate falls by P303 = 0.049 births per woman a year, and in the last child above P304 = 1.77 by that times what is left; a country below it goes back up (ADR 1212, #1920)](../rfcs/0662-families-get-smaller.md)"
+sections = "6.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1191"
+topic = "[As a country's rate falls the gaps between its levels of education close by the rule that split the rates of 2000 (ADR 0719) (#1920)](../rfcs/0662-families-get-smaller.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "1192"
+topic = "[The CI pack's rest of world takes its members' fertility, progression and headship by the people that each rate acts on, not by GDP, so that its births, graduates and households of 2000 are the sums of theirs (#1670)](../rfcs/0663-people-weigh-the-rest-of-worlds-rates.md)"
+sections = "5.1, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1193"
+topic = "[The price of a market whose orders are more than it made and holds above its target stock moves toward the cost of ADR 1130 by the share of the orders that it cannot fill, not all the way at the first order too many; amends ADR 1106 (#1907)](../rfcs/0664-spare-stock-is-goods.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1194"
+topic = "[What a change of the capital that firms want adds to investment is a share of the orders that keep capital at this month's output and costs, not of the orders of the first month, so it weighs the same in a country that grows or shrinks; amends ADRs 1088 and 1144 (#1924)](../rfcs/0665-rules-that-follow-the-size-of-a-country.md)"
+sections = "7.4"
+status = "accepted"
+
+[[entry]]
+rows = "1195"
+topic = "[The normal employment that bounds the cost of a seller short of goods moves with the workforce of its province; amends ADR 1130 (#1924)](../rfcs/0665-rules-that-follow-the-size-of-a-country.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1196"
+topic = "[Every world opens with section.local_refill, section.contract_shares and section.full_cost on, the last not with the money anchor, a price rule of its own (ADR 1133); the value 0 at the start of a run switches one off; ends their default questions under ADR 0354; section.markdowns stays off, since countries never settle with it after borders a tenth dearer (#1907, #1932)](../rfcs/0666-sections-on-by-default.md)"
+sections = "8.2, 7.4, 14"
+status = "accepted"
+
+[[entry]]
+rows = "1197"
+topic = "[With section.contract_shares on, off by default until the next approval of the goldens, the enterprises of a province share a scarce local good in proportion to what each used at the opening, and what one does not need goes to the others; amends ADR 0093 (#1904, #1907)](../rfcs/0667-scarce-local-goods-are-shared-by-contract.md)"
+sections = "8.2, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1198"
+topic = "[With section.contract_shares on, what an enterprise would have used of a scarce local good this month, at the output that its labour target and its traded inputs allow, counts among the orders that the full cost rule (ADRs 1130, 1193) takes as unfilled; it is not bought (#1904, #1907)](../rfcs/0667-scarce-local-goods-are-shared-by-contract.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1199"
+topic = "[P219, the share of firms that close in a quarter whatever they earn, stays one rate of 2.5% for every industry: at rest 9.6% of firms close in a year, between the 9.0% and 10.8% that closed and started in Canada from 2000 to 2008; the default of section.entry_exit no longer waits for the tables of ADR 0495 (#535, #1907)](../rfcs/0668-how-often-firms-close.md)"
+sections = "7.4, 15.7, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1200"
+topic = "[ADR 0051's hazard library holds for 1.0 for pandemics and chokepoints: each hazard brings its own frequency, severity and pooling, and draws one uniform per place and month (ADR 0241); earthquakes, storms, floods and eruptions are minors after 1.0, war severity is 2.0 (#222)](../rfcs/0669-new-diseases-break-out-by-chance.md)"
+sections = "13.1, 13.3"
+status = "accepted"
+
+[[entry]]
+rows = "1201"
+topic = "[With section.epidemics on, off by default, a new disease breaks out at the world rate P305 of 0.133 a year, shared over the provinces by their people until the pack has livestock, forest edge and wildlife trade, and its toll is drawn from the generalized Pareto distribution of the record since 1600 (P306 to P309), whose worst draws stand at the highest estimate of 1918; amends ADR 0242 (#222)](../rfcs/0669-new-diseases-break-out-by-chance.md)"
+sections = "13.3, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1202"
+topic = "[An epidemic is a daily SEIR model of every country, whose people mix among themselves and, for P314 of their days, with everybody else's; it takes its speed and its ages of death from one of the five pandemics from 1918 on, by equal chance, its deadliness is solved for the toll drawn, and after three years it is an ordinary disease; amends ADR 0242 (#222)](../rfcs/0669-new-diseases-break-out-by-chance.md)"
+sections = "13.3"
+status = "accepted"
+
+[[entry]]
+rows = "1203"
+topic = "[People cut what they pass on by at most P315, by the deaths of the last weeks, half their country's and half the world's (P310, P312), lose hours of work in proportion (P313), do 37.5% of it after nine months (P311), and do more of it in a richer world (P316); amends ADR 0242 (#222)](../rfcs/0669-new-diseases-break-out-by-chance.md)"
+sections = "13.3"
+status = "accepted"
+
+[[entry]]
+rows = "1204"
+topic = "[An epidemic's deaths go to the age groups of every province on top of ordinary mortality, and the hours of work it takes lower what each enterprise makes at its labour share, its people still employed (#222)](../rfcs/0669-new-diseases-break-out-by-chance.md)"
+sections = "13.3"
+status = "accepted"
+
+[[entry]]
+rows = "1212"
+topic = "[A country whose births per woman are below P304 = 1.77 closes its distance to it by 11% in five years (P318 = 0.89 is left), as the countries whose rate had turned up by 2010 did (#1920)](../rfcs/0674-very-small-families-grow-again.md)"
+sections = "6.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1213"
+topic = "[A trial of the distance fit searches the border frictions and theta_2 outwards from the inputs' own values, theta_2 in a later pass from the pass before, instead of from the far ends of their bands; the fit stays a function of the inputs (amends ADR 0373, #1478)](../rfcs/0675-the-distance-fit-starts-near-its-answer.md)"
+sections = "15.3"
+status = "accepted"
+
+[[entry]]
+rows = "1214"
+topic = "[The country whose lives are the record that the others follow has at least P319 = 100,000 people, so that Monaco's rich do not carry every country on (amends ADR 1175, #1920)](../rfcs/0676-the-record-of-lives-is-a-nations.md)"
+sections = "6.2, 17.1"
 status = "accepted"

@@ -5,6 +5,7 @@
 //! government ledger account (ADR 0363), held nowhere else (RFC 0454).
 
 use crate::settlement::HIGH_INCOME;
+use ceteris_core::entity::Kind;
 use ceteris_core::invariant::overflow;
 use ceteris_core::ledger::AccountId;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
@@ -12,8 +13,8 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 /// Opens the fiscal section of a snapshot, which follows the monetary one. The third version
 /// holds each country's spending shares and interest rate, the extractive goods (RFC 0545, ADR
 /// 0970), the reference rates, the monthly transfers (RFC 0575), public capital (RFC
-/// 0577), the rates that interest on the debt started from (RFC 0609), the budget rules (RFC 0617) and the accounts of the debt's holders (RFC 0622); earlier ones are refused.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F28;
+/// 0577), the rates that interest on the debt started from (RFC 0609), the budget rules (RFCs 0617, 0654 and 0655) and the accounts of the debt's holders (RFC 0622); earlier ones are refused.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F4B;
 
 /// Personal income, payroll and social contributions, VAT and sales, corporate, taxes on
 /// international trade, excises other than system 233's wedges, resource royalties, seigniorage.
@@ -156,6 +157,8 @@ pub struct Government {
     /// The government's own purchases (RFC 0587), which `section.fiscal` opens; `None` while pops
     /// buy the government's share of final demand (ADR 0361).
     pub purchases: Option<Purchases>,
+    /// Per country, what it owes the IMF (RFC 0659); empty before the first programme.
+    pub fund: Vec<crate::fund::Loan>,
 }
 
 /// What each government buys itself (RFCs 0587, 0588): for its consumption and for investment, a
@@ -180,6 +183,9 @@ pub struct Purchases {
 /// Tag of [`Purchases`] in the fiscal section.
 const PURCHASES_TAG: u32 = 0x3A6E_6F15;
 
+/// Tag of the IMF's loans in the fiscal section, written only after a first programme.
+const FUND_TAG: u32 = 0x3A6E_6F16;
+
 /// Tag of the standing purchases in the fiscal section, written only when one is nonzero.
 const FINAL_DEMAND_TAG: u32 = 0x3A6E_6F12;
 
@@ -194,6 +200,10 @@ pub struct Budget {
     /// The part of `spending` set aside for the government's purchases at the next E3 (RFC 0587).
     pub purchases: i128,
     pub interest: i128,
+    /// The part of the debt that a default takes from its holders (RFC 0654).
+    pub forgiven: i128,
+    /// What the IMF lends less what it is paid (RFC 0659).
+    pub fund: i128,
 }
 
 impl Budget {
@@ -231,6 +241,7 @@ impl Government {
             one_off: vec![0; n_countries],
             final_demand: Vec::new(),
             purchases: None,
+            fund: Vec::new(),
         }
     }
 
@@ -303,26 +314,28 @@ impl Government {
     }
 
     /// A month of new debt in place of old (RFC 0609): the interest on each country's debt closes [`DEBT_RENEWAL`] a year of its gap to
-    /// the rate it started from plus the change of the policy rate since, `policy` annual, never below 0.
-    pub fn renew_debt(&mut self, policy: &[f64]) {
+    /// the rate it started from plus the change of the policy rate since, `policy` annual, and the `premium` of new debt, annual
+    /// too, none where it has no entry (RFC 0654), never below 0.
+    pub fn renew_debt(&mut self, policy: &[f64], premium: &[f64]) {
         if self.opening_rates.is_empty() {
             self.opening_rates = (self.interest_rate.iter().zip(policy))
                 .map(|(&r, &p)| [r, p])
                 .collect();
         }
         let renewed = 1.0 - libm::pow(1.0 - DEBT_RENEWAL, 1.0 / 12.0);
-        for ((rate, [r0, p0]), p) in (self.interest_rate.iter_mut())
+        for (((rate, [r0, p0]), p), x) in (self.interest_rate.iter_mut())
             .zip(&self.opening_rates)
             .zip(policy)
+            .zip(premium.iter().chain(std::iter::repeat(&0.0)))
         {
-            let new = (r0 + (p - p0) / 12.0).max(0.0);
+            let new = (r0 + (p - p0 + x) / 12.0).max(0.0);
             *rate += renewed * (new - *rate);
         }
     }
 
     /// One tick: set the bases the tick measured (`None` leaves an instrument's base as it is),
     /// collect, add what E4 collected, spend, pay interest on `debt` (each country's at the
-    /// start of the tick, ADR 0871) at its rate less `left_out`, the month's part of [`Government::trend`] that the run did not make itself, spending by its [`BudgetRule`] at each country's output gap `gap`, a log, set next month's purchases aside with what this month's left ([`Government::keep_unspent`]), then update capacity. Returns each country's budget for the
+    /// start of the tick, ADR 0871) at its rate less `left_out`, the month's part of [`Government::trend`] that the run did not make itself, spending by its [`BudgetRule`] at each country's output gap `gap`, a log, set next month's purchases aside with what this month's left ([`Government::keep_unspent`]), then update capacity. `fund`: what the IMF lends it this month less what it pays back, and what it then owes it; empty without one. Returns each country's budget for the
     /// ledger, whose deficit the account then carries.
     pub fn step(
         &mut self,
@@ -330,6 +343,7 @@ impl Government {
         debt: &[i128],
         gap: &[f64],
         left_out: &[f64],
+        fund: &[[i128; 2]],
     ) -> Vec<Budget> {
         assert_eq!(
             [debt.len(), gap.len(), left_out.len()],
@@ -356,12 +370,28 @@ impl Government {
                 }
             };
             let total = (0..N_REVENUE).map(at_reference).sum::<i128>() as f64;
+            let [lent, owed] = fund.get(c).copied().unwrap_or_default();
             let shares = &self.spending_share[c];
             let factor = self.rule.get_mut(c).map_or(1.0, |r| {
-                r.factor(shares.iter().sum(), total, debt[c] as f64, gap[c])
+                let debt = (debt[c] + owed) as f64;
+                r.factor(shares.iter().sum(), total, debt, gap[c])
             });
-            let spending = shares.map(|s| minor(s * total * factor));
             let interest = minor((debt[c] as f64) * (self.interest_rate[c] - left_out[c]));
+            let mut spending = shares.map(|s| minor(s * total * factor));
+            if self.rule.get(c).is_some_and(|r| r.shut_out) {
+                let left =
+                    revenue.iter().sum::<i128>() - interest - i128::from(self.transfer[c]) + lent;
+                let planned = spending.iter().sum::<i128>().max(1) as f64;
+                let part = (left as f64 / planned).clamp(0.0, 1.0);
+                spending = spending.map(|x| minor(x as f64 * part));
+            }
+            if let Some(r) = self.rule.get_mut(c) {
+                // interest at the whole rate: what growth leaves out of the run is part of a deficit too
+                let charged = debt[c] as f64 * self.interest_rate[c];
+                let spent = spending.iter().sum::<i128>() + i128::from(self.transfer[c]);
+                let taken = revenue.iter().sum::<i128>();
+                r.consolidate((spent as f64 + charged - taken as f64) * r.revenue / total);
+            }
             f.update_capacity(&self.capacity_spend);
             self.public_capital[c].step(self.spending_share[c][INFRASTRUCTURE]);
             let mut purchases = 0;
@@ -379,6 +409,8 @@ impl Government {
                 education: spending[EDUCATION],
                 purchases,
                 interest,
+                forgiven: 0,
+                fund: lent,
             });
         }
         budgets
@@ -436,6 +468,10 @@ impl Government {
             for &x in p.reserve.as_flattened() {
                 e.i128(x);
             }
+        }
+        if !self.fund.is_empty() {
+            e.u32(FUND_TAG);
+            crate::fund::encode(&self.fund, e);
         }
     }
 
@@ -547,8 +583,15 @@ impl Government {
         } else {
             None
         };
+        let fund = if d.peek_count() == Ok(FUND_TAG as usize) {
+            d.u32()?;
+            crate::fund::decode(d, n)?
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             purchases,
+            fund,
             one_off: vec![0; n],
             reference_rate: reference_rate.to_vec(),
             transfer,
@@ -581,18 +624,76 @@ pub struct BudgetRule {
     pub debt: f64,
     /// Debt over GDP in the first month, at which the rule asks nothing; NaN before it.
     pub opening_debt: f64,
+    /// Debt over GDP last month; NaN before the first.
+    pub owed: f64,
+    /// Whether the country is a high-income one.
+    pub rich: bool,
+    /// GDP of 2000, in the units of the caller: its weight among the countries of its currency.
+    pub gdp: f64,
+    /// Whether lenders stay away since a default, so that the government spends no more than it takes.
+    pub shut_out: bool,
+    /// Deficit over GDP, interest included, the mean of about the last year.
+    pub deficit: f64,
+    /// Primary balance over GDP that the government has added to end a large deficit (RFC 0655).
+    pub effort: f64,
 }
 
 impl BudgetRule {
-    /// The rule of a country of `income` a head (USD of 2000) that takes `revenue` of its GDP.
-    pub fn new(revenue: f64, income: f64) -> Self {
-        let [gap, debt] = BUDGET_RULE[usize::from(income >= HIGH_INCOME)];
+    /// The rule of a country of `income` a head (USD of 2000) and of `gdp` in all that takes `revenue` of it.
+    pub fn new(revenue: f64, income: f64, gdp: f64) -> Self {
+        let rich = income >= HIGH_INCOME;
+        let [gap, debt] = BUDGET_RULE[usize::from(rich)];
         Self {
             revenue,
             gap,
             debt,
             opening_debt: f64::NAN,
+            owed: f64::NAN,
+            rich,
+            gdp,
+            shut_out: false,
+            deficit: 0.0,
+            effort: 0.0,
         }
+    }
+
+    /// The country's group among lenders: 0 below [`HIGH_INCOME`], 1 a rich country whose bank serves others as much, 2 a rich one
+    /// whose bank is its `own`.
+    fn group(&self, own: bool) -> usize {
+        usize::from(self.rich) * (1 + usize::from(own))
+    }
+
+    /// What lenders ask of new debt on top of the rate of 2000, annual (RFC 0654): [`DEBT_PREMIUM`] for debt over GDP above that
+    /// of the first month, less for debt below it, and `mood`, what they ask of everyone (RFC 0620), but of a rich country with its
+    /// `own` bank.
+    pub fn premium(&self, own: bool, mood: f64) -> f64 {
+        let group = self.group(own);
+        let grown = self.owed - self.opening_debt;
+        let debt = DEBT_PREMIUM[group] * if grown.is_finite() { grown } else { 0.0 };
+        debt + if group == 2 { 0.0 } else { mood }
+    }
+
+    /// The probability that the country defaults within a year (RFC 0654): [`DEFAULTS`] of its spread, which is [`BASE_SPREAD`] and
+    /// [`DEBT_PREMIUM`] for all its debt, and `mood`. None before its first month, and none with a bank of its `own` if rich.
+    pub fn default_hazard(&self, own: bool, mood: f64) -> f64 {
+        let group = self.group(own);
+        if group == 2 || !self.owed.is_finite() {
+            return 0.0;
+        }
+        let spread = BASE_SPREAD[group] + DEBT_PREMIUM[group] * self.owed + mood;
+        (DEFAULTS * spread).clamp(0.0, 1.0)
+    }
+
+    /// A month between the country and its lenders, on the uniform draw `u`: whether it defaults now. After a default lenders stay
+    /// away, [`SHUT_OUT`] years on average.
+    pub fn meet_lenders(&mut self, u: f64, hazard: f64) -> bool {
+        let monthly = |year: f64| 1.0 - libm::pow(1.0 - year, 1.0 / 12.0);
+        if self.shut_out {
+            self.shut_out = u >= 1.0 / (12.0 * SHUT_OUT);
+            return false;
+        }
+        self.shut_out = u < monthly(hazard);
+        self.shut_out
     }
 
     /// What multiplies spending of `share` of `revenue`, the month's revenue, at `debt` and at the output gap `gap`.
@@ -604,20 +705,67 @@ impl BudgetRule {
         if self.opening_debt.is_nan() {
             self.opening_debt = owed;
         }
-        let balance = self.gap * gap + self.debt * (owed - self.opening_debt);
+        self.owed = owed;
+        let balance = self.gap * gap + self.debt * (owed - self.opening_debt) + self.effort;
         (1.0 - balance / (self.revenue * share)).max(0.0)
     }
 
-    fn state(&self) -> [f64; 4] {
-        [self.revenue, self.gap, self.debt, self.opening_debt]
+    /// Takes in the month's deficit, over its GDP. While the last year's is above [`LARGE_DEFICIT`] the government adds
+    /// [`CONSOLIDATION`] a year to its primary balance, and in surplus it gives up as much (RFC 0655).
+    fn consolidate(&mut self, deficit: f64) {
+        if !deficit.is_finite() {
+            return;
+        }
+        self.deficit += (deficit - self.deficit) / 12.0;
+        let step = CONSOLIDATION / 12.0;
+        if self.deficit > LARGE_DEFICIT {
+            self.effort += step;
+        } else if self.deficit < 0.0 {
+            self.effort = (self.effort - step).max(0.0);
+        }
     }
 
-    fn from_state(&[revenue, gap, debt, opening_debt]: &[f64; 4]) -> Self {
+    fn state(&self) -> [f64; 10] {
+        let flag = |x: bool| f64::from(u8::from(x));
+        [
+            self.revenue,
+            self.gap,
+            self.debt,
+            self.opening_debt,
+            self.owed,
+            flag(self.rich),
+            self.gdp,
+            flag(self.shut_out),
+            self.deficit,
+            self.effort,
+        ]
+    }
+
+    fn from_state(
+        &[
+            revenue,
+            gap,
+            debt,
+            opening_debt,
+            owed,
+            rich,
+            gdp,
+            shut_out,
+            deficit,
+            effort,
+        ]: &[f64; 10],
+    ) -> Self {
         Self {
             revenue,
             gap,
             debt,
             opening_debt,
+            owed,
+            rich: rich != 0.0,
+            gdp,
+            shut_out: shut_out != 0.0,
+            deficit,
+            effort,
         }
     }
 }
@@ -625,6 +773,36 @@ impl BudgetRule {
 /// P251 and P252, [`BudgetRule::gap`] and [`BudgetRule::debt`] below [`HIGH_INCOME`] and from it (Mendoza and Ostry 2008,
 /// Tables 3 and 1).
 pub const BUDGET_RULE: [[f64; 2]; 2] = [[0.090, 0.036], [0.309, 0.020]];
+
+/// P21, the yearly rate that lenders ask more per unit of debt over GDP: of a country below [`HIGH_INCOME`], of a rich one whose
+/// bank serves others as much, and of a rich one with a bank of its own (Dell'Erba, Hausmann and Panizza 2013, Tables 2 and 3;
+/// RFC 0654).
+pub const DEBT_PREMIUM: [f64; 3] = [0.0447, 0.0257, 0.0031];
+
+/// P283, the yearly spread of a country without debt, by the groups of [`DEBT_PREMIUM`]: the 4.5% that lenders asked of emerging
+/// countries in years without a default (Uribe and Schmitt-Grohe 2017, Table 13.4), less what 44% of GDP in debt accounts for.
+pub const BASE_SPREAD: [f64; 2] = [0.025, 0.0];
+
+/// P284, defaults a year per unit of spread: 2.2% of countries defaulted where lenders asked 4.5% (Uribe and Schmitt-Grohe 2017,
+/// Table 13.5).
+pub const DEFAULTS: f64 = 0.49;
+
+/// P175, the part of its debt that a country in default does not pay back (Cruces and Trebesch 2013, 180 restructurings).
+pub const HAIRCUT: f64 = 0.37;
+
+/// P176, the mean years after a default until a country borrows again (Cruces and Trebesch 2013, 67 restructurings; the median is 3).
+pub const SHUT_OUT: f64 = 5.1;
+
+/// RNG stream kind of the monthly draw between a country and its lenders.
+pub const DEFAULT_KIND: Kind = Kind(0x5204);
+
+/// P285, the yearly deficit over GDP above which a government starts to close it: the 75th percentile of rich and poor countries
+/// from 1960 to 2003 (Alesina, Ardagna and Trebbi 2006).
+pub const LARGE_DEFICIT: f64 = 0.0475;
+
+/// P286, how much of GDP a year such a government cuts its deficit by (the same, Table 3: 1.5 points in the first year, 4 in
+/// four).
+pub const CONSOLIDATION: f64 = 0.015;
 
 /// P236, the part of its debt that a government renews in a year at the going rate: 34.8% of the marketable debt of the United
 /// States in private hands was due within a year in 2000 (Economic Report of the President 2007, Table B-88; ADR 1066).
@@ -754,6 +932,7 @@ mod tests {
             &[7_000_000, 7_000_000],
             &[0.0; 2],
             &[0.0; 2],
+            &[],
         );
         assert_eq!(
             (budgets[0].interest, budgets[1].interest),

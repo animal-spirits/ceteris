@@ -352,6 +352,10 @@ pub struct EconWorld<T: Real = f64> {
     pub risk: Option<crate::risk::Risk>,
     /// What enterprises usually earn, while `section.payouts` is on (RFC 0642).
     pub payouts: Option<crate::payout::Payouts>,
+    /// What households have heard of their banks' stances, while `section.dear_money` is on (RFC 0653).
+    pub dear_money: Option<crate::dear_money::DearMoney>,
+    /// How governments limit mortgages by themselves, while `section.lending_limits` is on (RFC 0660).
+    pub lending_limits: Option<crate::lending_limits::LendingLimits>,
     /// What each market expects to sell, while `section.output_target` is on (RFC 0621).
     pub forecasts: Option<crate::output_target::Forecasts>,
     /// The prices that exporters post abroad, while `section.export_prices` is on (RFC 0625).
@@ -362,6 +366,12 @@ pub struct EconWorld<T: Real = f64> {
     /// Whether sellers with more orders than goods ask at least what those cost to make (RFCs 0626 and 0641,
     /// `section.full_cost`).
     pub full_cost: bool,
+    /// Whether the floor of the wage moves with the country's real wage (RFC 0661, `section.outside_option`).
+    pub outside_option: bool,
+    /// The epidemics of new diseases, while `section.epidemics` is on (RFC 0669).
+    pub epidemics: Option<crate::epidemic::Epidemics>,
+    /// Whether scarce local goods are shared by what each enterprise used at the opening (RFC 0667, `section.contract_shares`).
+    pub contract_shares: bool,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

@@ -598,13 +598,16 @@ pub fn fit_border_nu(
 /// Relative half-width of the first warm bracket around a seed nu, and its floor.
 const WARM_REL: f64 = 0.02;
 const WARM_MIN: f64 = 1e-3;
-/// Widenings of a warm bracket (each times 4) before a group falls back to the cold bracket.
-const WARM_WIDEN: usize = 4;
+/// Widenings of a warm bracket (each times 4) before a group falls back to the cold bracket:
+/// enough to reach [`NU_MAX`] from a seed of 0.
+const WARM_WIDEN: usize = 7;
 
-/// [`fit_border_nu`] with a seed nu per group for the development loop (RFC 0353 D4 C, ADR 0373):
-/// each group's Brent bracket starts tight around its seed and widens on failure, falling back to
-/// the cold bracket [0, NU_MAX]. Same objective and tolerance, but the root is only within
-/// [`NU_TOL`] of the cold fit's: non-authoritative, never for a golden or `epsilon.json`.
+/// [`fit_border_nu`] with a seed nu per group: each group's Brent bracket starts tight around its
+/// seed and widens on failure, falling back to the cold bracket [0, NU_MAX]. Same objective and
+/// tolerance, but the root is only within [`NU_TOL`] of the cold fit's. A seed from outside the
+/// inputs, as in the development loop, makes the fit non-authoritative, never for a golden or
+/// `epsilon.json` (RFC 0353 D4 C, ADR 0373); the inputs' own nu does not
+/// (RFC 0675).
 pub fn fit_border_nu_seeded(
     inp: &Inputs,
     groups: &[Vec<usize>],
@@ -800,7 +803,8 @@ fn fit_at_spending(
             let mut next_open = Vec::new();
             for &k in &open {
                 let (f_lo, f_hi) = (s_lo[k] - target[k], s_hi[k] - target[k]);
-                if f_lo >= 0.0 && f_hi <= 0.0 {
+                // a share on its floor at the upper end needs the cold bracket's care (#973)
+                if f_lo >= 0.0 && f_hi <= -MET_REL * target[k].abs() {
                     ends[k] = Some((lo[k], f_lo, hi_v[k], f_hi));
                     warm[k] = true;
                 } else {

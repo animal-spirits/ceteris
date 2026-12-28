@@ -1255,10 +1255,10 @@ fn frictionless_unemployment_is_the_natural_rate() {
     #[rustfmt::skip]
     let want = [
         (1, 24), (3, 22), (4, 2), (4, 4), (4, 16), (4, 18), (4, 20), (4, 22), (5, 0), (5, 2),
-        (5, 4), (5, 6), (5, 16), (5, 17), (5, 18), (5, 19), (5, 20), (5, 21), (5, 22), (5, 23),
-        (6, 0), (6, 2), (6, 4), (6, 6), (6, 16), (6, 17), (6, 18), (6, 19), (6, 20), (6, 21),
-        (6, 22), (6, 23), (7, 0), (7, 2), (7, 4), (7, 6), (7, 16), (7, 17), (7, 18), (7, 19),
-        (7, 20), (7, 21), (7, 22), (7, 23), (8, 0), (8, 2), (8, 4), (8, 6), (8, 20), (8, 22),
+        (5, 4), (5, 6), (5, 16), (5, 17), (5, 18), (5, 19), (5, 20), (5, 22), (5, 23), (6, 0),
+        (6, 2), (6, 4), (6, 6), (6, 16), (6, 17), (6, 18), (6, 19), (6, 20), (6, 21), (6, 22),
+        (6, 23), (7, 0), (7, 2), (7, 4), (7, 6), (7, 16), (7, 17), (7, 18), (7, 19), (7, 20),
+        (7, 21), (7, 22), (7, 23), (8, 0), (8, 2), (8, 4), (8, 6), (8, 18), (8, 20), (8, 22),
         (9, 0), (9, 2), (9, 4), (9, 6),
     ];
     assert_eq!(rationed, want);
@@ -1298,7 +1298,7 @@ fn output_at(w: &EconWorld, e: usize, l: f64) -> f64 {
 /// (1 + COVER + L) coef_k Y_plan, L the expected months in transit to the province,
 /// (target - stock - on order) at least zero, where Y_plan is the output at E1's notional
 /// employment for a traded input whose cap cut the enterprise's labour and capacity output
-/// VA(L) / a_VA otherwise (ADR 0266); returns the orders that bind at zero only because of
+/// VA(L) / a_VA otherwise (ADR 0266), of a local good only the part `LOCAL_REFILL`; returns the orders that bind at zero only because of
 /// goods on order.
 fn assert_order_rule(w: &EconWorld) -> usize {
     let (inp, lay) = (w.inputs(), w.layout());
@@ -1317,8 +1317,14 @@ fn assert_order_rule(w: &EconWorld) -> usize {
                 capacity(w, e)
             };
             let gap = (1.0 + systems::COVER + lead) * a * plan - stock;
+            // a local good is refilled over months (RFC 0602)
+            let pace = if traded || !w.gradual_refill {
+                1.0
+            } else {
+                systems::LOCAL_REFILL
+            };
             let want = if a > 0.0 {
-                (gap - on_order).max(0.0)
+                pace * (gap - on_order).max(0.0)
             } else {
                 0.0
             };

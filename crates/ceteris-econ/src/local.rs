@@ -9,6 +9,7 @@ use ceteris_core::ledger::{AccountId, Ledger};
 use ceteris_core::real::{Dual, GoodsTangents, Real};
 use ceteris_core::rows::Rows;
 
+use crate::contract_shares;
 use crate::inputs::EconInputs;
 use crate::world::{EconWorld, Layout};
 
@@ -21,7 +22,7 @@ use crate::world::{EconWorld, Layout};
 /// its room can be less, and none where it has no stock: output beyond u and r stays with the
 /// producer. Where even the uncovered needs exceed the output (never at the chain's fills),
 /// they share it pro rata.
-fn split<T: Real>(rest: T, users: &[(T, T, T)], out: &mut [T]) {
+pub(crate) fn split<T: Real>(rest: T, users: &[(T, T, T)], out: &mut [T]) {
     let need: T = users.iter().map(|u| u.0).sum();
     if need.value() <= rest.value() {
         for (o, u) in out.iter_mut().zip(users) {
@@ -309,7 +310,7 @@ impl<T: Real> Province<T> {
     }
 
     /// User `u`'s binding weight phi of good j.
-    fn phi(&self, u: usize, j: usize) -> f64 {
+    pub(crate) fn phi(&self, u: usize, j: usize) -> f64 {
         self.weights.as_ref().map_or(1.0, |w| w.phi[u][j])
     }
 
@@ -1881,6 +1882,7 @@ pub fn chain<T: Real>(
     produced: &mut [T],
     from_output: &mut [T],
     critical: bool,
+    by_contract: bool,
 ) -> (usize, bool) {
     let province = Province::new(inp, lay, ledger, i, &T::values(produced), critical);
     let Fills {
@@ -1890,15 +1892,41 @@ pub fn chain<T: Real>(
         ..
     } = fills(&province);
     let ng = inp.n_goods();
+    let held = |a, k| GoodsTangents::held(goods_t, a, k, ledger.goods(a, k));
+    let mut unsettled = false;
+    if by_contract && f.iter().any(|&x| x < 1.0) {
+        let pt = Province::with_holdings(inp, lay, held, i, produced, critical);
+        if let Some(shares) = contract_shares::share(&pt, &opening(inp, lay, i)) {
+            for (j, k) in inp.goods.local_goods().enumerate() {
+                for (u, &yu) in shares.outputs.iter().enumerate() {
+                    from_output[u * ng + k] = if Some(u) == pt.producer[j] {
+                        T::cst(pt.own[j]) * yu
+                    } else {
+                        shares.draws[u * pt.n_local() + j]
+                    };
+                }
+            }
+            produced.copy_from_slice(&shares.outputs);
+            return (passes, false);
+        }
+        unsettled = true;
+    }
     if T::TANGENTS {
-        let held = |a, k| GoodsTangents::held(goods_t, a, k, ledger.goods(a, k));
         let pt = Province::with_holdings(inp, lay, held, i, produced, critical);
         let ft = fill_tangents(&province, &pt, &f);
         draw(&pt, &ft, inp, ng, produced, from_output, |x| x);
     } else {
         draw(&province, &f, inp, ng, produced, from_output, T::cst);
     }
-    (passes, stalled)
+    (passes, stalled || unsettled)
+}
+
+/// Each enterprise's output at the opening in province `i`, Y0 = A VA0 / a_VA.
+pub fn opening(inp: &EconInputs, lay: &Layout, i: usize) -> Vec<f64> {
+    let ent = &inp.enterprises;
+    (lay.enterprises(i))
+        .map(|e| ent.a[e] * ent.va0[e] / lay.a_va[e])
+        .collect()
 }
 
 /// The outputs of province `p` at fills `f` into `produced`, and each user's draw of each local
@@ -1941,7 +1969,7 @@ fn draw<U: Real, T: Real>(
 pub fn chain_all<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (inp, lay, ledger) = (&*w.inputs, &*w.layout, &w.ledger);
     let goods_t = w.goods_t.as_ref();
-    let critical = w.params.critical_inputs;
+    let (critical, by_contract) = (w.params.critical_inputs, w.contract_shares);
     let sc = &mut w.scratch;
     let mut produced: &mut [T] = &mut sc.produced;
     let mut from_output: &mut [T] = &mut sc.from_output;
@@ -1961,7 +1989,7 @@ pub fn chain_all<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .into_par_iter()
         .enumerate()
         .for_each(|(i, (iterations, stalled, (p, f)))| {
-            let (passes, stall) = chain(inp, lay, ledger, goods_t, i, p, f, critical);
+            let (passes, stall) = chain(inp, lay, ledger, goods_t, i, p, f, critical, by_contract);
             (*iterations, *stalled) = (passes as u32, stall);
         });
 }

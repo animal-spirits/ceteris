@@ -5,7 +5,7 @@ use crate::edit::EditError;
 use crate::fiscal::{
     CORPORATE, EXCISES, N_REVENUE, PAYROLL, PERSONAL_INCOME, ROYALTIES, SEIGNIORAGE, TARIFFS, VAT,
 };
-use crate::fiscal_start::{CountryStart, Revenue, invert};
+use crate::fiscal_start::{CountryStart, Revenue, invert, made_up};
 use crate::sections::switch;
 
 /// A country's 2000 finances: income tax 6% of GDP, payroll 4%, VAT 5% at a published 15% rate,
@@ -99,6 +99,37 @@ fn the_first_tick_collects_the_tables_revenue() {
         );
     }
     s.run_until(6).unwrap_or_else(|v| panic!("{v}"));
+}
+
+/// A made-up budget that no rate can collect is refused, and opens once each tax is held to what a rate of a half
+/// collects (#1941); one within reach of every country stays as it is.
+#[test]
+fn a_made_up_budget_is_held_to_what_a_country_can_pay() {
+    let mut budget = country();
+    budget.revenue[ROYALTIES].revenue = 0.0;
+    let plain = with_tables(tables());
+    assert_eq!(
+        made_up(&plain, &budget, 1.0).unwrap(),
+        vec![budget.clone(); 4]
+    );
+    budget.revenue[PERSONAL_INCOME].revenue = 0.6;
+    let refused = switch(
+        &mut with_tables(vec![budget.clone(); 4]),
+        "section.fiscal",
+        1.0,
+    );
+    assert!(
+        matches!(refused, Err(EditError::NoStart { .. })),
+        "{refused:?}"
+    );
+    let mut w = with_tables(made_up(&plain, &budget, 0.5).unwrap());
+    switch(&mut w, "section.fiscal", 1.0).unwrap();
+    for f in &w.fiscal.as_ref().unwrap().fiscal {
+        let rate = f.instruments[PERSONAL_INCOME].rate;
+        assert!((rate - 0.5).abs() < 1e-3, "{rate}");
+    }
+    let mut s = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+    s.run_until(3).unwrap_or_else(|v| panic!("{v}"));
 }
 
 /// ADRs 0884, 0894, 0904, 0905 and 0974 on made-up bases of 100 a month for every instrument.

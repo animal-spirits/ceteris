@@ -200,11 +200,23 @@ pub fn reprice(w: &mut EconWorld) {
 }
 
 fn reprice_at(w: &mut EconWorld) {
+    above_cost(w, reprice_by_rule);
+}
+
+/// T4 of a gradient run: [`reprice_rule`], and full cost where it is on.
+pub(crate) fn reprice_gradient<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
+    if !w.params.fixed_prices {
+        above_cost(w, reprice_rule);
+    }
+}
+
+/// The price `rule`, then with `section.full_cost` on at least the full cost of what is short (RFC 0626).
+fn above_cost<T: Real + Send + Sync>(w: &mut EconWorld<T>, rule: impl FnOnce(&mut EconWorld<T>)) {
     if !w.full_cost {
-        return reprice_by_rule(w);
+        return rule(w);
     }
     let (costs, last) = (crate::full_cost::unit_costs(w), w.markets.price.clone());
-    reprice_by_rule(w);
+    rule(w);
     crate::full_cost::raise(w, &costs, &last);
 }
 

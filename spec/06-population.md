@@ -16,13 +16,13 @@ Religion is a share vector within each pop rather than a key, initialized from a
 
 ### 6.2 Fertility and mortality
 
-Mortality uses the Brass relational logit life table: a standard schedule shifted by a level parameter and tilted by a shape parameter. Each country's standard is its own 2000 life table, so the level and slope start at 0 and 1 and move it from there (ADR 0895).
+Mortality uses the Brass relational logit life table: a standard schedule shifted by a level parameter and tilted by a shape parameter. Each country's standard is its own 2000 life table, so the level and slope start at 0 and 1 and move it from there (ADR 0895). Once a year the level moves with medicine and income: the longest-lived country of at least 100,000 people (ADR 1214) goes on at the pace of the record since 1840, the others close half of what income does not explain of their distance to it in 33 years, and 1% more income than the rich countries adds 0.05% to life expectancy (ADRs 1175 to 1177).
 
 ```latex
 \operatorname{logit}\left(1 - l_x\right) = \alpha_{p,t} + \beta \, \operatorname{logit}\left(1 - l_x^{std}\right)
 ```
 
-The level alpha responds to real income (a Preston-curve relation), health spending, epidemics, conflict and climate damages (heat). Fertility is a pop-level total fertility rate driven mainly by female education, income, urbanization and child survival, with a floor well below replacement so that sustained low-fertility regimes are reachable:
+The level alpha responds to real income (a Preston-curve relation), health spending, epidemics, conflict and climate damages (heat). Fertility is a pop-level total fertility rate driven mainly by female education, income, urbanization and child survival, with a floor well below replacement so that sustained low-fertility regimes are reachable. As built each level of education has its own rate, so more schooling lowers births, and once a year a country's rate also falls at the same schooling, by 0.049 births per woman, less over the last child above 1.77, where it stops (ADRs 1189 to 1191); a country below that goes back up, 11% of the way in five years (ADR 1212). Income, cities and child survival have no effect of their own yet:
 
 ```latex
 TFR_{p,t} = TFR^{min} + (TFR^{max} - TFR^{min}) \cdot \sigma\!\left(\gamma_0 - \gamma_e \, e^{f}_{p,t} - \gamma_y \ln y_{p,t} - \gamma_u \, \text{urban}_{p,t} + \gamma_m \, \text{child mortality}_{p,t}\right)

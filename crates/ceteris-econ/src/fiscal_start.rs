@@ -11,7 +11,7 @@ use crate::edit::EditError;
 use crate::energy_policy::{EnergyPolicy, EnergyWedges, N_ENERGY_GOODS};
 use crate::fiscal::{
     BUYING, BudgetRule, CORPORATE, EXCISES, Fiscal, Government, Instrument, N_REVENUE, N_SPENDING,
-    Purchases, ROYALTIES, SEIGNIORAGE, TARIFFS, VAT,
+    PAYROLL, PERSONAL_INCOME, Purchases, ROYALTIES, SEIGNIORAGE, TARIFFS, VAT,
 };
 use crate::systems::{largest_remainder, pay};
 use crate::world::{EconWorld, MINOR_PER_UNIT, TAX, to_minor};
@@ -164,7 +164,7 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
     }
     let levied = |s: &CountryStart| s.revenue.iter().map(|r| r.revenue).sum();
     government.rule = (start.iter().zip(&gdp).zip(&people))
-        .map(|((s, y), n)| BudgetRule::new(levied(s), 12.0 * y / MINOR_PER_UNIT / n))
+        .map(|((s, y), n)| BudgetRule::new(levied(s), 12.0 * y / MINOR_PER_UNIT / n, *y))
         .collect();
     if let (Some(map), Some(banks)) = (&w.inputs().currencies, &w.inputs().monetary) {
         let left_out = |c: &u32| {
@@ -208,6 +208,36 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
     w.open_debt(&debt);
     w.scratch.fiscal.on_bases = true;
     Ok(notes)
+}
+
+/// `budget` as every country's table, for a pack without the fiscal tables: what a tax brings in is held to what a rate of
+/// `most` collects on the country's own base in the first tick of `w`, so that [`open`] refuses no country whose wages or
+/// sales are a small part of its GDP (#1941).
+///
+/// # Errors
+///
+/// Where the first tick without taxes halts.
+pub fn made_up(
+    w: &EconWorld,
+    budget: &CountryStart,
+    most: f64,
+) -> Result<Vec<CountryStart>, String> {
+    let mut start = vec![budget.clone(); w.inputs().n_countries()];
+    let bases = first_bases(w, &blank(&start, Vec::new()))?;
+    for ((s, bases), gdp) in start.iter_mut().zip(&bases).zip(w.inputs().base_gdp()) {
+        let gdp = gdp * MINOR_PER_UNIT;
+        // the VAT first: the other taxes are collected as well as it is ([`invert`])
+        let mut kappa = 1.0;
+        for i in [VAT, PERSONAL_INCOME, PAYROLL, CORPORATE, EXCISES] {
+            let r = &mut s.revenue[i];
+            let formal = (1.0 - r.informality) * (bases[i] as f64).max(0.0);
+            r.revenue = r.revenue.min(most * kappa * formal / gdp);
+            if i == VAT && r.revenue > 0.0 && r.rate_published {
+                kappa = (r.revenue * gdp / (r.statutory_rate * formal)).min(1.0);
+            }
+        }
+    }
+    Ok(start)
 }
 
 /// Each country's spending shares and interest rate, with every tax at zero.

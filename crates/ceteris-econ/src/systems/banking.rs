@@ -52,16 +52,22 @@ pub(super) fn charge_interest<T: Real>(w: &mut EconWorld<T>) -> Vec<Month> {
         months[c].opening = book.equity;
     }
     let mut earned = vec![0i128; banks.books.len()];
-    for (e, &loan) in banks.loans.iter().enumerate() {
+    let ledger = &w.ledger;
+    let dues: Vec<i128> = (banks.loans.par_iter().enumerate())
+        .map(|(e, &loan)| {
+            let c = inp.country_of(inp.enterprises.province[e] as usize);
+            let overdraft = -ledger.money(lay.accounts.enterprise[e]).min(0);
+            let cap = loss_cap(lay.ent_loss_cap[e], unit.map_or(1.0, |u| u[c]));
+            let sound = i128::from(loan) + i128::from(overdraft.min(cap));
+            monthly(sound, rate[c].iter().sum())
+        })
+        .collect();
+    for (e, &due) in dues.iter().enumerate() {
         let c = inp.country_of(inp.enterprises.province[e] as usize);
         if banks.books[c].is_none() {
             continue;
         }
         let ent = lay.accounts.enterprise[e];
-        let overdraft = -w.ledger.money(ent).min(0);
-        let cap = loss_cap(lay.ent_loss_cap[e], unit.map_or(1.0, |u| u[c]));
-        let sound = i128::from(loan) + i128::from(overdraft.min(cap));
-        let due = monthly(sound, rate[c].iter().sum());
         pay(
             &mut w.ledger,
             INTEREST,
@@ -113,20 +119,28 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
     let mut holders: Vec<Vec<(usize, i64, i64)>> = vec![Vec::new(); nc];
     w.scratch.lost_loans.clear();
     w.scratch.lost_loans.resize(banks.loans.len(), 0);
-    for (e, &ent) in lay.accounts.enterprise.iter().enumerate() {
+    let (ledger, firms) = (&w.ledger, w.firms.as_ref());
+    // per enterprise: its overdraft, what of it is bad, and what is lost on the term loan
+    let losses: Vec<[i64; 3]> = (lay.accounts.enterprise.par_iter().enumerate())
+        .map(|(e, &ent)| {
+            let c = inp.country_of(inp.enterprises.province[e] as usize);
+            let owed = -ledger.money(ent).min(0);
+            let cap = loss_cap(lay.ent_loss_cap[e], unit.map_or(1.0, |u| u[c]));
+            let (bad, loan) = ((owed - cap).max(0), banks.loans[e] as f64);
+            let closing = if bad > 0 {
+                bad as f64 / (owed as f64 + loan)
+            } else {
+                0.0
+            };
+            let closures = firms.map_or(1.0, |f| f.cells[e].closures);
+            let ordinary = (CHARGE_OFFS / 12.0 * closures).min(1.0) * (1.0 - closing);
+            let lost = ((LOSS_GIVEN_DEFAULT * closing + ordinary) * loan) as i64;
+            [owed, bad, lost]
+        })
+        .collect();
+    for (e, &[owed, bad, lost]) in losses.iter().enumerate() {
         let c = inp.country_of(inp.enterprises.province[e] as usize);
-        let owed = -w.ledger.money(ent).min(0);
         overdrafts[c] += i128::from(owed);
-        let cap = loss_cap(lay.ent_loss_cap[e], unit.map_or(1.0, |u| u[c]));
-        let (bad, loan) = ((owed - cap).max(0), banks.loans[e] as f64);
-        let closing = if bad > 0 {
-            bad as f64 / (owed as f64 + loan)
-        } else {
-            0.0
-        };
-        let closures = w.firms.as_ref().map_or(1.0, |f| f.cells[e].closures);
-        let ordinary = (CHARGE_OFFS / 12.0 * closures).min(1.0) * (1.0 - closing);
-        let lost = ((LOSS_GIVEN_DEFAULT * closing + ordinary) * loan) as i64;
         if bad > 0 || lost > 0 {
             holders[c].push((e, bad, lost));
         }
@@ -225,16 +239,30 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
             w.scratch.lost_loans[e] = on_loan;
             lost += i128::from(on_loan);
         }
-        split(lost, losses.iter().map(|&x| x as f64), &mut parts);
-        for (loans, &part) in book.loans.iter_mut().zip(&parts) {
-            *loans -= i128::from(part);
-        }
-        split(lost_homes, losses.iter().map(|&x| x as f64), &mut parts);
-        for (mortgages, &part) in book.mortgages.iter_mut().zip(&parts) {
-            *mortgages -= i128::from(part);
-        }
+        write_down(&mut book.loans, lost, &losses);
+        write_down(&mut book.mortgages, lost_homes, &losses);
         let pool = lay.accounts.dividend[c];
         pay(&mut w.ledger, DIVIDEND, account, pool, to_payment(dividend));
+    }
+}
+
+/// Takes `lost` off what each archetype holds of one kind of loan, in proportion to its `losses` as far as it holds that much. The
+/// rest comes off the others in proportion to what they still hold, since losses follow all of an archetype's loans.
+fn write_down(held: &mut [i128; N_ARCHETYPE], lost: i128, losses: &[i128; N_ARCHETYPE]) {
+    let mut parts = Vec::new();
+    split(lost, losses.iter().map(|&x| x as f64), &mut parts);
+    let mut left = 0;
+    for (held, &part) in held.iter_mut().zip(&parts) {
+        let part = i128::from(part);
+        let taken = part.min((*held).max(0));
+        *held -= taken;
+        left += part - taken;
+    }
+    if left > 0 {
+        largest_remainder(left, &held.map(|x| to_payment(x.max(0))), &mut parts);
+        for (held, &part) in held.iter_mut().zip(&parts) {
+            *held -= i128::from(part);
+        }
     }
 }
 
@@ -295,11 +323,11 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
         }
     }
     // the capital that each enterprise borrows against at the real policy rate
+    let dearer: Vec<f64> = (real_rate.iter().zip(&banks.real_rate))
+        .map(|(now, first)| libm::exp(-DEBT_RATE * (now - first)))
+        .collect();
     let worth: Vec<f64> = (worth.iter().zip(&inp.enterprises.province))
-        .map(|(v, &i)| {
-            let c = inp.country_of(i as usize);
-            v * libm::exp(-DEBT_RATE * (real_rate[c] - banks.real_rate[c]))
-        })
+        .map(|(v, &i)| v * dearer[inp.country_of(i as usize)])
         .collect();
     // what each enterprise owed, and the part of its debt target that its banks' premium leaves
     let owed = if first {
@@ -339,18 +367,28 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
             banks.loans[e] -= part;
         }
     }
+    // what each enterprise could not cover, and what it wants to borrow, less than 0 where it repays
+    let (short, steps): (Vec<i64>, Vec<i64>) = (banks.loans.par_iter().enumerate())
+        .map(|(e, &loan)| {
+            let short = to_minor((-w.profit[e]).clamp(0.0, spent[e]));
+            if first {
+                return (short, 0);
+            }
+            let c = inp.country_of(inp.enterprises.province[e] as usize);
+            let target = kept[c] * banks.leverage[e] * worth[e];
+            let kept = w.payouts.as_ref().map_or(0, |p| p.kept[e]);
+            let step = to_minor(gain * (target - to_numeraire(loan))) - kept;
+            (short, step.max(-loan))
+        })
+        .unzip();
     for (e, &ent) in acc.enterprise.iter().enumerate() {
         let c = inp.country_of(inp.enterprises.province[e] as usize);
         if banks.books[c].is_none() {
             continue;
         }
-        let short = to_minor((-w.profit[e]).clamp(0.0, spent[e]));
-        banks.uncovered[e] += short;
+        banks.uncovered[e] += short[e];
         if !first {
-            let target = kept[c] * banks.leverage[e] * worth[e];
-            let kept = w.payouts.as_ref().map_or(0, |p| p.kept[e]);
-            let step = to_minor(gain * (target - to_numeraire(banks.loans[e]))) - kept;
-            let step = step.max(-banks.loans[e]);
+            let step = steps[e];
             if step > 0 {
                 askers[c].push((e, step));
             } else if step < 0 {
@@ -413,14 +451,16 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
 /// [`lend_for_investment`] (RFC 0615): the loan it would have had at its banks' usual rates closes `gain` of the gap to the debt
 /// it aims for at them.
 fn withhold(banks: &mut Banks, owed: &[i64], worth: &[f64], gain: f64) {
-    for (e, &was) in owed.iter().enumerate() {
-        let target = banks.leverage[e] * worth[e];
-        let free = was + banks.withheld[e];
+    let (leverage, loans) = (&banks.leverage, &banks.loans);
+    let terms = (banks.withheld.par_iter_mut()).zip(&mut banks.squeeze);
+    (terms.zip(owed).enumerate()).for_each(|(e, ((held, squeeze), &was))| {
+        let target = leverage[e] * worth[e];
+        let free = was + *held;
         let step = to_minor(gain * (target - to_numeraire(free))).max(-free);
-        let withheld = (free + step - banks.loans[e]).max(0);
-        banks.squeeze[e] += withheld - banks.withheld[e];
-        banks.withheld[e] = withheld;
-    }
+        let withheld = (free + step - loans[e]).max(0);
+        *squeeze += withheld - *held;
+        *held = withheld;
+    });
 }
 
 /// The share of its orders each enterprise can go on placing after a quarter in which it put `spent` of work in place, numeraire:
@@ -619,5 +659,28 @@ pub(super) fn lend_for_homes(w: &mut EconWorld, value: &[f64], homes: &[f64], de
         for (k, &part) in pops.zip(&parts) {
             rule.after[k] += part;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An archetype that bears losses for loans of the other kind loses no more of this kind than it holds, the others make up
+    /// the rest, and where each holds enough the losses alone say who bears what.
+    #[test]
+    fn no_archetype_loses_more_than_it_holds() {
+        let losses: [i128; N_ARCHETYPE] = std::array::from_fn(|a| if a == 0 { 900 } else { 25 });
+        let mut held = [1_000i128; N_ARCHETYPE];
+        held[0] = 10;
+        let before: i128 = held.iter().sum();
+        write_down(&mut held, 500, &losses);
+        assert_eq!(held[0], 0);
+        assert!(held.iter().all(|&x| x >= 0));
+        assert_eq!(before - held.iter().sum::<i128>(), 500);
+        let mut rich = [1_000_000i128; N_ARCHETYPE];
+        write_down(&mut rich, 1_000, &losses);
+        assert_eq!(rich[0], 1_000_000 - 900);
+        assert_eq!(rich[1], 1_000_000 - 25);
     }
 }

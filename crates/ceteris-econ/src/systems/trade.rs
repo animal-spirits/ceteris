@@ -674,28 +674,66 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             goods_moves(acc, np, ng, inventory, goods_t, legs, stock);
         });
     drop(goods_span);
-    if let Some(paths) = &net.sea_paths {
-        let _span = timing::span("t2b.sea", NONE);
-        // each good's sea zones are those of the legs its kernel was built on (ADR 0655)
-        let on_bulk: Vec<bool> = (0..sc.sourced.len())
-            .map(|g| {
-                net.bulk
-                    .as_ref()
-                    .is_some_and(|b| b.classes[usize::from(w.trade.theta_class[g])])
-            })
-            .collect();
-        let price: Vec<&[T]> = sc.columns.iter().map(|c| &c.price[..]).collect();
-        sc.flows
-            .record_sea(kernel, paths, &on_bulk, &inp.weight, &price, &sc.sourced);
+    // each good's sea zones are those of the legs its kernel was built on (ADR 0655)
+    let on_bulk: Vec<bool> = (0..nt)
+        .map(|g| {
+            net.bulk
+                .as_ref()
+                .is_some_and(|b| b.classes[usize::from(w.trade.theta_class[g])])
+        })
+        .collect();
+    let sourced = std::mem::take(&mut w.scratch.sourced);
+    let columns = std::mem::take(&mut w.scratch.columns);
+    let mut flows = std::mem::take(&mut w.scratch.flows);
+    let mut payments = std::mem::take(&mut w.scratch.payments);
+    // the record of the ships is read by no system, so it runs beside the postings
+    rayon::join(
+        || {
+            if let Some(paths) = &net.sea_paths {
+                let _span = timing::span("t2b.sea", NONE);
+                let price: Vec<&[T]> = columns.iter().map(|c| &c.price[..]).collect();
+                flows.record_sea(kernel, paths, &on_bulk, &inp.weight, &price, &sourced);
+            }
+        },
+        || post_dispatch(w, lay, &sourced, &mut payments),
+    );
+    w.scratch.columns = columns;
+    w.scratch.flows = flows;
+    // the shadows after the ledger, every good's postings in good order
+    for p in payments.iter_mut().flat_map(|p| p.posts.drain(..)) {
+        p.apply(w);
     }
+    let _transit = timing::span("t2b.transit", NONE);
+    // each transit account is brought to the goods now in flight: the losses melt what it
+    // holds beyond them, selection adds what they hold beyond it
+    let in_flight = w.pipeline.in_flight_cached();
+    for (g, &transit) in acc.transit.iter().enumerate() {
+        let held = GoodsTangents::held(w.goods_t.as_ref(), transit, g, w.ledger.goods(transit, g));
+        let change = in_flight[g] - held;
+        adjust_stock(&mut w.ledger, transit, g, change.value());
+        if let Some(s) = w.goods_t.as_mut() {
+            s.create(transit, g, change);
+        }
+        w.scratch.dispatch_made[g] += change;
+    }
+    w.scratch.sourced = sourced;
+    w.scratch.payments = payments;
+}
+
+/// Writes back each good's moves and posts the money of the dispatch `sourced`: every good's buyers' payments, then its legs.
+fn post_dispatch<T: Real + Send + Sync>(
+    w: &mut EconWorld<T>,
+    lay: &Layout,
+    sourced: &[Sourced<T>],
+    payments: &mut [Payments<T>],
+) {
+    let (np, ng, detail) = (w.inputs.n_provinces(), w.inputs.n_goods(), w.scratch.detail);
     let moves_span = timing::span("t2b.apply", NONE);
     {
         let _span = timing::span("t2b.put", NONE);
         w.ledger.put_columns(&w.scratch.stock);
     }
-    let sourced = std::mem::take(&mut w.scratch.sourced);
-    let mut payments = std::mem::take(&mut w.scratch.payments);
-    for (g, (r, legs)) in sourced.iter().zip(&payments).enumerate() {
+    for (g, (r, legs)) in sourced.iter().zip(&*payments).enumerate() {
         for d in 0..np {
             w.scratch.dispatched[d * ng + g] = r.shipped[d];
         }
@@ -719,33 +757,15 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             net_legs(
                 lay,
                 &w.inputs.provinces.country,
-                &payments,
+                payments,
                 &mut sc.buyer_tot,
                 &mut sc.edge_tot,
                 &mut sc.netted,
             );
-            w.ledger.post_blocks(&mut [&mut sc.netted], &mut sc.post);
+            let mut blocks: Vec<&mut Vec<Entry>> = sc.netted.iter_mut().collect();
+            w.ledger.post_blocks(&mut blocks, &mut sc.post);
         }
     }
-    // the shadows after the ledger, every good's postings in good order
-    for p in payments.iter_mut().flat_map(|p| p.posts.drain(..)) {
-        p.apply(w);
-    }
-    let _transit = timing::span("t2b.transit", NONE);
-    // each transit account is brought to the goods now in flight: the losses melt what it
-    // holds beyond them, selection adds what they hold beyond it
-    let in_flight = w.pipeline.in_flight_cached();
-    for (g, &transit) in acc.transit.iter().enumerate() {
-        let held = GoodsTangents::held(w.goods_t.as_ref(), transit, g, w.ledger.goods(transit, g));
-        let change = in_flight[g] - held;
-        adjust_stock(&mut w.ledger, transit, g, change.value());
-        if let Some(s) = w.goods_t.as_mut() {
-            s.create(transit, g, change);
-        }
-        w.scratch.dispatch_made[g] += change;
-    }
-    w.scratch.sourced = sourced;
-    w.scratch.payments = payments;
 }
 
 /// Chunk of buyers or legs summed over goods in one task by [`net_legs`].
@@ -762,31 +782,44 @@ fn sum_columns(out: &mut [i64], lo: usize, columns: &[&[i64]]) {
     }
 }
 
+/// Provinces, and network legs, whose entries one task of [`net_legs`] writes.
+const NET_PROVINCES: usize = 256;
+const NET_LEGS: usize = 1 << 14;
+
 /// Netted T2b journal (RFC 0316): the goods' rounded payments summed per buyer and per network
 /// leg, as one entry each with a non-zero total, purchases in buyer order (province by province,
-/// enterprises then pops) and then trade and tariff legs in the network's leg order. Sums of
-/// rounded amounts, so every balance equals the per-leg posting's.
-fn net_legs<T: Real>(
+/// enterprises then pops) and then trade and tariff legs in the network's leg order, in the blocks
+/// of `out` one after another. Sums of rounded amounts, so every balance equals the per-leg
+/// posting's.
+fn net_legs<T: Real + Sync>(
     lay: &Layout,
     country: &[u16],
     payments: &[Payments<T>],
     buyer_tot: &mut Vec<i64>,
     edge_tot: &mut Vec<i64>,
-    out: &mut Vec<Entry>,
+    out: &mut Vec<Vec<Entry>>,
 ) {
-    out.clear();
+    out.iter_mut().for_each(Vec::clear);
     let Some(first) = payments.first() else {
         return;
     };
     let acc = &lay.accounts;
     let n_pops = acc.pop.len();
     let buyers: Vec<&[i64]> = payments.iter().map(|p| &p.buyer_amt[..]).collect();
+    let edges: Vec<&[i64]> = payments.iter().map(|p| &p.edge_amt[..]).collect();
+    assert!(
+        edges.iter().all(|e| e.len() == first.topo.len()),
+        "goods differ in network legs"
+    );
     buyer_tot.resize(buyers[0].len(), 0);
-    buyer_tot
-        .par_chunks_mut(NET_CHUNK)
-        .enumerate()
-        .for_each(|(k, t)| sum_columns(t, k * NET_CHUNK, &buyers));
-    for (d, (&market, &c)) in acc.market.iter().zip(country).enumerate() {
+    edge_tot.resize(first.topo.len(), 0);
+    for (total, goods) in [(&mut *buyer_tot, &buyers), (&mut *edge_tot, &edges)] {
+        (total.par_chunks_mut(NET_CHUNK).enumerate())
+            .for_each(|(k, t)| sum_columns(t, k * NET_CHUNK, goods));
+    }
+    let (buyer_tot, edge_tot) = (&*buyer_tot, &*edge_tot);
+    let of_province = |d: usize, out: &mut Vec<Entry>| {
+        let market = acc.market[d];
         let ents = lay.enterprises(d).map(|e| (acc.enterprise[e], n_pops + e));
         let pops = lay.pops(d).map(|k| (acc.pop[k], k));
         for (account, i) in ents.chain(pops) {
@@ -806,32 +839,36 @@ fn net_legs<T: Real>(
         {
             out.push(Entry {
                 flow: FINAL_DEMAND,
-                from: acc.government[usize::from(c)],
+                from: acc.government[usize::from(country[d])],
                 to: market,
                 amount,
             });
         }
+    };
+    let n_buyers = country.len().div_ceil(NET_PROVINCES);
+    let n = n_buyers + edge_tot.len().div_ceil(NET_LEGS);
+    if out.len() < n {
+        out.resize_with(n, Vec::new);
     }
-    let edges: Vec<&[i64]> = payments.iter().map(|p| &p.edge_amt[..]).collect();
-    assert!(
-        edges.iter().all(|e| e.len() == first.topo.len()),
-        "goods differ in network legs"
-    );
-    edge_tot.resize(first.topo.len(), 0);
-    edge_tot
-        .par_chunks_mut(NET_CHUNK)
-        .enumerate()
-        .for_each(|(k, t)| sum_columns(t, k * NET_CHUNK, &edges));
-    for (&(flow, from, to), &amount) in first.topo.iter().zip(edge_tot.iter()) {
-        if amount != 0 {
-            out.push(Entry {
-                flow,
-                from,
-                to,
-                amount,
-            });
+    out[..n].par_iter_mut().enumerate().for_each(|(k, out)| {
+        if k < n_buyers {
+            let lo = k * NET_PROVINCES;
+            (lo..country.len().min(lo + NET_PROVINCES)).for_each(|d| of_province(d, out));
+            return;
         }
-    }
+        let lo = (k - n_buyers) * NET_LEGS;
+        let hi = edge_tot.len().min(lo + NET_LEGS);
+        for (&(flow, from, to), &amount) in first.topo[lo..hi].iter().zip(&edge_tot[lo..hi]) {
+            if amount != 0 {
+                out.push(Entry {
+                    flow,
+                    from,
+                    to,
+                    amount,
+                });
+            }
+        }
+    });
 }
 
 /// T2b's goods moves of one traded good on its ledger column, buyer by buyer in destination
@@ -952,7 +989,7 @@ impl<'a> Border<'a> {
 /// otherwise every leg's amount goes to `edge_amt` in the order the network fixes, the same
 /// for every good, and `topo` (when `topo` is set) names the legs.
 #[allow(clippy::too_many_arguments)]
-fn trade_legs<T: Real>(
+fn trade_legs<T: Real + Sync>(
     inp: &EconInputs,
     acc: &Accounts,
     kernel: &Kernel,
@@ -968,6 +1005,29 @@ fn trade_legs<T: Real>(
     let posts = &mut p.posts;
     edge_amt.clear();
     legs_of.clear();
+    let domestic = &gk.domestic;
+    let netted = !detail && !T::TANGENTS;
+    if netted {
+        // half of a good's legs, and each amount stands alone
+        edge_amt.resize(domestic.entries.len(), 0);
+        (edge_amt.par_chunks_mut(NET_CHUNK).enumerate()).for_each(|(k, amounts)| {
+            let first = k * NET_CHUNK;
+            let mut o = domestic.offsets.partition_point(|&x| x as usize <= first) - 1;
+            for (j, amount) in (first..).zip(amounts) {
+                while domestic.offsets[o + 1] as usize <= j {
+                    o += 1;
+                }
+                *amount = to_minor(r.domestic_value[j].value() / e_prov(o));
+            }
+        });
+        if topo {
+            for (o, &market) in acc.market.iter().enumerate() {
+                let to_market =
+                    |e: &ceteris_trade::kernel::Entry| (TRADE, acc.market[e.col as usize], market);
+                legs_of.extend(domestic.row(o).iter().map(to_market));
+            }
+        }
+    }
     // a leg's amount in minor units, its tangents (the rounding held) posted beside it
     let mut leg = |flow: Flow, from: AccountId, to: AccountId, amount: i64, value: T| {
         if T::TANGENTS {
@@ -989,7 +1049,7 @@ fn trade_legs<T: Real>(
             }
         }
     };
-    for o in 0..np {
+    for o in 0..if netted { 0 } else { np } {
         let lo = gk.domestic.offsets[o] as usize;
         for (j, e) in gk.domestic.row(o).iter().enumerate() {
             let value = r.domestic_value[lo + j] / e_prov(o);

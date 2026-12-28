@@ -43,7 +43,8 @@ pub(crate) fn buyer_index<T: Real>(w: &EconWorld<T>) -> Option<Vec<T>> {
 /// two-month rule. Y_plan,k is VA(L_notional) / a_VA, the output E1's employment without the
 /// input cap would give, for a traded input whose cap cut the enterprise's labour at E1
 /// (`Scratch::short`), and VA(L) / a_VA at this tick's employment for every other input
-/// (effective demand, Benassy 1975; owner decision 2026-10-30T22:43Z, ADR 0266). Owner
+/// (effective demand, Benassy 1975; owner decision 2026-10-30T22:43Z, ADR 0266). With `section.contract_shares` on, what a
+/// scarce local good would have added to this month's output is kept for the full cost rule ([`unserved`]). Owner
 /// decisions, 2026-10-24: planning on realized output Y, which a short input caps, let one
 /// shortage cut the next order and the next output; a fixed target that counts goods on order
 /// cannot hold a month in transit. Traded orders are spending, units times q_d, so the units
@@ -80,12 +81,26 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 .transfer(crate::world::MINT, mint, acc.pop[k], held);
         }
     }
+    // the part of it that households spend while money is dear (RFC 0653)
+    let part: Option<Vec<f64>> = match (&mut w.dear_money, &w.monetary) {
+        (Some(d), Some(m)) => Some(
+            (0..inp.n_countries())
+                .map(|c| d.step(c, crate::fx::pull(m, c)))
+                .collect(),
+        ),
+        _ => None,
+    };
     // the consumption rule's spending per pop (RFC 0480); off, each pop spends its balance
     let budget: Option<Vec<f64>> = w.consumption.as_mut().map(|c| {
         let b = (0..n_pops)
             .map(|k| {
                 let o = one_off.as_ref().map_or(0, |o| o[k]);
-                let spend = c.step(k, w.ledger.money(acc.pop[k]), o);
+                let money = w.ledger.money(acc.pop[k]);
+                let mut spend = c.step(k, money, o);
+                if let Some(part) = &part {
+                    let country = inp.country_of(inp.pops.province[k] as usize);
+                    spend = (spend * part[country]).min(to_numeraire(money).max(0.0));
+                }
                 lay.spend_in_full(inp, k, spend, firms_invest, taken(k))
             })
             .collect();
@@ -134,6 +149,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             }
         });
     let (pipeline, lead) = (&w.pipeline, &sc.lead);
+    let hours = &sc.hours;
     let (short, notional, drift, kfac) = (&sc.short, &sc.notional, &sc.drift, &sc.cap);
     let employment = &w.employment;
     let capital = w.capital.as_ref();
@@ -146,6 +162,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             let ent = &inp.enterprises;
             let i = ent.province[e] as usize;
             let (prices, s_l, (a, l0)) = (row(i), inp.ent_s_l(e), tech(inp, drift, kfac, e));
+            let a = at_hours(a, hours.get(inp.country_of(i)).copied().unwrap_or(1.0), s_l);
             let (a, va0, l0, s_l) = (T::cst(a), T::cst(ent.va0[e]), T::cst(l0), T::cst(s_l));
             let output = |l: T| value_added(a, va0, l0, s_l, r, l) / lay.a_va[e];
             let capacity = output(employment[e]);
@@ -167,7 +184,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     let held = GoodsTangents::held(goods_t, account, k, ledger.goods(account, k));
                     let on_order = pipeline.on_order(n_pops + e, k);
                     let target = T::cst(1.0 + COVER) + lead[i * ng + k];
-                    let plan = if short[e] & 1 << k != 0 {
+                    let plan = if k < nt && short[e] & 1 << k != 0 {
                         free
                     } else {
                         capacity
@@ -211,6 +228,41 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             if let Some(&v) = sc.gov_spend.get(cell) {
                 w.markets.demand[cell] += government_units(v, w.markets.price[cell]);
             }
+        }
+    }
+    if w.contract_shares {
+        unserved(w);
+    }
+}
+
+/// The units of each local good that enterprises would have used this month, and could not get (`Scratch::unserved`, per market;
+/// RFC 0667): for an enterprise whose output the good held back, coef_k times what its output would be at the employment that
+/// only its traded inputs cap (`Scratch::served`), less its output at this month's employment. A local good cannot be kept, so
+/// they are no order for later. The full cost rule counts them among the orders that a market could not fill.
+fn unserved<T: Real>(w: &mut EconWorld<T>) {
+    let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
+    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let r = rho(w.seeds.param::<T>("econ.sigma_fl", w.params.sigma_fl));
+    let (sc, zero) = (&mut w.scratch, T::cst(0.0));
+    sc.unserved.clear();
+    sc.unserved.resize(ng * inp.n_provinces(), zero);
+    for e in (0..inp.n_enterprises()).filter(|&e| sc.short[e] >> nt != 0) {
+        let ent = &inp.enterprises;
+        let (a, l0) = tech(inp, &sc.drift, &sc.cap, e);
+        let output = |l: T| {
+            let va = value_added(
+                T::cst(a),
+                T::cst(ent.va0[e]),
+                T::cst(l0),
+                T::cst(inp.ent_s_l(e)),
+                r,
+                l,
+            );
+            va / lay.a_va[e]
+        };
+        let missed = (output(sc.served[e]) - output(w.employment[e])).max(zero);
+        for k in (nt..ng).filter(|k| sc.short[e] >> k & 1 == 1) {
+            sc.unserved[ent.province[e] as usize * ng + k] += missed * T::cst(lay.coef[e][k]);
         }
     }
 }

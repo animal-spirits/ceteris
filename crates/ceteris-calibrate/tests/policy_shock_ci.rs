@@ -7,7 +7,12 @@
 //! instead, which scores fewer than 32 and so cannot meet the item. `POLICY_SHOCK_GATE=p5b` runs the P5b
 //! gate, with banks and the credit criterion (RFC 0504), and gives every country the United States' bank ratios where the
 //! pack has no `econ_banks`; `both` runs one gate after the other on members whose limits, most of the time on a small
-//! machine, are measured once. `POLICY_SHOCK_PRICES=clearing` runs clearing prices in place of the price rule (S01, #207). A gate whose members stop is reported, and the test fails at its end. Run with `--release --ignored --nocapture`.
+//! machine, are measured once. A gate whose members stop is reported, and the test fails at its end. Run with `--release
+//! --ignored --nocapture`.
+//!
+//! What a gate would score with something else on: `POLICY_SHOCK_PRICES=clearing` for clearing prices in place of the price rule
+//! (S01, #207), `POLICY_SHOCK_CRITICAL=1` for critical inputs alone in fixed proportions (S24, #1025), and `POLICY_SHOCK_EXTRA`
+//! for sections beside the gate's own, comma-separated (#1904).
 
 #[path = "common/data.rs"]
 mod data;
@@ -79,6 +84,7 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
     assert!(inputs.steady.is_some(), "no calibrated steady state");
     let params = EconParams {
         clearing_prices: std::env::var("POLICY_SHOCK_PRICES").is_ok_and(|v| v == "clearing"),
+        critical_inputs: std::env::var("POLICY_SHOCK_CRITICAL").is_ok_and(|v| v == "1"),
         ..EconParams::default()
     };
     let base = (params, policy_shock::trade_params(&inputs));
@@ -96,8 +102,10 @@ fn scored(
     base: &(EconParams, TradeParams),
     gate: Gate,
 ) -> Result<(), String> {
+    let extra = std::env::var("POLICY_SHOCK_EXTRA").unwrap_or_default();
+    let extra: Vec<&str> = extra.split(',').filter(|s| !s.is_empty()).collect();
     let mut w = EconWorld::new(Arc::clone(inputs), base.0.clone(), base.1.clone());
-    for e in &policy_shock::logs(0, gate).0 {
+    for e in &policy_shock::logs(0, gate, &extra).0 {
         apply_edit(&mut w, e).unwrap();
     }
     let country = policy_shock::largest_floating(&w).expect("a floating economy");
@@ -127,8 +135,15 @@ fn scored(
     );
     let k = seeds.len();
     let t = Instant::now();
-    let r = policy_shock::measure(inputs, base, &register_priors(), country, gate, &seeds)
-        .inspect_err(|e| eprintln!("{gate:?} stopped: {e}"))?;
+    let r = policy_shock::measure(
+        inputs,
+        base,
+        &register_priors(),
+        country,
+        (gate, &extra),
+        &seeds,
+    )
+    .inspect_err(|e| eprintln!("{gate:?} stopped: {e}"))?;
     eprintln!(
         "{gate:?}, country {country} of {}, {k} members per arm, {:.0} s",
         inputs.n_countries(),

@@ -2,7 +2,7 @@ use super::{cap_cuts, loss_cap};
 
 /// RFC 0510 (#1485): the econ schedule reaches both cadences. System 243, the order rule's
 /// refresh, is quarterly right after 234 and fires at ticks 2, 5, 8, ...; system 223,
-/// education, is annual in month 0 right before 220 and fires at ticks 0, 12, 24. With the
+/// education, is annual in month 0 before 226, epidemics, and 220 and fires at ticks 0, 12, 24. With the
 /// rule on, a run has refreshed once per quarter's end it has passed, and with population on,
 /// tick 0 steps the cohorts as `Demography::step` does.
 #[test]
@@ -17,7 +17,8 @@ fn the_schedule_runs_quarterly_and_annual_systems_on_their_months() {
     assert_eq!(at(236), at(234) + 1);
     assert_eq!(at(243), at(236) + 1);
     assert_eq!(def(223).cadence, Cadence::Annual { month: 0 });
-    assert_eq!(at(223) + 1, at(220));
+    assert_eq!(at(226), at(223) + 1);
+    assert_eq!(at(220), at(226) + 1);
     assert_eq!(at(223), at(209) + 1);
     let due = |id: u16| {
         (0..36)
@@ -593,7 +594,9 @@ fn short_input_is_ordered_on_notional_output_and_the_rest_on_constrained_output(
         let target = 1.0 + COVER + w.scratch.lead[i * N_GOODS + g];
         let held = w.ledger.goods(account, g);
         let on_order = w.pipeline.on_order(w.inputs.n_pops() + e, g);
-        let want = (target * lay.coef[e][g] * plan - held - on_order).max(0.0);
+        // a local good is refilled over months (RFC 0602)
+        let pace = if g < N_TRADED { 1.0 } else { LOCAL_REFILL };
+        let want = pace * (target * lay.coef[e][g] * plan - held - on_order).max(0.0);
         let got = w.scratch.ent_order[e * N_GOODS + g];
         assert!(
             (got - want).abs() <= 1e-12 * want.max(1.0),
@@ -702,6 +705,8 @@ fn dual_gradients_of_labour_match_central_differences() {
             params.clone(),
             TradeParams::default(),
         );
+        // full cost holds a price at rest where the enterprise wants just its normal labour, a kink of E1
+        sim.world_mut().full_cost = false;
         sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
         let w = sim.world().clone();
         let ng = w.inputs.n_goods();
@@ -1516,6 +1521,8 @@ fn smoothed_build_gradients_over_12_ticks_match_the_h_ladder() {
         "income",
     ];
     let (mut w, tick) = p2_at_24();
+    // full cost has a kink where a seller turns short, which this build does not smooth (RFC 0666)
+    w.full_cost = false;
     w.markets.smooth = smoothing_temperature(&w, tick);
     assert!(w.markets.smooth.is_some());
     let base = seeded_values(&w, SEEDED_4);

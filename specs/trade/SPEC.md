@@ -294,7 +294,9 @@ origin market receives p_o per unit sold.
 **Market cash flow (merchant rule, ADR 0112).** A province market buys all the output of its
 producers at its posted price at E2 (p Q, flow SALE), whether or not it sells it, and carries
 what it does not sell as stock without revaluing it; a local good's unsold output perishes
-(`clear_local` tallies it as spoilage), a pure cash loss of p times the unsold amount. Buyers pay
+(`clear_local` tallies it as spoilage), a pure cash loss of p times the unsold amount. With
+`section.output_target` on the market pays for a local good after clearing instead, p times the
+units sold over its enterprises by output (`pay_sales`; ADRs 1151 to 1153), and has no such loss. Buyers pay
 it at E2 (local draws by enterprises), T2b and T3 (p_o per unit sold at an origin, and the buyer
 price for local goods), so its signed cash flow in a tick is
 revenue minus p Q: negative while it builds stock or sells below the price it paid, positive while
@@ -340,14 +342,15 @@ so sellers with twice M times their target cut by the whole of P223. In the mone
 a market whose own production has stopped still marks down while months of sales are left, where the gap (D - Q)/Q alone would raise the price. Up to M times the target the
 step is the same bits as with the rule off.
 
-**Full cost (RFCs 0626 and 0641, ADRs 1106, 1107 and 1130; `section.full_cost`, off by default, on in the rate-shock gate).** After the step, a market with D > Q asks
+**Full cost (RFCs 0626 and 0641, ADRs 1106, 1107, 1130 and 1195; `section.full_cost`, on by default but with the money anchor, ADR 1196).** After the step the price of a market with D > H, H = Q + max(0, S - s_g D) its output and its stock S
+above target, moves toward its cost by the share of its orders that it cannot fill (ADR 1193):
 
 ```
-p' = max( p exp(dlnp), min( C, p exp(c_max) ) ),   C = sum_k coef_k P_k + a_VA w / MPL(L),
+p' = p exp(dlnp) + (1 - H / D) max( 0, min( C, p exp(c_max) ) - p exp(dlnp) ),   C = sum_k coef_k P_k + a_VA w / MPL(L),
 L = min( L(D q_e / Q), L0 )
 ```
 
-C is the cost of the last unit that the enterprise at the origin makes of its orders, at this tick's buyer prices and wage: its inputs, and the value-added price at which its hiring rule makes them (`full_cost::unit_costs`). L(q) is the labour that makes q and MPL what one more worker adds, both of production's CES, and an enterprise takes the part of the orders D that it has of the market's output Q (q_e / Q). At its normal labour L0 the last term is a_VA w L0 / (s_L A VA0), the full cost with the normal return on capital, and C stays there for more orders. An enterprise that makes nothing asks the full cost. At the calibrated steady state C = p to 5e-16. A market without an enterprise, or whose enterprise cannot get an input, keeps the step. With `section.output_target` on, Q is what the enterprises could sell, as above.
+C is the cost of the last unit that the enterprise at the origin makes of its orders, at this tick's buyer prices and wage: its inputs, and the value-added price at which its hiring rule makes them (`full_cost::unit_costs`). L(q) is the labour that makes q and MPL what one more worker adds, both of production's CES, and an enterprise takes the part of the orders D that it has of the market's output Q (q_e / Q). L0 is the enterprise's opening labour times its province's workforce over the opening one (ADR 1195). At L0 with the opening workforce the last term is a_VA w L0 / (s_L A VA0), the full cost with the normal return on capital, and C stays there for more orders. An enterprise that makes nothing asks the full cost. At the calibrated steady state C = p to 5e-16. A market without an enterprise, or whose enterprise cannot get an input, keeps the step. With `section.output_target` on, Q is what the enterprises could sell, as above.
 
 The clip bounds the gap terms only (ADR 0106): expected inflation passes through unclipped, so a
 sustained inflation or collapse is bounded by the expectation rule, not by the numerical guard.

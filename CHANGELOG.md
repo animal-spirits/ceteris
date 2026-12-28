@@ -7,6 +7,129 @@
 - `read::latest`, `latest_year` and `latest_entry` take a series' value from the latest year in [origin - 5, origin], never a later year; `read::nearest` is gone. The WDI tables, the WDI tariff rates, the EIA energy balances and motor fuel use, ICIO's industry accounts, DOSE's manufacturing GVA, the Penn World Table and inequality series and the price levels read this way. `nearest_year` stays for validation data only (WID). Headship census years (ADR 0721) and ICIO's income years are unchanged (#1530).
 - The pack format goes from 3 to 4 (RFC 0519, ADR 0814), so a build from before the origin year refuses the new packs. The full 2000 pack, the CI pack and their goldens are taken again owner-side before this lands (#1555).
 
+### Banks and budgets run on every core (#1942, #1941)
+
+- The sections of the banks milestone are spread over the cores, and the record of ship traffic is written while the trade payments are posted. No result moves. On the CI pack with 4 threads a month with banks and budgets on takes 70 ms, 95 before #1939 and this change.
+- `flatness` can time public budgets on the full pack: its made-up budget holds each tax to what a rate of a half collects on the country's own base.
+
+### BEHAVIOUR: a nation holds the record of long lives (RFC 0676, #1920)
+
+- With `section.population` on (off by default) the country that the others' life expectancy follows has at least 100,000 people. On the full pack it was Monaco and is now Japan, so lives are about 0.35 years shorter ten years on. The CI pack keeps its leader.
+
+### The money sections run on every core (#1939)
+
+- Full cost, investment, monetary policy's view of output, the work that profits pay for, the netted payments of trade and the check of public budgets are spread over the cores. No result moves. With the money sections on a month on the CI pack takes 65 ms instead of 79 with 4 threads.
+
+### BEHAVIOUR: very small families grow again, and poor countries' lives no longer too fast (RFC 0674, #1920)
+
+- With `section.population` on (off by default), births per woman below 1.77 go back towards it, 11% of the way in five years. They stayed where they were.
+- A country's income counts again for how fast its lives grow longer. On the full pack every country counted as equally rich, since a territory with output and nobody in it made the rich countries' mean income no number.
+- The report of the P4 gate prints the figures of 2000 and each country's income as well.
+
+### The distance fit starts near its answer (RFC 0675, #1478)
+
+- `calibrate` with the distance fit on searches the border frictions and the elasticity of coal and other mining outwards from the values fitted before. From the far ends of their bands one try could take hours on the full pack. The fit moves within its own tolerance. The CI pack, which has no distance fit, does not change.
+
+### BEHAVIOUR: gradual refill, contract shares and full cost are on by default (RFC 0666, #1907)
+
+- Every world opens with `section.local_refill`, `section.contract_shares` and `section.full_cost` on. With the money anchor (`trade.anchor`) `section.full_cost` stays off. The value 0 at the start of a run switches one off. All state hashes change; a calm run moves by 0.03% at most.
+
+### How often firms close is checked against a record (RFC 0668, #535)
+
+- With `section.entry_exit` on (off by default), 9.6% of firms close in a calm year. Canada's record of 2000 to 2008 has 9.0% closing and 10.8% starting. Nothing changes in a run.
+
+### New diseases break out by chance (RFC 0669, #222)
+
+- With `section.epidemics` on (off by default, needs `section.population`), a new disease breaks out about once in eight years, almost always a small one. One as deadly as that of 2020 comes about once a century, as in the record since 1600. It spreads from country to country, kills by age as one of the five pandemics from 1918 on did, and people who keep apart while many die lose hours of work. The event log says where each began and how deadly it is.
+
+### BEHAVIOUR: investment and full cost follow the size of a country (RFC 0665, #1924)
+
+- With `section.investment_rule` on (off by default), what a change of the capital that firms want adds to orders is a share of the month's orders, where it was one of the orders of the first month. In a country whose output had halved investment swung twice as hard.
+- With `section.full_cost` on (off by default), the normal employment that bounds a seller's cost moves with the workforce.
+
+### Scarce local goods are shared by contract (RFC 0667, #1904)
+
+- With `section.contract_shares` on (off by default), enterprises of a province share power, building or services that are short by what each used at the opening. Shared by what each wants, a shortage of two of them could fall to nothing and stop the province for good. With `section.full_cost` on, what enterprises go without moves the good's price toward its cost, so that it pays to make it again.
+
+### BEHAVIOUR: spare stock is goods (RFC 0664, #1907)
+
+- With `section.full_cost` on (off by default), the price of a seller that cannot fill all its orders from what it made and its stock above target moves toward its full cost by the share that it cannot fill. Before, it jumped to full cost at the first order too many, even with years of unsold stock: with `section.markdowns` on as well prices settled up to 6% off, and a world at rest never came quite to rest.
+
+### DATA: people weigh the rest of world's population rates (RFC 0663, #1670)
+
+- `pack subset` averages the births, schooling and headship of the countries it merges by the people that each rate acts on, where it took their GDP. The committed CI pack changes at its next cut.
+
+### BEHAVIOUR: families get smaller (RFC 0662, #1920)
+
+- With `section.population` on, women of the same schooling have fewer children each year, by 0.049 births per woman, until their country has 1.77. Before, they had as many as in 2000 for ever, and only more schooling lowered births.
+
+### BEHAVIOUR: a bank loses no more mortgages than it holds (#1919)
+
+- With `section.banks` on, an archetype could be charged for more losses on mortgages, or on loans to enterprises, than it held of them. Its balance went below zero and the run stopped. The others now bear what is over. Runs where every archetype holds enough stay the same.
+
+### BEHAVIOUR: what not working is worth moves with what work pays (RFC 0661, #1904)
+
+- `section.outside_option`, off by default. The floor of the wage, 47% of the base wage, falls and rises with the country's own real wage. With borders twice as costly every country then has at least 79% of its people of 2000 at work after twelve years, where Estonia had 21% and Malta 8%, and the run no longer stops before its 32nd year.
+
+### BEHAVIOUR: governments limit mortgages by themselves (RFC 0660, #219)
+
+- `section.lending_limits`, off by default, over `section.banks` and `section.housing`. A country tightens its limit on what may be lent on a home in about 7.5% of years, by 7.1 points, and loosens it as often once it has one, by 7.9. It tightens more often as credit grows faster than output. Before, only a scenario moved limits. Snapshots without the section are unchanged.
+
+### BEHAVIOUR: the IMF lends to governments that lenders shut out (RFC 0659, #217)
+
+- With `section.fiscal`, `section.monetary` and `section.currencies` on, a government that defaults gets 4% of its GDP over three years and pays it back over the next two. Before, it had to live on its revenue from the first month. Snapshots without such a loan are unchanged.
+
+### BEHAVIOUR: stocks refill more slowly under an output target (RFC 0658, #1904)
+
+- With `section.output_target` on (off by default), enterprises plan to close 12.5% of a gap of stock in a quarter, where they closed 35%. Before, the refills started a stock cycle that grew over decades in 9 of 32 members.
+
+### BEHAVIOUR: banks lose when their government defaults (RFC 0656, #575)
+
+- With `section.fiscal` and `section.banks` on, a government's default takes 41% of its banks' capital in an emerging country and 22% in a rich one, for the bonds of it that they hold. Before, households bore the whole loss and lending did not change. A bank that has lost capital for any reason also renews fewer loans, 1.5% of them a year for each point that it lacks.
+
+### BEHAVIOUR: lives grow longer (RFC 0657, #1783)
+
+- With `section.population` on, life expectancy rises: with medicine in every country, faster where people die younger than income explains, and with income. Before, people lived as long as in 2000 in every run. Population sections of older snapshots are refused.
+
+### BEHAVIOUR: governments close large deficits (RFC 0655, #1910)
+
+- With `section.fiscal` on, a government whose deficit over the last year, interest included, is above 4.75% of GDP cuts its spending by 1.5% of GDP a year until it is not. Before, a government that spent 5% of GDP more than it took for ever ended in runaway inflation. Fiscal sections of older snapshots are refused.
+
+### BEHAVIOUR: governments pay for their debt and can default (RFC 0654, #217)
+
+- With `section.fiscal` and `section.monetary` on, new public debt pays more where a country owes more than in 2000: 0.45 points per 10% of GDP in emerging countries, 0.26 in rich ones that share their bank and 0.03 in rich ones with their own. The first two also pay what lenders ask of everyone (`section.risk_appetite`).
+- Governments can default, by a chance that follows from their spread: about 2% of average emerging countries a year. Lenders lose 37% of the debt and stay away for 5.1 years on average, in which the government spends no more than it takes. Each default is in the event log. Rich countries with their own bank never default.
+- Fiscal sections of older snapshots are refused.
+
+### BEHAVIOUR: households can buy less while money is dear (RFC 0653, #1906)
+
+- `section.dear_money`, off by default and on in the rate-shock gate with banks. The consumption rule never read the interest rate, so households bought less after a rate rise mostly because their enterprises lost money on goods that did not sell. They now buy less by the published elasticity while their central bank's rate is above its neutral one, and a quarter of them hear of it in a quarter.
+
+### BEHAVIOUR: with an output target, services are made to order in frictionless runs too (RFC 0652, #985)
+
+- With `section.output_target` on (off by default, on in the border test of the P5a gate) and wages that clear the labour market, an enterprise of a local good hires for no more than it expects to sell. It used to employ whoever the wage left over, and paid them on an overdraft that nobody could repay, which made money without end. Runs with sticky wages do not change.
+
+### Added: the pack holds how strongly each country's investment follows the growth of an industry (#1329)
+
+- `econ_countries` gains `investment_elasticity`, Wurgler's (2000) estimate for his 65 countries and their mean for the others. `section.investment_rule` scales its reallocation between industries by it (ADR 0695). That part of the rule stays at zero until it is fitted on the full pack (#1328), so no run changes.
+
+### Added: the pack build reads each central bank's own reserves (RFC 0651, #1894)
+
+- `econ_monetary` gains `reserves`, total reserves of the December before the start over that year's output, and `reserves_source`. A run with `section.monetary` and `section.fx` on starts each bank with those, and with the 9.4% of RFC 0647 where the pack has none. Neither committed pack has the columns, so no run changes until they are cut again.
+
+### BEHAVIOUR: with capital on, investment stays in its province (RFC 0650, #1899)
+
+- `section.capital` (off by default) split each country's investment over its enterprises by profit, wherever they are, and took it from the owners alone. Now each province keeps the investment that its households made, and every household gives up the same share of its income for it, as before the section is switched on. A run without a shock no longer loses jobs over it: Malta lost 21% in five years.
+- Snapshots of runs with the section on hold one more number per enterprise. Older ones do not load.
+
+### BEHAVIOUR: with an output target, services are paid for when they are sold (RFC 0649, #985)
+
+- With `section.output_target` on (off by default, on in the border test of the P5a gate), an enterprise of a local good earns what its market sold. It was paid for all it made, and the country's owners paid for what nobody bought. After borders ten times dearer that left households with a debt that took decades to pay off.
+
+### Added: a run without a shock may not swing more than the record (RFC 0648, #1896)
+
+- In each decade the standard deviation of inflation over a year must stay at or below that of 1999 to 2018, in the 11 economies that have it. The pack CI checks one run of 20 years. `swings_report` prints which draws break it, over `YEARS=100` for the draws of a fit.
+
 ### BEHAVIOUR: central banks start with foreign reserves (RFC 0647, #1894)
 
 - With `section.monetary` and `section.fx` both on (off by default, on in the rate-shock gate), every central bank but the one of the largest currency starts with reserves of 9.4% of a year's output. They had none, so a currency tied to the dollar or the euro let go in the first month in which it was sold on balance, China's in month 1.

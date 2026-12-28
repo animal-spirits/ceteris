@@ -1342,13 +1342,14 @@ fn a_settled_class_fit_is_read_at_the_scales_it_returns() {
         .unwrap()
         .trial;
     let at = epsilon::at_epsilon(&w.inp, t.theta_class, t.ln_d, &tr.ln_d0, &tr.scale, e).unwrap();
+    let groups = border::friction_groups(t.theta_class);
     let (fit, _) = border::fit_border_nu_holding(
         &at,
-        &border::friction_groups(t.theta_class),
+        &groups,
         t.nu_target,
         t.icio,
         Limits::default(),
-        None,
+        Some(&epsilon::own_nu(&at, &groups)),
         &mut quiet(),
     )
     .unwrap();

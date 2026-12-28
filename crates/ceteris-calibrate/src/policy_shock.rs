@@ -45,9 +45,15 @@ pub const SECTIONS: [&str; 8] = [
     "section.full_cost",
     "section.consumption",
 ];
-/// What the P5b gate switches on besides [`SECTIONS`]: the banks whose loans it reads (RFC 0504), and the homes that most of
-/// those loans are for (RFC 0631).
-pub const BANKS: [&str; 3] = ["section.banks", "section.housing", "section.payouts"];
+/// What the P5b gate switches on besides [`SECTIONS`]: the banks whose loans it reads (RFC 0504), the homes that most of
+/// those loans are for (RFC 0631), pay-outs that move slowly (RFC 0642) and households that buy less while money is dear
+/// (RFC 0653).
+pub const BANKS: [&str; 4] = [
+    "section.banks",
+    "section.housing",
+    "section.payouts",
+    "section.dear_money",
+];
 
 /// Months scored after the shock month.
 pub const HORIZON: usize = 48;
@@ -214,12 +220,13 @@ pub fn trade_params(inputs: &EconInputs) -> TradeParams {
 }
 
 /// The baseline and branch logs of `gate`: [`SECTIONS`] at tick 0 in both, and [`BANKS`] at the P5b
-/// gate, and in the branch [`P209`] on `country`'s rate at [`SHOCK_MONTH`].
-pub fn logs(country: usize, gate: Gate) -> (Vec<Edit>, Vec<Edit>) {
+/// gate, those of `extra` beside them, and in the branch [`P209`] on `country`'s rate at [`SHOCK_MONTH`].
+pub fn logs(country: usize, gate: Gate, extra: &[&str]) -> (Vec<Edit>, Vec<Edit>) {
     let banks = (gate == Gate::P5b).then_some(BANKS).into_iter().flatten();
     let baseline: Vec<Edit> = SECTIONS
         .into_iter()
         .chain(banks)
+        .chain(extra.iter().copied())
         .map(|s| edit(0, EditKind::Switch, s.into(), 1.0))
         .collect();
     let mut branch = baseline.clone();
@@ -335,7 +342,7 @@ fn neer(o: &Obs, weights: &[f64], country: usize) -> f64 {
 /// The shock of ADR 0619 on `country` over `seeds`, one member at a time under common random
 /// numbers, read as [`Responses`] at months `h = 0..=HORIZON` after it. Effective-rate weights
 /// are each member's baseline trade with its partners over the year before the shock. `gate` is the
-/// gate the run is for ([`logs`]); credit is read where it has banks.
+/// gate the run is for, with the sections of `extra` on beside its own ([`logs`]); credit is read where it has banks.
 ///
 /// # Errors
 ///
@@ -346,10 +353,10 @@ pub fn measure(
     base: &(EconParams, TradeParams),
     priors: &[ParamPrior],
     country: usize,
-    gate: Gate,
+    (gate, extra): (Gate, &[&str]),
     seeds: &[u64],
 ) -> Result<Responses, String> {
-    let (baseline, branch) = logs(country, gate);
+    let (baseline, branch) = logs(country, gate, extra);
     let first = SHOCK_MONTH + 1;
     let ticks = first + HORIZON as u32;
     let mut r = Responses::default();
@@ -503,11 +510,11 @@ mod tests {
         let inputs = fixture();
         let base = (EconParams::default(), TradeParams::default());
         let mut w = EconWorld::new(Arc::clone(&inputs), base.0.clone(), base.1.clone());
-        for e in &logs(0, Gate::P5a).0 {
+        for e in &logs(0, Gate::P5a, &[]).0 {
             ceteris_econ::edit::apply_edit(&mut w, e).unwrap();
         }
         let c = largest_floating(&w).expect("every bank floats");
-        let r = measure(&inputs, &base, &[], c, Gate::P5a, &[0, 1]).unwrap();
+        let r = measure(&inputs, &base, &[], c, (Gate::P5a, &[]), &[0, 1]).unwrap();
         assert_eq!(r.output.len(), 2);
         assert!(
             r.output
@@ -530,7 +537,7 @@ mod tests {
         let banks = ceteris_econ::fixture::united_states_banks();
         inputs.banks = Some(Arc::new(vec![Some(banks); inputs.n_countries()]));
         let base = (EconParams::default(), TradeParams::default());
-        let r = measure(&Arc::new(inputs), &base, &[], 0, Gate::P5b, &[0, 1]).unwrap();
+        let r = measure(&Arc::new(inputs), &base, &[], 0, (Gate::P5b, &[]), &[0, 1]).unwrap();
         let credit = r.credit.as_ref().expect("the gate switches banks on");
         assert_eq!(credit.len(), 2);
         assert!(credit.iter().all(|m| m.len() == HORIZON + 1));
@@ -549,7 +556,7 @@ mod tests {
     fn the_shock_moves_investment_orders_and_output_within_a_year() {
         let inputs = fixture();
         let base = (EconParams::default(), TradeParams::default());
-        let (baseline, branch) = logs(0, Gate::P5a);
+        let (baseline, branch) = logs(0, Gate::P5a, &[]);
         let read = |w: &EconWorld| {
             let orders = w.capital.as_ref().map(|c| c.order.iter().sum::<f64>());
             (orders, observe(w, 0).va)

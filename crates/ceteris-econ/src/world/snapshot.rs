@@ -540,6 +540,12 @@ impl Encode for EconWorld {
         if let Some(p) = &self.payouts {
             p.encode(e);
         }
+        if let Some(d) = &self.dear_money {
+            d.encode(e);
+        }
+        if let Some(l) = &self.lending_limits {
+            l.encode(e);
+        }
         if let Some(f) = &self.forecasts {
             f.encode(e);
         }
@@ -554,6 +560,15 @@ impl Encode for EconWorld {
         }
         if self.full_cost {
             e.u32(FULL_COST_TAG);
+        }
+        if self.outside_option {
+            e.u32(OUTSIDE_OPTION_TAG);
+        }
+        if self.contract_shares {
+            e.u32(CONTRACT_SHARES_TAG);
+        }
+        if let Some(x) = &self.epidemics {
+            x.encode(e);
         }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
@@ -581,6 +596,12 @@ pub(super) const MARKDOWNS_TAG: u32 = 0x3A6E_6F0C;
 pub(super) const REFILL_TAG: u32 = 0x3A6E_6F0D;
 /// Marks a world whose sellers ask their full cost when short of goods (RFC 0626).
 pub(super) const FULL_COST_TAG: u32 = 0x3A6E_6F2B;
+
+/// Marks a run whose wage floor moves with what work pays (RFC 0661).
+pub(super) const OUTSIDE_OPTION_TAG: u32 = 0x3A6E_6F4D;
+
+/// Marks a run that shares scarce local goods by contract (RFC 0667).
+pub(super) const CONTRACT_SHARES_TAG: u32 = 0x3A6E_6F4E;
 
 pub(super) fn expect_len(what: &str, got: usize, want: usize) -> Result<(), DecodeError> {
     if got == want {

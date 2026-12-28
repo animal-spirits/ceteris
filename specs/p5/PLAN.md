@@ -9,7 +9,7 @@
 
 **Gate P5b (spec/21 item 6):**
 
-3. Responses to a payment and to a rate rise as in the sequence-space HANK reference (ADR 0025), in two halves. After a one-off payment to all households, at clearing prices and with foresight, the extra income added up over 1, 2, 3 and 5 years is within a tenth of what the model's own households give by their rule alone, and that rule spends 46 to 82% of a lasting rise of income in the year it starts, two standard errors around the survey's 64% (ADRs 1135 and 1136). After a rise of the policy rate, output and household purchases are lower on average over months 6 to 24, prices are lower over months 24 to 48, and purchases are lowest within a year of the reference's lowest month (ADR 1134).
+3. Responses to a payment and to a rate rise as in the sequence-space HANK reference (ADR 0025), in two halves. After a one-off payment to all households, at clearing prices and with foresight, the extra income added up over 1, 2, 3 and 5 years is within a tenth of what the model's own households give by their rule alone, and that rule spends 46 to 82% of a lasting rise of income in the year it starts, two standard errors around the survey's 64% (ADRs 1135 and 1136). After a rise of the policy rate, output and household purchases are lower on average over months 6 to 24, prices are lower over months 24 to 48, and purchases are lowest within a year of the reference's lowest month (ADR 1134), with households that buy less while money is dear (RFC 0653, ADR 1164).
 4. Sovereign spreads respond to debt and stress.
 5. The shock of item 2 moves real private credit below baseline over months 12 to 36, by the 90% CRN interval of the window mean over 32 members; a run with no private loans does not meet it (ADRs 0621, 0774).
 
@@ -106,8 +106,8 @@ P3's and P4's constraints carry over (determinism at 1, 3 and all threads with `
 
 ## Branch G: `p5/sovereign-and-flows` (spec/09 sections 9.4, 9.5, 9.12; ADR 0043)
 
-- [ ] **G1** Sovereign debt, default hazard, spreads from debt and stress, IMF lending into arrears under conditionality. Test: `spreads_respond_to_debt_and_stress` (gate item 4).
-- [ ] **G2** Creditor classes, restructuring by bargaining on capacity to pay with holdouts reduced by collective action clauses, market exclusion with a reputation period (P175, P176). Tests: `haircut_distribution_and_default_durations_within_tolerance_of_cruces_trebesch`; `larger_haircuts_give_deeper_post_default_losses`.
+- [~] (the premium on new debt and the default hazard are in the tick, RFC 0654, #217; the IMF lends after a default, RFC 0659) **G1** Sovereign debt, default hazard, spreads from debt and stress, IMF lending into arrears under conditionality. Test: `spreads_respond_to_debt_and_stress` (gate item 4).
+- [~] (one haircut and one mean time away from the market, set from data, RFC 0654; creditor classes and bargaining wait for their claims in the pack) **G2** Creditor classes, restructuring by bargaining on capacity to pay with holdouts reduced by collective action clauses, market exclusion with a reputation period (P175, P176). Tests: `haircut_distribution_and_default_durations_within_tolerance_of_cruces_trebesch`; `larger_haircuts_give_deeper_post_default_losses`.
 - [ ] **G3** Capital flows, reserves, the global financial cycle, the dollar and capital controls (9.5, 9.12). Test: `flows_off_equals_status_quo`; `current_account_and_financial_account_close_each_tick`. Risk appetite is built (RFC 0620); the rest waits.
 
 ## Branch H: `p5/hank-reference` (ADR 0025, #218)
@@ -116,7 +116,7 @@ P3's and P4's constraints carry over (determinism at 1, 3 and all threads with `
 
 ## Branch I: `p5/hazards` (ADR 0242, #219; P5b share)
 
-- [ ] Regime and prudential hazards register with the thinning primitive of P3 (`hazard.rs`); epidemic and technology-jump hazards belong to P8. Tests: `zero_rate_hazards_leave_hashes_unchanged`; `branches_share_events_of_untouched_hazards`.
+- [x] (regimes in system 230, runs on banks RFC 0608, sovereign default RFC 0654, limits on mortgages RFC 0660, `section.lending_limits`; each draws one uniform per country and month on its own stream; the model has no lever yet for the other prudential settings of ADR 0242) Regime and prudential hazards register with the thinning primitive of P3 (`hazard.rs`); epidemic and technology-jump hazards belong to P8. Tests: `zero_rate_hazards_leave_hashes_unchanged`; `branches_share_events_of_untouched_hazards`.
 
 ## Branch J: `p5/services-trade` (ADR 0168, #158)
 

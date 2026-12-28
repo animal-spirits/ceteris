@@ -1,4 +1,4 @@
-//! The tests of RFC 0647: central banks start with foreign reserves, so a peg holds from the first month.
+//! The tests of RFCs 0647 and 0651: central banks start with foreign reserves, so a peg holds from the first month.
 
 use super::*;
 use crate::fx::RESERVES_START;
@@ -11,6 +11,11 @@ const SECTIONS: [&str; 3] = ["section.monetary", "section.currencies", "section.
 
 /// Four countries with a currency each, the last pegged to the first's, and `sections` on.
 fn pegged(sections: [&str; 3]) -> EconWorld {
+    pegged_with(sections, None)
+}
+
+/// [`pegged`] with the pegged bank's own reserves of the pack, over a year's output.
+fn pegged_with(sections: [&str; 3], own: Option<f64>) -> EconWorld {
     let mut inputs = small_world();
     inputs.currencies = Some(crate::inputs::CurrencyMap {
         codes: (0..4).map(|c| format!("C{c}")).collect(),
@@ -21,6 +26,7 @@ fn pegged(sections: [&str; 3]) -> EconWorld {
     let peg = BankStart {
         anchor: Some(0),
         irr_class: 1,
+        reserves: own,
         ..float
     };
     inputs.monetary = Some(vec![float, float, float, peg]);
@@ -64,6 +70,19 @@ fn central_banks_start_with_reserves() {
         switch(&mut again, s, 1.0).unwrap();
     }
     assert_eq!(reserves(&again), reserves(&w));
+}
+
+/// RFC 0651: a bank whose own reserves are in the pack starts with those, none included, and the others with P280.
+#[test]
+fn a_central_bank_starts_with_its_own_reserves() {
+    let others = reserves(&pegged(SECTIONS));
+    for own in [0.25, 0.0] {
+        let w = pegged_with(SECTIONS, Some(own));
+        let held = reserves(&w);
+        assert_eq!(held[..3], others[..3]);
+        let want = own * crate::fx::nominal_output(&w)[3];
+        assert!((to_numeraire_wide(held[3]) - want).abs() <= to_numeraire_wide(1));
+    }
 }
 
 /// A peg whose currency is sold on balance holds on its reserves and falls without them, and the matrices close.

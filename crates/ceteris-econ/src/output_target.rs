@@ -1,14 +1,16 @@
 //! What enterprises expect to sell (DESIGN 7.3, steps 1 and 2; RFC 0621). By default an enterprise hires for the output that pays
 //! best at the posted price. With `section.output_target` on it hires for no more than the orders it expects and what brings its
 //! market's stock back to its target, so unsold goods cut output and jobs and not prices alone.
+//! Where the wage clears the labour market the limit holds for local goods, which no stock can keep (RFC 0652).
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 /// Opens the section of a snapshot, which follows risk appetite's.
 pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F27;
 
-/// P261, the part of the gap between a market's stock and its target that enterprises plan to close in a quarter.
-pub const STOCK_SPEED: f64 = 0.35;
+/// P261, the part of the gap between a market's stock and its target that enterprises plan to close in a quarter: the middle of
+/// the 5% to 20% that Ramey and West (1999) survey (RFC 0658).
+pub const STOCK_SPEED: f64 = 0.125;
 
 /// The part of a gap that a month closes where a quarter closes `quarterly` of it.
 fn monthly(quarterly: f64) -> f64 {
@@ -96,7 +98,7 @@ mod tests {
         for _ in 0..3 {
             stock += f.output(0, 2.0, stock) - 100.0;
         }
-        assert!((stock - 232.5).abs() < 1e-9, "{stock}");
+        assert!((stock - 243.75).abs() < 1e-9, "{stock}");
         assert_eq!(f.output(0, 2.0, 1e4), 0.0);
         // a good without a stock is made to order
         assert_eq!(f.output(0, 0.0, 50.0), 100.0);

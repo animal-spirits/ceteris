@@ -14,10 +14,9 @@ pub fn housing(w: &mut EconWorld) {
     let n = inp.n_provinces();
     let own: Vec<u32> = (0..n as u32).collect();
     let income = output_and_potential_by(w, &own, n).0;
-    let mut persons = vec![0.0; n];
-    for (k, &i) in inp.pops.province.iter().enumerate() {
-        persons[i as usize] += w.people.population[k];
-    }
+    let persons: Vec<f64> = (0..n)
+        .map(|i| (w.layout.pops(i)).fold(0.0, |sum, k| sum + w.people.population[k]))
+        .collect();
     let rate: Vec<f64> = (0..n).map(|i| rate[inp.country_of(i)]).collect();
     let limit: Vec<f64> = match &w.banks {
         Some(b) => (0..n)
@@ -39,4 +38,36 @@ pub fn housing(w: &mut EconWorld) {
         dearer[w.inputs.country_of(i)] = rate[i] - housing.rate[i];
     }
     banking::lend_for_homes(w, &value, &homes, &dearer);
+}
+
+/// Moves each government's limit on mortgages (RFC 0660), before the month's prices read it, on the loans and mortgages that its
+/// banks hold and the month's GDP. A no-op with the section off.
+pub(super) fn limit_lending(w: &mut EconWorld, ctx: &Ctx) {
+    if w.lending_limits.is_none() {
+        return;
+    }
+    let (output, level) = (output_and_potential(w).0, price_levels(w));
+    let (Some(limits), Some(banks)) = (&mut w.lending_limits, &mut w.banks) else {
+        return;
+    };
+    for (c, book) in banks.books.iter_mut().enumerate() {
+        let u = ctx
+            .stream(crate::lending_limits::KIND, EntityId(c as u32))
+            .uniform();
+        let Some(book) = book else { continue };
+        let credit = to_numeraire_wide(book.loans.iter().chain(&book.mortgages).sum());
+        let gdp = 12.0 * output[c] * level[c];
+        limits.record(c, if gdp > 0.0 { credit / gdp } else { 0.0 });
+        let next = limits.step(c, book.home_limit, u, crate::banks::MOST_HOME_LIMIT);
+        if next != book.home_limit {
+            w.events.push(Event {
+                tick: ctx.tick,
+                system: ctx.system,
+                kind: crate::events::LENDING_LIMIT,
+                subject: EntityId(c as u32),
+                value: next - book.home_limit,
+            });
+            book.home_limit = next;
+        }
+    }
 }

@@ -3,14 +3,29 @@
 use super::*;
 
 impl<T: Real> EconWorld<T> {
-    /// The pay of enterprise `e` at the current wages.
+    /// The part of the hours of work that an epidemic leaves in province `i` this month (ADR 1204); 1 without one.
+    pub fn hours(&self, i: usize) -> f64 {
+        let c = self.inputs.country_of(i);
+        self.scratch.hours.get(c).copied().unwrap_or(1.0)
+    }
+
+    /// The pay of enterprise `e` at the current wages, for the hours worked.
     pub fn wage_bill(&self, e: usize) -> f64 {
-        let wage = self.wage[self.inputs.enterprises.province[e] as usize].value();
+        let i = self.inputs.enterprises.province[e] as usize;
+        let wage = self.wage[i].value() * self.hours(i);
         match &self.segments {
             None => wage * self.employment[e].value(),
             Some(s) => (0..s.n_skills())
                 .map(|k| s.pay(&self.inputs, e, k, wage))
                 .sum(),
+        }
+    }
+
+    /// Labour supply of province `i` in the units of `employment`.
+    pub fn labour_supply(&self, i: usize) -> f64 {
+        match &self.segments {
+            None => self.people.supply[i],
+            Some(s) => s.labour_supply(i),
         }
     }
 }
@@ -131,10 +146,15 @@ impl EconWorld {
             housing: None,
             risk: None,
             payouts: None,
+            dear_money: None,
+            lending_limits: None,
             forecasts: None,
             export_prices: None,
-            gradual_refill: false,
-            full_cost: false,
+            gradual_refill: true,
+            full_cost: trade.anchor.is_none(),
+            outside_option: false,
+            epidemics: None,
+            contract_shares: true,
             disease: None,
             demand_base: None,
             events: EventLog::default(),
@@ -262,14 +282,6 @@ impl EconWorld {
         self
     }
 
-    /// Labour supply of province `i` in the units of `employment`.
-    pub fn labour_supply(&self, i: usize) -> f64 {
-        match &self.segments {
-            None => self.people.supply[i],
-            Some(s) => s.labour_supply(i),
-        }
-    }
-
     /// Switches monetary policy (system 230) on, one bank per country.
     pub fn with_monetary(mut self, policy: crate::monetary::Policy) -> EconWorld {
         assert_eq!(policy.banks.len(), self.inputs.n_countries());
@@ -278,10 +290,11 @@ impl EconWorld {
     }
 
     /// Whether a section that writes the event log is on (RFC 0509): today the monetary
-    /// section with its regime hazards, the banks, for the runs on them (RFC 0608), and risk appetite (RFC 0620). The snapshot carries the log while this holds.
+    /// section with its regime hazards, the banks, for the runs on them (RFC 0608), risk appetite (RFC 0620) and epidemics (RFC 0669). The snapshot carries the log while this holds.
     pub fn logging(&self) -> bool {
         self.banks.is_some()
             || self.risk.is_some()
+            || self.epidemics.is_some()
             || self.monetary.as_ref().is_some_and(|m| m.hazards.is_some())
     }
 
@@ -326,44 +339,39 @@ impl EconWorld {
     /// The orders of capital switched on now, in money at this tick's prices, and their goods
     /// per unit (#534). Each country invests what its pops would spend at the fixed investment
     /// shares this tick, `I_c = sum_g inv_cg M_c` with `M_c` its pops' money and the wages they
-    /// are paid at E2 at the current wage and employment; each of its
-    /// enterprises orders the part of `I_c` its gross operating surplus `(1 - s_L) VA0` is of
-    /// the country's, at the mix `inv_cg / sum inv_c` over the buyer price at its province
+    /// are paid at E2 at the current wage and employment. Each province
+    /// keeps what its own pops invest (RFC 0650), split over its enterprises by gross operating surplus
+    /// `(1 - s_L) VA0`, and what is invested in a province without surplus is split over the country's so; at the mix `inv_cg / sum inv_c` over the buyer price at its province
     /// (shares of goods without a finite price spread over the rest), so one unit of capital
     /// costs one unit of money at switch-on.
     pub fn capital_orders(&mut self) -> (Vec<f64>, Vec<Vec<f64>>) {
         self.refresh_price_index();
         let (inp, lay) = (&*self.inputs, &*self.layout);
-        let (nc, ng) = (inp.n_countries(), inp.n_goods());
-        // pops spend at E3 their balance and this tick's wages, paid at E2 at the current wage
-        // and employment
-        let mut money = vec![0.0; nc];
-        for (k, &a) in lay.accounts.pop.iter().enumerate() {
-            money[inp.country_of(inp.pops.province[k] as usize)] +=
-                to_numeraire(self.ledger.money(a));
-        }
-        for e in 0..inp.n_enterprises() {
-            let i = inp.enterprises.province[e] as usize;
-            money[inp.country_of(i)] += self.wage_bill(e);
-        }
-        let surplus = |e: usize| (1.0 - inp.ent_s_l(e)) * inp.enterprises.va0[e];
-        let mut pool = vec![0.0; nc];
-        for e in 0..inp.n_enterprises() {
-            pool[inp.country_of(inp.enterprises.province[e] as usize)] += surplus(e);
+        let ng = inp.n_goods();
+        let (invested, surplus) = self.invested_and_surplus();
+        let country = |i: usize| inp.country_of(i);
+        // per country: what provinces without surplus invest, and the surplus of all
+        let mut rest = vec![[0.0; 2]; inp.n_countries()];
+        for (i, (&x, &y)) in invested.iter().zip(&surplus).enumerate() {
+            let [stray, all] = &mut rest[country(i)];
+            *all += y;
+            if y <= 0.0 {
+                *stray += x;
+            }
         }
         (0..inp.n_enterprises())
             .map(|e| {
                 let i = inp.enterprises.province[e] as usize;
-                let c = inp.country_of(i);
+                let c = country(i);
                 let inv = &lay.pigl[c].inv;
                 let price = &self.price_index[i * ng..(i + 1) * ng];
                 let reach = |g: usize| inv[g] > 0.0 && price[g].is_finite() && price[g] > 0.0;
                 let reached: f64 = (0..inv.len()).filter(|&g| reach(g)).map(|g| inv[g]).sum();
-                if reached <= 0.0 || pool[c] <= 0.0 {
+                if reached <= 0.0 || surplus[i] <= 0.0 {
                     return (0.0, vec![0.0; ng]);
                 }
-                let total: f64 = inv.iter().sum();
-                let order = total * money[c] * surplus(e) / pool[c];
+                let [stray, all] = rest[c];
+                let order = (invested[i] / surplus[i] + stray / all) * self.base_surplus(e);
                 let mix = (0..ng)
                     .map(|g| {
                         if reach(g) {
@@ -378,11 +386,49 @@ impl EconWorld {
             .unzip()
     }
 
+    /// Enterprise `e`'s gross operating surplus of the base, `(1 - s_L) VA0`.
+    fn base_surplus(&self, e: usize) -> f64 {
+        (1.0 - self.inputs.ent_s_l(e)) * self.inputs.enterprises.va0[e]
+    }
+
+    /// Per enterprise, its base surplus over what `order` costs it at switch-on ([`crate::investment::Capital::own`]).
+    fn own_cover(&self, order: &[f64]) -> Vec<f64> {
+        (order.iter().enumerate())
+            .map(|(e, &o)| {
+                if o > 0.0 {
+                    self.base_surplus(e) / o
+                } else {
+                    f64::INFINITY
+                }
+            })
+            .collect()
+    }
+
+    /// Per province: what its pops would spend on investment this tick, of their money and the wages they are
+    /// paid at E2, and the base surplus of its enterprises.
+    pub(crate) fn invested_and_surplus(&self) -> (Vec<f64>, Vec<f64>) {
+        let (inp, lay) = (&*self.inputs, &*self.layout);
+        let mut money = vec![0.0; inp.n_provinces()];
+        let mut surplus = money.clone();
+        for (k, &a) in lay.accounts.pop.iter().enumerate() {
+            money[inp.pops.province[k] as usize] += to_numeraire(self.ledger.money(a));
+        }
+        for (e, &i) in inp.enterprises.province.iter().enumerate() {
+            money[i as usize] += self.wage_bill(e);
+            surplus[i as usize] += self.base_surplus(e);
+        }
+        for (i, m) in money.iter_mut().enumerate() {
+            *m *= lay.pigl[inp.country_of(i)].inv.iter().sum::<f64>();
+        }
+        (money, surplus)
+    }
+
     /// Switches capital on now (#534) with one asset class: [`EconWorld::capital_orders`] from
     /// the steady state of ADR 0204 they sustain and the goods in stock for it, with `stages` Erlang stages of mean total time
     /// `mean_time` months, depreciation `delta` a month and a permit lag of `permit_lag` months.
     pub fn open_capital(&mut self, stages: usize, mean_time: f64, delta: f64, permit_lag: usize) {
         let (order, mix) = self.capital_orders();
+        let own = self.own_cover(&order);
         self.capital = Some(crate::investment::Capital::steady_state(
             order,
             mix,
@@ -393,6 +439,7 @@ impl EconWorld {
                 permit_lag,
             }],
         ));
+        self.capital.as_mut().expect("switched on above").own = own;
         self.stock_investment_goods();
     }
 
@@ -423,6 +470,7 @@ impl EconWorld {
     /// Panics unless every good is in exactly one class.
     pub fn open_capital_classes(&mut self, classes: &[(Vec<usize>, crate::investment::Schedule)]) {
         let (order, mix) = self.capital_orders();
+        let own = self.own_cover(&order);
         let (inp, ng) = (&*self.inputs, self.inputs.n_goods());
         let mut class_of = vec![usize::MAX; ng];
         for (a, (goods, _)) in classes.iter().enumerate() {
@@ -462,6 +510,7 @@ impl EconWorld {
         self.capital = Some(crate::investment::Capital::steady_state(
             orders, mixes, &schedules,
         ));
+        self.capital.as_mut().expect("switched on above").own = own;
         self.stock_investment_goods();
     }
 
@@ -474,12 +523,18 @@ impl EconWorld {
             .collect();
         let c = self.capital.as_mut().expect("capital on");
         let delta: Vec<f64> = c.pipelines[..c.classes].iter().map(|p| p.delta()).collect();
-        c.rule = Some(crate::investment_rule::OrderRule::new(
+        let mut rule = crate::investment_rule::OrderRule::new(
             c.order.clone(),
             country,
             inp.n_countries(),
             &delta,
-        ));
+        );
+        let elasticity = &inp.countries.investment_elasticity;
+        if !elasticity.is_empty() {
+            rule.beta =
+                crate::investment_rule::dispersions(crate::investment_rule::P11, elasticity);
+        }
+        c.rule = Some(rule);
     }
 
     /// Switches the government accounts (system 232) on, one per country; its rates are the
@@ -1596,9 +1651,12 @@ impl EconWorld<f64> {
             ("housing", self.housing.is_some()),
             ("risk appetite", self.risk.is_some()),
             ("slow payouts", self.payouts.is_some()),
+            ("dear money", self.dear_money.is_some()),
+            ("lending limits", self.lending_limits.is_some()),
             ("output target", self.forecasts.is_some()),
             ("export prices", self.export_prices.is_some()),
             ("disease", self.disease.is_some()),
+            ("epidemics", self.epidemics.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
         ]
@@ -1661,10 +1719,15 @@ impl EconWorld<f64> {
             housing: None,
             risk: None,
             payouts: None,
+            dear_money: None,
+            lending_limits: None,
             forecasts: None,
             export_prices: None,
-            gradual_refill: false,
-            full_cost: false,
+            gradual_refill: self.gradual_refill,
+            full_cost: self.full_cost,
+            outside_option: false,
+            epidemics: None,
+            contract_shares: self.contract_shares,
             disease: None,
             demand_base: self.demand_base.clone(),
             events: self.events.clone(),

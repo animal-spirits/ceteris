@@ -15,6 +15,8 @@ pub const EXCHANGE_RATE: &str =
     "Exchange rate, new LCU per USD extended backward, period average.xlsx";
 /// Consumer price index, not seasonally adjusted.
 pub const CPI: &str = "CPI Price, nominal, not seas. adj..xlsx";
+/// Reserves of the monetary authorities, US dollars, millions.
+pub const RESERVES: &str = "Total Reserves.xlsx";
 const SHEET: &str = "monthly";
 // Each workbook is a few megabytes unpacked.
 const MEMBER_MAX: usize = 64 * 1024 * 1024;

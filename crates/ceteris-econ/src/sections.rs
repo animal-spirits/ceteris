@@ -53,6 +53,12 @@
 //! `section.payouts` has enterprises change what they pay out slowly and repay their banks with the rest ([`crate::payout`],
 //! RFC 0642), over `section.banks`.
 //!
+//! `section.dear_money` has households buy less while their bank's rate is above its neutral one ([`crate::dear_money`], RFC
+//! 0653), over `section.consumption` and `section.monetary`.
+//!
+//! `section.lending_limits` has governments limit mortgages by themselves ([`crate::lending_limits`], RFC 0660), over
+//! `section.banks` and `section.housing`.
+//!
 //! `section.risk_appetite` switches on the premium that lenders everywhere ask ([`crate::risk`], RFC 0620) over
 //! `section.investment_rule`.
 //!
@@ -64,12 +70,18 @@
 //!
 //! `section.full_cost` has sellers with more orders than goods ask at least their full cost ([`crate::full_cost`], RFC 0626).
 //!
+//! `section.contract_shares` shares a scarce local good by what each enterprise used at the opening ([`crate::contract_shares`], RFC 0667).
+//! `section.epidemics` has new diseases break out by chance and spread over the world ([`crate::epidemic`], RFC 0669).
+//!
+//! `section.outside_option` moves the floor of the wage with what work pays in the country ([`crate::outside_option`], RFC 0661).
+//!
 //! `section.consumption` switches on the buffer-stock consumption rule of 8.6 at the literature
 //! start of P37 (RFC 0480, [`crate::consumption::LITERATURE`]); off, each pop spends its whole
 //! balance. Parameter edits `econ.consume.<a1|lambda|g|wstar>` set P37 under it.
 
 use crate::currency::largest_in;
 use crate::edit::EditError;
+use crate::health::Health;
 use crate::inputs::EconInputs;
 use crate::investment::Schedule;
 use crate::monetary::{CentralBank, Policy, Regime, Rule};
@@ -152,15 +164,30 @@ pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static
         mu: country.iter().map(|&c| t.mu[c]).collect(),
         mu_rate: vec![[0.0; N_EDU]; np],
     };
+    let table = Brass {
+        std_l: t.std_l.clone(),
+        country: t.mortality.clone(),
+        factor: life.factor.clone(),
+    };
+    let mut people = vec![0.0; inputs.n_countries()];
+    for (&c, n) in inputs
+        .provinces
+        .country
+        .iter()
+        .zip(&inputs.provinces.population)
+    {
+        people[c as usize] += n;
+    }
+    let income: Vec<f64> = (inputs.base_gdp().iter().zip(&people))
+        .map(|(y, n)| 12.0 * y / n)
+        .collect();
+    let level = &inputs.countries.price_level;
+    let health = Health::open(&table, &cohorts, &country, &income, level);
     let demography = Demography {
         ageing: Some(Ageing {
             exit: life.exit.clone(),
         }),
-        mortality: Some(Brass {
-            std_l: t.std_l.clone(),
-            country: t.mortality.clone(),
-            factor: life.factor.clone(),
-        }),
+        mortality: Some(table),
         fertility: Some(fertility),
         education: Some(Progression {
             rate: t.progression.clone(),
@@ -168,9 +195,14 @@ pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static
             eps_income: PROGRESSION_ELASTICITY,
             drivers: Drivers::default(),
         }),
+        health: Some(health),
     };
     Ok((demography, cohorts))
 }
+
+/// The sections that a world opens with (RFC 0666). The value 0 at the start of a run switches one off. With the money anchor
+/// (`trade.anchor`), a price rule of its own, `full_cost` stays off.
+pub const ON_BY_DEFAULT: [&str; 3] = ["local_refill", "full_cost", "contract_shares"];
 
 pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditError> {
     let unknown = || EditError::UnknownTarget(target.to_string());
@@ -401,6 +433,45 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             }
             Ok(())
         }
+        "dear_money" => {
+            for (needs, has) in [
+                ("section.consumption", w.consumption.is_some()),
+                ("section.monetary", w.monetary.is_some()),
+            ] {
+                if on && !has {
+                    return Err(EditError::NeedsSection {
+                        target: target.to_string(),
+                        needs: needs.into(),
+                    });
+                }
+            }
+            if on && w.dear_money.is_none() {
+                let n = w.inputs().n_countries();
+                w.dear_money = Some(crate::dear_money::DearMoney::new(n));
+            }
+            Ok(())
+        }
+        "lending_limits" => {
+            for (needs, has) in [
+                ("section.banks", w.banks.is_some()),
+                ("section.housing", w.housing.is_some()),
+            ] {
+                if on && !has {
+                    return Err(EditError::NeedsSection {
+                        target: target.to_string(),
+                        needs: needs.into(),
+                    });
+                }
+            }
+            if on && w.lending_limits.is_none() {
+                let books = w.banks.iter().flat_map(|b| &b.books);
+                let held = books
+                    .map(|b| b.as_ref().is_some_and(|b| b.home_limit > 0.0))
+                    .collect();
+                w.lending_limits = Some(crate::lending_limits::LendingLimits::new(held));
+            }
+            Ok(())
+        }
         "risk_appetite" => {
             if !on || w.risk.is_some() {
                 return Ok(());
@@ -415,15 +486,35 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             Ok(())
         }
         "markdowns" => {
-            w.markets.markdowns |= on;
+            w.markets.markdowns = on;
             Ok(())
         }
         "local_refill" => {
-            w.gradual_refill |= on;
+            w.gradual_refill = on;
             Ok(())
         }
         "full_cost" => {
-            w.full_cost |= on;
+            w.full_cost = on;
+            Ok(())
+        }
+        "outside_option" => {
+            w.outside_option |= on;
+            Ok(())
+        }
+        "epidemics" => {
+            if on && w.pop.is_none() {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.population".into(),
+                });
+            }
+            if on && w.epidemics.is_none() {
+                w.epidemics = Some(crate::epidemic::Epidemics::default());
+            }
+            Ok(())
+        }
+        "contract_shares" => {
+            w.contract_shares = on;
             Ok(())
         }
         "consumption" => {

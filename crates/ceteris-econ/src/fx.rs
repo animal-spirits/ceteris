@@ -38,7 +38,7 @@ pub const RULE_MONTHS: f64 = 4.8;
 pub const PARITY_HALF_LIFE: f64 = 36.0;
 
 /// P280, a central bank's foreign reserves at the start over a year's output of its currency's countries: total reserves less gold
-/// of 34 middle-income countries, 1975 to 2003 (Jeanne and Ranciere 2006; RFC 0647).
+/// of 34 middle-income countries, 1975 to 2003 (Jeanne and Ranciere 2006; RFC 0647). A currency whose own are in the pack starts with those (RFC 0651).
 pub const RESERVES_START: f64 = 0.094;
 
 /// What the stance of country `c`'s bank is expected to earn, a log: its surprise for P264 months and the rest for P265 (RFC 0624).
@@ -77,18 +77,22 @@ pub fn nominal_output(w: &EconWorld) -> Vec<f64> {
     y
 }
 
-/// Gives each central bank but the numeraire's its reserves of P280 (RFC 0647), issued by the numeraire's mint before the first
+/// Gives each central bank but the numeraire's its own reserves of the pack (RFC 0651), P280 without them (RFC 0647), issued by the numeraire's mint before the first
 /// tick (RFC 0454). A bank that has some already gets none.
 pub(crate) fn fund_reserves(w: &mut EconWorld) {
     let y = nominal_output(w);
     let cur = w.currencies.as_ref().expect("reserves need currencies");
     let mint = cur.mint[cur.numeraire as usize];
+    let starts = w.inputs().monetary.as_deref().unwrap_or_default();
+    let share: Vec<f64> = (0..y.len())
+        .map(|c| (starts.get(c).and_then(|s| s.reserves)).unwrap_or(RESERVES_START))
+        .collect();
     for (c, y) in y.iter().enumerate() {
         let account = cur.reserve[c];
         if c as u32 == cur.numeraire || cur.retired[c] || w.ledger.money_wide(account) != 0 {
             continue;
         }
-        let amount = (RESERVES_START * y * cur.e[c] / to_numeraire_wide(1)).round() as i128;
+        let amount = (share[c] * y * cur.e[c] / to_numeraire_wide(1)).round() as i128;
         move_wide(&mut w.ledger, RESERVES, mint, account, amount);
     }
 }
@@ -165,7 +169,7 @@ fn value_at(amount: i128, rate: f64) -> Option<i128> {
 /// c from the financier to the mint, and `value` from the bank's reserve account to the
 /// numeraire's financier, both under [`RESERVES`]. A negative amount is the bank selling c for
 /// reserves. `value` is [`value_at`] of `amount`, so both legs are absorbable.
-fn trade(cur: &Currencies, ledger: &mut Ledger, c: usize, amount: i128, value: i128) {
+pub(crate) fn trade(cur: &Currencies, ledger: &mut Ledger, c: usize, amount: i128, value: i128) {
     move_wide(ledger, RESERVES, cur.financier[c], cur.mint[c], amount);
     let numeraire = cur.financier[cur.numeraire as usize];
     move_wide(ledger, RESERVES, cur.reserve[c], numeraire, value);
@@ -174,7 +178,7 @@ fn trade(cur: &Currencies, ledger: &mut Ledger, c: usize, amount: i128, value: i
 /// The most of c that `reserves` buy at `parity`, with its value: the integer value is at most
 /// the balance (the f64 quotient can round past it near 2^53), and none where no amount is
 /// absorbable.
-fn sellable(reserves: i128, parity: f64) -> Option<(i128, i128)> {
+pub(crate) fn sellable(reserves: i128, parity: f64) -> Option<(i128, i128)> {
     let avail = reserves.max(0);
     let quotient = (avail as f64 / parity).floor();
     if !(quotient.is_finite() && quotient >= 0.0) {

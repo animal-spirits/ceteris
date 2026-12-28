@@ -25,8 +25,8 @@ fn two() -> Government {
     let total: f64 = g.spending_share[0].iter().sum();
     g.spending_share = vec![g.spending_share[0].map(|s| s / total); 2];
     g.rule = vec![
-        BudgetRule::new(0.25, HIGH_INCOME),
-        BudgetRule::new(0.25, 0.99 * HIGH_INCOME),
+        BudgetRule::new(0.25, HIGH_INCOME, 1.0),
+        BudgetRule::new(0.25, 0.99 * HIGH_INCOME, 1.0),
     ];
     g
 }
@@ -36,7 +36,7 @@ fn balances(g: &mut Government, debt: f64, gap: f64) -> [f64; 2] {
     let mut bases = [None; N_REVENUE];
     bases[PERSONAL_INCOME] = Some(GDP);
     let owed = (debt * 12.0 * GDP as f64) as i128;
-    let budgets = g.step(&[bases; 2], &[owed; 2], &[gap; 2], &[0.0; 2]);
+    let budgets = g.step(&[bases; 2], &[owed; 2], &[gap; 2], &[0.0; 2], &[]);
     let b: Vec<f64> = (budgets.iter())
         .map(|b| (b.revenue.iter().sum::<i128>() - b.spending) as f64 / GDP as f64)
         .collect();

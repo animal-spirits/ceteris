@@ -162,7 +162,9 @@ from its first covered member and its members' summed GDP, a currency wb-gem lac
 for the United States, Canada and the euro area, the mean of the three for every other
 bank (ADRs 0678, 0899, 0900); a_pi and a_y from one cited estimate per bank, Taylor (1993) where none lies in
 P35's range (ADR 0679); pi* the target in force on 2000-01-01, a ceiling taken as stated, 2% with none (ADRs 0680,
-0685); `inflation` the December 1999 CPI over December 1998, pi* without it (ADR 1096). The annual
+0685); `inflation` the December 1999 CPI over December 1998, pi* without it (ADR 1096);
+`reserves` wb-gem's total reserves of December 1999 over 1999 GDP, summed over the members that have both, and
+`reserves_source`, null where it has none (ADRs 1157 and 1158). The annual
 update is built (`hlw.rs`, `Policy::with_hlw`) and stays off from a run until those parameters are
 in the pack (#1677) and the replication and band tests below pass on them (ADRs 0681, 0880,
 #1314). A peg's filter is held at its
@@ -278,12 +280,16 @@ run's receipts, which the table's `revenue` checks with the gap logged, and seig
 0870). The opening debt is `debt x GDP` (ADR 0869). `n_c = (inflation + g) / 12 - ln(w_c)`, from the row of the country's currency in `econ_monetary` and `w_c` the month's growth of output by its workforce with population on (ADR 1011), is what prices and output would add to nominal GDP where the run holds them still; savers put that much of their interest back into new debt (ADR 1096; `world/tests/rfc0622.rs`). Without the table it is 0. Each country's `spending_share[k]` is its
 `spending` over total revenue (the eight instruments, less what fuel wedges take, plus `other_revenue`), eight categories
 (ADRs 0887, 0888), and its interest rate per tick `r_c = (1 + r)^(1/12) - 1` (ADR 0889); both are per
-country. With monetary policy on, each month before interest is charged `r_c += (1 - (1 - P236)^(1/12)) (max(r_c0 + (i_c - i_c0) / 12, 0) - r_c)`,
+country. With monetary policy on, each month before interest is charged `r_c += (1 - (1 - P236)^(1/12)) (max(r_c0 + (i_c - i_c0 + q_c) / 12, 0) - r_c)`,
+`q_c` the premium of Sovereign debt below,
 `i_c` the annual policy rate and `r_c0`, `i_c0` the rates of the first such month (ADRs 1065 and 1066; `world/tests/rfc0609.rs`). P22 starts at zero with zero capacity spending (ADR 0890).
-Spending is `S_c = s_c R_c max(1 - (P251 x_c + P252 (d_c - d_c0)) / (rho_c s_c), 0)`, `s_c` the sum of the shares, `R_c` the month's
+Spending is `S_c = s_c R_c max(1 - (P251 x_c + P252 (d_c - d_c0) + f_c) / (rho_c s_c), 0)`, `s_c` the sum of the shares, `R_c` the month's
 revenue at the reference rates, `rho_c` the instruments' revenue over GDP in 2000, `x_c` the log of the country's output over its
 potential (ADR 0686) and `d_c = D_c rho_c / (12 R_c)` its debt over GDP, `d_c0` that of the first month; every category takes the same
 factor. P251 and P252 are those of high-income countries where GDP a head in 2000 reaches the floor of ADR 0700 (ADR 1085; `world/tests/rfc0617.rs`).
+`f_c` starts at 0. Each month a mean of the deficit over GDP, interest at the whole rate included, closes a twelfth of its gap to the
+month's; while that mean is above P285, `f_c` rises by `P286 / 12`, and while it is below 0, `f_c` falls by as much, to 0 at least (ADR 1171;
+`world/tests/rfc0655.rs`).
 
 **Asset-price clearing (9.9).** `w_{i,a} = exp(delta_{i,a}) / (1 + sum_b exp(delta_{i,b}))`,
 `delta_{i,a} = gamma_i E_i[r_a] + beta_i' x_a + eta_{i,a}`; prices solve
@@ -309,8 +315,9 @@ financier to its mint and that position's value, rounded to a minor unit, from i
 account to the numeraire's financier, and a defence the reserves do not cover sells what is left
 and floats (RFC 0454, ADRs 0628 and 0629; test
 `a_peg_trades_the_position_against_its_reserves_then_breaks`). A pack run endows every
-bank but the numeraire's with P280 of `Y_c` once `section.monetary` and `section.fx` are both on
-(RFC 0647, ADRs 1146 and 1147, `fx::fund_reserves`; tests `central_banks_start_with_reserves`,
+bank but the numeraire's with its `reserves` of `econ_monetary` times `Y_c`, P280 of `Y_c` without a source, once `section.monetary`
+and `section.fx` are both on (RFCs 0647 and 0651, ADRs 1146, 1147, 1157 and 1158, `fx::fund_reserves`; tests
+`central_banks_start_with_reserves`, `a_central_bank_starts_with_its_own_reserves`,
 `a_peg_holds_on_its_first_reserves`).
 Each country's currency is its `econ_currencies` row on 2000-01-01 (ADRs 0525, 0526). A default run holds it for the run; with replay's policy family on, the loader emits each later entry into a currency another country already used as `Edit { kind: Policy, source: replay, target: currency_union.<country>.<host>, value: 1 }` at the row's `from`, treats a change of code by every user at once as a relabel with no event, and refuses any other change (ADRs 0670 to 0672; 14 entries and 25 relabels in today's table). At the entry tick every account of the country moves to the host's currency U at the model's cross rate e_X / e_U, each balance rounded to the nearest minor unit (ties to even) with the residual on U's mint; a currency left with no country hands its financier's balance and its reserve to U's and is retired, keeping its index with e and m frozen and no area (ADRs 0673, 0674). The country reads U's pi^e from that tick; the last index and the money anchor's I0 and M0 of U, and of X if X carries on, are re-taken on the new membership (ADR 0675). The host's rate rule is scaled from the entry tick by the union's output, its own plus the entrant's at the cross rate, since Y_c(t) is summed over the tick's members and the entrant's posted prices were restated (ADR 0759; within 1e-12 relative, `a_union_entry_scales_p184_by_the_unions_output`). A currency's bank is fixed when the layer opens and an entrant's bank leaves policy, X's largest remaining country taking X's bank if the entrant held it (ADRs 0676, 0965). Built by #952 (RFC 0472 build notes): the entrant's regime passes to its heir (X's next bank, or U's bank if X retires) when the heir anchored on it, other banks anchored on it re-point to the heir, and the entrant follows the root of U's bank's follower chain; the heir takes the entrant's neutral-rate filter with its regime; a retiring X's reserves go to U's financier when U is the numeraire; entries are ticked from the map's date, the pack's t0, not from the start-year label. The build refuses an entry that would leave the numeraire with no country. Before the re-take, the entry converts every level in the entrant's local unit at r = e_X / e_U: posted prices of its cells and buyer prices of its destinations, wages, pop income, enterprise sales and profit, the anchor chain's prices of its cells, the policy price levels, the fiscal instrument bases, the energy wedges, the consumption rule's carried balance and expected income, the investment rule's money sums and money tangents; f64 levels times r, integer amounts to the nearest minor unit (ties to even), the smoothed sourcing price, which is in the numeraire, unchanged (ADR 1117) and derived state recomputed; quantities, shares, rates and numeraire amounts are unchanged (ADR 0712). Static nominal references read at run time, today the enterprise loss cap, are read times the country's unit factor u_c, 1 when the layer opens and multiplied by r at each of its entries, carried in the snapshot; the inputs stay as loaded (ADR 0713). Built by #1302 (RFC 0482 build notes): the entrant's investment-rule sums convert with its other levels, gradient runs refuse the currency layer so no tangent converts, and the money anchor's good-level weights read origins in the numeraire (#1363). `section.currencies` builds the layer from that table and refuses naming it when absent; `section.fx` adds the rule with P184 and P185 and refuses unless currencies are on (ADR 0527). Y_c(0) is annual (12 x monthly value added). System 231 runs after 230; i_c = policy rate / 12, 0 without monetary policy. A policy-rate rise appreciates the currency on impact and, once the rate is back, the currency depreciates toward its expectation, reaching it only with no position, Γ_c Q_c = 0 (ADR 0228, ADR 0622; test `a_policy_rate_rise_moves_the_rate_along_the_differential`); under a persistent differential the anchoring expectation lags the rate, so the realised rate keeps rising, a forecast error of the heuristic that 12.2's switching addresses. Financier valuation gains stay on its account until P5b (shortcut, tracked by issue). Module
 `crates/ceteris-econ/src/fx.rs` (ADR 0406); gate ADR 0407.
@@ -362,6 +369,11 @@ an enterprise's negative balance; archetypes share a country's loans, overdrafts
    `F_a = P234 T_a` and the event `(234, 1)` is logged, subject c, value a. `F_a` is the part of `T_a` that households hold on the central bank and it lends to the bank: rows LOANS and DEPOSITS of the central bank carry it and no account moves. While `F_a > 0`
    the bank lends nothing new in step 6 and takes back `min(L_a / P235, F_a)` a month from the enterprises of its country, by what they owe, paid out like any repayment; `F_a` falls by every fall of `T_a` (ADRs 1061 to 1064). Without capital on nothing repays it.
 
+9. Missing capital, at the start of system 234 with the calls of step 8. Bank `a` also takes back `P289 max(p_a / P222 - b, 0) L_a / 12` a month, `p_a` its premium of step 4 and `b` the regulator's buffer, both together at most `L_a / P235`
+   (ADR 1174; `world/tests/rfc0656.rs`).
+10. Default of the government, in system 232 (RFC 0654). Before the other holders pay, each bank with `E_a > 0` pays `P175 h E_a` to the government under `GOV_DEBT`, out of
+   its capital, all of a country's banks at most the whole loss; `h` is P287 below the income floor of ADR 0700 and P288 above it. The other holders pay the rest (ADRs 1172, 1173; `world/tests/rfc0656.rs`).
+
 A scale of money, a union entry and a redenomination restate the book with the ledger, the rounding on the largest archetype. Tests: `world/tests/rfc0589.rs`,
 `world/tests/rfc0591.rs`, `world/tests/rfc0597.rs`, `world/tests/rfc0599.rs`, `world/tests/rfc0600.rs`, `world/tests/rfc0603.rs`, `world/tests/rfc0608.rs`, `world/tests/rfc0610.rs`, `world/tests/rfc0615.rs`, `world/tests/rfc0628.rs`, `world/tests/rfc0642.rs`, `banks_switch_on`.
 
@@ -389,14 +401,30 @@ and equity at `c_a / 2` against it; no balance moves. Everywhere in Banks `W_a =
 5. `mortgage_limit.<country>` sets `D_c` in [0, 0.25] (0 until set; ADRs 1077 to 1079). What is lent anew is `n = 1 - P247 D_c` of the base's, and the loans in place are `s_c = b_c exp(h_c)` of it: `b_c += (1 - (1 - P246)^(1/12)) (n - b_c)`, 1 at the start, and `h_c += (1 - (1 - P273)^(1/12)) (-P268 (r_c - r_c0) - h_c)`, 0 at the start, `r_c` the real mortgage rate that prices read and `r_c0` its first month's (ADR 1126). In step 3 `R_r` moves toward `n V_r`, the
    gap closes toward `s_c H_r V_r`, `s_c` of the month before, and `M_r` moves with `s_c` on top. In Housing `f_r` falls by `P248 D_c`. Of what the rate moves, `M_r (exp(dh_c) - 1)`, the part `1 - P275` is a loan to buy a home or one not made: the consumption rule's carried balance takes it, by income, so it counts as neither receipts nor spending (ADR 1140).
 
+6. With `section.lending_limits` on, before prices move: `x_t = (L_c + M_c) / (12 Y_c)`, `Y_c` the month's GDP, joins the country's last 48, and `g` is the mean of the last 12 less that of the first 12, 0 before there are 48. With one uniform `u` for the country and month on the stream `lending_limits::KIND`,
+   `D_c` becomes `min(D_c + P300, 0.25)` where `u < 1 - exp(-P297 exp(P299 g) / 12)` and `max(D_c - P301, 0)` where `u >= exp(-P298 exp(-P299 g) / 12)`. A change is in the event log. A country whose `D_c` an edit has set, or that has one when the section goes on, keeps it. The records are in the snapshot, tag 0x3A6E_6F4C (ADRs 1182 to 1185; `lending_limits.rs`, `world/tests/rfc0660.rs`).
+
 A limit on debt over income is not built. Tests: `housing.rs`, `world/tests/rfc0611.rs`, `world/tests/rfc0612.rs`, `world/tests/rfc0613.rs`, `world/tests/rfc0643.rs`.
 
-**Sovereign debt (9.4; ADR 0043).** Spread `s = f(debt / revenue, deficit, foreign-currency
-share, reserves, institutions, default history, lender of last resort)` tied to the default
-hazard of the state AI's own rule on the same variables. Restructuring: creditor classes,
-bargaining on capacity to pay with holdouts reduced by collective action clauses (P175),
-multilaterals senior with no haircut, market exclusion until agreement plus a reputation period
-rising with the haircut (P176), IMF lending into arrears under conditionality.
+**Sovereign debt (9.4; ADRs 0043 and 1165 to 1170).** The premium on new debt is `q_c = P21[k] (d_c - d_c0) + m_c`, `d_c` last
+month's debt over GDP, `d_c0` that of the first month, `m_c` what lenders ask of everyone (Risk appetite) and `k` the country's
+group: 0 below the high-income floor of ADR 0700; 1 a rich country that makes at most half of the GDP of 2000 of those with its
+currency; 2 any other, for which `m_c` is 0. Each month, on one uniform draw a country (kind 0x5204), a country that lenders have
+not left defaults with probability `1 - (1 - h_c)^(1/12)`, `h_c = P284 (P283[k] + P21[k] d_c + m_c)` within 0 and 1, 0 in group 2 and
+where its debt has no holders. Its holders pay `P175 D_c`, at most what they hold, to the government under `GOV_DEBT`, before interest is
+charged, and the event log takes the country and the part lost. Lenders are then away and come back each month with probability
+`1 / (12 P176)`. While they are, every category of spending is scaled so that spending and interest come to at most the revenue. Not
+built: creditor classes and their bargaining, the state's own choice to default. Tests:
+`world/tests/rfc0654.rs`; `debt_report` runs it for decades on the CI pack.
+
+**The IMF (9.4; ADRs 1179 to 1181; `fund.rs`).** A default of country c with no programme open starts one of `F = P294 D_c / d_c e_k`
+numeraire, `D_c` its debt before the haircut and `k` its currency. It lends `F / P295` in each of P295 months; in the P296 after them,
+with `n` left, it is paid `owed / n`. Interest is `owed R / 12`, `R` the policy rate of the numeraire's bank. A loan of `x` moves `x`
+from the numeraire's financier to k's reserve account and `x / e_k` from k's mint to k's financier under `RESERVES`, then `x / e_k` from
+there to the government under `LOAN`. What it pays goes back the same way, interest under `INTEREST`, and the bank sells reserves for
+it as far as they reach. While lenders are away, `x / e_k` less what the government pays the Fund adds to the revenue that bounds its
+spending. What it owes is part of `d_c`. In the sheets it is a loan of the rest of the world to the government, at the rate of
+the day. Tests: `fund.rs`, `world/tests/rfc0659.rs`.
 
 **Flows (9.5, 9.12; ADR 0168).** Gross flows emerge from portfolio rebalancing in the demand
 system; global risk appetite is the state below; capital controls and sanctions are weights and
@@ -494,7 +522,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 | Government account | only fiscal flows (with `GOV_DEBT`, and `MONEY_SCALE` at a `money_scale` edit, ADR 0909) move it; minus its balance is the debt | exact | `EconWorld::end_tick` (`budget`); `end_tick_catches_planted_accounting_violations` |
 | Government budget | per country and tick, the account's change equals its TAX and DIVIDEND receipts less its GOV_TRANSFER, GOV_INTEREST, ONE_OFF and FINAL_DEMAND payments (its own purchases included, ADR 1014), plus its MONEY_SCALE posting, and its TAX at E4 and 232 equals the kernel's revenue (ADRs 0873, 0909, 0910) | exact | `EconWorld::end_tick`; `government_budget_equals_its_ledger_postings_every_tick` |
 | Spending closes the primary balance | per country, `econ_spending`'s eight categories sum to total revenue (the eight instruments' `revenue` plus `other_revenue`) less `primary_balance`, in the full pack and for the CI fixture's rest of world; at section load the spending shares sum to one less the primary balance over total revenue (ADRs 0887, 0888) | 1e-12 absolute (shares of GDP and of revenue), fixed in advance | `spending_categories_sum_to_revenue_less_primary_balance` (pack build), `spending_shares_sum_to_one_less_the_primary_balance_ratio` (section load) |
-| Debt holders' account | only `GOV_DEBT` and `MONEY_SCALE` move it; with fiscal on it holds the opening debt with every `money_scale` factor since applied in order, each rounded half to even, every tick of P5a (ADRs 0873, 0909) | exact | `EconWorld::end_tick`; `the_debt_holders_keep_the_debt_a_run_opens_with` |
+| Debt holders' account | only `GOV_DEBT` and `MONEY_SCALE` move it; with fiscal on it holds the opening debt with every `money_scale` factor since applied in order, each rounded half to even, less what each default took (ADR 1169), every tick (ADRs 0873, 0909) | exact | `EconWorld::end_tick`; `the_debt_holders_keep_the_debt_a_run_opens_with` |
 | Current and financial account | close each tick | exact | `current_account_and_financial_account_close_each_tick` |
 | Bank books | each country's bank account equals its book's equity plus deposits less term loans, and its enterprises' term loans sum to the book's | exact | `EconWorld::end_tick` (`banks`); `bank_balance_sheets_close_every_tick` |
 | Switch-off equals status quo | each mechanism's switch off reproduces the golden hash | bit | `<mechanism>_off_equals_status_quo`, one per mechanism |
@@ -550,7 +578,11 @@ none changes after seeing results without an RFC (development laws).
 | P273 | Share of the way there in a year | 0.12 (ADR 1126) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
 | P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |
-| P175, P176 | Restructuring options and CAC holdout reduction; reputation period | ADR 0043 | free, calibrated |
+| P21, P283, P284 | Spread per unit of debt by group; spread without debt; defaults per unit of spread | 9.4 (ADRs 1165 to 1168) | literature |
+| P285, P286 | Deficit above which a government closes it; how fast | 9.6 (ADR 1171) | literature |
+| P289 | Share of its loans that a bank does not renew a year per unit of capital ratio it lacks | 9.11 (ADR 1174) | literature |
+| P287, P288 | Bonds of its government per unit of a bank's capital, by group | 9.11 (ADR 1172) | literature |
+| P175, P176 | Part of the debt lost in a default; mean years until lenders return | 9.4 (ADRs 1169, 1170) | literature |
 | delta, eta_e | Firm death rate; entry response (ADR 0202) | BDS, DynEmp; 2008-10 start-up response | data, calibrated |
 | Services kernel, 2 | Services elasticity, border friction (ADR 0168) | PPML on BaTiS | estimated |
 | Finance free set | Run thresholds, fire-sale impact, diagnostic weight, risk-appetite process (9.14) | spec/17 | free |

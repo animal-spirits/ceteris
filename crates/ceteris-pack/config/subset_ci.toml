@@ -64,6 +64,7 @@ edu_tertiary = "mean"
 price_level = "mean"
 price_level_basis = "first"
 g_a = "mean"
+investment_elasticity = "mean"
 f_gap = "mean"
 __country = "key"
 
@@ -210,30 +211,37 @@ persons = "sum"
 # the pack builder's functions from its members' summed cohorts and person-weighted national
 # monthly risks, so its 2000 deaths are its members' (RFC 0547 D3, ADR 0897; subset/mortality.rs).
 
-# TFR and mean age of the rest of world: GDP-weighted means of its members' (fixture only)
+# TFR and mean age of the rest of world: its members' by the women from 15 to 49 at each level and by their births (RFC 0663; the
+# last two columns, like those below, are added for the weights and left out again)
 [rules.econ_fertility]
 country = "key"
 edu = "key"
-tfr = "mean"
-mu = "mean"
+tfr = "mean_by:women"
+mu = "mean_by:births"
 tfr_estimated = "any"
 mu_estimated = "any"
+women = "sum"
+births = "sum"
 
-# Progression of the rest of world: GDP-weighted means of its members' ratios and rates
-# (fixture only)
+# Progression of the rest of world: its members' ratios and rates by those who can move
 [rules.econ_progression]
 country = "key"
 sex = "key"
 band = "key"
-"rho_*" = "mean"
-"rate_*" = "mean"
+rho_1 = "mean_by:from_1"
+rho_2 = "mean_by:from_2"
+rho_3 = "mean_by:from_3"
+rate_1 = "mean_by:from_1"
+rate_2 = "mean_by:from_2"
+rate_3 = "mean_by:from_3"
+"from_*" = "sum"
 
-# Headship of the rest of world: GDP-weighted means of its members' rates, no census year, and
-# a fallback row if any member's is (fixture only)
+# Headship of the rest of world: its members' rates by their persons, no census year, and a fallback row if any member's is
 [rules.econ_headship]
 country = "key"
 band = "key"
 sex = "key"
-h = "mean"
+h = "mean_by:persons"
+persons = "sum"
 year = "const:0"
 fallback = "any"

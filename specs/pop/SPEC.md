@@ -66,6 +66,9 @@ fixture carries the same tables. A missing column in a source fails the build.
 | `econ_progression.arrow` | country, sex, start band 2..6 | rho into education 1, 2, 3 (ADR 0720, the record) and rate into 1, 2, 3: start band 2 the fitted entry split `r_k` (ADR 0731), bands 3..6 the fitted yearly rates `m_{b,k}` (ADR 0730); clamped ratios and rates counted in the build log |
 | `econ_headship.arrow` | country, band 0..20, sex | `h` (households per person, in [0, 1], zero in bands 0 to 2), `year` of the census (0 on a fallback row), Boolean `fallback` (the rates are a group's, not the country's own); a country split from both-sex rows or scaled from all-ages households has its own `year` and `fallback` false; the build log counts the records (those scaled from all-ages households among them, which count toward the data test's floor of 50), the fallback levels, the clamped bands, the unusable records and the records with groups that leave out sizes (ADR 0775), and names the split and scaled countries with their group's level (RFC 0497, ADRs 0767, 0771, 0772) |
 
+The CI pack's rest of world takes its members' rates by the people they act on (ADR 1192): `tfr` by the women from 15 to 49 of the level, `mu` by
+births, `rho` and `rate` into level k by those at level k - 1 in the band (at band 2 the whole band), `h` by persons. Its mortality is ADR 0897's.
+
 Derived, not stored: working-age population and households.
 
 **Labour force and heads (RFC 0583, `people.rs`).** Every month opens by reading the econ pops, one per
@@ -105,9 +108,8 @@ shortcut, #1673);
 fertility at its country's `econ_fertility` TFR and mu by education, with tempo drift
 `mu_rate` zero (P165 is not built); progression at its country's `econ_progression` rates and
 entry split, with P164's elasticities at zero, the register's prior (the fitted rates at
-f = 1), until Branch A calibrates the response (marked shortcut, #209). alpha holds its 2000
-level, as nothing yet ties it to income or health spending (#1783). Nothing reads households
-yet.
+f = 1), until Branch A calibrates the response (marked shortcut, #209). From the second year alpha and the
+TFR move once a year (ADRs 1175 to 1177 and 1189 to 1191). Nothing reads households yet.
 
 **Bounds (ADR 0236).** With 4,594 provinces: 4,594 x 22 x 2 x 4 = 808,544 cells (ADR 0919), 6.5 MB as `u64`
 (three per-cell scratch arrays for flows double it). The size is constant to 2150: cells are
@@ -195,8 +197,11 @@ sex (all at education 0) and held to their count, ages 1 to 4 keeping the rest (
 
     logit(1 - l_x) = alpha_{c,e,t} + beta * logit(1 - l_x^std)
 
-`l_x^std` is country c's `econ_mortality_standard`, its own WPP 2024 2000 table by sex to 15 and its reference table above (ADRs 0895, 0896). alpha responds to real income (Preston curve, ADR 0033
-option 2), health spending and, in Branch B, cause-group components that sum:
+`l_x^std` is country c's `econ_mortality_standard`, its own WPP 2024 2000 table by sex to 15 and its reference table above (ADRs 0895, 0896). Every level of country c moves by the same `d_c`, set once a year by system 223 before
+the year's deaths (ADRs 1175 to 1177, `health.rs`). `e_c(d)` is the period life expectancy at birth of both sexes, each group dying at the mean rate of its persons by education. In the first month
+`v = P290 / (-de_J/dd)` for the leader J, the country of the largest `e_c(0)` among those of P319 = 100,000 persons (ADR 1214), and `u_c = ln(e_c(0) / e_J(0)) - P291 ln(y_c / y_J)`, `y_c` GDP per person of 2000 over the country's price level, relative to that of the countries from P213's high-income floor. In year t
+`d_c` solves `e_c(d_c) = e_J(-v t) (y_c g_c / (y_J g_R))^P291 exp(u_c 2^(-t / P292))`, `g_c` the drivers' income ratio, a P293-year running mean, and `g_R` its mean over the high-income countries by their persons of 2000. Health spending is
+not in it. In Branch B alpha is the sum of cause-group components:
 `alpha = sum_k alpha_k` plus additive hazards (epidemics, conflict, famine, heat) that are zero
 until P7 and P8. A cell's annual death rate is `m_c = h_c * m_a / h_a`, `h_c = -12 ln(1 - q_c)`
 the hazard of its Brass monthly risk and `m_a / h_a` the national 2000 table's band rate over its
@@ -228,7 +233,11 @@ rows of ages 0 and 1 weighted by its members' births and its births their sum.
 
     TFR = TFR^min + (TFR^max - TFR^min) * sigma(gamma_0 - gamma_e e^f - gamma_y ln y - gamma_u urban + gamma_m child mortality)
 
-(spec 6.2). Age-specific rates follow a parametric schedule (Hadwiger or Gamma) whose mean age
+(spec 6.2; not built). As built (ADRs 1189 to 1191 and 1212, `births.rs`), system 223 moves the levels of `econ_fertility` once a year, before the
+year's education. `T_c` is the mean of the country's rates over its women from 15 to 49 by education. Above P304 = 1.77,
+`T'_c = T_c - P303 min(1, T_c - P304)`, and below it `T'_c = P304 - P318^(1/5) (P304 - T_c)`; each level's distance to secondary's is then scaled by `w(T'_c) / w(T_c)`,
+`w(T) = min(1, max(0.12, (T - 1.5) / 1.5))` of ADR 0719, and all levels by one factor so that their mean is `T'_c`. Schooling moves
+`T_c` through the women. Age-specific rates follow a parametric schedule (Hadwiger or Gamma) whose mean age
 `mu` is shifted by tempo (P165: responds to female education and housing cost). Births in period of
 sex s are a carried total per (country, sex) over its provinces, province p expecting `B_p r_s`,
 `B_p = sum_a ASFR_a(mu) N_{p,a,female,e}` and `r_s` the sex's share of the biological ratio 1.05
@@ -292,6 +301,17 @@ excess death probability `x * excess_q (1 - treat_eff c_t)` is added to the Bras
 `1 - sum x * loss (1 - treat_eff c_t)` weighted over working bands. Coverage is a lever in [0, 1],
 bought from the health budget by `coverage_from_budget`. Excess is over the cause-group path;
 the communicable component is not yet reduced by the disease share (open until fitted).
+
+**Epidemics (RFC 0669, `epidemic.rs`).** With `section.epidemics` on, province `p` starts a new disease in a month with chance
+`(1 - (1 - P305)^(1/12)) N_p / N`. Its toll `T`, deaths per thousand people and year, is `min(P306 + P307 / P308 ((1 - u)^(-P308) - 1), P309)`.
+Each country holds the shares `S`, `E`, `I` of its people and the dying `X`, in steps of half a day:
+`S' = -b S J + w (1 - S - E - I) - v S`, `E' = b S J - E / d1`, `I' = E / d1 - I / d2`, `X' = m r_c I / d2 - X / 30`, deaths `X / 30`, with
+`J = (1 - 2 P314) I + 2 P314 I_world`, `b = R / d2 (1 - P315 q_c)`, `w = 1 / 547.5`, and `v = 0.004` from day 365 on. `R`, `d1`, `d2` and the risk by age
+behind the country's mean risk `r_c` are those of one of five pandemics. People react by
+`q_c = f(day) (1 - exp(-P310 / P315 y (D_c + D_world) / 2))`, `D` the deaths of a day, `y` the world's real income per head against 2020's, `f` falling from
+1 to P311 around day 285, and lose `P313 q_c` of their hours. `m` is solved by bisection for a toll of `3 T` in 36 months; where `m r = 0.3` falls
+short, `R` is. After 36 months the epidemic ends. The deaths of a month add to the death chances of system 220 by the risk of each age group, and the
+hours lost take `(1 - lost)^{s_L}` of next month's output of an enterprise with labour share `s_L` (econ SPEC, E0).
 
 **Skills and switching (Branch C, ADRs 0105, 0519 to 0524, 1007 to 1010; `segments.rs`).**
 `section.skills` splits a province's workers into two groups, high = tertiary and low = the rest, and
@@ -445,6 +465,7 @@ table, not ID order.
 | System ID | Name | Reads | Writes | Steps, in order |
 |---|---|---|---|---|
 | 223 | education (annual, month 0) | N, the progression rates and entry split per country (ADRs 0730, 0731), the year's sums of real household income and person-months (220) and of real education spending and student-months (232, fiscal on), the references | N, the response f's income and spending ratios per country, the references (first year), sums cleared | measure the year (A3): income per person and education spending per student against their first-year references, per country; education progression in bands 15-19 to 30-34 at each province's country's f, from the top level down; persons only change cells within their province (ageing moved to 220 every month, ADR 0918) |
+| 226 | epidemics | running epidemics, persons by province and age group, real output | running epidemics, the month's chance of dying of one per (province, age group), hours of work lost per country, the event log | step every running epidemic by 30 days; one uniform per province decides whether a new one breaks out, two more its toll and which past pandemic it takes after (RFC 0669; `epidemic.rs`) |
 | 220 | demography | N, death, age, birth and entry carries, alpha, beta, e100, the rate factors and exit rates per country, TFR, tempo, disease prevalence, pops' income of the tick (E4), price levels | N, carries, prevalence, births and deaths per province, the year's income and person-month sums (education on) | add the tick's real household income and persons per country (A3); on the month-start stock, each country's carried deaths shared over its (age group, sex) groups, then each group's over its cells (Brass table times the rate factor, with disease's excess hazard; ADRs 0917, 0934, 0955), then each (country, group, sex)'s carried exits to the next age group shared over its cells, each capped at its count less its deaths (ADRs 0918, 0936), band 10-14's exits split across levels on entry to 15-19 (ADRs 0730, 0731), then each (country, sex)'s carried births shared over its provinces into age 0 (ADR 0935), then the disease step; a country's provinces are rounded together, countries apart; checks each province's change against its births less deaths |
 | 225 | sectors | segment wages of the tick (E1), shares, pulls | expected segment wages, shares | the expected wage of each segment, then a month of moves between the sectors of each province and skill |
 | 227 | migration | V, costs, wages, N, A_od, Q_d, diaspora, departure, destination and admission carries | N, diaspora stock, carries, net arrivals per province | from the pre-tick counts, each origin's carried departures shared over its cells (ADR 0937), its carried destination totals and the drawn allocation of cells to destinations (ADRs 0929, 0930), each origin from its own state alone; domestic moves made, foreign applications rationed by each destination's cap with carried totals (ADR 0931), admitted and irregular moved; checks each province's change against its arrivals less departures |
@@ -489,6 +510,8 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | ID | Name | Prior / value | Class |
 |---|---|---|---|
 | P164 | Education progression response to spending and income | WCDE prior | free, calibrated |
+| P303, P304 | Yearly fall of the TFR at the same schooling; where it ends | 0.049; 1.77 (ADR 1190) | literature |
+| P318 | Part of the distance below P304 left after five years | 0.89 (ADR 1212) | literature |
 | P165 | Fertility tempo response to female education and housing cost | Bongaarts-Feeney range | free |
 | P162, P163 | Sector-class catch-up factor; formalization scaled by enforcement | ADR 0031 priors | literature, free |
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |

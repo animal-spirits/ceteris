@@ -270,6 +270,13 @@ fn read_monetary(
     let (r_star, g, pi_star, a_pi, a_y) = (r_star?, g?, pi_star?, a_pi?, a_y?);
     // a pack from before RFC 0622 has none
     let inflation = f64s(&t, "inflation").unwrap_or_else(|_| pi_star.clone());
+    // nor one from before RFC 0651 the reserves; a currency without a source has none
+    let reserves: Vec<Option<f64>> = match f64s(&t, "reserves") {
+        Ok(v) => (v.into_iter().zip(strings_opt(&t, "reserves_source")?))
+            .map(|(x, source)| source.map(|_| x))
+            .collect(),
+        Err(_) => vec![None; currency.len()],
+    };
     let index = |code: &str| map.codes.iter().position(|c| c == code);
     map.codes
         .iter()
@@ -295,6 +302,7 @@ fn read_monetary(
                 inflation: inflation[r],
                 a_pi: a_pi[r],
                 a_y: a_y[r],
+                reserves: reserves[r],
             })
         })
         .collect::<Result<_, _>>()
@@ -548,6 +556,12 @@ impl PackInputs for EconInputs {
             },
             drift_f: if c.column_by_name("g_a").is_some() {
                 f64s(&c, "f_gap")?
+            } else {
+                Vec::new()
+            },
+            // packs before #1329 have every country at the mean
+            investment_elasticity: if c.column_by_name("investment_elasticity").is_some() {
+                f64s(&c, "investment_elasticity")?
             } else {
                 Vec::new()
             },
@@ -1451,10 +1465,11 @@ mod tests {
     fn read_monetary_orders_rows_by_the_currency_map() {
         use arrow_array::{ArrayRef, Float64Array, RecordBatch, StringArray, UInt8Array};
         let dir = tempfile::tempdir().unwrap();
-        let write = |currency: &[&str], anchor: &[Option<&str>]| {
+        // the reserves columns of RFC 0651 with a pack that has them
+        let write_with = |currency: &[&str], anchor: &[Option<&str>], own: &[Option<f64>]| {
             let n = currency.len();
             let f = |v: f64| -> ArrayRef { Arc::new(Float64Array::from(vec![v; n])) };
-            let t = RecordBatch::try_from_iter([
+            let mut cols: Vec<(&str, ArrayRef)> = vec![
                 (
                     "currency",
                     Arc::new(StringArray::from(currency.to_vec())) as ArrayRef,
@@ -1466,13 +1481,20 @@ mod tests {
                 ("pi_star", f(0.02)),
                 ("a_pi", f(0.5)),
                 ("a_y", f(0.5)),
-            ])
-            .unwrap();
+            ];
+            if !own.is_empty() {
+                let share = own.iter().map(|x| x.unwrap_or(0.0));
+                let source = own.iter().map(|x| x.map(|_| "wb"));
+                cols.push(("reserves", Arc::new(Float64Array::from_iter_values(share))));
+                cols.push(("reserves_source", Arc::new(StringArray::from_iter(source))));
+            }
+            let t = RecordBatch::try_from_iter(cols).unwrap();
             let file = std::fs::File::create(dir.path().join("econ_monetary.arrow")).unwrap();
             let mut w = arrow_ipc::writer::FileWriter::try_new(file, &t.schema()).unwrap();
             w.write(&t).unwrap();
             w.finish().unwrap();
         };
+        let write = |currency: &[&str], anchor: &[Option<&str>]| write_with(currency, anchor, &[]);
         let map = CurrencyMap {
             codes: ["EUR", "XOF"].map(String::from).to_vec(),
             of_country: vec![0, 1, 0],
@@ -1486,6 +1508,10 @@ mod tests {
             vec![None, Some(0)]
         );
         assert_eq!((banks[0].r_star, banks[0].g), (0.03, 0.025));
+        assert!(banks.iter().all(|b| b.reserves.is_none()));
+        write_with(&["XOF", "EUR"], &[Some("EUR"), None], &[None, Some(0.06)]);
+        let banks = read_monetary(dir.path(), Some(&map)).unwrap().unwrap();
+        assert_eq!((banks[0].reserves, banks[1].reserves), (Some(0.06), None));
         assert!(read_monetary(dir.path(), None).is_err());
         write(&["EUR"], &[None]);
         assert!(

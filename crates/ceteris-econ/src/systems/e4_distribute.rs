@@ -15,7 +15,8 @@ use crate::fiscal::{ROYALTIES, TARIFFS};
 /// of each positive enterprise payout goes to the world dividend account instead ([`split`]
 /// of the payout by 1 - f and f), which pays each host's total over its owners' pools by its
 /// parent vector before the pools pay their pops; with capital on, f is of the profit before the month's
-/// investment (RFC 0629). With the fiscal system on (ADR 0870), an
+/// investment (RFC 0629), and what the owners at home forgo for investment is taken from each of their country's pops by its
+/// income ([`invest_by_income`], RFC 0650). With the fiscal system on (ADR 0870), an
 /// enterprise of an extractive good first pays its royalty on the tick's sales, the rebate
 /// account's receipts go to the government, and the pool pays corporate tax before it pays out. With
 /// banks on (RFC 0589), enterprises first pay their interest, and the banks' dividends and what they pay
@@ -38,6 +39,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     w.ledger
         .reserve(2 * w.profit.len() + inp.n_provinces() + 4 * acc.pop.len());
     let mut work = work_due(w);
+    let external = external_work(w, &work);
     let mut months = banking::charge_interest(w);
     let bt = &mut w.balance_t;
     let mut parts = Vec::new();
@@ -62,6 +64,9 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     let mut abroad: Vec<i128> = vec![0; n_abroad];
     let mut abroad_t = vec![T::cst(0.0); if T::TANGENTS { n_abroad } else { 0 }];
     let foreign = &inp.countries.foreign;
+    // what the pools lack of each country's profits because enterprises invest it
+    let mut invested: Vec<i128> = vec![0; inp.n_countries()];
+    let payout_step = w.payouts.as_ref().map_or(0.0, |p| p.step());
     for i in 0..inp.n_provinces() {
         let c = inp.country_of(i);
         let pool = acc.dividend[c];
@@ -93,7 +98,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                     "slow payouts carry no tangents (lift rejects them)"
                 );
                 let owed = (w.banks.as_ref()).map_or(0, |b| b.repayable(c, e));
-                let left = paid - to_minor(p.pay(e, to_numeraire(cash))).min(paid);
+                let left = paid - to_minor(p.pay(e, to_numeraire(cash), payout_step)).min(paid);
                 p.kept[e] = left.min(owed);
                 paid -= p.kept[e];
             }
@@ -111,6 +116,17 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             let f = owned
                 .get(usize::from(inp.enterprises.good[e]))
                 .map_or(0.0, |&f| f);
+            if let Some(&cost) = work.get(e) {
+                // the home owners' part of a payout, before what foreign owners get of the investment
+                let home = |x: i64| {
+                    let state = w.state_cells.as_ref().map_or(0, |s| s.state_part(e, x));
+                    split_two(x - state, [1.0 - f, f])[0]
+                };
+                let with = home(cash.max(0));
+                let with = with - to_minor(f * cost).min(with);
+                let without = home(cash.saturating_add(to_minor(cost)).max(0));
+                invested[c] += i128::from(without - with);
+            }
             match acc.foreign {
                 Some(account) if paid > 0 && f > 0.0 => {
                     let [mut home, mut away] = split_two(paid, [1.0 - f, f]);
@@ -204,6 +220,7 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
         }
     }
     banking::pay_depositors(w, &months);
+    pay_for_external(w, &external, &mut invested);
     let bt = &mut w.balance_t;
     for (c, pops) in lay.country_pops.iter().enumerate() {
         for (flow, payer) in [(DIVIDEND, acc.dividend[c]), (REBATE, acc.rebate[c])] {
@@ -219,7 +236,18 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
                 }
             });
             let total = w.ledger.money_wide(payer);
-            split(total, weights.clone(), &mut parts);
+            if flow == DIVIDEND && invested[c] > 0 {
+                let income = |k: u32| w.scratch.income_paid[k as usize];
+                invest_by_income(
+                    total,
+                    invested[c],
+                    weights.clone(),
+                    pops.iter().map(|&k| income(k)),
+                    &mut parts,
+                );
+            } else {
+                split(total, weights.clone(), &mut parts);
+            }
             if T::TANGENTS {
                 let weights: Vec<T> = weights.map(T::cst).collect();
                 split_t(held_t(bt, payer, total), &weights, &mut parts_t);
@@ -243,6 +271,67 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     write_off(w);
 }
 
+/// The enterprises whose investment the surplus of the base did not cover, with what their owners pay them for `work`, minor
+/// units ([`crate::investment::Capital::external`], RFC 0650).
+fn external_work<T: Real>(w: &EconWorld<T>, work: &[f64]) -> Vec<(usize, i64)> {
+    let capital = w.capital.as_ref();
+    let part = |e| capital.map_or(0.0, |c| c.external(e));
+    (work.par_iter().enumerate())
+        .map(|(e, &cost)| (e, to_minor(part(e) * cost)))
+        .filter(|&(_, due)| due > 0)
+        .collect()
+}
+
+/// Each country's owners pay its enterprises `external` out of its pool, as far as that goes; added to `invested`.
+fn pay_for_external<T: Real>(
+    w: &mut EconWorld<T>,
+    external: &[(usize, i64)],
+    invested: &mut [i128],
+) {
+    let acc = &w.layout.accounts;
+    for &(e, due) in external {
+        let c = w
+            .inputs
+            .country_of(w.inputs.enterprises.province[e] as usize);
+        let pool = w.ledger.money_wide(acc.dividend[c]).max(0);
+        let part = pool.min(i128::from(due));
+        pay(
+            &mut w.ledger,
+            DIVIDEND,
+            acc.dividend[c],
+            acc.enterprise[e],
+            narrow(part),
+        );
+        invested[c] += part;
+    }
+}
+
+/// The parts of a pool of `total` that a country's pops get when its enterprises keep `invested` of their profits: each its
+/// part by `weights` of what the pool would be without the investment, less a part of the investment by its income of the
+/// month, that part and what it was `paid` before. So every pop saves the same share of its income for the investment,
+/// as the data state has it (RFC 0650). A part is negative where a pop saves more than the pool owes it.
+fn invest_by_income(
+    total: i128,
+    invested: i128,
+    weights: impl ExactSizeIterator<Item = f64> + Clone,
+    paid: impl Iterator<Item = i64>,
+    parts: &mut Vec<i64>,
+) {
+    split(total + invested, weights.clone(), parts);
+    let income: Vec<f64> = (parts.iter().zip(paid))
+        .map(|(&a, b)| (a as f64 + b as f64).max(0.0))
+        .collect();
+    if income.iter().sum::<f64>() <= invested as f64 {
+        split(total, weights, parts);
+        return;
+    }
+    let mut saved = Vec::new();
+    split(invested, income.iter().copied(), &mut saved);
+    for (part, s) in parts.iter_mut().zip(saved) {
+        *part -= s;
+    }
+}
+
 /// What the work due this month on each enterprise's pipelines costs at its province's buyer prices, numeraire
 /// ([`crate::investment::Capital::need_cost`]); empty with capital off.
 fn work_due<T: Real>(w: &EconWorld<T>) -> Vec<f64> {
@@ -251,9 +340,11 @@ fn work_due<T: Real>(w: &EconWorld<T>) -> Vec<f64> {
     };
     let ng = w.inputs.n_goods();
     let price: Vec<f64> = w.price_index.iter().map(|p| p.value()).collect();
-    let mut need = vec![0.0; ng];
-    (w.inputs.enterprises.province.iter().enumerate())
-        .map(|(e, &i)| capital.need_cost(e, &price[i as usize * ng..][..ng], &mut need))
+    (w.inputs.enterprises.province.par_iter().enumerate())
+        .map_init(
+            || vec![0.0; ng],
+            |need, (e, &i)| capital.need_cost(e, &price[i as usize * ng..][..ng], need),
+        )
         .collect()
 }
 
@@ -665,11 +756,11 @@ pub(crate) fn largest_remainder(total: i128, weights: &[i64], out: &mut Vec<i64>
         remainders.push((r, j));
     }
     let left = total - out.iter().map(|&p| i128::from(p)).sum::<i128>();
-    remainders.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    for &(_, j) in remainders
-        .iter()
-        .take(usize::try_from(left).expect("nonnegative"))
-    {
+    let left = usize::try_from(left).expect("nonnegative");
+    if (1..remainders.len()).contains(&left) {
+        remainders.select_nth_unstable_by(left - 1, |a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    }
+    for &(_, j) in remainders.iter().take(left) {
         out[j] += 1;
     }
 }

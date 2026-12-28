@@ -74,19 +74,29 @@ fn forecasts_survive_a_snapshot() {
     assert!(!w.forecasts.unwrap().orders.is_empty());
 }
 
-/// The frictionless wage clears without the forecasts, so a frictionless run with the section on is the one with it off.
+/// A frictionless run reads the forecasts of local goods (RFC 0652): expecting no orders of traded goods changes nothing.
 #[test]
-fn a_frictionless_run_does_not_read_the_forecasts() {
-    let state = |on: f64| {
+fn a_frictionless_run_reads_the_forecasts_of_local_goods() {
+    let state = |blind: &dyn Fn(usize, usize) -> bool| {
         let mut w = small_frictionless();
-        switch(&mut w, "section.output_target", on).unwrap();
-        let w = run(w, 24);
+        let (nt, ng) = (w.inputs.goods.traded, w.inputs.n_goods());
+        switch(&mut w, "section.output_target", 1.0).unwrap();
+        for _ in 0..24 {
+            w = run(w, 1);
+            for (cell, x) in w.forecasts.as_mut().unwrap().orders.iter_mut().enumerate() {
+                if blind(cell % ng, nt) {
+                    *x = 0.0;
+                }
+            }
+        }
         (w.output.clone(), w.markets.price.clone(), w.wage.clone())
     };
-    assert_eq!(state(1.0), state(0.0));
+    let open = state(&|_, _| false);
+    assert_eq!(open, state(&|g, traded| g < traded));
+    assert_ne!(open, state(&|g, traded| g >= traded));
 }
 
-fn small_frictionless() -> EconWorld {
+pub(super) fn small_frictionless() -> EconWorld {
     let params = EconParams {
         frictionless: true,
         ..EconParams::default()
