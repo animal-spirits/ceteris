@@ -98,9 +98,34 @@ pub struct Targets {
     heap: Vec<Residual>,
 }
 
+/// Whether `units` units go to as many different entries of `open`, one each, which `open` is then
+/// cut to: the greatest `units` entries, each with a residual after its unit, `next` (`None` at
+/// its cap), below the last of them. Without the order that a heap would find them in, which a
+/// group of thousands of cells pays for every month (#1944).
+fn one_each(
+    open: &mut Vec<Residual>,
+    units: u128,
+    next: impl Fn(&Residual) -> Option<Residual>,
+) -> bool {
+    let Some(last) = usize::try_from(units)
+        .ok()
+        .filter(|&u| u <= open.len())
+        .and_then(|u| u.checked_sub(1))
+    else {
+        return false;
+    };
+    let (_, &mut least, _) = open.select_nth_unstable_by(last, |a, b| b.cmp(a));
+    let alone = (open[..=last].iter().filter_map(next)).all(|r| r < least);
+    if alone {
+        open.truncate(last + 1);
+    }
+    alone
+}
+
 /// [`carried_split`] with its buffers in `scratch`, kept between calls (#1745): the same
 /// arithmetic in the same order, so the same split and carries bit for bit. The units left after
-/// the floors come from a heap: a unit changes the residual of its own entry alone, so each is
+/// the floors go to the largest residuals at once where no entry gets two ([`one_each`]), and
+/// come from a heap elsewhere: a unit changes the residual of its own entry alone, so each is
 /// the one a scan of every entry would pick (#1755).
 pub fn carried_split_with(
     total: u64,
@@ -161,6 +186,15 @@ pub fn carried_split_with(
                 .filter(|&d| out[d] < cap_of(d))
                 .map(|d| key(d, out[d], 1.0)),
         );
+        if one_each(heap, u128::from(total) - given, |r| {
+            (out[r.entry] + 1 < cap_of(r.entry)).then(|| key(r.entry, out[r.entry] + 1, 1.0))
+        }) {
+            for r in heap.iter() {
+                out[r.entry] += 1;
+            }
+            given = u128::from(total);
+            heap.clear();
+        }
         let mut open = BinaryHeap::from(std::mem::take(heap));
         while given < u128::from(total) {
             let d = open.pop().expect("the caps hold the total").entry;

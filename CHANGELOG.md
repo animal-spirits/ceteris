@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Births, deaths and ageing run on every core (#1944)
+
+- With `section.population` on (off by default) the month's deaths, exits and births are worked out for many countries at once. No result moves. On the CI pack with 4 threads they take 9.5 ms a month, 38 before.
+
 ### Banks and budgets run on every core (#1942, #1941)
 
 - The sections of the banks milestone are spread over the cores, and the record of ship traffic is written while the trade payments are posted. No result moves. On the CI pack with 4 threads a month with banks and budgets on takes 70 ms, 95 before #1939 and this change.

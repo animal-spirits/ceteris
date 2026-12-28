@@ -23,3 +23,15 @@ Status: the system is off by default (#434). Per spec 21.2 the number to act on 
 measurement with `scripts/bench_quiet.sh`; until then 31 ms is an upper-bound planning figure.
 Per Development laws, no optimisation before the Right gates: the per-cell cost (likely a
 transcendental per cell in `monthly_q`) is recorded here, not changed.
+
+## Every core (#1944), 2026-12-28
+
+`flatness` with `section.population` alone, the CI pack (32 countries, 1,373 provinces), second year, on the same
+kind of shared 4-core host, back to back. The hashes of states and payments over 30 months are the same.
+
+| ms a month | before, 4 threads | after, 4 threads | after, 1 thread |
+|---|---|---|---|
+| `demography` | 38.2 | 9.5 | 24.2 |
+| whole tick | 108.5 | 78.6 | 211.1 |
+
+The kernel runs one country per task, so the largest country bounds it. The Mac figure on the full pack is still to come.
