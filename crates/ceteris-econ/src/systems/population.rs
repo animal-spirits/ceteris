@@ -19,6 +19,9 @@ pub fn education(w: &mut EconWorld) {
             && !p.drivers.income_ratio.is_empty()
         {
             health.year(table, cohorts, &country, |c| p.drivers.income_ratio(c));
+            if let Some(f) = &mut d.fertility {
+                crate::births::year(&mut f.tfr, cohorts, &country);
+            }
         }
         d.year_in(cohorts, &country);
     }

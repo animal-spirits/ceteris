@@ -7118,3 +7118,21 @@ rows = "1188"
 topic = "[section.outside_option is a switch, off by default; it becomes the default at the next approval of the goldens, together with the reference's floor (#1904, #1907)](../rfcs/0661-what-not-working-is-worth.md)"
 sections = "8.7, 14.2"
 status = "accepted"
+
+[[entry]]
+rows = "1189"
+topic = "[Births fall in two parts: with schooling, each level of education at its own rate, and once a year at the same schooling by the same number in every country that is above the floor; income, cities and child survival have no effect of their own (#1920)](../rfcs/0662-families-get-smaller.md)"
+sections = "6.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1190"
+topic = "[At the same schooling a country's rate falls by P303 = 0.049 births per woman a year, and in the last child above P304 = 1.77 by that times what is left; a country below it stays there (#1920)](../rfcs/0662-families-get-smaller.md)"
+sections = "6.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1191"
+topic = "[As a country's rate falls the gaps between its levels of education close by the rule that split the rates of 2000 (ADR 0719) (#1920)](../rfcs/0662-families-get-smaller.md)"
+sections = "6.2"
+status = "accepted"

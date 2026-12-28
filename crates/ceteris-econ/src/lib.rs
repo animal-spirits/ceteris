@@ -3,6 +3,7 @@
 
 pub mod admission;
 pub mod banks;
+pub mod births;
 pub mod block;
 pub mod calibration;
 pub mod channels;

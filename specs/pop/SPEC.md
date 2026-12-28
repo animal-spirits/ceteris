@@ -105,9 +105,8 @@ shortcut, #1673);
 fertility at its country's `econ_fertility` TFR and mu by education, with tempo drift
 `mu_rate` zero (P165 is not built); progression at its country's `econ_progression` rates and
 entry split, with P164's elasticities at zero, the register's prior (the fitted rates at
-f = 1), until Branch A calibrates the response (marked shortcut, #209). alpha holds its 2000
-level, as nothing yet ties it to income or health spending (#1783). Nothing reads households
-yet.
+f = 1), until Branch A calibrates the response (marked shortcut, #209). From the second year alpha and the
+TFR move once a year (ADRs 1175 to 1177 and 1189 to 1191). Nothing reads households yet.
 
 **Bounds (ADR 0236).** With 4,594 provinces: 4,594 x 22 x 2 x 4 = 808,544 cells (ADR 0919), 6.5 MB as `u64`
 (three per-cell scratch arrays for flows double it). The size is constant to 2150: cells are
@@ -231,7 +230,11 @@ rows of ages 0 and 1 weighted by its members' births and its births their sum.
 
     TFR = TFR^min + (TFR^max - TFR^min) * sigma(gamma_0 - gamma_e e^f - gamma_y ln y - gamma_u urban + gamma_m child mortality)
 
-(spec 6.2). Age-specific rates follow a parametric schedule (Hadwiger or Gamma) whose mean age
+(spec 6.2; not built). As built (ADRs 1189 to 1191, `births.rs`), system 223 moves the levels of `econ_fertility` once a year, before the
+year's education. `T_c` is the mean of the country's rates over its women from 15 to 49 by education. Above P304 = 1.77,
+`T'_c = T_c - P303 min(1, T_c - P304)`; each level's distance to secondary's is then scaled by `w(T'_c) / w(T_c)`,
+`w(T) = min(1, max(0.12, (T - 1.5) / 1.5))` of ADR 0719, and all levels by one factor so that their mean is `T'_c`. Schooling moves
+`T_c` through the women. Age-specific rates follow a parametric schedule (Hadwiger or Gamma) whose mean age
 `mu` is shifted by tempo (P165: responds to female education and housing cost). Births in period of
 sex s are a carried total per (country, sex) over its provinces, province p expecting `B_p r_s`,
 `B_p = sum_a ASFR_a(mu) N_{p,a,female,e}` and `r_s` the sex's share of the biological ratio 1.05
@@ -492,6 +495,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | ID | Name | Prior / value | Class |
 |---|---|---|---|
 | P164 | Education progression response to spending and income | WCDE prior | free, calibrated |
+| P303, P304 | Yearly fall of the TFR at the same schooling; where it ends | 0.049; 1.77 (ADR 1190) | literature |
 | P165 | Fertility tempo response to female education and housing cost | Bongaarts-Feeney range | free |
 | P162, P163 | Sector-class catch-up factor; formalization scaled by enforcement | ADR 0031 priors | literature, free |
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |

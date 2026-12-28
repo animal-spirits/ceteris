@@ -293,6 +293,8 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P300 | Part of a home's value that a tightening takes off what may be lent on it (9.10, ADR 1184) | Housing | 0.071; 0.01 to 0.26 | 32 tightenings, 1990 to 2012, by the part of loans covered (Richter, Schularick and Shim 2018) | Literature | literature | 0 | 1.0 |
 | P301 | Part that a loosening gives back (9.10, ADR 1184) | Housing | 0.079; 0.005 to 0.275 | 21 loosenings, the same | Literature | literature | 0 | 1.0 |
 | P302 | Elasticity of the value of non-employment to what work pays in the country (8.7, ADR 1187) | Labour | 0.8; 0.8 to 1 | Chodorow-Reich and Karabarbounis (2016): above 0.8 and typically close to 1 | Literature | literature | 0 | 1.0 |
+| P303 | Births per woman that a country's rate falls by a year at the same schooling (6.2, ADR 1190) | Population | 0.049; 0.041 to 0.062 | Schoumaker and Sanchez-Paez (2026): the median of 72 countries, and those of sub-Saharan Africa and of Latin America | Literature | literature | 0 | 1.0 |
+| P304 | Births per woman at which that fall ends (6.2, ADR 1190) | Population | 1.77; 1.4 to 2.1 | Myrskyla, Goldstein and Cheng (2012), Table 2: women born in 1975 in 37 countries; Spain and Italy below, replacement above | Literature | literature | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 
