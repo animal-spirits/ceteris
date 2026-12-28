@@ -7276,3 +7276,9 @@ rows = "1214"
 topic = "[The country whose lives are the record that the others follow has at least P319 = 100,000 people, so that Monaco's rich do not carry every country on (amends ADR 1175, #1920)](../rfcs/0676-the-record-of-lives-is-a-nations.md)"
 sections = "6.2, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1218"
+topic = "[No sea edge crosses Central America or the Malay Peninsula, and the edges that cross a line from shore to shore, not those within a radius, carry a strait's tag, with a link for Malacca, so that every chokepoint closes; it comes with the next build of each pack (amends ADR 0007, #222)](../rfcs/0678-ships-do-not-sail-over-land.md)"
+sections = "5.3"
+status = "accepted"
