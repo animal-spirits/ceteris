@@ -225,16 +225,30 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
             w.scratch.lost_loans[e] = on_loan;
             lost += i128::from(on_loan);
         }
-        split(lost, losses.iter().map(|&x| x as f64), &mut parts);
-        for (loans, &part) in book.loans.iter_mut().zip(&parts) {
-            *loans -= i128::from(part);
-        }
-        split(lost_homes, losses.iter().map(|&x| x as f64), &mut parts);
-        for (mortgages, &part) in book.mortgages.iter_mut().zip(&parts) {
-            *mortgages -= i128::from(part);
-        }
+        write_down(&mut book.loans, lost, &losses);
+        write_down(&mut book.mortgages, lost_homes, &losses);
         let pool = lay.accounts.dividend[c];
         pay(&mut w.ledger, DIVIDEND, account, pool, to_payment(dividend));
+    }
+}
+
+/// Takes `lost` off what each archetype holds of one kind of loan, in proportion to its `losses` as far as it holds that much. The
+/// rest comes off the others in proportion to what they still hold, since losses follow all of an archetype's loans.
+fn write_down(held: &mut [i128; N_ARCHETYPE], lost: i128, losses: &[i128; N_ARCHETYPE]) {
+    let mut parts = Vec::new();
+    split(lost, losses.iter().map(|&x| x as f64), &mut parts);
+    let mut left = 0;
+    for (held, &part) in held.iter_mut().zip(&parts) {
+        let part = i128::from(part);
+        let taken = part.min((*held).max(0));
+        *held -= taken;
+        left += part - taken;
+    }
+    if left > 0 {
+        largest_remainder(left, &held.map(|x| to_payment(x.max(0))), &mut parts);
+        for (held, &part) in held.iter_mut().zip(&parts) {
+            *held -= i128::from(part);
+        }
     }
 }
 
@@ -619,5 +633,28 @@ pub(super) fn lend_for_homes(w: &mut EconWorld, value: &[f64], homes: &[f64], de
         for (k, &part) in pops.zip(&parts) {
             rule.after[k] += part;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An archetype that bears losses for loans of the other kind loses no more of this kind than it holds, the others make up
+    /// the rest, and where each holds enough the losses alone say who bears what.
+    #[test]
+    fn no_archetype_loses_more_than_it_holds() {
+        let losses: [i128; N_ARCHETYPE] = std::array::from_fn(|a| if a == 0 { 900 } else { 25 });
+        let mut held = [1_000i128; N_ARCHETYPE];
+        held[0] = 10;
+        let before: i128 = held.iter().sum();
+        write_down(&mut held, 500, &losses);
+        assert_eq!(held[0], 0);
+        assert!(held.iter().all(|&x| x >= 0));
+        assert_eq!(before - held.iter().sum::<i128>(), 500);
+        let mut rich = [1_000_000i128; N_ARCHETYPE];
+        write_down(&mut rich, 1_000, &losses);
+        assert_eq!(rich[0], 1_000_000 - 900);
+        assert_eq!(rich[1], 1_000_000 - 25);
     }
 }

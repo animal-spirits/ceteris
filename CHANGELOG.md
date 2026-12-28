@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: a bank loses no more mortgages than it holds (#1919)
+
+- With `section.banks` on, an archetype could be charged for more losses on mortgages, or on loans to enterprises, than it held of them. Its balance went below zero and the run stopped. The others now bear what is over. Runs where every archetype holds enough stay the same.
+
 ### BEHAVIOUR: what not working is worth moves with what work pays (RFC 0661, #1904)
 
 - `section.outside_option`, off by default. The floor of the wage, 47% of the base wage, falls and rises with the country's own real wage. With borders twice as costly every country then has at least 79% of its people of 2000 at work after twelve years, where Estonia had 21% and Malta 8%, and the run no longer stops before its 32nd year.
