@@ -4,7 +4,8 @@ use super::*;
 use crate::full_cost::unit_costs;
 use crate::sections::switch;
 
-/// Last month's trade done, then every wage and price of an input `dearer` times what it was; orders `over` times the goods.
+/// Last month's trade done, then every wage and price of an input `dearer` times what it was; orders `over` times what was made and
+/// stocks at their targets (RFC 0664).
 fn repriced(on: bool, dearer: f64, over: f64) -> (EconWorld, Vec<(usize, f64)>, Vec<f64>) {
     let mut w = invest_world();
     switch(&mut w, "section.full_cost", f64::from(u8::from(on))).unwrap();
@@ -16,6 +17,10 @@ fn repriced(on: bool, dearer: f64, over: f64) -> (EconWorld, Vec<(usize, f64)>, 
     let supply = w.markets.supply.clone();
     for (d, q) in w.markets.demand.iter_mut().zip(supply) {
         *d = over * q;
+    }
+    let ng = w.inputs.n_goods();
+    for x in 0..w.markets.price.len() {
+        w.markets.inventory[x] = w.trade.coverage[x % ng] * w.markets.demand[x];
     }
     let (costs, last) = (unit_costs(&w), w.markets.price.clone());
     crate::systems::reprice(&mut w);
@@ -63,5 +68,29 @@ fn the_switch_survives_a_snapshot() {
         let (w, ..) = repriced(on, 1.0, 1.0);
         let (_, back) = round_trip(&w);
         assert_eq!(back.full_cost, on);
+    }
+}
+
+/// RFC 0664: a seller that can fill its orders from its spare stock is not short, and follows its orders; one whose stock is at its
+/// target is.
+#[test]
+fn spare_stock_fills_orders() {
+    for (months, asks) in [(1.0, true), (5.0, false)] {
+        let mut w = repriced(true, 1.0, 1.01).0;
+        w.wage.iter_mut().for_each(|x| *x *= 1.1);
+        w.price_index.iter_mut().for_each(|x| *x *= 1.1);
+        let ng = w.inputs.n_goods();
+        for x in 0..w.markets.price.len() {
+            w.markets.inventory[x] = months * w.trade.coverage[x % ng] * w.markets.demand[x];
+        }
+        let mut off = w.clone();
+        off.full_cost = false;
+        crate::systems::reprice(&mut w);
+        crate::systems::reprice(&mut off);
+        let raised = (0..w.markets.price.len())
+            .filter(|x| w.trade.coverage[x % ng] > 0.0)
+            .filter(|&x| w.markets.price[x] > off.markets.price[x])
+            .count();
+        assert_eq!(raised > 0, asks, "{months} times the target: {raised}");
     }
 }

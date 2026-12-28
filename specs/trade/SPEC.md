@@ -342,7 +342,8 @@ so sellers with twice M times their target cut by the whole of P223. In the mone
 a market whose own production has stopped still marks down while months of sales are left, where the gap (D - Q)/Q alone would raise the price. Up to M times the target the
 step is the same bits as with the rule off.
 
-**Full cost (RFCs 0626 and 0641, ADRs 1106, 1107 and 1130; `section.full_cost`, off by default, on in the rate-shock gate).** After the step, a market with D > Q asks
+**Full cost (RFCs 0626 and 0641, ADRs 1106, 1107 and 1130; `section.full_cost`, off by default, on in the rate-shock gate).** After the step, a market with
+D > (Q + max(0, S - s_g D)) (1 + 1e-9), S its stock (ADR 1193), asks
 
 ```
 p' = max( p exp(dlnp), min( C, p exp(c_max) ) ),   C = sum_k coef_k P_k + a_VA w / MPL(L),

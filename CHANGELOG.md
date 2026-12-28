@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: spare stock is goods (RFC 0664, #1907)
+
+- With `section.full_cost` on (off by default), a seller asks at least its full cost only where its orders are more than what it made and its stock above target. Before, one with years of unsold stock did too, and with `section.markdowns` on as well prices settled up to 6% off.
+
 ### DATA: people weigh the rest of world's population rates (RFC 0663, #1670)
 
 - `pack subset` averages the births, schooling and headship of the countries it merges by the people that each rate acts on, where it took their GDP. The committed CI pack changes at its next cut.
