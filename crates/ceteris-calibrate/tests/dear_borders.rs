@@ -60,15 +60,27 @@ fn output(w: &EconWorld) -> Vec<f64> {
     out
 }
 
-/// One country in one year: its price level over the start's, and its output over the first month's.
+/// One country in one year: its price level over the start's, its output over the first month's, and its people at work over the
+/// start's.
 struct Year {
     prices: f64,
     output: f64,
+    at_work: f64,
+}
+
+/// Each country's labour at work.
+fn at_work(w: &EconWorld) -> Vec<f64> {
+    let inp = w.inputs();
+    let mut out = vec![0.0; inp.n_countries()];
+    for (e, l) in w.employment.iter().enumerate() {
+        out[inp.country_of(inp.enterprises.province[e] as usize)] += l;
+    }
+    out
 }
 
 /// `years` years of `w`, `each` reading a year, the world's output over the first month's and the countries.
 fn run(w: EconWorld, years: u32, mut each: impl FnMut(u32, f64, &[Year])) -> Result<(), String> {
-    let start = price_levels(&w);
+    let (start, hired) = (price_levels(&w), at_work(&w));
     let mut sim = Sim::new(w, schedule(), SEED);
     let mut first = Vec::new();
     for month in 1..=12 * years {
@@ -78,10 +90,12 @@ fn run(w: EconWorld, years: u32, mut each: impl FnMut(u32, f64, &[Year])) -> Res
         }
         if month % 12 == 0 {
             let (prices, made) = (price_levels(sim.world()), output(sim.world()));
+            let work = at_work(sim.world());
             let countries: Vec<Year> = (0..start.len())
                 .map(|c| Year {
                     prices: prices[c] / start[c],
                     output: made[c] / first[c],
+                    at_work: work[c] / hired[c],
                 })
                 .collect();
             let world = made.iter().sum::<f64>() / first.iter().sum::<f64>();
@@ -106,7 +120,7 @@ fn prices_hold_when_borders_get_a_quarter_dearer() {
 }
 
 /// `YEARS` (20) years with borders `BORDER` (2) times dearer, with the sections of `EXTRA` beside the gate's and critical inputs
-/// alone in fixed proportions where `CRITICAL` is 1: world output, and the countries with the highest prices and the lowest output.
+/// alone in fixed proportions where `CRITICAL` is 1: world output, and the countries with the highest prices, the lowest output and the fewest people at work.
 #[test]
 #[ignore = "a report"]
 fn borders_get_much_dearer() {
@@ -125,9 +139,10 @@ fn borders_get_much_dearer() {
     let end = run(w, env("YEARS", 20), |year, world, countries| {
         let of = |f: &dyn Fn(&Year) -> f64| countries.iter().map(f).zip(&codes).collect();
         println!(
-            "year {year}: world output {world:.3}; highest prices {}; lowest output {}",
+            "year {year}: world output {world:.3}; highest prices {}; lowest output {}; fewest at work {}",
             first_four(of(&|x| x.prices), -1.0),
             first_four(of(&|x| x.output), 1.0),
+            first_four(of(&|x| x.at_work), 1.0),
         );
     });
     if let Err(stop) = end {

@@ -366,6 +366,8 @@ pub struct EconWorld<T: Real = f64> {
     /// Whether sellers with more orders than goods ask at least what those cost to make (RFCs 0626 and 0641,
     /// `section.full_cost`).
     pub full_cost: bool,
+    /// Whether the floor of the wage moves with the country's real wage (RFC 0661, `section.outside_option`).
+    pub outside_option: bool,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

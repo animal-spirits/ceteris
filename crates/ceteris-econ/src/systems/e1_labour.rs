@@ -274,6 +274,12 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let people = &w.people;
     let (demand, stock, trade) = (&w.markets.demand, &w.markets.inventory, &w.trade);
     let nt = inp.goods.traded;
+    // what moves each country's wage floors with its real wage (RFC 0661); 1 with the section off
+    let outside = if w.outside_option {
+        crate::outside_option::scales(w, input_index, |c| drift[c][0])
+    } else {
+        vec![1.0; inp.n_countries()]
+    };
     let results: Vec<PerProvince<T>> = (0..inp.n_provinces())
         .into_par_iter()
         .map(|i| {
@@ -354,7 +360,8 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     .zip(p_inputs)
                     .filter(|(_, p)| p.is_finite())
                     .fold((c(0.0), 0.0), |(n, d), (&a, &p)| (n + c(a) * p, d + a));
-                c(lay.wage_floor[i] * drift[inp.country_of(i)][0]) * num / c(den)
+                let c_i = inp.country_of(i);
+                c(lay.wage_floor[i] * drift[c_i][0] * outside[c_i]) * num / c(den)
             };
             let floored = |w: T| if w.value() < floor.value() { floor } else { w };
             // the labour each enterprise's production needs at its current capital and input

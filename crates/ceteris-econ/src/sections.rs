@@ -70,6 +70,8 @@
 //!
 //! `section.full_cost` has sellers with more orders than goods ask at least their full cost ([`crate::full_cost`], RFC 0626).
 //!
+//! `section.outside_option` moves the floor of the wage with what work pays in the country ([`crate::outside_option`], RFC 0661).
+//!
 //! `section.consumption` switches on the buffer-stock consumption rule of 8.6 at the literature
 //! start of P37 (RFC 0480, [`crate::consumption::LITERATURE`]); off, each pop spends its whole
 //! balance. Parameter edits `econ.consume.<a1|lambda|g|wstar>` set P37 under it.
@@ -486,6 +488,10 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "full_cost" => {
             w.full_cost |= on;
+            Ok(())
+        }
+        "outside_option" => {
+            w.outside_option |= on;
             Ok(())
         }
         "consumption" => {

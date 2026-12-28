@@ -864,6 +864,10 @@ fixture with one province's A cut to a fifth, wages and employment within V1's 1
 1,200 ticks; 1.56 without the floor). Every floor is slack at the data state, so runs where none
 binds are unchanged bit for bit; a state edit that sets a wage below its floor is lifted to it in
 the next tick (the P3 workbench golden's `tariff` branch).
+With `section.outside_option` on (RFC 0661, ADRs 1186 to 1188; `outside_option.rs`), in both modes, floor_t is multiplied by
+x_c^P302, x_c = sum_i S_i w_i,t-1 / (w0_i A_c P_i / P0_i) / sum_i S_i over the provinces of country c, S_i the labour
+they supply, A_c the drift multiplier and P_i at the prices the floor reads. x_c is 1 at the base. The switch marks the
+snapshot with the tag 0x3A6E_6F4D. The reference keeps the fixed floor until both change together (`world/tests/rfc0661.rs`).
 
 **Stability and the gain cap (ADRs 0510, 0511).** Near the steady state a province's real-wage
 deviation moves by 1 - kappa_w Lambda_i a month at a rise and 1 - (1 - delta_w) kappa_w Lambda_i

@@ -561,6 +561,9 @@ impl Encode for EconWorld {
         if self.full_cost {
             e.u32(FULL_COST_TAG);
         }
+        if self.outside_option {
+            e.u32(OUTSIDE_OPTION_TAG);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {
@@ -587,6 +590,9 @@ pub(super) const MARKDOWNS_TAG: u32 = 0x3A6E_6F0C;
 pub(super) const REFILL_TAG: u32 = 0x3A6E_6F0D;
 /// Marks a world whose sellers ask their full cost when short of goods (RFC 0626).
 pub(super) const FULL_COST_TAG: u32 = 0x3A6E_6F2B;
+
+/// Marks a run whose wage floor moves with what work pays (RFC 0661).
+pub(super) const OUTSIDE_OPTION_TAG: u32 = 0x3A6E_6F4D;
 
 pub(super) fn expect_len(what: &str, got: usize, want: usize) -> Result<(), DecodeError> {
     if got == want {

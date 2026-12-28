@@ -7100,3 +7100,21 @@ rows = "1185"
 topic = "[section.lending_limits is a switch, off by default, over section.banks and section.housing; a limit that an edit has set stays, and every move is in the event log (#219)](../rfcs/0660-governments-limit-mortgages.md)"
 sections = "9.10, 14.2"
 status = "accepted"
+
+[[entry]]
+rows = "1186"
+topic = "[The wage floors of a country's provinces are multiplied by its mean real wage of last month over that of the base grown with productivity, to the power P302; amends ADRs 0567 and 0569 while section.outside_option is on (#1904)](../rfcs/0661-what-not-working-is-worth.md)"
+sections = "8.7"
+status = "accepted"
+
+[[entry]]
+rows = "1187"
+topic = "[P302 = 0.8, the least that Chodorow-Reich and Karabarbounis find for the elasticity of the value of not working, so that a floor that binds in a whole country still comes to rest above zero (#1904)](../rfcs/0661-what-not-working-is-worth.md)"
+sections = "8.7, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1188"
+topic = "[section.outside_option is a switch, off by default; it becomes the default at the next approval of the goldens, together with the reference's floor (#1904, #1907)](../rfcs/0661-what-not-working-is-worth.md)"
+sections = "8.7, 14.2"
+status = "accepted"
