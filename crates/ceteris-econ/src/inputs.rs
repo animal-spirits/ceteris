@@ -379,6 +379,10 @@ pub struct EconInputs {
     /// `econ_energy_wedges` (ADR 0999), which `section.energy_policy` starts from; `None` without
     /// it. Out of the digest, as `fiscal`.
     pub energy: Option<Arc<Vec<f64>>>,
+    /// The part of each country's oil and gas extraction and of its power that the state owned in 2000, over value added,
+    /// from the pack's `econ_state_share` (ADR 1215), which `section.state_cells` starts from; `None` without it. Out of the
+    /// digest, as `fiscal`.
+    pub state_share: Option<Arc<Vec<[f64; 2]>>>,
     /// Migrants and movers by country pair from the pack's `econ_migrants` (ADR 0988), which
     /// `section.migration` starts from; `None` without it. Out of the digest: the migration they
     /// build is in the world's state.
@@ -1119,6 +1123,7 @@ impl EconInputs {
             fiscal: _,
             banks: _,
             energy: _,
+            state_share: _,
             migrants: _,
             settlement: _,
             skills: _,

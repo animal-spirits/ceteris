@@ -125,6 +125,33 @@ pub fn read_energy(dir: &Path, nc: usize) -> Result<Option<Vec<f64>>, PackError>
     bounded(&t, "econ_energy_wedges", "fuels", -1.0, 1.0).map(Some)
 }
 
+/// The state's part of each country's oil and gas extraction and of its power in 2000 (ADR 1215).
+pub const STATE_SHARE: &str = "econ_state_share.arrow";
+
+/// The state's shares, `[oil_gas, power]`, of a pack of `nc` countries; `None` for a pack without them.
+///
+/// # Errors
+///
+/// Rows that are not the countries in order, and a share outside 0 to 1.
+pub fn read_state_share(dir: &Path, nc: usize) -> Result<Option<Vec<[f64; 2]>>, PackError> {
+    let path = dir.join(STATE_SHARE);
+    if !path.exists() {
+        return Ok(None);
+    }
+    let t = read_table(&path)?;
+    let name = "econ_state_share";
+    check_keys(&t, name, &[k("country", nc)])?;
+    let oil_gas = bounded(&t, name, "oil_gas", 0.0, 1.0)?;
+    let power = bounded(&t, name, "power", 0.0, 1.0)?;
+    Ok(Some(
+        oil_gas
+            .into_iter()
+            .zip(power)
+            .map(|(o, p)| [o, p])
+            .collect(),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -206,6 +233,32 @@ mod tests {
         assert!(read_energy(dir, 3).is_err());
         put(vec![0.02, 1.5]);
         assert!(read_energy(dir, 2).is_err());
+    }
+
+    /// The state's shares read back by country; a pack without the table has none, and a share above 1 is refused.
+    #[test]
+    fn state_shares_are_read_by_country() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        assert_eq!(read_state_share(dir, 2).unwrap(), None);
+        let put = |power: Vec<f64>| {
+            let country = Arc::new(UInt32Array::from(vec![0, 1])) as ArrayRef;
+            let oil_gas = f(vec![1.0, 0.0]);
+            let columns = vec![
+                ("country", country),
+                ("oil_gas", oil_gas),
+                ("power", f(power)),
+            ];
+            write(dir, STATE_SHARE, columns);
+        };
+        put(vec![0.3, 0.8]);
+        assert_eq!(
+            read_state_share(dir, 2).unwrap(),
+            Some(vec![[1.0, 0.3], [0.0, 0.8]])
+        );
+        assert!(read_state_share(dir, 3).is_err());
+        put(vec![0.3, 1.2]);
+        assert!(read_state_share(dir, 2).is_err());
     }
 
     /// The three tables read back at their keys; a missing table, informality on tariffs and

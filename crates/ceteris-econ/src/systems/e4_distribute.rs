@@ -73,6 +73,14 @@ pub fn distribute<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32) {
             abroad[c] += x.abroad;
         }
     }
+    w.scratch.fiscal.dividends.clear();
+    if w.state_cells.is_some() {
+        assert!(
+            w.fiscal.is_some(),
+            "`section.state_cells` needs `section.fiscal` or `section.energy_policy` on after it"
+        );
+        w.scratch.fiscal.dividends.extend_from_slice(&state);
+    }
     for p in posts {
         if let (Post::Money(from, to, x), true) = (&p, n_abroad > 0)
             && Some(*to) == acc.foreign

@@ -348,10 +348,14 @@ fn take_over_purchases(
         return Ok((None, Vec::new()));
     }
     let (n, ng, acc) = (start.len(), inp.n_goods(), &lay.accounts);
-    // the final demand each pop pays for in the first tick, minor units; with enterprises buying
-    // the investment goods, the share it keeps for them too
     let sim = first_tick(w.clone(), government)?;
     let first = sim.world();
+    let mut dividends = vec![0.0; n];
+    for (x, &paid) in dividends.iter_mut().zip(&first.scratch.fiscal.dividends) {
+        *x = paid as f64;
+    }
+    // the final demand each pop pays for in the first tick, minor units; with enterprises buying
+    // the investment goods, the share it keeps for them too
     let demand: Vec<i64> = (first.scratch.pop_demand.chunks(ng).enumerate())
         .map(|(k, units)| {
             let i = inp.pops.province[k] as usize;
@@ -373,10 +377,17 @@ fn take_over_purchases(
         let weights: Vec<i64> = pops.iter().map(|&k| demand[k as usize]).collect();
         let all: f64 = weights.iter().map(|&x| x as f64).sum();
         let revenue: f64 = start[c].revenue.iter().map(|r| r.revenue).sum();
+        if dividends[c] > start[c].other_revenue * gdp[c] {
+            notes.push(format!(
+                "country {c}: state-owned energy pays {:.2}% of GDP, more than the {:.2}% of all revenue outside the taxes",
+                100.0 * dividends[c] / gdp[c],
+                100.0 * start[c].other_revenue
+            ));
+        }
         for (b, (shares, categories)) in lay.pigl[c].bundles().iter().zip(BUYING).enumerate() {
             let bought = shares.iter().sum::<f64>() * all;
             let share = categories.iter().map(|&k| government.spending_share[c][k]);
-            let spent = share.sum::<f64>() * revenue * gdp[c];
+            let spent = share.sum::<f64>() * (revenue * gdp[c] + dividends[c]);
             if b == 0 && spent < bought {
                 notes.push(format!(
                     "country {c}: government consumption of {:.1}% of GDP held to its spending of {:.1}%",

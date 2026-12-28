@@ -16,7 +16,7 @@ use ceteris_calibrate::{benchmark, shock};
 use ceteris_core::sim::Sim;
 use ceteris_econ::banks::MINIMUM;
 use ceteris_econ::edit::{EditError, apply_edit};
-use ceteris_econ::fiscal::{CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
+use ceteris_econ::fiscal::{Budget, CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
 use ceteris_econ::fixture::{made_up_government, united_states_banks};
 use ceteris_econ::migration_start::{Migrants, Pair};
 use ceteris_econ::params::EconParams;
@@ -894,4 +894,72 @@ fn energy_policy_switches_on() {
     // who pays changes, so prices move against the fiscal system alone
     assert_ne!(markets_after(on), markets_after(fiscal));
 }
-section_test!(state_cells_switches_on, "#629", ["section.state_cells"]);
+
+/// The state's part of oil, gas and power (RFC 0677) from `econ_state_share`. The CI pack has no table yet (#949), so without one
+/// the switch is refused by name and the run starts from a made-up one: the first country's state owns all its oil and gas and
+/// half its power, the second's less than the threshold of 5%, every other's a third of both.
+#[test]
+fn state_cells_switches_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let mut off = benchmark::world(&pack, &[], None).unwrap();
+    if off.inputs().state_share.is_none() {
+        assert!(matches!(
+            apply_edit(&mut off, &switch("section.state_cells")),
+            Err(EditError::NoTable { .. })
+        ));
+    }
+    let mut inputs = off.inputs().clone();
+    let nc = inputs.n_countries();
+    let mut shares = vec![[1.0 / 3.0; 2]; nc];
+    (shares[0], shares[1]) = ([1.0, 0.5], [0.04, 0.0]);
+    inputs.fiscal = Some(Arc::new(vec![made_up_government(); nc]));
+    inputs.state_share = Some(Arc::new(shares));
+    let world = EconWorld::new(Arc::new(inputs), off.params().clone(), off.trade().clone());
+    let mut fiscal = world.clone();
+    apply_edit(&mut fiscal, &switch("section.fiscal")).unwrap();
+    // its profits are part of the bases that the tax rates are set on
+    assert!(matches!(
+        apply_edit(&mut fiscal.clone(), &switch("section.state_cells")),
+        Err(EditError::AfterFiscal(_))
+    ));
+    let mut on = world;
+    apply_edit(&mut on, &switch("section.state_cells")).unwrap();
+    apply_edit(&mut on, &switch("section.fiscal")).unwrap();
+    for note in on.start_notes() {
+        eprintln!("{note}");
+    }
+    let gdp = on.inputs().base_gdp();
+    let first = |w: &EconWorld| {
+        let mut sim = Sim::new(w.clone(), schedule(), SEED);
+        sim.step().expect("invariants hold");
+        sim
+    };
+    let (with, without) = (first(&on), first(&fiscal));
+    let (a, b) = (
+        &with.world().scratch.fiscal,
+        &without.world().scratch.fiscal,
+    );
+    assert!(b.dividends.is_empty());
+    let taxes = |x: &Budget| x.revenue.iter().sum::<i128>() as f64;
+    let share = |x: &Budget, more: i128| x.spending as f64 / (taxes(x) + more as f64);
+    for (k, &paid) in a.dividends.iter().enumerate() {
+        let (now, then) = (&a.budgets[k], &b.budgets[k]);
+        let ratio = taxes(now) / taxes(then);
+        eprintln!(
+            "country {k}: {:.3}% of GDP from state-owned energy, taxes x{ratio:.5}, spending x{:.5}",
+            100.0 * paid as f64 / (gdp[k] * MINOR_PER_UNIT),
+            now.spending as f64 / then.spending as f64
+        );
+        assert_eq!(paid > 0, k != 1, "country {k} gets {paid}");
+        // the taxes of 2000 are collected all the same, and the government spends the same share of both
+        assert!((ratio - 1.0).abs() < 0.01, "country {k}: taxes x{ratio}");
+        let (now, then) = (share(now, paid), share(then, 0));
+        assert!(
+            (now / then - 1.0).abs() < 1e-6,
+            "country {k}: {now} for {then}"
+        );
+    }
+    assert_ne!(markets_after(on), markets_after(fiscal));
+}

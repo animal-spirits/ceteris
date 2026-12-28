@@ -175,6 +175,8 @@ pub struct FiscalTick {
     pub wedges: Vec<[i128; 2]>,
     /// The part of `wedges` on the government's own purchases, which it owes to itself.
     pub own_wedges: Vec<[i128; 2]>,
+    /// Per country, what its state-owned enterprises paid the government this tick, minor units; empty without them.
+    pub dividends: Vec<i128>,
     /// Whether `section.fiscal` set the rates on this world's bases (ADR 0976).
     pub on_bases: bool,
 }
