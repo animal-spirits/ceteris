@@ -43,6 +43,7 @@ pub mod migration_start;
 pub mod monetary;
 mod money_scale;
 pub mod output_target;
+pub mod outside_option;
 pub mod params;
 pub mod payout;
 pub mod people;

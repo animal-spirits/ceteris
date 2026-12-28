@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: what not working is worth moves with what work pays (RFC 0661, #1904)
+
+- `section.outside_option`, off by default. The floor of the wage, 47% of the base wage, falls and rises with the country's own real wage. With borders twice as costly every country then has at least 79% of its people of 2000 at work after twelve years, where Estonia had 21% and Malta 8%, and the run no longer stops before its 32nd year.
+
 ### BEHAVIOUR: governments limit mortgages by themselves (RFC 0660, #219)
 
 - `section.lending_limits`, off by default, over `section.banks` and `section.housing`. A country tightens its limit on what may be lent on a home in about 7.5% of years, by 7.1 points, and loosens it as often once it has one, by 7.9. It tightens more often as credit grows faster than output. Before, only a scenario moved limits. Snapshots without the section are unchanged.
