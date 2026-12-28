@@ -7172,3 +7172,9 @@ rows = "1198"
 topic = "[With section.contract_shares on, what an enterprise would have used of a scarce local good this month, at the output that its labour target and its traded inputs allow, counts among the orders that the full cost rule (ADRs 1130, 1193) takes as unfilled; it is not bought (#1904, #1907)](../rfcs/0667-scarce-local-goods-are-shared-by-contract.md)"
 sections = "8.2"
 status = "accepted"
+
+[[entry]]
+rows = "1199"
+topic = "[P219, the share of firms that close in a quarter whatever they earn, stays one rate of 2.5% for every industry: at rest 9.6% of firms close in a year, between the 9.0% and 10.8% that closed and started in Canada from 2000 to 2008; the default of section.entry_exit no longer waits for the tables of ADR 0495 (#535, #1907)](../rfcs/0668-how-often-firms-close.md)"
+sections = "7.4, 15.7, 17.1"
+status = "accepted"

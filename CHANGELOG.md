@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### How often firms close is checked against a record (RFC 0668, #535)
+
+- With `section.entry_exit` on (off by default), 9.6% of firms close in a calm year. Canada's record of 2000 to 2008 has 9.0% closing and 10.8% starting. Nothing changes in a run.
+
 ### BEHAVIOUR: investment and full cost follow the size of a country (RFC 0665, #1924)
 
 - With `section.investment_rule` on (off by default), what a change of the capital that firms want adds to orders is a share of the month's orders, where it was one of the orders of the first month. In a country whose output had halved investment swung twice as hard.
