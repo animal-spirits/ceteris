@@ -31,7 +31,7 @@ use crate::world::Post;
 use ceteris_core::entity::EntityId;
 use ceteris_core::event::Event;
 use ceteris_core::invariant::overflow;
-use ceteris_core::ledger::{AccountId, Entry, Flow, GoodColumn, Ledger};
+use ceteris_core::ledger::{AccountId, Entry, Flow, GoodColumn, Ledger, ProvinceLedger};
 use ceteris_core::real::{BalanceTangents, GoodsTangents, Real};
 use ceteris_core::reduce::fixed_sum;
 use ceteris_core::rng::{Seed, Stream};

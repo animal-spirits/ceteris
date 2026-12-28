@@ -52,30 +52,30 @@ pub(super) fn charge_interest<T: Real>(w: &mut EconWorld<T>) -> Vec<Month> {
         months[c].opening = book.equity;
     }
     let mut earned = vec![0i128; banks.books.len()];
-    let ledger = &w.ledger;
-    let dues: Vec<i128> = (banks.loans.par_iter().enumerate())
-        .map(|(e, &loan)| {
-            let c = inp.country_of(inp.enterprises.province[e] as usize);
-            let overdraft = -ledger.money(lay.accounts.enterprise[e]).min(0);
-            let cap = loss_cap(lay.ent_loss_cap[e], unit.map_or(1.0, |u| u[c]));
-            let sound = i128::from(loan) + i128::from(overdraft.min(cap));
-            monthly(sound, rate[c].iter().sum())
-        })
-        .collect();
-    for (e, &due) in dues.iter().enumerate() {
-        let c = inp.country_of(inp.enterprises.province[e] as usize);
-        if banks.books[c].is_none() {
-            continue;
-        }
-        let ent = lay.accounts.enterprise[e];
-        pay(
-            &mut w.ledger,
-            INTEREST,
-            ent,
-            banks.account[c],
-            to_payment(due),
-        );
-        earned[c] += due;
+    let (loans, books, account) = (&banks.loans, &banks.books, &banks.account);
+    let no_columns = std::iter::repeat(());
+    let paid = in_blocks(&mut w.ledger, lay, no_columns, |provinces, (), ledger| {
+        let pay = |i: usize| {
+            let c = inp.country_of(i);
+            if books[c].is_none() {
+                return 0;
+            }
+            let (rate, unit) = (rate[c].iter().sum(), unit.map_or(1.0, |u| u[c]));
+            let mut earned = 0;
+            for e in lay.enterprises(i) {
+                let ent = lay.accounts.enterprise[e];
+                let overdraft = -ledger.money_wide(ent).min(0);
+                let cap = i128::from(loss_cap(lay.ent_loss_cap[e], unit));
+                let due = monthly(i128::from(loans[e]) + overdraft.min(cap), rate);
+                ledger.settle(INTEREST, ent, account[c], to_payment(due));
+                earned += due;
+            }
+            earned
+        };
+        provinces.map(pay).collect::<Vec<i128>>()
+    });
+    for (i, paid) in paid.into_iter().flatten().enumerate() {
+        earned[inp.country_of(i)] += paid;
     }
     w.scratch.mortgage_due.clear();
     for (i, &debt) in banks.homes.debt.iter().enumerate() {
@@ -367,37 +367,50 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
             banks.loans[e] -= part;
         }
     }
-    // what each enterprise could not cover, and what it wants to borrow, less than 0 where it repays
-    let (short, steps): (Vec<i64>, Vec<i64>) = (banks.loans.par_iter().enumerate())
-        .map(|(e, &loan)| {
-            let short = to_minor((-w.profit[e]).clamp(0.0, spent[e]));
-            if first {
-                return (short, 0);
+    let lay = &*w.layout;
+    let sizes = || blocks(inp.n_provinces()).map(|r| enterprises_in(lay, &r).len());
+    let columns = (split_runs(&mut banks.loans, sizes()).into_iter())
+        .zip(split_runs(&mut banks.uncovered, sizes()));
+    let (books, account, leverage) = (&banks.books, &banks.account, &banks.leverage);
+    let (profit, kept_back) = (&w.profit, w.payouts.as_ref().map(|p| &p.kept));
+    let done = in_blocks(&mut w.ledger, lay, columns, |provinces, columns, ledger| {
+        let (loans, uncovered) = columns;
+        let first_of = lay.enterprises(provinces.start).start;
+        // those who borrow, and per province what is repaid and overdrawn
+        let (mut asks, mut sums) = (Vec::new(), Vec::with_capacity(provinces.len()));
+        for i in provinces {
+            let c = inp.country_of(i);
+            let (mut repaid, mut overdrawn) = (0i128, 0i128);
+            for e in lay.enterprises(i).filter(|_| books[c].is_some()) {
+                let (ent, loan) = (acc.enterprise[e], &mut loans[e - first_of]);
+                uncovered[e - first_of] += to_minor((-profit[e]).clamp(0.0, spent[e]));
+                if !first {
+                    let target = kept[c] * leverage[e] * worth[e];
+                    let step = to_minor(gain * (target - to_numeraire(*loan)))
+                        - kept_back.map_or(0, |k| k[e]);
+                    let step = step.max(-*loan);
+                    if step > 0 {
+                        asks.push((c, e, step));
+                    } else {
+                        ledger.settle(LOAN, ent, account[c], -step);
+                        *loan += step;
+                        repaid += i128::from(-step);
+                    }
+                }
+                overdrawn += -ledger.money_wide(ent).min(0);
             }
-            let c = inp.country_of(inp.enterprises.province[e] as usize);
-            let target = kept[c] * banks.leverage[e] * worth[e];
-            let kept = w.payouts.as_ref().map_or(0, |p| p.kept[e]);
-            let step = to_minor(gain * (target - to_numeraire(loan))) - kept;
-            (short, step.max(-loan))
-        })
-        .unzip();
-    for (e, &ent) in acc.enterprise.iter().enumerate() {
-        let c = inp.country_of(inp.enterprises.province[e] as usize);
-        if banks.books[c].is_none() {
-            continue;
+            sums.push([repaid, overdrawn]);
         }
-        banks.uncovered[e] += short[e];
-        if !first {
-            let step = steps[e];
-            if step > 0 {
-                askers[c].push((e, step));
-            } else if step < 0 {
-                pay(&mut w.ledger, LOAN, ent, banks.account[c], -step);
-                banks.loans[e] += step;
-                repaid[c] += i128::from(-step);
-            }
-        }
-        overdrafts[c] += i128::from(-w.ledger.money(ent).min(0));
+        (asks, sums)
+    });
+    let (asks, sums): (Vec<_>, Vec<_>) = done.into_iter().unzip();
+    for (c, e, step) in asks.into_iter().flatten() {
+        askers[c].push((e, step));
+    }
+    for (i, [paid, overdrawn]) in sums.into_iter().flatten().enumerate() {
+        let c = inp.country_of(i);
+        repaid[c] += paid;
+        overdrafts[c] += overdrawn;
     }
     for (c, book) in banks.books.iter_mut().enumerate() {
         let Some(book) = book else { continue };

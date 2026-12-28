@@ -1,7 +1,10 @@
 //! E4 distribute: profit pools and payouts, transfers, write-offs and minor-unit apportionment.
 
+use std::ops::Range;
+
 use super::*;
 use crate::fiscal::{ROYALTIES, TARIFFS};
+use crate::payout;
 
 /// E4 (national ownership, owner 2026-10-25; limited liability of enterprises, owner
 /// 2026-10-26; loss write-off, ADR 0112): every enterprise pays its balance into its country's
@@ -24,7 +27,7 @@ use crate::fiscal::{ROYALTIES, TARIFFS};
 /// ([`transfer`]), then [`write_off`]. Records each pop's income of the tick, and as each
 /// enterprise's profit its balance before the payout (this tick's cash flow less any loss it
 /// carries).
-pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
+pub fn distribute<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32) {
     let (inputs, layout) = (Arc::clone(&w.inputs), Arc::clone(&w.layout));
     let (inp, lay) = (&*inputs, &*layout);
     let acc = &lay.accounts;
@@ -41,7 +44,6 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     let mut work = work_due(w);
     let external = external_work(w, &work);
     let mut months = banking::charge_interest(w);
-    let bt = &mut w.balance_t;
     let mut parts = Vec::new();
     let mut parts_t = Vec::new();
     let n_abroad = if acc.foreign.is_some() {
@@ -51,121 +53,36 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     };
     // a country without pops has no base and no budget
     let has_budget = |c: usize| !lay.country_pops[c].is_empty();
-    let mut royalties = vec![
-        [0i128; 2];
-        if w.fiscal.is_some() {
-            inp.n_countries()
-        } else {
-            0
-        }
-    ];
-    // what each country's government takes out of its people's income before they are paid
+    let (paid_out, posts) = pay_out(w, &work);
+    // sales and royalties due by country, what each country's government takes out of its people's income before they
+    // are paid, what goes abroad, and what the pools lack of each country's profits because enterprises invest it
+    let mut royalties = vec![[0i128; 2]; inp.n_countries()];
     let mut state: Vec<i128> = vec![0; inp.n_countries()];
     let mut abroad: Vec<i128> = vec![0; n_abroad];
     let mut abroad_t = vec![T::cst(0.0); if T::TANGENTS { n_abroad } else { 0 }];
-    let foreign = &inp.countries.foreign;
-    // what the pools lack of each country's profits because enterprises invest it
     let mut invested: Vec<i128> = vec![0; inp.n_countries()];
-    let payout_step = w.payouts.as_ref().map_or(0.0, |p| p.step());
-    for i in 0..inp.n_provinces() {
+    for (i, x) in paid_out.iter().enumerate() {
         let c = inp.country_of(i);
-        let pool = acc.dividend[c];
-        // each good's foreign-owned share here, 0 without any ([`EconInputs::ent_foreign`])
-        let owned: &[f64] = if foreign.is_empty() { &[] } else { &foreign[c] };
-        // the pool, and the world dividend account; the pool again without foreign owners, whose
-        // share is then never paid
-        let mut into = w.ledger.collect([pool, acc.foreign.unwrap_or(pool)]);
-        for e in lay.enterprises(i) {
-            let ent = acc.enterprise[e];
-            if let Some(g) = &w.fiscal
-                && has_budget(c)
-                && g.extractive.contains(&usize::from(inp.enterprises.good[e]))
-            {
-                // rent on the tick's sales (ADR 0870), a cost of the enterprise
-                let sales = i128::from(to_minor(w.sales[e].value()));
-                let due = g.fiscal[c].levy(ROYALTIES, sales);
-                pay(into.ledger(), TAX, ent, acc.government[c], narrow(due));
-                royalties[c][0] += sales;
-                royalties[c][1] += due;
-            }
-            let cash = into.money(ent);
-            let cash_t = held_t(bt, ent, i128::from(cash));
-            w.profit[e] = cash_t;
-            let mut paid = cash.max(0);
-            if let Some(p) = &mut w.payouts {
-                assert!(
-                    !T::TANGENTS,
-                    "slow payouts carry no tangents (lift rejects them)"
-                );
-                let owed = (w.banks.as_ref()).map_or(0, |b| b.repayable(c, e));
-                let left = paid - to_minor(p.pay(e, to_numeraire(cash), payout_step)).min(paid);
-                p.kept[e] = left.min(owed);
-                paid -= p.kept[e];
-            }
-            let paid_t = if cash > 0 { cash_t } else { T::cst(0.0) };
-            if let Some(cells) = &w.state_cells {
-                assert!(
-                    !T::TANGENTS,
-                    "state cells carry no tangents (lift rejects them)"
-                );
-                let part = cells.state_part(e, paid);
-                pay(into.ledger(), DIVIDEND, ent, acc.government[c], part);
-                state[c] += i128::from(part);
-                paid -= part;
-            }
-            let f = owned
-                .get(usize::from(inp.enterprises.good[e]))
-                .map_or(0.0, |&f| f);
-            if let Some(&cost) = work.get(e) {
-                // the home owners' part of a payout, before what foreign owners get of the investment
-                let home = |x: i64| {
-                    let state = w.state_cells.as_ref().map_or(0, |s| s.state_part(e, x));
-                    split_two(x - state, [1.0 - f, f])[0]
-                };
-                let with = home(cash.max(0));
-                let with = with - to_minor(f * cost).min(with);
-                let without = home(cash.saturating_add(to_minor(cost)).max(0));
-                invested[c] += i128::from(without - with);
-            }
-            match acc.foreign {
-                Some(account) if paid > 0 && f > 0.0 => {
-                    let [mut home, mut away] = split_two(paid, [1.0 - f, f]);
-                    if let Some(&cost) = work.get(e) {
-                        let more = to_minor(f * cost).min(home);
-                        home -= more;
-                        away += more;
-                    }
-                    into.pay(DIVIDEND, ent, 0, home);
-                    let received = match &w.currencies {
-                        Some(cur) => cur.cross(into.ledger(), FOREIGN_DIVIDEND, ent, account, away),
-                        None => {
-                            into.pay(FOREIGN_DIVIDEND, ent, 1, away);
-                            away
-                        }
-                    };
-                    abroad[c] += i128::from(received);
-                    if T::TANGENTS {
-                        split_t(paid_t, &[T::cst(1.0 - f), T::cst(f)], &mut parts_t);
-                        post_t(bt, ent, pool, parts_t[0]);
-                        post_t(bt, ent, account, parts_t[1]);
-                        abroad_t[c] += parts_t[1];
-                    }
-                }
-                _ => {
-                    into.pay(DIVIDEND, ent, 0, paid);
-                    post_t(bt, ent, pool, paid_t);
-                }
-            }
+        royalties[c] = [
+            royalties[c][0] + x.royalties[0],
+            royalties[c][1] + x.royalties[1],
+        ];
+        state[c] += x.state;
+        invested[c] += x.invested;
+        if n_abroad > 0 {
+            abroad[c] += x.abroad;
         }
-        let market = acc.market[i];
-        let wide = into.ledger().money_wide(market);
-        let cash = i64::try_from(wide).unwrap_or_else(|_| {
-            overflow("ledger overflow: a market's cash beyond one payment".into())
-        });
-        into.pay(DIVIDEND, market, 0, cash);
-        let cash_t = held_t(bt, market, wide);
-        post_t(bt, market, pool, cash_t);
     }
+    for p in posts {
+        if let (Post::Money(from, to, x), true) = (&p, n_abroad > 0)
+            && Some(*to) == acc.foreign
+        {
+            let e = (from.0 - acc.enterprise[0].0) as usize;
+            abroad_t[inp.country_of(inp.enterprises.province[e] as usize)] += *x;
+        }
+        p.apply(w);
+    }
+    let bt = &mut w.balance_t;
     if let Some(account) = acc.foreign {
         for (h, &total) in abroad.iter().enumerate().filter(|(_, x)| **x > 0) {
             let owners = &inp.countries.owners[h];
@@ -269,6 +186,204 @@ pub fn distribute<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     w.income = income;
     banking::pay_mortgages(w);
     write_off(w);
+}
+
+/// What the enterprises and the market of one province paid out, in minor units, beside their entries.
+#[derive(Clone, Copy, Default)]
+struct PaidOut {
+    /// The tick's sales of its extractive goods, and the royalties due on them.
+    royalties: [i128; 2],
+    /// What the state takes of the payouts of its enterprises.
+    state: i128,
+    /// What the world dividend account receives.
+    abroad: i128,
+    /// What the pool lacks because enterprises invest it.
+    invested: i128,
+}
+
+/// Provinces per task of [`in_blocks`].
+const BLOCK: usize = 64;
+
+/// Consecutive blocks of the `np` provinces, and the enterprises of one.
+pub(super) fn blocks(np: usize) -> impl Iterator<Item = Range<usize>> + Clone {
+    (0..np)
+        .step_by(BLOCK)
+        .map(move |lo| lo..(lo + BLOCK).min(np))
+}
+
+pub(super) fn enterprises_in(lay: &Layout, provinces: &Range<usize>) -> Range<usize> {
+    lay.enterprises(provinces.start).start..lay.enterprises(provinces.end - 1).end
+}
+
+/// Runs `task` on the [`blocks`] of provinces in parallel, each with its part of `columns` and the ledger's accounts of
+/// its enterprises, markets and pops. What a block settles with other accounts adds up in integers, so the ledger and the
+/// journal are those of one block after another. The results are in block order.
+pub(super) fn in_blocks<C: Send, R: Send>(
+    ledger: &mut Ledger,
+    lay: &Layout,
+    columns: impl Iterator<Item = C>,
+    task: impl Fn(Range<usize>, C, &mut ProvinceLedger) -> R + Sync,
+) -> Vec<R> {
+    let acc = &lay.accounts;
+    let blocks: Vec<Range<usize>> = blocks(acc.market.len()).collect();
+    let runs: Vec<_> = (blocks.iter())
+        .map(|r| {
+            [
+                account_run(&acc.enterprise, enterprises_in(lay, r)),
+                account_run(&acc.market, r.clone()),
+                account_run(&acc.pop, lay.pops(r.start).start..lay.pops(r.end - 1).end),
+            ]
+        })
+        .collect();
+    let tasks: Vec<_> = (blocks.into_iter().zip(columns))
+        .zip(ledger.province_slices(&runs))
+        .collect();
+    let (results, totals) = tasks
+        .into_par_iter()
+        .map(|((provinces, columns), mut slice)| {
+            let result = task(provinces, columns, &mut slice);
+            (result, slice.finish())
+        })
+        .unzip();
+    ledger.put_province_slices(totals);
+    results
+}
+
+/// The payouts of [`distribute`]: every enterprise's into its country's pool, and abroad with foreign owners, and every
+/// market's cash flow, [`in_blocks`]. Returns what each province paid, and the tangent postings in turn.
+fn pay_out<T: Real + Send + Sync>(
+    w: &mut EconWorld<T>,
+    work: &[f64],
+) -> (Vec<PaidOut>, Vec<Post<T>>) {
+    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let acc = &lay.accounts;
+    let (step, learning) = (w.payouts.as_ref()).map_or((0.0, false), |p| (p.step(), p.learning()));
+    let (usual, kept) = match &mut w.payouts {
+        Some(p) => (&mut p.usual[..], &mut p.kept[..]),
+        None => (&mut [][..], &mut [][..]),
+    };
+    let slow = !usual.is_empty();
+    let sizes = || blocks(inp.n_provinces()).map(|r| enterprises_in(lay, &r).len());
+    let slow_sizes = || sizes().map(|n| if slow { n } else { 0 });
+    let columns = (split_runs(&mut w.profit, sizes()).into_iter())
+        .zip(split_runs(usual, slow_sizes()))
+        .zip(split_runs(kept, slow_sizes()));
+    let (bt, sales) = (&w.balance_t, &w.sales);
+    let (fiscal, banks, cells, currencies) = (&w.fiscal, &w.banks, &w.state_cells, &w.currencies);
+    let foreign = &inp.countries.foreign;
+    let done = in_blocks(&mut w.ledger, lay, columns, |provinces, columns, ledger| {
+        let ((profit, usual), kept) = columns;
+        let first = lay.enterprises(provinces.start).start;
+        let mut out = Vec::with_capacity(provinces.len());
+        let (mut posts, mut parts_t) = (Vec::new(), Vec::new());
+        let mut post_t = |from, to, x| {
+            if T::TANGENTS {
+                posts.push(Post::Money(from, to, x));
+            }
+        };
+        for i in provinces {
+            let c = inp.country_of(i);
+            let (pool, government) = (acc.dividend[c], acc.government[c]);
+            let mut sums = PaidOut::default();
+            // each good's foreign-owned share here, 0 without any ([`EconInputs::ent_foreign`])
+            let owned: &[f64] = if foreign.is_empty() { &[] } else { &foreign[c] };
+            for e in lay.enterprises(i) {
+                let (ent, at) = (acc.enterprise[e], e - first);
+                // a country without pops has no base and no budget
+                if let Some(g) = fiscal
+                    && !lay.country_pops[c].is_empty()
+                    && g.extractive.contains(&usize::from(inp.enterprises.good[e]))
+                {
+                    // rent on the tick's sales (ADR 0870), a cost of the enterprise
+                    let sales = i128::from(to_minor(sales[e].value()));
+                    let due = g.fiscal[c].levy(ROYALTIES, sales);
+                    ledger.settle(TAX, ent, government, narrow(due));
+                    sums.royalties[0] += sales;
+                    sums.royalties[1] += due;
+                }
+                let cash = narrow(ledger.money_wide(ent));
+                let cash_t = held_t(bt, ent, i128::from(cash));
+                profit[at] = cash_t;
+                let mut paid = cash.max(0);
+                if slow {
+                    assert!(
+                        !T::TANGENTS,
+                        "slow payouts carry no tangents (lift rejects them)"
+                    );
+                    let owed = banks.as_ref().map_or(0, |b| b.repayable(c, e));
+                    let wants = payout::pay(&mut usual[at], learning, to_numeraire(cash), step);
+                    let left = paid - to_minor(wants).min(paid);
+                    kept[at] = left.min(owed);
+                    paid -= kept[at];
+                }
+                let paid_t = if cash > 0 { cash_t } else { T::cst(0.0) };
+                if let Some(cells) = cells {
+                    assert!(
+                        !T::TANGENTS,
+                        "state cells carry no tangents (lift rejects them)"
+                    );
+                    let part = cells.state_part(e, paid);
+                    ledger.settle(DIVIDEND, ent, government, part);
+                    sums.state += i128::from(part);
+                    paid -= part;
+                }
+                let f = owned
+                    .get(usize::from(inp.enterprises.good[e]))
+                    .map_or(0.0, |&f| f);
+                if let Some(&cost) = work.get(e) {
+                    // the home owners' part of a payout, before what foreign owners get of the investment
+                    let home = |x: i64| {
+                        let state = cells.as_ref().map_or(0, |s| s.state_part(e, x));
+                        split_two(x - state, [1.0 - f, f])[0]
+                    };
+                    let with = home(cash.max(0));
+                    let with = with - to_minor(f * cost).min(with);
+                    let without = home(cash.saturating_add(to_minor(cost)).max(0));
+                    sums.invested += i128::from(without - with);
+                }
+                match acc.foreign {
+                    Some(account) if paid > 0 && f > 0.0 => {
+                        let [mut home, mut away] = split_two(paid, [1.0 - f, f]);
+                        if let Some(&cost) = work.get(e) {
+                            let more = to_minor(f * cost).min(home);
+                            home -= more;
+                            away += more;
+                        }
+                        ledger.settle(DIVIDEND, ent, pool, home);
+                        let mut pay = |from, to, x| ledger.settle(FOREIGN_DIVIDEND, from, to, x);
+                        let received = match currencies {
+                            Some(cur) => cur.cross_by(ent, account, away, pay),
+                            None => {
+                                pay(ent, account, away);
+                                away
+                            }
+                        };
+                        sums.abroad += i128::from(received);
+                        if T::TANGENTS {
+                            split_t(paid_t, &[T::cst(1.0 - f), T::cst(f)], &mut parts_t);
+                            post_t(ent, pool, parts_t[0]);
+                            post_t(ent, account, parts_t[1]);
+                        }
+                    }
+                    _ => {
+                        ledger.settle(DIVIDEND, ent, pool, paid);
+                        post_t(ent, pool, paid_t);
+                    }
+                }
+            }
+            let market = acc.market[i];
+            let wide = ledger.money_wide(market);
+            let cash = i64::try_from(wide).unwrap_or_else(|_| {
+                overflow("ledger overflow: a market's cash beyond one payment".into())
+            });
+            ledger.settle(DIVIDEND, market, pool, cash);
+            post_t(market, pool, held_t(bt, market, wide));
+            out.push(sums);
+        }
+        (out, posts)
+    });
+    let (paid, posts): (Vec<_>, Vec<_>) = done.into_iter().unzip();
+    (paid.concat(), posts.into_iter().flatten().collect())
 }
 
 /// The enterprises whose investment the surplus of the base did not cover, with what their owners pay them for `work`, minor

@@ -276,23 +276,32 @@ impl Currencies {
         to: AccountId,
         amount: i64,
     ) -> i64 {
+        self.cross_by(from, to, amount, |from, to, amount| {
+            if amount != 0 {
+                ledger.transfer(flow, from, to, amount);
+            }
+        })
+    }
+
+    /// [`Currencies::cross`] whose payments `pay` makes, in turn and those of 0 too.
+    pub(crate) fn cross_by(
+        &self,
+        from: AccountId,
+        to: AccountId,
+        amount: i64,
+        mut pay: impl FnMut(AccountId, AccountId, i64),
+    ) -> i64 {
         let (cf, ct) = (
             self.of_account[from.0 as usize],
             self.of_account[to.0 as usize],
         );
         if cf == ct {
-            if amount != 0 {
-                ledger.transfer(flow, from, to, amount);
-            }
+            pay(from, to, amount);
             return amount;
         }
         let got = self.convert(cf, ct, amount);
-        if amount != 0 {
-            ledger.transfer(flow, from, self.financier[cf as usize], amount);
-        }
-        if got != 0 {
-            ledger.transfer(flow, self.financier[ct as usize], to, got);
-        }
+        pay(from, self.financier[cf as usize], amount);
+        pay(self.financier[ct as usize], to, got);
         got
     }
 

@@ -493,11 +493,18 @@ pub fn investment(w: &mut EconWorld) {
     }
     let price = price.unwrap_or_else(|| capital_prices(w));
     let c = w.capital.as_ref().expect("checked");
-    let (mut worth, mut spent) = (vec![0.0; w.profit.len()], vec![0.0; w.profit.len()]);
-    for (j, (p, x)) in c.pipelines.iter().zip(&work).enumerate() {
-        worth[j / c.classes] += price[j] * p.capital();
-        spent[j / c.classes] += price[j] * x;
-    }
+    let (pipelines, n) = (c.pipelines.par_chunks(c.classes), c.classes);
+    let (worth, spent): (Vec<f64>, Vec<f64>) = pipelines
+        .zip(price.par_chunks(n).zip(work.par_chunks(n)))
+        .map(|(pipelines, (price, work))| {
+            let (mut worth, mut spent) = (0.0, 0.0);
+            for (p, (price, x)) in pipelines.iter().zip(price.iter().zip(work)) {
+                worth += price * p.capital();
+                spent += price * x;
+            }
+            (worth, spent)
+        })
+        .unzip();
     banking::lend_for_investment(w, &worth, &spent);
 }
 
@@ -765,20 +772,14 @@ pub fn energy_policy(w: &mut EconWorld) {
                         buyers.push((o.account, o.home + o.slots.iter().sum::<f64>()));
                     }
                 } else {
-                    let (d, ends) = (&sc.energy_drawn, &sc.energy_drawn_ends);
-                    let lo = if i == 0 { 0 } else { ends[i - 1] as usize };
-                    for &(account, k, units) in &d[lo..ends[i] as usize] {
-                        if k == g {
-                            buyers.push((account, units));
-                        }
+                    for (units, ends) in [
+                        (&sc.energy_drawn, &sc.energy_drawn_ends),
+                        (&sc.energy_bought, &sc.energy_bought_ends),
+                    ] {
+                        let lo = if i == 0 { 0 } else { ends[i - 1] as usize };
+                        let mine = units[lo..ends[i] as usize].iter().filter(|x| x.1 == g);
+                        buyers.extend(mine.map(|&(account, _, units)| (account, units)));
                     }
-                    let l = &sc.local[g - nt];
-                    let lo = if i == 0 {
-                        0
-                    } else {
-                        l.bought_ends[i - 1] as usize
-                    };
-                    buyers.extend_from_slice(&l.bought[lo..l.bought_ends[i] as usize]);
                 }
             }
             let units: f64 = buyers.iter().map(|b| b.1).sum();

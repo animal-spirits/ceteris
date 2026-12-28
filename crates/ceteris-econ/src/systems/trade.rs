@@ -224,151 +224,137 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     }
     w.markets.clear(w.params.rationing, &mut w.scratch.fill);
     w.markets.clear_local(&mut w.scratch.spoiled);
-    // the local goods in parallel, each on its own ledger column: a good's goods moves read and
-    // write only that good, in province order; its purchases are collected per province and
-    // posted in province then good order, as one good after another within each province paid
+    // blocks of provinces in parallel; within a province one local good after another, each buyer in turn. The tallies of
+    // what is destroyed and the tangent postings run good by good, each in province order
     let sc = &mut w.scratch;
-    {
-        let _span = timing::span("clear.take", NONE);
-        w.ledger.take_columns(nt..ng, &mut sc.stock);
-    }
-    sc.local.resize_with(ng - nt, LocalClear::default);
     let (m, rationing) = (&w.markets, w.params.rationing);
     let (spoiled, drawn) = (&sc.spoiled, &sc.drawn);
     let (pop_demand, ent_order, gov_spend) = (&sc.pop_demand, &sc.ent_order, &sc.gov_spend);
     let goods_t = w.goods_t.as_ref();
     let zero = T::cst(0.0);
     let energy = w.energy.as_ref().map(|p| p.goods);
-    // the tangent postings of each good, applied after every good in good order (ADRs 0473, 0479)
-    let posts: Vec<Vec<Post<T>>> = (&mut sc.stock, &mut sc.local)
-        .into_par_iter()
-        .map(|(stock, out)| {
-            let mut posts = Vec::new();
-            let g = stock.good();
-            let LocalClear {
-                buyers,
-                entries,
-                ends,
-                bought,
-                bought_ends,
-            } = out;
-            entries.clear();
-            ends.clear();
-            bought.clear();
-            bought_ends.clear();
-            // the units each buyer takes of an energy good, for system 233's destination basis
-            let record = energy.is_some_and(|e| e.contains(&g));
-            for i in 0..inp.n_provinces() {
-                let market = acc.market[i];
-                let cell = i * ng + g;
-                if m.active[cell] {
-                    let keep = spoiled[cell];
-                    let price = m.price[cell];
-                    let rest = (m.supply[cell] - drawn[cell]).max(zero);
-                    // the market's holding with its tangents as this province's moves change it
-                    let mut held = GoodsTangents::held(goods_t, market, g, stock.goods(market));
-                    buyers.clear();
-                    let (mut orders, mut households) = (zero, zero);
-                    for k in lay.pops(i) {
-                        households += pop_demand[k * ng + g];
-                        buyers.push((acc.pop[k], pop_demand[k * ng + g], true));
-                    }
-                    for e in lay.enterprises(i) {
-                        orders += ent_order[e * ng + g];
-                        buyers.push((acc.enterprise[e], ent_order[e * ng + g], false));
-                    }
-                    // the government's purchase, consumed as households consume (ADR 0910)
-                    let government = acc.government[inp.country_of(i)];
-                    if let Some(&v) = gov_spend.get(cell)
-                        && v.value() > 0.0
-                    {
-                        let units = super::e3_demand::government_units(v, price);
-                        households += units;
-                        buyers.push((government, units, true));
-                    }
-                    let [fill_orders, fill_households] = rationing.fill(rest, orders, households);
-                    for b in buyers.iter_mut() {
-                        b.1 = b.1 * if b.2 { fill_households } else { fill_orders };
-                    }
-                    if let Some(last) = largest(buyers.iter().map(|b| b.1.value())) {
-                        let n = buyers.len();
-                        buyers.swap(last, n - 1);
-                        for (j, &(buyer, allocation, consumes)) in buyers.iter().enumerate() {
-                            let there = stock.goods(market);
-                            let q = if j + 1 == n {
-                                // the largest buyer takes the market's balance beyond what stays
-                                (held - keep)
-                                    .max(zero)
-                                    .with_value((there - keep.value()).max(0.0))
+    let no_columns = std::iter::repeat(());
+    let blocks = in_blocks(&mut w.ledger, lay, no_columns, |provinces, (), ledger| {
+        let mut out = LocalClear::new(ng - nt, provinces.len());
+        let mut buyers: Vec<(AccountId, T, bool)> = Vec::new();
+        for (i, g) in provinces.flat_map(|i| (nt..ng).map(move |g| (i, g))) {
+            let market = acc.market[i];
+            let cell = i * ng + g;
+            let (used, posts) = (&mut out.used[g - nt], &mut out.posts[g - nt]);
+            if m.active[cell] {
+                let keep = spoiled[cell];
+                let price = m.price[cell];
+                let rest = (m.supply[cell] - drawn[cell]).max(zero);
+                // the market's holding with its tangents as this province's moves change it
+                let mut held = GoodsTangents::held(goods_t, market, g, ledger.goods(market, g));
+                buyers.clear();
+                let (mut orders, mut households) = (zero, zero);
+                for k in lay.pops(i) {
+                    households += pop_demand[k * ng + g];
+                    buyers.push((acc.pop[k], pop_demand[k * ng + g], true));
+                }
+                for e in lay.enterprises(i) {
+                    orders += ent_order[e * ng + g];
+                    buyers.push((acc.enterprise[e], ent_order[e * ng + g], false));
+                }
+                // the government's purchase, consumed as households consume (ADR 0910)
+                let government = acc.government[inp.country_of(i)];
+                if let Some(&v) = gov_spend.get(cell)
+                    && v.value() > 0.0
+                {
+                    let units = super::e3_demand::government_units(v, price);
+                    households += units;
+                    buyers.push((government, units, true));
+                }
+                let [fill_orders, fill_households] = rationing.fill(rest, orders, households);
+                for b in buyers.iter_mut() {
+                    b.1 = b.1 * if b.2 { fill_households } else { fill_orders };
+                }
+                if let Some(last) = largest(buyers.iter().map(|b| b.1.value())) {
+                    let n = buyers.len();
+                    buyers.swap(last, n - 1);
+                    for (j, &(buyer, allocation, consumes)) in buyers.iter().enumerate() {
+                        let there = ledger.goods(market, g);
+                        let q = if j + 1 == n {
+                            // the largest buyer takes the market's balance beyond what stays
+                            (held - keep)
+                                .max(zero)
+                                .with_value((there - keep.value()).max(0.0))
+                        } else {
+                            allocation
+                                .min(held)
+                                .with_value(allocation.value().min(there))
+                        };
+                        if q.value() > 0.0 {
+                            // the units each buyer takes of an energy good, for system 233's destination basis
+                            if energy.is_some_and(|e| e.contains(&g)) {
+                                out.bought.push((buyer, g, q.value()));
+                            }
+                            if buyer == government {
+                                // it holds no goods, and other blocks buy for it as well
+                                ledger.use_up(market, g, q.value());
                             } else {
-                                allocation
-                                    .min(held)
-                                    .with_value(allocation.value().min(there))
-                            };
-                            if q.value() > 0.0 {
-                                if record {
-                                    bought.push((buyer, q.value()));
-                                }
-                                stock.ship(market, buyer, q.value());
-                                held = (held - q).with_value(stock.goods(market));
-                                if T::TANGENTS {
-                                    posts.push(Post::Ship(market, buyer, g, q));
-                                }
+                                ledger.ship(market, buyer, g, q.value());
                                 if consumes {
-                                    stock.destroy(buyer, q.value());
-                                    if T::TANGENTS {
-                                        posts.push(Post::Destroy(buyer, g, q));
-                                    }
+                                    ledger.use_up(buyer, g, q.value());
                                 }
                             }
-                            let value = price * q;
-                            let amount = to_minor(value.value());
-                            if amount != 0 {
-                                entries.push(Entry {
-                                    flow: if buyer == government {
-                                        FINAL_DEMAND
-                                    } else {
-                                        PURCHASE
-                                    },
-                                    from: buyer,
-                                    to: market,
-                                    amount,
-                                });
+                            held = (held - q).with_value(ledger.goods(market, g));
+                            if T::TANGENTS {
+                                posts.push(Post::Ship(market, buyer, g, q));
+                            }
+                            if consumes {
+                                used.push(q.value());
                                 if T::TANGENTS {
-                                    posts.push(Post::Money(buyer, market, value));
+                                    posts.push(Post::Destroy(buyer, g, q));
                                 }
                             }
                         }
-                    }
-                    let rest = stock.goods(market);
-                    if rest > 0.0 {
-                        stock.destroy(market, rest);
-                        if T::TANGENTS {
-                            posts.push(Post::Destroy(market, g, held.with_value(rest)));
+                        let value = price * q;
+                        let amount = to_minor(value.value());
+                        let flow = if buyer == government {
+                            FINAL_DEMAND
+                        } else {
+                            PURCHASE
+                        };
+                        ledger.settle(flow, buyer, market, amount);
+                        if T::TANGENTS && amount != 0 {
+                            posts.push(Post::Money(buyer, market, value));
                         }
                     }
                 }
-                ends.push(entries.len() as u32);
-                bought_ends.push(bought.len() as u32);
+                let rest = ledger.goods(market, g);
+                if rest > 0.0 {
+                    ledger.use_up(market, g, rest);
+                    used.push(rest);
+                    if T::TANGENTS {
+                        posts.push(Post::Destroy(market, g, held.with_value(rest)));
+                    }
+                }
             }
-            posts
-        })
-        .collect();
-    {
-        let _span = timing::span("clear.put", NONE);
-        w.ledger.put_columns(&sc.stock);
-    }
-    sc.local_entries.clear();
-    for i in 0..inp.n_provinces() {
-        for l in &sc.local {
-            let lo = if i == 0 { 0 } else { l.ends[i - 1] as usize };
-            sc.local_entries
-                .extend_from_slice(&l.entries[lo..l.ends[i] as usize]);
+            if g + 1 == ng {
+                out.bought_ends.push(out.bought.len() as u32);
+            }
         }
+        out
+    });
+    for g in nt..ng {
+        let used = blocks.iter().flat_map(|b| &b.used[g - nt]);
+        w.ledger.tally_destroyed(g, used.copied());
     }
-    w.ledger.post(&sc.local_entries, &mut sc.post);
-    for p in posts.into_iter().flatten() {
-        p.apply(w);
+    sc.energy_bought.clear();
+    sc.energy_bought_ends.clear();
+    for b in &blocks {
+        let before = sc.energy_bought.len() as u32;
+        sc.energy_bought.extend_from_slice(&b.bought);
+        let ends = b.bought_ends.iter().map(|end| before + end);
+        sc.energy_bought_ends.extend(ends);
+    }
+    let mut posts: Vec<_> = blocks.into_iter().map(|b| b.posts).collect();
+    for g in 0..ng - nt {
+        for p in posts.iter_mut().flat_map(|p| std::mem::take(&mut p[g])) {
+            p.apply(w);
+        }
     }
 }
 
