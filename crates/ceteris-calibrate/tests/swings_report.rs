@@ -4,7 +4,7 @@
 //! that for inflation (RFC 0648); the ignored report prints which draws are not and asserts nothing but the engine's invariants.
 //!
 //! The report: `MEMBERS` (4) runs of `YEARS` (20) in the sections of the rate-shock gate, with banks where `BANKS` is set, and
-//! only member `MEMBER` where that is set. Needs `CETERIS_PACK` set to a calibrated pack. Run with `--release --ignored
+//! only member `MEMBER` where that is set; `SWINGS_EXTRA` names further sections, with commas between them. Needs `CETERIS_PACK` set to a calibrated pack. Run with `--release --ignored
 //! --nocapture`.
 
 #[path = "common/data.rs"]
@@ -70,7 +70,10 @@ fn run(inputs: &Arc<EconInputs>, member: Option<u64>, years: usize, banks: bool)
     let priors = member.map_or(vec![], |_| register_priors());
     let member = member.unwrap_or(0);
     let mut sim = member_sim(inputs, &base, &priors, member).unwrap();
-    for s in SECTIONS.iter().chain(BANKS.iter().filter(|_| banks)) {
+    let extra = std::env::var("SWINGS_EXTRA").unwrap_or_default();
+    let extra = extra.split(',').filter(|s| !s.is_empty());
+    let gate = SECTIONS.iter().chain(BANKS.iter().filter(|_| banks));
+    for s in gate.copied().chain(extra) {
         switch(sim.world_mut(), s, 1.0).unwrap();
     }
     let n = inputs.n_countries();

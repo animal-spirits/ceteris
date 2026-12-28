@@ -1159,4 +1159,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 1175 | [Life expectancy moves in three parts: the longest-lived country goes on, half of what income does not explain of the others' distance to it closes in P292 = 32.8 years, and income counts with an elasticity of P291 = 0.051; no response to health spending until the pack has it (#1783)](../rfcs/0657-lives-grow-longer.md) | 6.2, 17.1 | accepted |
 | 1176 | [The Brass levels of the longest-lived country fall by the same amount each year, set so that its life expectancy gains P290 = 0.2325 years a year at first (#1783)](../rfcs/0657-lives-grow-longer.md) | 6.2, 17.1 | accepted |
 | 1177 | [Income is per person at the purchasing power of 2000, over that of the high-income countries, averaged over P293 = 5 years (#1783)](../rfcs/0657-lives-grow-longer.md) | 6.2, 17.1 | accepted |
+| 1178 | [P261, the part of a gap of stock that enterprises plan to close in a quarter, is 12.5%, the middle of the 5% to 20% that quarterly studies of aggregates find, no longer 35%; amends ADR 1093 (#1904)](../rfcs/0658-stocks-refill-slowly.md) | 7.3, 17.1 | accepted |
 <!-- rows:end -->
