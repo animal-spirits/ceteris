@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Ships do not sail over land (RFC 0678, #222)
+
+- The sea lanes of the pack crossed Panama and the Kra isthmus of Thailand, where land is narrower than the sea grid's cells, so ships between Europe and East Asia took a way 800 km too short, no ship paid the Panama Canal, and closing Panama, Malacca, Singapore or Dover changed nothing. Two lines along the land now stop them, and a line across each strait closes it. It comes with the next build of each pack, so no result moves yet.
+
 ### Payouts, lending and the markets of local goods run on every core (#1942)
 
 - What enterprises pay their owners, their interest and their loans, what households plan to spend, and the markets of local goods are worked out for blocks of provinces at once. What each enterprise makes, which monetary policy, budgets, investment and housing all read, is worked out once a month and not by each. No result moves. On the CI pack with 4 threads a month with banks and budgets on takes about 51 ms, 55 before.
