@@ -9,6 +9,10 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 /// (Oeppen and Vaupel 2002).
 pub const RECORD_GAIN: f64 = (0.243 + 0.222) / 2.0;
 
+/// P319, the persons a country needs for its lives to be the record. Oeppen and Vaupel's record holders had more, but a few
+/// tens of thousands of rich people, as in Monaco, live longer than any nation (RFC 0676).
+pub const RECORD_PERSONS: u64 = 100_000;
+
 /// P291, the elasticity of life expectancy to income per person in the long run, 136 countries from 1970 to 2010 (Georgiadis,
 /// Pineda and Rodriguez 2010, Table 3).
 pub const INCOME: f64 = 0.051;
@@ -88,7 +92,7 @@ fn shift_for(table: &Brass, c: usize, persons: &Persons, years: f64) -> f64 {
 /// How long people live in each country.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Health {
-    /// The country with the longest lives in the first month.
+    /// The country with the longest lives in the first month among those of [`RECORD_PERSONS`], of all where none has them.
     pub leader: usize,
     /// What its levels fall by a year.
     pub gain: f64,
@@ -135,8 +139,11 @@ impl Health {
         let lives: Vec<f64> = (0..n)
             .map(|c| life_expectancy(table, c, &people[c], 0.0))
             .collect();
+        let longest = |x: usize, y: usize| if lives[y] > lives[x] { y } else { x };
         let leader = (0..n)
-            .reduce(|x, y| if lives[y] > lives[x] { y } else { x })
+            .filter(|&c| people[c].iter().sum::<u64>() >= RECORD_PERSONS)
+            .reduce(longest)
+            .or_else(|| (0..n).reduce(longest))
             .expect("a country");
         let slope = life_expectancy(table, leader, &people[leader], -0.05) - lives[leader];
         let rich: Vec<f64> = (income.iter().zip(&people))
@@ -347,6 +354,28 @@ mod tests {
             &[1.0; 3],
         );
         assert_eq!(health.income, [1.0, 0.1, 1.0]);
+    }
+
+    /// A country of a few thousand people whose lives are the longest does not carry the others on.
+    #[test]
+    fn a_small_place_does_not_hold_the_record() {
+        let (table, _) = world();
+        let start = |births| crate::pop::InfantStart {
+            births,
+            big_l0: [0.99; N_SEX],
+        };
+        // country 0 lives longest
+        let leader = |persons: [u64; 2]| {
+            let people: Vec<u64> = (persons.iter())
+                .flat_map(|&x| vec![x / PACK_CELLS as u64; PACK_CELLS])
+                .collect();
+            let births = persons.map(|x| start(x as f64 / 100.0));
+            let cohorts = Cohorts::from_bands(&people, &[0, 1], &births);
+            Health::open(&table, &cohorts, &[0, 1], &[RICH; 2], &[1.0; 2]).leader
+        };
+        assert_eq!(leader([10 * RECORD_PERSONS, 10 * RECORD_PERSONS]), 0);
+        assert_eq!(leader([RECORD_PERSONS / 2, 10 * RECORD_PERSONS]), 1);
+        assert_eq!(leader([RECORD_PERSONS / 2, RECORD_PERSONS / 2]), 0);
     }
 
     #[test]

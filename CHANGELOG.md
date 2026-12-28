@@ -7,6 +7,10 @@
 - The sections of the banks milestone are spread over the cores, and the record of ship traffic is written while the trade payments are posted. No result moves. On the CI pack with 4 threads a month with banks and budgets on takes 70 ms, 95 before #1939 and this change.
 - `flatness` can time public budgets on the full pack: its made-up budget holds each tax to what a rate of a half collects on the country's own base.
 
+### BEHAVIOUR: a nation holds the record of long lives (RFC 0676, #1920)
+
+- With `section.population` on (off by default) the country that the others' life expectancy follows has at least 100,000 people. On the full pack it was Monaco and is now Japan, so lives are about 0.35 years shorter ten years on. The CI pack keeps its leader.
+
 ### The money sections run on every core (#1939)
 
 - Full cost, investment, monetary policy's view of output, the work that profits pay for, the netted payments of trade and the check of public budgets are spread over the cores. No result moves. With the money sections on a month on the CI pack takes 65 ms instead of 79 with 4 threads.
