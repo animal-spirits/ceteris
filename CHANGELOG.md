@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: families get smaller (RFC 0662, #1920)
+
+- With `section.population` on, women of the same schooling have fewer children each year, by 0.049 births per woman, until their country has 1.77. Before, they had as many as in 2000 for ever, and only more schooling lowered births.
+
 ### BEHAVIOUR: a bank loses no more mortgages than it holds (#1919)
 
 - With `section.banks` on, an archetype could be charged for more losses on mortgages, or on loans to enterprises, than it held of them. Its balance went below zero and the run stopped. The others now bear what is over. Runs where every archetype holds enough stay the same.
