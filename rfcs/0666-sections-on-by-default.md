@@ -84,7 +84,7 @@ Fixed before the first run.
 | `dual_gradients_of_labour_...`, `smoothed_build_gradients_...` | `section.full_cost` off | full cost has a kink where a seller turns short; a gradient has no one value there |
 
 2. Met: no tolerance and no band changed.
-3. The first run, with all four on, failed one test of the CI pack, which D3 answers. With the three on every test of `benchmark`, `steady_state`, `price_level`, `sfc_ci`, `household_response` and `swings_report` passes on the CI pack. The P3 gate (`p3_gate_ci`) and the tariff against the reference model, without frictions and at the settled horizon (`p3_reference_ci`), passed with all four on. They run again with the three, and the result is added here before the merge. The full pack's P3 runs behind the verdict of 25 December (`tests/perf/p3-gate.md`) had the sections off and have not run again. That needs an owner-side run.
+3. The first run, with all four on, failed one test of the CI pack, which D3 answers. With the three on every test of `benchmark`, `steady_state`, `price_level`, `sfc_ci`, `household_response` and `swings_report` passes on the CI pack. The P3 gate (`p3_gate_ci`) and the tariff against the reference model, without frictions and at the settled horizon (`p3_reference_ci`), pass with the three on, as they did with all four: the tariff agrees with the reference on all five outcomes at month 504. The full pack's P3 runs behind the verdict of 25 December (`tests/perf/p3-gate.md`) had the sections off and have not run again. That needs an owner-side run.
 
 Stored results that move, first line of each (a run's state at month 0 holds the switches):
 
