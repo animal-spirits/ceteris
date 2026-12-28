@@ -10,17 +10,28 @@ Research: none of its own; the sources are those of RFC 0626
 
 With `section.full_cost` on, a seller with more orders than it made this month asks at least its full cost (ADR 1106). With `section.markdowns` on as well, a seller with too much stock cuts its price. A seller with a mine full of unsold ore and orders a tenth above this month's output is under both: its price cannot fall below cost, so its stock never sells. On the frictionless fixture, which must settle on the reference within 1%, prices then stay up to 6% off for ever. In the worst market the stock is worth 73 months of output. With either section alone they settle within 0.01%.
 
-## Decision
+## Decisions
 
-What does "short of goods" count?
+**D1. What does "short of goods" count?**
 
 - A. What was made this month and the stock above the seller's target. ADR 1106 rests on a seller that can sell all it has, and one with spare stock cannot. The stock that it wants to hold stays out, as in the price rule.
 - B. All stock. A seller would then count as short only once its shelves are bare, and by then it has turned buyers away.
 - C. No stock, as it is, and full cost off where markdowns act (stock above twice the target). Between once and twice the target the two would still pull apart.
 
-Recommendation: A. The comparison gets the margin of ADR 0266, one part in 10^9: at rest orders and goods are equal but for rounding, and which of the two is larger then decided whether a price jumped to cost.
+Recommendation: A.
 
 Decision: A, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-28.
+
+**D2. How far does the price of a market that is short move?** ADR 1106 takes it to cost at the first order too many. At rest orders and goods are equal but for rounding, so which of the two is larger decides whether a price jumps, and where cost is above the settled price (a country away from its opening employment) the price jumps up, loses orders, falls and jumps again. With the three sections on, prices at rest still moved by 8e-5 a month (`a_tariff_passes_through_to_the_border_price_by_at_most_its_size` asks 1e-6), and a run against the moving reference drifted by 0.3% of trade in a year (`no_burn_in_against_the_moving_reference`).
+
+- A. All the way, with a margin on the comparison. The margin stops the rounding, not the jump.
+- B. By the share of the orders that it cannot fill. A market is many sellers. Those that have run out ask their cost and the rest follow their orders, and the market's price is their mean. A small shortage moves the price a little, one with no goods at all takes it to cost, and there is no new number to fit.
+- C. By a share that grows faster than the shortage. It needs a number that nothing here measures.
+
+Recommendation: B.
+
+Decision: B, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-28.
+
 Row: ADR 1193
 
 ## Pass criteria
@@ -31,6 +42,7 @@ Fixed before the first run.
 2. The rate-shock score with banks, 32 members on the CI pack, meets every criterion that it meets without this change.
 3. In 32 calm runs of 20 years no country's inflation swings more than its record.
 4. No stored result moves.
+5. With the three sections on, a world at rest stays at rest (the two tests of D2 pass).
 
 ## Results
 
@@ -54,4 +66,4 @@ What still fails with the three sections on, for the day they become the default
 
 ## Tests
 
-`rfc0626.rs`: a seller whose stock is five times its target follows its orders, one at its target asks its cost.
+`rfc0626.rs`: a market's price moves toward its cost by the share of its orders that it cannot fill; a seller whose stock is five times its target follows its orders.

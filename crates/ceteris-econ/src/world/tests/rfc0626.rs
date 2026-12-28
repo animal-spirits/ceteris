@@ -27,21 +27,24 @@ fn repriced(on: bool, dearer: f64, over: f64) -> (EconWorld, Vec<(usize, f64)>, 
     (w, costs, last)
 }
 
-/// A seller that is short asks its new cost at once, up to the clip of the price rule; one that is not follows its orders.
+/// The price of a market that cannot fill a share of its orders moves by that share of the way to its new cost, up to the clip of
+/// the price rule (RFC 0664); one that fills them all follows its orders.
 #[test]
 fn a_seller_short_of_goods_asks_its_cost() {
     let mut raised = 0;
-    for dearer in [1.1, 10.0] {
-        let (on, costs, last) = repriced(true, dearer, 1.01);
-        let (off, ..) = repriced(false, dearer, 1.01);
+    for (dearer, over) in [(1.1, 1.01), (10.0, 1.01), (10.0, 1e6)] {
+        let (on, costs, last) = repriced(true, dearer, over);
+        let (off, ..) = repriced(false, dearer, over);
         let clip = libm::exp(on.trade.c_max);
         for &(x, cost) in &costs {
             if !(on.markets.active[x] && on.markets.supply[x] > 0.0) {
                 continue;
             }
-            let want = off.markets.price[x].max(cost.min(last[x] * clip));
-            assert_eq!(on.markets.price[x].to_bits(), want.to_bits(), "market {x}");
-            raised += usize::from(want > off.markets.price[x]);
+            let (ruled, ask) = (off.markets.price[x], cost.min(last[x] * clip));
+            let want = ruled + (1.0 - 1.0 / over) * (ask - ruled).max(0.0);
+            let got = on.markets.price[x];
+            assert!((got / want - 1.0).abs() < 1e-12, "market {x}: {got} {want}");
+            raised += usize::from(want > ruled);
         }
         let (on, ..) = repriced(true, dearer, 0.99);
         let (off, ..) = repriced(false, dearer, 0.99);

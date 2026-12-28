@@ -4,7 +4,7 @@
 
 ### BEHAVIOUR: spare stock is goods (RFC 0664, #1907)
 
-- With `section.full_cost` on (off by default), a seller asks at least its full cost only where its orders are more than what it made and its stock above target. Before, one with years of unsold stock did too, and with `section.markdowns` on as well prices settled up to 6% off.
+- With `section.full_cost` on (off by default), the price of a seller that cannot fill all its orders from what it made and its stock above target moves toward its full cost by the share that it cannot fill. Before, it jumped to full cost at the first order too many, even with years of unsold stock: with `section.markdowns` on as well prices settled up to 6% off, and a world at rest never came quite to rest.
 
 ### DATA: people weigh the rest of world's population rates (RFC 0663, #1670)
 
