@@ -705,8 +705,6 @@ fn dual_gradients_of_labour_match_central_differences() {
             params.clone(),
             TradeParams::default(),
         );
-        // full cost holds a price at rest where the enterprise wants just its normal labour, a kink of E1
-        sim.world_mut().full_cost = false;
         sim.run_until(24).unwrap_or_else(|v| panic!("{v}"));
         let w = sim.world().clone();
         let ng = w.inputs.n_goods();
@@ -1521,8 +1519,6 @@ fn smoothed_build_gradients_over_12_ticks_match_the_h_ladder() {
         "income",
     ];
     let (mut w, tick) = p2_at_24();
-    // full cost has a kink where a seller turns short, which this build does not smooth (RFC 0666)
-    w.full_cost = false;
     w.markets.smooth = smoothing_temperature(&w, tick);
     assert!(w.markets.smooth.is_some());
     let base = seeded_values(&w, SEEDED_4);
@@ -1799,4 +1795,33 @@ fn a_government_purchase_is_split_over_provinces_by_largest_remainder() {
     assert_eq!(parts(0, &[2.0, 1.0]), [0, 0]);
     let big = i64::MAX / 3;
     assert_eq!(parts(big, &[1.0, 2.0, 3.0, 5.0]).iter().sum::<i64>(), big);
+}
+
+/// RFC 0670: the room beyond the warehouse's own moves with the room and the caps, so that all of the people stay in work
+/// when a parameter moves.
+#[test]
+fn the_tangent_of_the_idle_share_keeps_everyone_in_work() {
+    use ceteris_core::real::Dual;
+    let dual = |v: f64, d: f64| Dual::<1> { v, d: [d] };
+    let base = [10.0, 20.0, 30.0];
+    let at = |h: f64| {
+        let room = [5.0 + 0.3 * h, 8.0 - 0.1 * h, 1.0 + 0.2 * h];
+        let caps = [6.0 + 0.5 * h, 40.0, 50.0 + h];
+        super::e1_labour::idle_share(&room, &caps, &base, 40.0)
+    };
+    let room = [dual(5.0, 0.3), dual(8.0, -0.1), dual(1.0, 0.2)];
+    let caps = [dual(6.0, 0.5), dual(40.0, 0.0), dual(50.0, 1.0)];
+    let more = super::e1_labour::idle_share(&room, &caps, &base, 40.0);
+    assert_eq!(more.v.to_bits(), at(0.0).to_bits());
+    let slope = (at(1e-4) - at(-1e-4)) / 2e-4;
+    assert!((more.d[0] - slope).abs() < 1e-8, "{} {slope}", more.d[0]);
+    // 6 + 0.5 h + 8 - 0.1 h + 1 + 0.2 h + 50 x = 40
+    assert!((more.v - 0.5).abs() < 1e-12 && (more.d[0] + 0.012).abs() < 1e-12);
+    // enough room, or caps that keep some without work: nothing to fill
+    let none = super::e1_labour::idle_share(&room, &caps, &base, 10.0);
+    assert_eq!((none.v, none.d[0]), (0.0, 0.0));
+    assert_eq!(
+        super::e1_labour::idle_share(&room, &caps, &base, 100.0).d[0],
+        0.0
+    );
 }

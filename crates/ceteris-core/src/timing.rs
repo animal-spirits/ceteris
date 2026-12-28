@@ -31,6 +31,11 @@ pub fn enable() {
     ON.store(true, Ordering::Relaxed);
 }
 
+/// Stops recording until the next [`enable`].
+pub fn disable() {
+    ON.store(false, Ordering::Relaxed);
+}
+
 pub fn enabled() -> bool {
     ON.load(Ordering::Relaxed)
 }

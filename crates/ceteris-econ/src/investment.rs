@@ -23,7 +23,7 @@ use rayon::prelude::*;
 pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F04;
 
 /// Enterprises whose pipelines one task moves on.
-const BLOCK: usize = 256;
+pub(crate) const BLOCK: usize = 256;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Order {

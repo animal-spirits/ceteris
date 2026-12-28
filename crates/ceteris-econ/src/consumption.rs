@@ -7,6 +7,7 @@
 //! until the pack has the series (#1346).
 
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
+use rayon::prelude::*;
 
 use crate::world::{to_minor, to_numeraire, to_numeraire_wide};
 
@@ -115,14 +116,6 @@ impl Consumption {
         }
     }
 
-    /// The rule of pop `k`, with its own target.
-    fn rule(&self, k: usize) -> Rule {
-        Rule {
-            wstar: self.rule.wstar + self.target[k],
-            ..self.rule
-        }
-    }
-
     /// Opens pop `k`, whose balance `minor` is a month's receipts and the part `kept` of it that it does not spend: `w*` months of
     /// those receipts to add to it, minor units. It then carries both, and aims to go on carrying them (RFC 0634).
     pub fn open(&mut self, k: usize, minor: i64, kept: f64) -> i64 {
@@ -134,31 +127,52 @@ impl Consumption {
         held
     }
 
-    /// Updates pop `k`'s expected income from its balance `minor` at E3, of which `one_off`
-    /// minor units came this tick as one-off transfers (ADR 0711), and returns its spending.
-    pub fn step(&mut self, k: usize, minor: i64, one_off: i64) -> f64 {
-        let b = to_numeraire(minor);
-        let receipts = i128::from(minor) - i128::from(self.after[k]);
-        let y = to_numeraire_wide(receipts);
-        let regular = to_numeraire_wide(receipts - i128::from(one_off));
-        let ye = if self.started {
-            self.expected[k] + self.rule.g * (regular - self.expected[k])
-        } else {
-            regular
-        };
-        self.expected[k] = ye;
-        let after = to_numeraire(self.after[k]);
-        if self.saving[k] == 0.0 && self.saved[k] == 0 {
-            return self.rule(k).spend(b, y, after, ye);
-        }
-        let held = to_numeraire(self.saved[k]);
-        let spend = self.rule(k).wants(b - held, y, after - held, ye);
-        let (without, with) = (
-            spend.clamp(0.0, b.max(0.0)),
-            (spend - self.saving[k]).clamp(0.0, b.max(0.0)),
+    /// Every pop's month: updates its expected income from its balance at E3, of which one-off minor units came this tick as
+    /// one-off transfers (ADR 0711), `income` giving both, and returns what `spend` makes of its spending.
+    pub fn step(
+        &mut self,
+        income: impl Fn(usize) -> (i64, i64) + Sync,
+        spend: impl Fn(usize, f64) -> f64 + Sync,
+    ) -> Vec<f64> {
+        let (rule, started, after, target, saving) = (
+            self.rule,
+            self.started,
+            &self.after,
+            &self.target,
+            &self.saving,
         );
-        self.saved[k] += to_minor(without - with);
-        with
+        (self.expected.par_iter_mut().zip(&mut self.saved))
+            .enumerate()
+            .map(|(k, (expected, saved))| {
+                let (minor, one_off) = income(k);
+                let b = to_numeraire(minor);
+                let receipts = i128::from(minor) - i128::from(after[k]);
+                let y = to_numeraire_wide(receipts);
+                let regular = to_numeraire_wide(receipts - i128::from(one_off));
+                *expected = if started {
+                    *expected + rule.g * (regular - *expected)
+                } else {
+                    regular
+                };
+                let after = to_numeraire(after[k]);
+                // the pop's own target
+                let rule = Rule {
+                    wstar: rule.wstar + target[k],
+                    ..rule
+                };
+                if saving[k] == 0.0 && *saved == 0 {
+                    return spend(k, rule.spend(b, y, after, *expected));
+                }
+                let held = to_numeraire(*saved);
+                let wants = rule.wants(b - held, y, after - held, *expected);
+                let (without, with) = (
+                    wants.clamp(0.0, b.max(0.0)),
+                    (wants - saving[k]).clamp(0.0, b.max(0.0)),
+                );
+                *saved += to_minor(without - with);
+                spend(k, with)
+            })
+            .collect()
     }
 
     /// A month of `borrowed` by the government of pop `k`, its share, numeraire: what the pop saves of it closes
@@ -310,7 +324,7 @@ mod tests {
         let mut balance = 0i64;
         for _ in 0..2_000 {
             balance += income;
-            let spend = c.step(0, balance, 0);
+            let spend = c.step(|_| (balance, 0), |_, x| x)[0];
             balance -= (spend * crate::world::MINOR_PER_UNIT).round() as i64;
             c.after[0] = balance;
             c.started = true;
@@ -337,7 +351,7 @@ mod tests {
         let mut balance = 0i64;
         for _ in 0..24 {
             balance += income;
-            let spend = c.step(0, balance, 0);
+            let spend = c.step(|_| (balance, 0), |_, x| x)[0];
             balance -= (spend * crate::world::MINOR_PER_UNIT).round() as i64;
             c.after[0] = balance;
             c.started = true;
@@ -346,7 +360,7 @@ mod tests {
         // the month's spending and expected income with `extra` received, `one_off` of it one-off
         let month = |extra: i64, one_off: i64| {
             let mut c = c.clone();
-            let spend = c.step(0, balance + income + extra, one_off);
+            let spend = c.step(|_| (balance + income + extra, one_off), |_, x| x)[0];
             (spend, c.expected[0])
         };
         let (base, ye) = month(0, 0);
@@ -374,7 +388,7 @@ mod tests {
             c.save_for_debt(0, to_numeraire(deficit));
             // what the deficit pays goes to others, so this pop's income stands
             balance += income;
-            balance -= to_minor(c.step(0, balance, 0));
+            balance -= to_minor(c.step(|_| (balance, 0), |_, x| x)[0]);
             c.after[0] = balance;
             c.started = true;
             (c.saved[0] - before) as f64 / 10_000_000.0
@@ -403,7 +417,7 @@ mod tests {
         assert_eq!(held, (LITERATURE.wstar * income as f64) as i64);
         balance += held;
         for month in 0..240 {
-            let spend = to_minor(c.step(0, balance, 0));
+            let spend = to_minor(c.step(|_| (balance, 0), |_, x| x)[0]);
             assert!((spend - income).abs() <= 1, "month {month}: {spend}");
             balance += income - spend;
             c.after[0] = balance - income;

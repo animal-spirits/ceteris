@@ -229,10 +229,10 @@ pub fn imputation<'a>(
     Ok(Json::Fields(out))
 }
 
-/// The sources a pack records: every opened file's and the currency table's.
+/// The sources a pack records: every opened file's and those typed into its config ([`crate::econ::TYPED`]).
 pub fn econ_sources(opened: &[Entry]) -> BTreeSet<String> {
     let mut used: BTreeSet<String> = opened.iter().map(|e| e.source.clone()).collect();
-    used.insert(crate::econ::currencies::SOURCE.to_owned());
+    used.extend(crate::econ::TYPED.map(|(_, source)| source.to_owned()));
     used
 }
 
@@ -662,6 +662,20 @@ mod tests {
     /// The econ build's lineage of `econ_io.arrow`, from every one of `sources`.
     fn econ_lineage(sources: &BTreeSet<String>) -> BTreeMap<String, BTreeSet<String>> {
         [("econ_io.arrow".to_owned(), sources.clone())].into()
+    }
+
+    /// A source typed into the config is opened by no file, yet every table that names it gets its lineage (the full build
+    /// of 28 December stopped here on Wurgler's table).
+    #[test]
+    fn sources_typed_into_the_config_are_recorded() {
+        let sources = econ_sources(&world());
+        let tables = crate::econ::TYPED.map(|(t, _)| t.to_owned());
+        let of = |t: &String| crate::econ::typed_sources(t).collect::<BTreeSet<_>>();
+        let econ = tables.iter().map(|t| (t.clone(), of(t))).collect();
+        let lineage = lineage(&tables, &world_sources(), &econ, &sources).unwrap();
+        for (t, source) in crate::econ::TYPED {
+            assert!(lineage[t].contains(&source.to_owned()), "{t}: {source}");
+        }
     }
 
     #[test]

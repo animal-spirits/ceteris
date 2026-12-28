@@ -1,6 +1,7 @@
 //! T4 reprice: currency groups, the chained price index and the money anchor.
 
 use super::*;
+use crate::world::Spare;
 
 /// The currency of each province, 0 for all without the currency layer, and how many there are.
 fn currency_groups(w: &EconWorld) -> (Vec<usize>, usize) {
@@ -188,26 +189,30 @@ pub fn reprice(w: &mut EconWorld) {
     if w.params.clearing_prices {
         return w.update_expectation();
     }
+    at_full_output(w, |w| above_cost(w, reprice_by_rule));
+}
+
+/// T4 of a gradient run: as [`reprice`] under [`reprice_rule`].
+pub(crate) fn reprice_gradient<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
+    if !w.params.fixed_prices {
+        at_full_output(w, |w| above_cost(w, reprice_rule));
+    }
+}
+
+/// Reprices by `step` with, for the supply, what enterprises would make if they could sell it (`Scratch::spare`).
+fn at_full_output<T: Real>(w: &mut EconWorld<T>, step: impl FnOnce(&mut EconWorld<T>)) {
     if w.scratch.spare.is_empty() {
-        return reprice_at(w);
+        return step(w);
     }
     let made = w.markets.supply.clone();
     for (q, spare) in w.markets.supply.iter_mut().zip(&w.scratch.spare) {
-        *q *= spare;
+        *q = match *spare {
+            Spare::Times(x) => *q * x,
+            Spare::Units(x) => q.max(x),
+        };
     }
-    reprice_at(w);
+    step(w);
     w.markets.supply = made;
-}
-
-fn reprice_at(w: &mut EconWorld) {
-    above_cost(w, reprice_by_rule);
-}
-
-/// T4 of a gradient run: [`reprice_rule`], and full cost where it is on.
-pub(crate) fn reprice_gradient<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
-    if !w.params.fixed_prices {
-        above_cost(w, reprice_rule);
-    }
 }
 
 /// The price `rule`, then with `section.full_cost` on at least the full cost of what is short (RFC 0626).

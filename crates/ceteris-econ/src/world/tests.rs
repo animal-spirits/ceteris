@@ -1716,20 +1716,15 @@ fn energy_wedge_is_paid_on_the_units_bought_in_the_country() {
                 let r = &w.scratch.sourced[g];
                 independent += r.arrive.iter().map(|a| a[i][0] + a[i][1]).sum::<f64>();
             } else {
-                let (d, ends) = (&w.scratch.energy_drawn, &w.scratch.energy_drawn_ends);
-                let lo = if i == 0 { 0 } else { ends[i - 1] as usize };
-                for &(account, k, units) in &d[lo..ends[i] as usize] {
-                    if k == g {
-                        buyers.push((account, units));
-                    }
+                let sc = &w.scratch;
+                for (units, ends) in [
+                    (&sc.energy_drawn, &sc.energy_drawn_ends),
+                    (&sc.energy_bought, &sc.energy_bought_ends),
+                ] {
+                    let lo = if i == 0 { 0 } else { ends[i - 1] as usize };
+                    let mine = units[lo..ends[i] as usize].iter().filter(|x| x.1 == g);
+                    buyers.extend(mine.map(|&(account, _, units)| (account, units)));
                 }
-                let l = &w.scratch.local[g - nt];
-                let lo = if i == 0 {
-                    0
-                } else {
-                    l.bought_ends[i - 1] as usize
-                };
-                buyers.extend_from_slice(&l.bought[lo..l.bought_ends[i] as usize]);
                 independent += w.markets.sales[i * ng + g];
             }
         }
@@ -4351,3 +4346,4 @@ mod rfc0660;
 mod rfc0661;
 mod rfc0667;
 mod rfc0669;
+mod rfc0670;

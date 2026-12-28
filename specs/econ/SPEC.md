@@ -788,10 +788,14 @@ market's expected orders `o`, set to the first month's orders D and then `o += (
 the market can use is `y = max(o + (1 - (1 - P261)^(1/3)) (s_g o - S), 0)`, S its stock and s_g its coverage; for a local good and a good with
 competitive storage, which hold no target stock, `y = o`. Each enterprise's target L* is at most the labour that makes its share of y by base
 output, before the input and chain caps below. The wage rule reads the capped targets. `Scratch::spare` keeps, per market, the output of the
-labour that the uncapped targets would give this month, by the same allocation, over the output of the labour hired, at least 1, and 1 where
-that output is too small for a ratio; T4 reads Q times it (trade SPEC). In frictionless mode only local goods have the cap (ADR 1159): the wage
+labour that the uncapped targets would give this month, by the same allocation: over the output of the labour hired, at least 1, or in units
+where that output is next to nothing (`Spare`; ADR 1206); T4 reads it for Q (trade SPEC). In frictionless mode only local goods have the cap (ADR 1159): the wage
 clears on the targets under both caps, the input cap and this one, and the uncapped targets are those of that wage (ADR 1160). Fixed prices
-(ADR 0911) do not read it. With the
+(ADR 0911) do not read it. With `section.markdowns` on, in either mode, `y` is also at most `max(D + P224 s_g D - S, 0)` at a market of a good that keeps
+a stock: makers stop where sellers start to cut the price (RFC 0670, ADR 1205). There is no such limit before the first orders of a run, nor where prices
+clear every market (S01). In frictionless mode the people whom nobody else in the province can use at those limits work on for the warehouse: each such limit
+on labour rises by the same share of `L0` until all have work or the input caps bind (`idle_share`). Where the local chain then still
+keeps people out of work, the limits rise for twice as many people, up to `WIDENINGS` (5) times. Tests: `world/tests/rfc0670.rs`. With the
 section on an enterprise of a local good earns p times the units its market sold, its part by output, and not p times what it made (`paid_on_sale`; ADRs
 1151 to 1153), in a frictionless run too; a loss stays with it (Income). Tests: `world/tests/rfc0621.rs`,
 `rfc0649.rs`, `rfc0652.rs`.
@@ -1251,7 +1255,7 @@ below the cap the price level is set by initial money and comparisons use a worl
 
 **Firm entry and exit (7.4; ADRs 0202, 1024 to 1027, 1055 to 1057; `entry_exit.rs`, `systems/firms.rs`).** With `section.entry_exit` on, system 244 reads each month per enterprise e
 the return `r_e = max((p_VA VA - w L) / (VA0 (1 - s_L)) x w0 / w, -1)` at posted prices, the share `f_e` of its debt (overdraft plus term loan) written off
-at E4, and the share `b_e` its bank rolled over. In the last month of a quarter, `r^e` moves to the quarter's mean at the gain P45 taken to a quarter, and with
+at E4, and the share `b_e` its bank rolled over. In the last month of a quarter, `r^e` moves to the quarter's mean at the gain P317 (0.006 a month, `entry_exit::GAIN`, ADR 1210) taken to a quarter, and with
 `F` the quarter's failed share, `z` the country's `z_b`, `zeta = 1.05`:
 
 - cutoff rise `rho = max(J / (r^e ell), 1)`, at most 1,000 (its limit without surplus), `ell` the firms' lower bound;
@@ -2317,7 +2321,7 @@ rev 226 (Task 21); re-grep again before editing.
 - Register (17.1): P39 to P43 are in DESIGN already (lines 1104 to 1108, with ADR 0019's renumbering of
   the old P37 to P41). Add:
   - P44 route-choice dispersion theta_r (ADR 0017; 41 to 182, value 111.5; unused in P2, deferred) and
-    P45 expectation gain g of pi^e (ADR 0019; 0.004 to 0.65 per month, start 0.006), from the trade SPEC.
+    P45 expectation gain g of pi^e (ADRs 0019 and 1207; 0.013 per month), from the trade SPEC.
   - P46 PIGL price parameters (sigma_B, phi, gamma, with the Dt weights theta) and P47 PIGL Engel
     parameter eps (ADR 0021), from this SPEC. P06 stays the goods substitution within a PIGL category
     and P07 stays the S03 row, so DESIGN 1955 ("P06 and P07 become the PIGL price and Engel

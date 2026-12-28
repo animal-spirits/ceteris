@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// The output that the enterprises of a market would make in a month if they could sell it (RFC 0621).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Spare<T = f64> {
+    /// This many times what they make.
+    Times(T),
+    /// These units, where they make next to nothing (RFC 0670).
+    Units(T),
+}
+
 /// Per-tick evidence and buffers of the systems. Written within a tick before it is read,
 /// so it is not part of snapshots; a restored world starts with it zeroed.
 #[derive(Clone, Debug)]
@@ -32,6 +41,9 @@ pub struct Scratch<T: Real = f64> {
     pub energy_drawn: Vec<(AccountId, usize, f64)>,
     /// End of each province's draws in `energy_drawn`.
     pub energy_drawn_ends: Vec<u32>,
+    /// Under system 233, the units each buyer took of the local energy goods at T3, as [`Scratch::energy_drawn`].
+    pub energy_bought: Vec<(AccountId, usize, f64)>,
+    pub energy_bought_ends: Vec<u32>,
     /// Passes of the same-tick chain per province at E2 (`local::fills`).
     pub chain_iterations: Vec<u32>,
     /// Whether the same-tick chain of a province met a fall its stall rule could not resolve
@@ -99,12 +111,11 @@ pub struct Scratch<T: Real = f64> {
     pub edge_tot: Vec<i64>,
     /// The price refresh of E3 when [`EconWorld::start_refresh`] began it early.
     pub refresh: Refresh<T>,
-    /// Per traded good, its ledger column while T2b moves its goods; per local good at T3.
+    /// What each enterprise makes now and at its natural-rate employment, from system 230 to 236
+    /// (`systems::output_and_potential`).
+    pub made: Option<Vec<[f64; 2]>>,
+    /// Per traded good, its ledger column while T1 and T2b move its goods.
     pub stock: Vec<GoodColumn>,
-    /// Per local good, its T3 clearing ([`LocalClear`]), and every local purchase in posting
-    /// order.
-    pub local: Vec<LocalClear<T>>,
-    pub local_entries: Vec<Entry>,
     /// Expected months in transit of each traded good to each destination, the arrival
     /// slots weighted by the units arriving per unit of spending (home 0, domestic 1, a
     /// crossing 1 + lag); 0 for local goods. `[province * ng + g]`, refreshed with
@@ -124,9 +135,9 @@ pub struct Scratch<T: Real = f64> {
     /// without the input cap (its employment where no cap binds in its province); E3 orders
     /// those inputs on the output at that employment (ADR 0266).
     pub short: Vec<u64>,
-    /// Per market, the output its enterprises would make if they could sell it over what they make; empty without
-    /// `section.output_target` (RFC 0621).
-    pub spare: Vec<f64>,
+    /// Per market, the output its enterprises would make if they could sell it; empty without `section.output_target`
+    /// (RFC 0621) and `section.markdowns` (RFC 0670).
+    pub spare: Vec<Spare<T>>,
     pub notional: Vec<T>,
     /// Per enterprise, the employment E1 would have allocated on targets that only the traded inputs cap (RFC 0667). Empty
     /// without `section.contract_shares`.
@@ -183,6 +194,9 @@ impl Scratch {
             drawn: vec![0.0; np * ng],
             energy_drawn: Vec::new(),
             energy_drawn_ends: Vec::new(),
+            energy_bought: Vec::new(),
+            made: None,
+            energy_bought_ends: Vec::new(),
             chain_iterations: vec![0; np],
             chain_stalled: vec![false; np],
             dispatched: vec![0.0; np * ng],
@@ -213,8 +227,6 @@ impl Scratch {
             edge_tot: Vec::new(),
             stock: Vec::new(),
             refresh: Refresh::default(),
-            local: Vec::new(),
-            local_entries: Vec::new(),
             lead: vec![0.0; np * ng],
             flows: FlowWindow::new(nc, np, ng, n_traded),
             dispatch_made: vec![0.0; n_traded],
@@ -256,6 +268,9 @@ impl Scratch<f64> {
             drawn: c(&self.drawn),
             energy_drawn: self.energy_drawn.clone(),
             energy_drawn_ends: self.energy_drawn_ends.clone(),
+            energy_bought: self.energy_bought.clone(),
+            made: self.made.clone(),
+            energy_bought_ends: self.energy_bought_ends.clone(),
             chain_iterations: self.chain_iterations.clone(),
             chain_stalled: self.chain_stalled.clone(),
             dispatched: c(&self.dispatched),
@@ -288,15 +303,18 @@ impl Scratch<f64> {
             edge_tot: self.edge_tot.clone(),
             refresh: Refresh::default(),
             stock: self.stock.clone(),
-            local: Vec::new(),
-            local_entries: self.local_entries.clone(),
             lead: c(&self.lead),
             flows: self.flows.clone(),
             dispatch_made: c(&self.dispatch_made),
             dispatch_due: c(&self.dispatch_due),
             dispatch_scale: c(&self.dispatch_scale),
             short: self.short.clone(),
-            spare: self.spare.clone(),
+            spare: (self.spare.iter())
+                .map(|x| match *x {
+                    Spare::Times(x) => Spare::Times(U::cst(x)),
+                    Spare::Units(x) => Spare::Units(U::cst(x)),
+                })
+                .collect(),
             notional: c(&self.notional),
             served: c(&self.served),
             unserved: c(&self.unserved),
@@ -455,19 +473,26 @@ pub struct Payments<T: Real = f64> {
     pub(crate) posts: Vec<Post<T>>,
 }
 
-/// One local good's T3 clearing: its buyers in the province at hand (account, allocation,
-/// whether it consumes), its purchases, and where each province's end in them; for an energy
-/// good under system 233, the units each buyer took (`bought`, ends in `bought_ends`).
-#[derive(Clone, Debug, Default)]
-pub struct LocalClear<T: Real = f64> {
-    pub buyers: Vec<(AccountId, T, bool)>,
-    pub entries: Vec<Entry>,
-    pub ends: Vec<u32>,
-    /// Under system 233, the units each buyer took of a local energy good at clearing, as
-    /// (account, units) in province then buyer order.
-    pub bought: Vec<(AccountId, f64)>,
-    /// End of each province's purchases in `bought`.
+/// What a block of provinces leaves of its T3 clearing of the local goods, beside its ledger moves.
+#[derive(Clone, Debug)]
+pub(crate) struct LocalClear<T: Real> {
+    /// Per local good, the quantities used up and the tangent postings, in turn.
+    pub used: Vec<Vec<f64>>,
+    pub posts: Vec<Vec<Post<T>>>,
+    /// As [`Scratch::energy_bought`], for the block.
+    pub bought: Vec<(AccountId, usize, f64)>,
     pub bought_ends: Vec<u32>,
+}
+
+impl<T: Real> LocalClear<T> {
+    pub fn new(goods: usize, provinces: usize) -> Self {
+        Self {
+            used: vec![Vec::new(); goods],
+            posts: vec![Vec::new(); goods],
+            bought: Vec::new(),
+            bought_ends: Vec::with_capacity(provinces),
+        }
+    }
 }
 
 /// One buyer of a traded good at its destination: ledger account, pipeline index, class

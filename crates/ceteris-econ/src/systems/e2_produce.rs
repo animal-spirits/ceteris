@@ -378,7 +378,10 @@ fn pay_in(
 }
 
 /// The account ids of `accounts[range]` as one run of the ledger's account space.
-fn account_run(accounts: &[AccountId], range: std::ops::Range<usize>) -> std::ops::Range<usize> {
+pub(super) fn account_run(
+    accounts: &[AccountId],
+    range: std::ops::Range<usize>,
+) -> std::ops::Range<usize> {
     let ids = &accounts[range];
     let Some(first) = ids.first() else {
         return 0..0;
@@ -394,7 +397,10 @@ fn account_run(accounts: &[AccountId], range: std::ops::Range<usize>) -> std::op
 }
 
 /// `slice` cut into consecutive pieces of the given lengths.
-fn split_runs<T>(mut slice: &mut [T], lens: impl Iterator<Item = usize>) -> Vec<&mut [T]> {
+pub(super) fn split_runs<T>(
+    mut slice: &mut [T],
+    lens: impl Iterator<Item = usize>,
+) -> Vec<&mut [T]> {
     lens.map(|n| {
         let (head, rest) = std::mem::take(&mut slice).split_at_mut(n);
         slice = rest;

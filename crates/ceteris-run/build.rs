@@ -12,6 +12,10 @@ fn main() {
     let dirty = git(&["status", "--porcelain"]).is_some_and(|s| !s.is_empty());
     let suffix = if dirty { "+dirty" } else { "" };
     println!("cargo:rustc-env=CETERIS_BUILD_COMMIT={commit}{suffix}");
-    println!("cargo:rerun-if-changed=../../.git/HEAD");
-    println!("cargo:rerun-if-changed=../../.git/index");
+    // in a worktree these are not under `.git`, and a path that does not exist reruns this at every build
+    for file in ["HEAD", "index"] {
+        if let Some(path) = git(&["rev-parse", "--git-path", file]) {
+            println!("cargo:rerun-if-changed={path}");
+        }
+    }
 }

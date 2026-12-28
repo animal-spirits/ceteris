@@ -80,15 +80,16 @@ pub const MARKDOWN_FROM: f64 = 2.0;
 /// The price step of a seller holding `stock` against `target` (RFC 0592): `step`, or the drift of prices
 /// less a markdown where that is lower. `step` at a good without a target stock and at a market
 /// without orders.
-fn marked_down<T: Real>(step: T, drift: T, stock: f64, target: f64) -> T {
-    if target.is_nan() || target <= 0.0 {
+fn marked_down<T: Real>(step: T, drift: T, stock: T, target: T) -> T {
+    if target.value().is_nan() || target.value() <= 0.0 {
         return step;
     }
-    let over = stock / (MARKDOWN_FROM * target) - 1.0;
-    if over.is_nan() || over <= 0.0 {
+    let one = T::cst(1.0);
+    let over = stock / (T::cst(MARKDOWN_FROM) * target) - one;
+    if over.value().is_nan() || over.value() <= 0.0 {
         return step;
     }
-    let cut = drift - T::cst(MARKDOWN * over.min(1.0));
+    let cut = drift - T::cst(MARKDOWN) * over.min(one);
     if cut.value() < step.value() {
         cut
     } else {
@@ -481,12 +482,7 @@ impl<T: Real> Markets<T> {
                     supply[g], demand[g], gain[g], stock, floor, drift, c_max, smooth,
                 );
                 if self.markdowns && !stores {
-                    step = marked_down(
-                        step,
-                        drift,
-                        inventory[g].value(),
-                        coverage * demand[g].value(),
-                    );
+                    step = marked_down(step, drift, inventory[g], T::cst(coverage) * demand[g]);
                 }
                 if gap.value().abs() > c_max {
                     clip_ticks[g] += 1;
@@ -634,8 +630,8 @@ impl<T: Real> Markets<T> {
                 }
                 let mut step = gap.clip(c_max, smooth);
                 if good.marks {
-                    let target = good.coverage * demand[g].value();
-                    step = marked_down(step, -nominal, inventory[g].value(), target);
+                    let target = T::cst(good.coverage) * demand[g];
+                    step = marked_down(step, -nominal, inventory[g], target);
                 }
                 price[g] = price[g] * step.exp();
                 if good.learns {

@@ -167,21 +167,16 @@ impl Graph {
     }
 }
 
-/// A maritime chokepoint of `chokepoints.toml`: sea cells within `radius_km` of the centre carry
-/// its tag; a `link` adds a sea edge along the polyline.
+/// A maritime chokepoint of `chokepoints.toml` (ADR 1218), which has a gate, a link or both.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chokepoint {
     /// Chokepoint name.
     pub name: String,
-    /// Longitude of the centre in degrees.
-    pub lon: f64,
-    /// Latitude of the centre in degrees.
-    pub lat: f64,
-    /// Sea cells within this distance of the centre carry the tag.
-    pub radius_km: f64,
+    /// A line from shore to shore as `[lon, lat]` points: the sea edges that cross it carry the tag.
+    pub gate: Option<Vec<[f64; 2]>>,
     /// The link's edge is a canal edge rather than a sea edge.
     pub canal: bool,
-    /// The link polyline as `[lon, lat]` points, at least two.
+    /// The polyline of a tagged sea edge that the grid does not see.
     pub link: Option<Vec<[f64; 2]>>,
 }
 
@@ -189,14 +184,38 @@ fn number(v: &Value) -> Option<f64> {
     v.as_float().or_else(|| v.as_integer().map(|i| i as f64))
 }
 
-/// The chokepoints of the workspace's `chokepoints.toml`.
-pub fn chokepoints() -> Result<Vec<Chokepoint>, String> {
-    let path = workspace_root().join(CONFIG_DIR).join("chokepoints.toml");
-    parse_chokepoints(&read_table(&path)?).map_err(|e| format!("{}: {e}", path.display()))
+/// The polyline `key` of the table `t` named `name`, of two points or more; `None` without one.
+fn polyline(t: &Value, name: &str, key: &str) -> Result<Option<Vec<[f64; 2]>>, String> {
+    let Some(v) = t.get(key) else {
+        return Ok(None);
+    };
+    let path = v
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| match p.as_array().map(|xy| xy.as_slice()) {
+            Some([x, y]) => Some([number(x)?, number(y)?]),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| format!("{name}: {key} is not a list of [lon, lat]"))?;
+    if path.len() < 2 {
+        return Err(format!("{name}: a {key} needs two points or more"));
+    }
+    Ok(Some(path))
 }
 
-/// The chokepoints of a `chokepoints.toml` table: a missing name, centre or radius, or a link
-/// of fewer than two points, is an error, as in the Python build.
+fn passages() -> Result<toml::Table, String> {
+    read_table(&workspace_root().join(CONFIG_DIR).join("chokepoints.toml"))
+}
+
+/// The chokepoints of the workspace's `chokepoints.toml`.
+pub fn chokepoints() -> Result<Vec<Chokepoint>, String> {
+    parse_chokepoints(&passages()?).map_err(|e| format!("chokepoints.toml: {e}"))
+}
+
+/// The chokepoints of a `chokepoints.toml` table: one without a name, or without a gate or a link of
+/// two points or more, is an error.
 pub fn parse_chokepoints(t: &toml::Table) -> Result<Vec<Chokepoint>, String> {
     let list = t
         .get("chokepoint")
@@ -209,40 +228,41 @@ pub fn parse_chokepoints(t: &toml::Table) -> Result<Vec<Chokepoint>, String> {
                 .get("name")
                 .and_then(Value::as_str)
                 .ok_or_else(|| format!("chokepoint {i}: no name"))?;
-            let field = |k: &str| {
-                c.get(k)
-                    .and_then(number)
-                    .ok_or_else(|| format!("{name}: no {k}"))
-            };
-            let link = match c.get("link") {
-                None => None,
-                Some(v) => {
-                    let path = v
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|p| match p.as_array().map(|xy| xy.as_slice()) {
-                            Some([x, y]) => Some([number(x)?, number(y)?]),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .ok_or_else(|| format!("{name}: link is not a list of [lon, lat]"))?;
-                    if path.len() < 2 {
-                        return Err(format!("{name}: a link needs two points or more"));
-                    }
-                    Some(path)
-                }
-            };
+            let (gate, link) = (polyline(c, name, "gate")?, polyline(c, name, "link")?);
+            if gate.is_none() && link.is_none() {
+                return Err(format!("{name}: no gate and no link"));
+            }
             Ok(Chokepoint {
                 name: name.to_owned(),
-                lon: field("lon")?,
-                lat: field("lat")?,
-                radius_km: field("radius_km")?,
+                gate,
                 canal: c.get("canal").and_then(Value::as_bool).unwrap_or(false),
                 link,
             })
         })
         .collect()
+}
+
+/// The lines of the isthmuses of the workspace's `chokepoints.toml`, which no sea edge crosses.
+pub fn isthmuses() -> Result<Vec<Vec<[f64; 2]>>, String> {
+    let t = passages()?;
+    let list = t.get("isthmus").and_then(Value::as_array);
+    list.into_iter()
+        .flatten()
+        .map(|v| polyline(v, "an isthmus", "line")?.ok_or_else(|| "an isthmus has no line".into()))
+        .collect()
+}
+
+/// Whether the segment from `a` to `b` crosses the polyline, in degrees; one across the date line crosses none.
+pub fn crosses(a: [f64; 2], b: [f64; 2], line: &[[f64; 2]]) -> bool {
+    // on which side of the line through p and q the point r is
+    let side = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    };
+    (a[0] - b[0]).abs() < 180.0
+        && line.windows(2).any(|w| {
+            side(w[0], w[1], a) * side(w[0], w[1], b) < 0.0
+                && side(a, b, w[0]) * side(a, b, w[1]) < 0.0
+        })
 }
 
 /// Length of a polyline in km, its segments summed as numpy sums them.
@@ -768,6 +788,7 @@ mod graph {
         } = sea_grid(&land, sea_res, centres)?;
         let n = sea_cells.len();
         let at = |c: CellIndex| sea_cells.binary_search(&c).ok();
+        let isthmuses = isthmuses()?;
         let mut sea_pairs = BTreeSet::new();
         for (i, &c) in sea_cells.iter().enumerate() {
             for nb in c.grid_disk::<Vec<_>>(1) {
@@ -776,15 +797,17 @@ mod graph {
                 }
             }
         }
-        let sea_pairs: Vec<(usize, usize)> = sea_pairs.into_iter().collect();
-        let mut tag = vec![0u8; n];
+        let point = |i: usize| [slon[i], slat[i]];
+        let sea_pairs: Vec<(usize, usize)> = sea_pairs
+            .into_iter()
+            .filter(|&(a, b)| !isthmuses.iter().any(|l| crosses(point(a), point(b), l)))
+            .collect();
+        let mut gates = Vec::new();
         let mut links = Vec::new();
         for (k, cp) in chokepoints.iter().enumerate() {
             let k = u8::try_from(k + 1).map_err(|_| "more than 255 chokepoints")?;
-            for i in 0..n {
-                if tag[i] == 0 && haversine_km(slon[i], slat[i], cp.lon, cp.lat) <= cp.radius_km {
-                    tag[i] = k;
-                }
+            if let Some(line) = &cp.gate {
+                gates.push((k, line));
             }
             if let Some(path) = &cp.link {
                 let (first, last) = (path[0], path[path.len() - 1]);
@@ -915,7 +938,8 @@ mod graph {
         for &(a, b) in &sea_pairs {
             if keep[a] && keep[b] {
                 let length = haversine_km(slon[a], slat[a], slon[b], slat[b]);
-                let cp = if tag[a] == tag[b] { tag[a] } else { 0 };
+                let through = gates.iter().find(|g| crosses(point(a), point(b), g.1));
+                let cp = through.map_or(0, |g| g.0);
                 g.edge(sea_node[a], sea_node[b], Mode::Sea, length, 0.0, cp);
             }
         }
@@ -1106,31 +1130,72 @@ mod tests {
     }
 
     #[test]
-    fn every_link_endpoint_is_named_and_ordered() {
-        for cp in chokepoints().unwrap() {
-            assert!(cp.radius_km > 0.0 && !cp.name.is_empty(), "{cp:?}");
-            assert!(cp.link.as_ref().is_none_or(|l| l.len() >= 2), "{cp:?}");
+    fn chokepoints_need_a_name_and_a_gate_or_link_of_two_points() {
+        let parse = |text: &str| parse_chokepoints(&text.parse().unwrap());
+        let ok = "[[chokepoint]]\nname = \"A\"\n";
+        assert_eq!(parse(ok).unwrap_err(), "A: no gate and no link");
+        let unnamed = "[[chokepoint]]\ngate = [[1.0, 2.0], [3, 4]]\n";
+        assert_eq!(parse(unnamed).unwrap_err(), "chokepoint 0: no name");
+        for key in ["gate", "link"] {
+            assert_eq!(
+                parse(&format!("{ok}{key} = [[1.0, 2.0]]\n")).unwrap_err(),
+                format!("A: a {key} needs two points or more")
+            );
         }
+        let cp = parse(&format!("{ok}gate = [[1.0, 2.0], [3, 4]]\n")).unwrap();
+        assert_eq!(cp[0].gate, Some(vec![[1.0, 2.0], [3.0, 4.0]]));
+        assert_eq!((cp[0].canal, &cp[0].link), (false, &None));
     }
 
     #[test]
-    fn chokepoints_need_a_name_and_links_two_points() {
-        let parse = |text: &str| parse_chokepoints(&text.parse().unwrap());
-        let ok = "[[chokepoint]]\nname = \"A\"\nlon = 1\nlat = 2.5\nradius_km = 3\n";
-        let cp = parse(ok).unwrap();
-        assert_eq!((cp[0].lon, cp[0].radius_km, cp[0].canal), (1.0, 3.0, false));
-        let unnamed = "[[chokepoint]]\nlon = 1\nlat = 2\nradius_km = 3\n";
-        assert_eq!(parse(unnamed).unwrap_err(), "chokepoint 0: no name");
-        let short = format!("{ok}link = [[1.0, 2.0]]\n");
-        assert_eq!(
-            parse(&short).unwrap_err(),
-            "A: a link needs two points or more"
-        );
-        let long = format!("{ok}link = [[1.0, 2.0], [3, 4]]\n");
-        assert_eq!(
-            parse(&long).unwrap()[0].link,
-            Some(vec![[1.0, 2.0], [3.0, 4.0]])
-        );
+    fn a_segment_crosses_a_line_between_its_ends_only() {
+        let line = [[0.0, 0.0], [2.0, 0.0], [4.0, 2.0]];
+        assert!(crosses([1.0, -1.0], [1.0, 1.0], &line));
+        assert!(crosses([3.5, 0.5], [2.5, 1.5], &line));
+        assert!(!crosses([1.0, 0.5], [1.0, 1.0], &line));
+        assert!(!crosses([5.0, -1.0], [5.0, 9.0], &line));
+        // the long way round is the short way over the date line
+        assert!(!crosses([-179.0, -1.0], [179.0, 1.0], &line));
+    }
+
+    /// Neighbouring sea cells of the grid on either side of narrow land and of each strait, by a point in each: no ship passes the
+    /// first, and the second carry the strait's tag.
+    #[test]
+    fn ships_pass_the_straits_and_not_the_isthmuses() {
+        let cell = |lon: f64, lat: f64| {
+            h3o::LatLng::new(lat, lon)
+                .unwrap()
+                .to_cell(Resolution::Three)
+        };
+        let centre = |c: CellIndex| {
+            let at = h3o::LatLng::from(c);
+            [at.lng(), at.lat()]
+        };
+        let pair = |a: [f64; 2], b: [f64; 2]| {
+            let (a, b) = (cell(a[0], a[1]), cell(b[0], b[1]));
+            assert!(a.is_neighbor_with(b).unwrap(), "{a} and {b}");
+            (centre(a), centre(b))
+        };
+        let isthmuses = isthmuses().unwrap();
+        let blocked = |(a, b)| isthmuses.iter().any(|l| crosses(a, b, l));
+        assert!(blocked(pair([-78.7, 9.5], [-78.8, 8.4])), "Panama");
+        assert!(blocked(pair([99.3, 9.6], [98.2, 9.4])), "Kra");
+        let all = chokepoints().unwrap();
+        for (name, a, b) in [
+            ("Danish Straits", [11.0, 55.2], [11.8, 56.1]),
+            ("Danish Straits", [12.8, 55.3], [11.8, 56.1]),
+            ("Strait of Dover", [1.06, 50.08], [1.63, 51.01]),
+            ("Strait of Hormuz", [55.6, 26.5], [56.5, 27.1]),
+            ("Strait of Hormuz", [55.6, 26.5], [56.7, 26.0]),
+            ("Singapore Strait", [103.22, 1.27], [104.01, 0.46]),
+            ("Singapore Strait", [103.22, 1.27], [104.34, 1.56]),
+        ] {
+            let (a, b) = pair(a, b);
+            assert!(!blocked((a, b)), "{name}");
+            let mut gates = all.iter().filter_map(|c| Some((&c.name, c.gate.as_ref()?)));
+            let through = gates.find(|g| crosses(a, b, g.1));
+            assert_eq!(through.map(|g| g.0.as_str()), Some(name));
+        }
     }
 
     #[test]

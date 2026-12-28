@@ -902,15 +902,7 @@ pub fn build_at(
         .map(|(t, _)| {
             let t = t.as_str();
             let mut sources = cache.sources_of(t);
-            if t == currencies_t || t == monetary_t {
-                sources.insert(currencies::SOURCE.to_owned());
-            }
-            if t == "econ_countries.arrow" {
-                sources.insert(elasticities::SOURCE.to_owned());
-            }
-            if t == migrants::TABLE {
-                sources.insert(internal_moves::SOURCE.to_owned());
-            }
+            sources.extend(crate::econ::typed_sources(t));
             (t.to_owned(), sources)
         })
         .collect();

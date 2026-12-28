@@ -114,6 +114,7 @@ impl EconWorld {
 
         let mut markets = Markets::new(np, &inp.goods);
         markets.active = active_cells(inp);
+        markets.markdowns = true;
 
         let mut w = EconWorld {
             wage: inp.provinces.w0.clone(),
@@ -692,10 +693,9 @@ impl EconWorld {
                 }
             })
             .collect();
-        let gain = self.trade.expectation_gain;
         self.firms = Some(crate::entry_exit::Firms::new(
             scale,
-            gain,
+            crate::entry_exit::GAIN,
             inp.n_countries(),
         ));
     }

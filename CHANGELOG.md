@@ -7,6 +7,27 @@
 - `read::latest`, `latest_year` and `latest_entry` take a series' value from the latest year in [origin - 5, origin], never a later year; `read::nearest` is gone. The WDI tables, the WDI tariff rates, the EIA energy balances and motor fuel use, ICIO's industry accounts, DOSE's manufacturing GVA, the Penn World Table and inequality series and the price levels read this way. `nearest_year` stays for validation data only (WID). Headship census years (ADR 0721) and ICIO's income years are unchanged (#1530).
 - The pack format goes from 3 to 4 (RFC 0519, ADR 0814), so a build from before the origin year refuses the new packs. The full 2000 pack, the CI pack and their goldens are taken again owner-side before this lands (#1555).
 
+### Ships do not sail over land (RFC 0678, #222)
+
+- The sea lanes of the pack crossed Panama and the Kra isthmus of Thailand, where land is narrower than the sea grid's cells, so ships between Europe and East Asia took a way 800 km too short, no ship paid the Panama Canal, and closing Panama, Malacca, Singapore or Dover changed nothing. Two lines along the land now stop them, and a line across each strait closes it. It comes with the next build of each pack, so no result moves yet.
+
+### Payouts, lending and the markets of local goods run on every core (#1942)
+
+- What enterprises pay their owners, their interest and their loans, what households plan to spend, and the markets of local goods are worked out for blocks of provinces at once. What each enterprise makes, which monetary policy, budgets, investment and housing all read, is worked out once a month and not by each. No result moves. On the CI pack with 4 threads a month with banks and budgets on takes about 51 ms, 55 before.
+
+### One good's shipments run on several cores (#1939, #1941)
+
+- The dispatch of a good and the payments of its crossings are shared out within the good, where each good was one task, and firms' investment works out its independent parts at the same time. No result moves. It helps machines with more cores than traded goods: two goods on 4 threads take a quarter less.
+- `flatness` sizes its made-up budgets after every other section is on, on the bases that `section.fiscal` itself reads, so that the section opens for every country. The made-up budgets of the last two runs on the full pack were refused.
+
+### A full pack build records the sources typed into the config (#1952)
+
+- The build of the full pack stopped after its last table because the pack did not record Wurgler's estimates, which are typed into `investment_elasticities.toml` and come from no fetched file. The sources of this kind (currencies, these estimates and moves between provinces) are now one list that the tables' lineage and the pack's record both read. No table changes.
+
+### Births, deaths and ageing run on every core (#1944)
+
+- With `section.population` on (off by default) the month's deaths, exits and births are worked out for many countries at once. No result moves. On the CI pack with 4 threads they take 9.5 ms a month, 38 before.
+
 ### Banks and budgets run on every core (#1942, #1941)
 
 - The sections of the banks milestone are spread over the cores, and the record of ship traffic is written while the trade payments are posted. No result moves. On the CI pack with 4 threads a month with banks and budgets on takes 70 ms, 95 before #1939 and this change.
@@ -29,6 +50,23 @@
 ### The distance fit starts near its answer (RFC 0675, #1478)
 
 - `calibrate` with the distance fit on searches the border frictions and the elasticity of coal and other mining outwards from the values fitted before. From the far ends of their bands one try could take hours on the full pack. The fit moves within its own tolerance. The CI pack, which has no distance fit, does not change.
+
+### Gradient runs follow the full cost of a short market (RFC 0672, #1931)
+
+- The smoothed calibration build takes soft forms of the four kinks of `section.full_cost`, and derivatives with respect to `econ.sigma_fl` pass through it. An ordinary run keeps its results to the last bit.
+
+### BEHAVIOUR: price cuts on unsold stock are on by default (RFC 0673, #1907, #1932)
+
+- Every world opens with `section.markdowns` on: sellers with more than twice the stock they aim for cut its price until it clears, and its makers stop until then. The value 0 at the start of a run switches it off. All state hashes change.
+
+### BEHAVIOUR: people change the inflation they expect twice as fast (RFC 0671, #852)
+
+- The inflation that prices and wages follow moves by 1.3% of each month's surprise, which others have fitted to surveys with the same rule. It was 0.6%. All state hashes change. In 50 calm years output and jobs move by 0.01% at most and price levels by 0.07%. Calibrated packs stay valid.
+
+### Makers stop at a full warehouse (RFC 0670, #1932)
+
+- With `section.markdowns` on (off by default), makers of a good that keeps a stock stop at twice its target, where sellers start to cut the price, and their price falls while they stand idle. Before, a small industry could grow a hundredfold for orders that were not there and stop and start again every few years, and Slovenia never came to rest after borders grew a tenth dearer.
+- With `section.output_target` on (off by default), the price of a maker that has stopped reads what it could make, as that of the others does.
 
 ### BEHAVIOUR: gradual refill, contract shares and full cost are on by default (RFC 0666, #1907)
 

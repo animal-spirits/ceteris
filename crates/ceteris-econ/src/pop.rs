@@ -8,6 +8,8 @@ use ceteris_core::apportion::largest_remainder;
 use ceteris_core::invariant::overflow;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
+use rayon::prelude::*;
+
 use crate::migration::{carries, is_share};
 use crate::rounding::{Split, carried_share, carried_total, spread_start};
 
@@ -65,20 +67,18 @@ pub struct Cohorts {
     /// 15-19 at level k or above less its integer ones, in persons, [`ENTRY`] per province, not
     /// clamped.
     entry_carry: Vec<f64>,
-    scratch: Scratch,
 }
 
 /// Entry carries of a province: by sex and level reached from 1.
 const ENTRY: usize = N_SEX * (N_EDU - 1);
 
-/// The buffers of a month's carried totals, kept between groups and months.
-#[derive(Clone, Debug, Default)]
+/// The buffers of a month's carried totals, kept between the countries one core works through.
+#[derive(Default)]
 struct Scratch {
     group: Group,
     /// The country's (age group, sex) groups under its deaths, and the sums of their cells'
     /// carries (ADR 0955).
     ages: Group,
-    ages_carry: Vec<f64>,
     /// The country's deaths and exits of the month, [`CELLS`] per province of the country.
     dead: Vec<u64>,
     moved: Vec<u64>,
@@ -88,7 +88,7 @@ struct Scratch {
 
 /// One group of members under a carried total (`specs/pop/SPEC.md`, Equations, carried
 /// totals): where each member's carry is, what it expects, its cap, and what it takes.
-#[derive(Clone, Debug, Default)]
+#[derive(Default)]
 struct Group {
     at: Vec<usize>,
     expected: Vec<f64>,
@@ -105,7 +105,7 @@ impl Group {
         self.cap.clear();
     }
 
-    /// A member with its carry at `at` in the carry column, expecting `expected` persons and
+    /// A member with its carry at `at` in the rows of a carry column end to end, expecting `expected` persons and
     /// giving at most `cap`, nothing where it expects nothing (ADR 0956).
     fn push(&mut self, at: usize, expected: f64, cap: u64) {
         self.at.push(at);
@@ -114,11 +114,12 @@ impl Group {
     }
 
     /// The members' share of `total`, or of their own carried total of the month where it is
-    /// `None`, their carries read from and written back to `column`; `self.out` then holds what
-    /// each takes, in member order.
-    fn take(&mut self, column: &mut [f64], total: Option<u64>) {
+    /// `None`, their carries read from and written back to the rows `column`; `self.out` then
+    /// holds what each takes, in member order.
+    fn take<const N: usize>(&mut self, column: &mut [&mut [f64; N]], total: Option<u64>) {
         self.carry.clear();
-        self.carry.extend(self.at.iter().map(|&i| column[i]));
+        self.carry
+            .extend(self.at.iter().map(|&i| column[i / N][i % N]));
         self.out.clear();
         self.out.resize(self.at.len(), 0);
         let (expected, cap) = (&self.expected[..], Some(&self.cap[..]));
@@ -130,13 +131,13 @@ impl Group {
             }
         }
         for (&i, &k) in self.at.iter().zip(&self.carry) {
-            column[i] = k;
+            column[i / N][i % N] = k;
         }
     }
 }
 
-/// Province `p`'s cells of the (age group, sex) that starts at cell `first`, as indices of a
-/// column with [`CELLS`] per province.
+/// The country's `p`th province's cells of the (age group, sex) that starts at cell `first`, as
+/// indices of a column with [`CELLS`] per province.
 fn levels(p: usize, first: usize) -> core::ops::Range<usize> {
     p * CELLS + first..p * CELLS + first + N_EDU
 }
@@ -163,7 +164,21 @@ fn provinces_of(country: &[usize]) -> Vec<Vec<usize>> {
     of
 }
 
-/// Equal by state, the carries by bit pattern; the scratch buffer is not state.
+/// A column with `N` values per province as each country's rows, in the order of [`provinces_of`],
+/// so that the countries can be worked through at the same time.
+fn rows_of<'a, T, const N: usize>(
+    column: &'a mut [T],
+    country: &[usize],
+) -> Vec<Vec<&'a mut [T; N]>> {
+    let mut of: Vec<Vec<_>> = Vec::new();
+    of.resize_with(country.iter().max().map_or(0, |&c| c + 1), Vec::new);
+    for (row, &c) in column.as_chunks_mut::<N>().0.iter_mut().zip(country) {
+        of[c].push(row);
+    }
+    of
+}
+
+/// Equal by state, the carries by bit pattern.
 impl PartialEq for Cohorts {
     fn eq(&self, other: &Self) -> bool {
         let bits = |a: &[f64], b: &[f64]| {
@@ -191,7 +206,6 @@ impl Cohorts {
             death_carry: vec![0.0; n_provinces * CELLS],
             birth_carry: vec![0.0; n_provinces * N_SEX],
             entry_carry: vec![0.0; n_provinces * ENTRY],
-            scratch: Scratch::default(),
         }
     }
 
@@ -210,7 +224,6 @@ impl Cohorts {
             birth_carry: vec![0.0; n.len() / CELLS * N_SEX],
             entry_carry: vec![0.0; n.len() / CELLS * ENTRY],
             n,
-            scratch: Scratch::default(),
         }
     }
 
@@ -277,7 +290,7 @@ impl Cohorts {
         self.n
             .as_chunks::<CELLS>()
             .0
-            .iter()
+            .par_iter()
             .map(|n| n.iter().sum())
             .collect()
     }
@@ -426,101 +439,34 @@ impl Cohorts {
         if let Some(x) = extra.and_then(|x| x.iter().find(|x| x.is_nan() || **x < 0.0)) {
             panic!("an added monthly death probability of {x} is negative or not a number");
         }
+        let provinces = provinces_of(country);
+        let died: Vec<Vec<u64>> = (
+            &provinces,
+            rows_of(&mut self.n, country),
+            rows_of(&mut self.death_carry, country),
+            rows_of(&mut self.age_carry, country),
+            rows_of(&mut self.entry_carry, country),
+        )
+            .into_par_iter()
+            .enumerate()
+            .with_max_len(1)
+            .map_init(
+                Scratch::default,
+                |scratch, (c, (provinces, n, death_carry, age_carry, entry_carry))| {
+                    let of = CountryMonth {
+                        provinces,
+                        share: share.as_ref().map(|s| &s[c]),
+                        exit: ageing.map(|g| &g.exit[c]),
+                        entry: entry.map(|e| &e[c]),
+                        extra,
+                    };
+                    of.pass(n, death_carry, age_carry, entry_carry, scratch)
+                },
+            )
+            .collect();
         let mut deaths = vec![0; if share.is_some() { np } else { 0 }];
-        let Scratch {
-            group,
-            ages,
-            ages_carry,
-            dead,
-            moved,
-            entered,
-        } = &mut self.scratch;
-        for (c, provinces) in provinces_of(country).iter().enumerate() {
-            if provinces.is_empty() {
-                continue;
-            }
-            let cells = provinces.len() * CELLS;
-            dead.clear();
-            dead.resize(cells, 0);
-            moved.clear();
-            moved.resize(cells, 0);
-            if let Some(share) = &share {
-                let expects = |i: usize| {
-                    let (p, k) = (i / CELLS, i % CELLS);
-                    let add = extra.map_or(0.0, |x| x[p * N_AGE + k / GROUP]);
-                    self.n[i] as f64 * (share[c][k] + add).min(1.0)
-                };
-                ages.clear();
-                ages_carry.clear();
-                for (g, first) in (0..CELLS).step_by(N_EDU).enumerate() {
-                    let (mut e, mut r, mut cap) = (0.0, 0.0, 0);
-                    for i in provinces.iter().flat_map(|&p| levels(p, first)) {
-                        let x = expects(i);
-                        e += x;
-                        r += self.death_carry[i];
-                        cap += if x == 0.0 { 0 } else { self.n[i] };
-                    }
-                    ages.push(g, e, cap);
-                    ages_carry.push(r);
-                }
-                ages.take(ages_carry, None);
-                for (first, &u) in (0..CELLS).step_by(N_EDU).zip(&ages.out) {
-                    group.clear();
-                    for i in provinces.iter().flat_map(|&p| levels(p, first)) {
-                        group.push(i, expects(i), self.n[i]);
-                    }
-                    group.take(&mut self.death_carry, Some(u));
-                    put_levels(dead, first, &group.out);
-                }
-                for (&p, d) in provinces.iter().zip(dead.as_chunks::<CELLS>().0) {
-                    deaths[p] = d.iter().sum();
-                }
-            }
-            if let Some(g) = ageing {
-                for first in (0..OPEN * GROUP).step_by(N_EDU) {
-                    let (a, s) = (first / GROUP, first % GROUP / N_EDU);
-                    group.clear();
-                    for (j, &p) in provinces.iter().enumerate() {
-                        for (i, d) in levels(p, first).zip(&dead[levels(j, first)]) {
-                            let n = self.n[i];
-                            group.push(i, n as f64 * g.exit[c][s][a] / 12.0, n - d);
-                        }
-                    }
-                    group.take(&mut self.age_carry, None);
-                    put_levels(moved, first, &group.out);
-                }
-            }
-            if let Some(entry) = entry {
-                enter(
-                    &entry[c],
-                    provinces,
-                    moved,
-                    &mut self.entry_carry,
-                    group,
-                    entered,
-                );
-            }
-            for (j, &p) in provinces.iter().enumerate() {
-                let n = &mut self.n[p * CELLS..(p + 1) * CELLS];
-                let (dead, moved) = (&dead[j * CELLS..], &moved[j * CELLS..]);
-                for k in 0..CELLS {
-                    n[k] -= dead[k] + moved[k];
-                }
-                for k in 0..OPEN * GROUP {
-                    if moved[k] == 0 {
-                        continue;
-                    }
-                    let (a, s) = (k / GROUP, k % GROUP / N_EDU);
-                    match entry {
-                        Some(_) if a == ENTRY_BAND && k.is_multiple_of(N_EDU) => {
-                            for (e, x) in entered[j][s].iter().enumerate() {
-                                n[cell(a + 1, s, e)] += x;
-                            }
-                        }
-                        _ => n[k + GROUP] += moved[k],
-                    }
-                }
-            }
+        for (&p, d) in provinces.iter().flatten().zip(died.iter().flatten()) {
+            deaths[p] = *d;
         }
         deaths
     }
@@ -533,31 +479,139 @@ impl Cohorts {
     }
 }
 
-/// Splits a country's exits of group 10-14 at education 0, `moved` over its `provinces`, over the
-/// levels they enter 15-19 at by its shares `entry`, into `entered` by province, sex and level
-/// (ADR 0731). Per sex, those reaching level 1 or above are a carried total over the provinces,
-/// each expecting its movers times the share of the levels from 1 and giving at most its movers;
-/// of those, the ones reaching 2 or above, then 3, likewise, each giving at most the province's
-/// that reached the level before (RFC 0569). At a level of share zero everyone goes on, so nobody
-/// stays there.
+/// A country's month of deaths and exits ([`Cohorts::die_and_age`]): its provinces and what its
+/// cells die and leave at, each `None` with its mechanism off.
+struct CountryMonth<'a> {
+    provinces: &'a [usize],
+    /// The monthly death share of every cell.
+    share: Option<&'a [f64; CELLS]>,
+    exit: Option<&'a ByGroup<OPEN>>,
+    entry: Option<&'a [[f64; N_EDU]; N_SEX]>,
+    extra: Option<&'a [f64]>,
+}
+
+impl CountryMonth<'_> {
+    /// Moves the country's persons, its rows of the counts and of the carries given province by
+    /// province. Returns its deaths per province, empty with mortality off.
+    fn pass(
+        &self,
+        mut n: Vec<&mut [u64; CELLS]>,
+        mut death_carry: Vec<&mut [f64; CELLS]>,
+        mut age_carry: Vec<&mut [f64; CELLS]>,
+        mut entry_carry: Vec<&mut [f64; ENTRY]>,
+        scratch: &mut Scratch,
+    ) -> Vec<u64> {
+        let Scratch {
+            group,
+            ages,
+            dead,
+            moved,
+            entered,
+        } = scratch;
+        let mut deaths = Vec::new();
+        let np = self.provinces.len();
+        dead.clear();
+        dead.resize(np * CELLS, 0);
+        moved.clear();
+        moved.resize(np * CELLS, 0);
+        if let Some(share) = self.share {
+            let expects = |i: usize| {
+                let (j, k) = (i / CELLS, i % CELLS);
+                let add = (self.extra).map_or(0.0, |x| x[self.provinces[j] * N_AGE + k / GROUP]);
+                n[j][k] as f64 * (share[k] + add).min(1.0)
+            };
+            ages.clear();
+            let mut ages_carry = [0.0; CELLS / N_EDU];
+            for (g, first) in (0..CELLS).step_by(N_EDU).enumerate() {
+                let (mut e, mut r, mut cap) = (0.0, 0.0, 0);
+                for i in (0..np).flat_map(|j| levels(j, first)) {
+                    let (x, held) = (expects(i), n[i / CELLS][i % CELLS]);
+                    e += x;
+                    r += death_carry[i / CELLS][i % CELLS];
+                    cap += if x == 0.0 { 0 } else { held };
+                }
+                ages.push(g, e, cap);
+                ages_carry[g] = r;
+            }
+            ages.take(&mut [&mut ages_carry], None);
+            for (first, &u) in (0..CELLS).step_by(N_EDU).zip(&ages.out) {
+                group.clear();
+                for i in (0..np).flat_map(|j| levels(j, first)) {
+                    group.push(i, expects(i), n[i / CELLS][i % CELLS]);
+                }
+                group.take(&mut death_carry, Some(u));
+                put_levels(dead, first, &group.out);
+            }
+            deaths.extend(
+                dead.as_chunks::<CELLS>()
+                    .0
+                    .iter()
+                    .map(|d| d.iter().sum::<u64>()),
+            );
+        }
+        if let Some(exit) = self.exit {
+            for first in (0..OPEN * GROUP).step_by(N_EDU) {
+                let (a, s) = (first / GROUP, first % GROUP / N_EDU);
+                group.clear();
+                for i in (0..np).flat_map(|j| levels(j, first)) {
+                    let held = n[i / CELLS][i % CELLS];
+                    group.push(i, held as f64 * exit[s][a] / 12.0, held - dead[i]);
+                }
+                group.take(&mut age_carry, None);
+                put_levels(moved, first, &group.out);
+            }
+        }
+        if let Some(entry) = self.entry {
+            enter(entry, moved, &mut entry_carry, group, entered);
+        }
+        for (j, n) in n.iter_mut().enumerate() {
+            let (dead, moved) = (&dead[j * CELLS..], &moved[j * CELLS..]);
+            for k in 0..CELLS {
+                n[k] -= dead[k] + moved[k];
+            }
+            for k in 0..OPEN * GROUP {
+                if moved[k] == 0 {
+                    continue;
+                }
+                let (a, s) = (k / GROUP, k % GROUP / N_EDU);
+                match self.entry {
+                    Some(_) if a == ENTRY_BAND && k.is_multiple_of(N_EDU) => {
+                        for (e, x) in entered[j][s].iter().enumerate() {
+                            n[cell(a + 1, s, e)] += x;
+                        }
+                    }
+                    _ => n[k + GROUP] += moved[k],
+                }
+            }
+        }
+        deaths
+    }
+}
+
+/// Splits a country's exits of group 10-14 at education 0, `moved` with [`CELLS`] per province,
+/// over the levels they enter 15-19 at by its shares `entry`, into `entered` by province, sex and
+/// level (ADR 0731). Per sex, those reaching level 1 or above are a carried total over the
+/// provinces, each expecting its movers times the share of the levels from 1 and giving at most its
+/// movers; of those, the ones reaching 2 or above, then 3, likewise, each giving at most the
+/// province's that reached the level before (RFC 0569). At a level of share zero everyone goes on,
+/// so nobody stays there.
 fn enter(
     entry: &[[f64; N_EDU]; N_SEX],
-    provinces: &[usize],
     moved: &[u64],
-    carry: &mut [f64],
+    carry: &mut [&mut [f64; ENTRY]],
     group: &mut Group,
     entered: &mut Vec<[[u64; N_EDU]; N_SEX]>,
 ) {
     let movers = |j: usize, s: usize| moved[j * CELLS + cell(ENTRY_BAND, s, 0)];
     entered.clear();
-    entered.extend((0..provinces.len()).map(|j| core::array::from_fn(|s| [movers(j, s), 0, 0, 0])));
+    entered.extend((0..carry.len()).map(|j| core::array::from_fn(|s| [movers(j, s), 0, 0, 0])));
     for (s, share) in entry.iter().enumerate() {
         for k in 1..N_EDU {
             let reach: f64 = share[k..].iter().sum();
             group.clear();
-            for (j, &p) in provinces.iter().enumerate() {
-                let at = (p * N_SEX + s) * (N_EDU - 1) + k - 1;
-                group.push(at, movers(j, s) as f64 * reach, entered[j][s][k - 1]);
+            for (j, by_sex) in entered.iter().enumerate() {
+                let at = j * ENTRY + s * (N_EDU - 1) + k - 1;
+                group.push(at, movers(j, s) as f64 * reach, by_sex[s][k - 1]);
             }
             if share[k - 1] == 0.0 {
                 group.out.clone_from(&group.cap);
@@ -788,7 +842,8 @@ impl Brass {
     /// extra, 1)` deaths, and `min` would read a NaN as everyone dying. A rate may be infinite
     /// (a Brass risk of 1), which kills the cell.
     fn monthly_shares(&self) -> Result<Vec<[f64; CELLS]>, String> {
-        (0..self.n_countries())
+        let of: Vec<Result<_, String>> = (0..self.n_countries())
+            .into_par_iter()
             .map(|c| {
                 let mut q = [0.0; CELLS];
                 for a in 0..N_AGE {
@@ -807,7 +862,9 @@ impl Brass {
                 }
                 Ok(q)
             })
-            .collect()
+            .collect();
+        // the first country's refusal, whichever core found it
+        of.into_iter().collect()
     }
 }
 
@@ -904,6 +961,11 @@ impl Fertility {
         w.map(|x| x / total)
     }
 
+    /// Whether provinces `p` and `q` have the same fertility, value for value.
+    fn same_rates(&self, p: usize, q: usize) -> bool {
+        self.tfr[p] == self.tfr[q] && self.mu[p] == self.mu[q] && self.mu_rate[p] == self.mu_rate[q]
+    }
+
     /// Births a woman a month in province `p`, by education and childbearing band. Refused,
     /// named, on a mean age or drift that is not finite or a share outside [0, 1] (#1747):
     /// above it births would exceed the women, and a birth total has no cap (ADR 0935).
@@ -984,29 +1046,40 @@ impl Cohorts {
             .n
             .as_chunks::<CELLS>()
             .0
-            .iter()
+            .par_iter()
             .enumerate()
-            .map(|(p, n)| {
-                let rates = fert.monthly_rates(p).unwrap_or_else(|why| panic!("{why}"));
-                let mut b = 0.0;
-                for (e, rates) in rates.iter().enumerate() {
-                    for (r, a) in rates.iter().zip(FERT_BANDS) {
-                        b += r * n[cell(a, 1, e)] as f64;
+            .map_init(
+                || None,
+                |last: &mut Option<(usize, _)>, (p, n)| {
+                    // provinces of a country bear at the same rates, worked out once in a row
+                    let rates = match last {
+                        Some((q, rates)) if fert.same_rates(*q, p) => *rates,
+                        _ => fert.monthly_rates(p).unwrap_or_else(|why| panic!("{why}")),
+                    };
+                    *last = Some((p, rates));
+                    let mut b = 0.0;
+                    for (e, rates) in rates.iter().enumerate() {
+                        for (r, a) in rates.iter().zip(FERT_BANDS) {
+                            b += r * n[cell(a, 1, e)] as f64;
+                        }
                     }
-                }
-                b
-            })
+                    b
+                },
+            )
             .collect();
         let mut births = vec![0; np];
         let ratio: f64 = SEX_RATIO.iter().sum();
-        let group = &mut self.scratch.group;
-        for provinces in provinces_of(country) {
+        let mut group = Group::default();
+        for (provinces, mut carry) in provinces_of(country)
+            .into_iter()
+            .zip(rows_of::<_, N_SEX>(&mut self.birth_carry, country))
+        {
             for (s, r) in SEX_RATIO.iter().enumerate() {
                 group.clear();
-                for &p in &provinces {
-                    group.push(p * N_SEX + s, exact[p] * r / ratio, u64::MAX);
+                for (j, &p) in provinces.iter().enumerate() {
+                    group.push(j * N_SEX + s, exact[p] * r / ratio, u64::MAX);
                 }
-                group.take(&mut self.birth_carry, None);
+                group.take(&mut carry, None);
                 for (&p, &b) in provinces.iter().zip(&group.out) {
                     self.n[p * CELLS + cell(0, s, 0)] += b;
                     births[p] += b;
@@ -1543,7 +1616,6 @@ impl Demography {
             death_carry,
             birth_carry,
             entry_carry,
-            scratch: Scratch::default(),
         };
         let np = cohorts.n_provinces();
         let mut demography = Demography::default();

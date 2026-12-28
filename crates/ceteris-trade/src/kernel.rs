@@ -102,6 +102,99 @@ impl ByColumn {
     }
 }
 
+/// How [`crate::source::dispatch`] shares one good's legs out over threads, the same for every good. Each task owns what it
+/// adds to, so the sums of a gateway or a province run in the order of one pass, whatever the number of threads.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Blocks {
+    /// Provinces and gateways of whole countries: no domestic or access leg leaves one.
+    pub home: Vec<(Range<usize>, Range<usize>)>,
+    /// Origin gateways.
+    pub from: Vec<Range<usize>>,
+    /// Destination gateways.
+    pub into: Vec<Range<usize>>,
+    /// The first crossing of origin gateway a into block i of `into`, or past the last one, at
+    /// `a * (into.len() + 1) + i`.
+    pub cuts: Vec<u32>,
+}
+
+/// Legs of a [`Blocks`] task: about 0.1 ms of dispatch.
+const BLOCK_LEGS: usize = 1 << 14;
+
+/// Consecutive ranges of `0..n` with at least `least` legs each but the last, `legs(i)` those of i.
+fn even(n: usize, least: usize, legs: impl Fn(usize) -> usize) -> Vec<Range<usize>> {
+    let (mut out, mut lo, mut sum) = (Vec::new(), 0, 0);
+    for i in 0..n {
+        sum += legs(i);
+        if sum >= least || i + 1 == n {
+            out.push(lo..i + 1);
+            (lo, sum) = (i + 1, 0);
+        }
+    }
+    out
+}
+
+impl Blocks {
+    pub(crate) fn new(
+        province_country: &[u16],
+        gateway_country: &[u16],
+        gk: &GoodKernel,
+        most: usize,
+    ) -> Self {
+        let (np, ng) = (province_country.len(), gateway_country.len());
+        let legs = |offsets: &[u32], i: usize| (offsets[i + 1] - offsets[i]) as usize;
+        // where the provinces and the gateways are in one order of countries, a block ends with a country
+        let sorted = province_country.is_sorted() && gateway_country.is_sorted();
+        let home = if sorted {
+            let n = province_country.iter().chain(gateway_country).max();
+            let n = n.map_or(0, |&c| usize::from(c) + 1);
+            let first = |of: &[u16], c: usize| of.partition_point(|&x| usize::from(x) < c);
+            let provinces = |c: usize| first(province_country, c)..first(province_country, c + 1);
+            let size = |c: usize| {
+                provinces(c)
+                    .map(|o| legs(&gk.domestic.offsets, o) + legs(&gk.access.offsets, o))
+                    .sum()
+            };
+            let of = |v: &[u16], r: &Range<usize>| first(v, r.start)..first(v, r.end);
+            (even(n, most, size).iter())
+                .map(|r| (of(province_country, r), of(gateway_country, r)))
+                .collect()
+        } else {
+            vec![(0..np, 0..ng)]
+        };
+        let crossings = &gk.crossings.legs;
+        let from = even(ng, most, |a| legs(&crossings.offsets, a));
+        let mut arriving = vec![0; ng];
+        crossings
+            .col
+            .iter()
+            .for_each(|&b| arriving[b as usize] += 1);
+        let ascending = (0..ng).all(|a| crossings.col[gk.crossings.row(a)].is_sorted());
+        let into = even(ng, if ascending { most } else { usize::MAX }, |b| {
+            arriving[b]
+        });
+        let mut cuts = Vec::with_capacity(ng * (into.len() + 1));
+        for a in 0..ng {
+            let row = gk.crossings.row(a);
+            let col = &crossings.col[row.clone()];
+            cuts.push(row.start as u32);
+            cuts.extend(into.iter().map(|b| {
+                (row.start
+                    + if ascending {
+                        col.partition_point(|&x| (x as usize) < b.end)
+                    } else {
+                        col.len()
+                    }) as u32
+            }));
+        }
+        Self {
+            home,
+            from,
+            into,
+            cuts,
+        }
+    }
+}
+
 /// A domestic or access leg: `k = tau^-theta_g` with `tau = 1 + c w + lambda T` on the
 /// least-cost leg (S05), or the route-choice factor when the network carries one, and
 /// `inv_tau = 1 / tau`, the share of the units shipped over the leg that arrive.
@@ -278,6 +371,7 @@ pub struct Kernel {
     crossings_by_target: ByColumn,
     access_by_gateway: ByColumn,
     domestic_by_destination: ByColumn,
+    pub(crate) blocks: Blocks,
     /// Unique per build and per change, so `source` can tell a kernel it has seen.
     id: u64,
 }
@@ -455,6 +549,9 @@ impl Kernel {
                     ByColumn::new(&domestic.offsets, |j| domestic.entries[j].col as usize, np),
                 )
             });
+        let blocks = first.map_or_else(Blocks::default, |gk| {
+            Blocks::new(&net.province_country, &net.gateway_country, gk, BLOCK_LEGS)
+        });
         Kernel {
             n_provinces: np,
             n_gateways: ng,
@@ -466,6 +563,7 @@ impl Kernel {
             crossings_by_target,
             access_by_gateway,
             domestic_by_destination,
+            blocks,
             id: next_id(),
         }
     }

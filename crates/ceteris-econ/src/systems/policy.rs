@@ -50,9 +50,35 @@ pub(super) fn output_and_potential_by(
     group: &[u32],
     n: usize,
 ) -> (Vec<f64>, Vec<f64>) {
+    let computed;
+    let made = match &w.scratch.made {
+        Some(made) => {
+            debug_assert!(
+                *made == made_by_enterprise(w),
+                "output moved since it was read"
+            );
+            made
+        }
+        None => {
+            computed = made_by_enterprise(w);
+            &computed
+        }
+    };
+    let (mut output, mut potential) = (vec![0.0; n], vec![0.0; n]);
+    for ([y, natural], &i) in made.iter().zip(&w.inputs.enterprises.province) {
+        let c = group[i as usize] as usize;
+        output[c] += y;
+        potential[c] += natural;
+    }
+    (output, potential)
+}
+
+/// Each enterprise's real value added at this tick's employment and at its natural-rate employment
+/// ([`output_and_potential`]). The systems from [`monetary`] to housing read the same, which `Scratch::made` keeps for them.
+pub(super) fn made_by_enterprise(w: &EconWorld) -> Vec<[f64; 2]> {
     let inp = &*w.inputs;
     let r = rho(w.seeds.param::<f64>("econ.sigma_fl", w.params.sigma_fl));
-    let made: Vec<[f64; 2]> = (w.employment.par_iter().enumerate())
+    (w.employment.par_iter().enumerate())
         .map(|(e, &l)| {
             let i = inp.enterprises.province[e] as usize;
             let (a, l0) = tech_at_work(w, e);
@@ -66,14 +92,7 @@ pub(super) fn output_and_potential_by(
             };
             [at(l), natural]
         })
-        .collect();
-    let (mut output, mut potential) = (vec![0.0; n], vec![0.0; n]);
-    for ([y, natural], &i) in made.iter().zip(&inp.enterprises.province) {
-        let c = group[i as usize] as usize;
-        output[c] += y;
-        potential[c] += natural;
-    }
-    (output, potential)
+        .collect()
 }
 
 /// What monetary policy observes, per country: the aggregates of its currency area, so a shared
@@ -483,7 +502,7 @@ pub fn investment(w: &mut EconWorld) {
     // the prices of the month's observation serve the banks too
     let mut price = None;
     if let Some(obs) = obs {
-        let capital: Vec<f64> = c.pipelines.iter().map(|p| p.capital()).collect();
+        let capital: Vec<f64> = c.pipelines.par_iter().map(|p| p.capital()).collect();
         let rule = c.rule.as_mut().expect("checked");
         rule.step(&obs, &work, &capital);
         price = Some(obs.unit_price);
@@ -493,11 +512,18 @@ pub fn investment(w: &mut EconWorld) {
     }
     let price = price.unwrap_or_else(|| capital_prices(w));
     let c = w.capital.as_ref().expect("checked");
-    let (mut worth, mut spent) = (vec![0.0; w.profit.len()], vec![0.0; w.profit.len()]);
-    for (j, (p, x)) in c.pipelines.iter().zip(&work).enumerate() {
-        worth[j / c.classes] += price[j] * p.capital();
-        spent[j / c.classes] += price[j] * x;
-    }
+    let (pipelines, n) = (c.pipelines.par_chunks(c.classes), c.classes);
+    let (worth, spent): (Vec<f64>, Vec<f64>) = pipelines
+        .zip(price.par_chunks(n).zip(work.par_chunks(n)))
+        .map(|(pipelines, (price, work))| {
+            let (mut worth, mut spent) = (0.0, 0.0);
+            for (p, (price, x)) in pipelines.iter().zip(price.iter().zip(work)) {
+                worth += price * p.capital();
+                spent += price * x;
+            }
+            (worth, spent)
+        })
+        .unzip();
     banking::lend_for_investment(w, &worth, &spent);
 }
 
@@ -571,16 +597,22 @@ pub fn investment_order(w: &mut EconWorld) {
 /// its mix (goods without a finite price left out), each country's real value added
 /// ([`output_and_potential`]) and its cost of capital ([`cost_of_capital`]).
 pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
+    let cost = cost_of_capital(w, loan_premium);
+    let premium = (cost.iter().zip(cost_of_capital(w, |_, _| 0.0)))
+        .map(|(r, calm)| r - calm)
+        .collect();
+    // each adds up by country on one thread
+    let (unit_price, (output, output_price)) = rayon::join(
+        || capital_prices(w),
+        || rayon::join(|| output_and_potential(w).0, || output_prices(w)),
+    );
     crate::investment_rule::Observation {
         profit: w.profit.clone(),
-        unit_price: capital_prices(w),
-        output: output_and_potential(w).0,
-        output_price: output_prices(w),
-        cost: cost_of_capital(w, loan_premium),
-        premium: (cost_of_capital(w, loan_premium).iter())
-            .zip(cost_of_capital(w, |_, _| 0.0))
-            .map(|(r, calm)| r - calm)
-            .collect(),
+        unit_price,
+        output,
+        output_price,
+        cost,
+        premium,
     }
 }
 
@@ -759,20 +791,14 @@ pub fn energy_policy(w: &mut EconWorld) {
                         buyers.push((o.account, o.home + o.slots.iter().sum::<f64>()));
                     }
                 } else {
-                    let (d, ends) = (&sc.energy_drawn, &sc.energy_drawn_ends);
-                    let lo = if i == 0 { 0 } else { ends[i - 1] as usize };
-                    for &(account, k, units) in &d[lo..ends[i] as usize] {
-                        if k == g {
-                            buyers.push((account, units));
-                        }
+                    for (units, ends) in [
+                        (&sc.energy_drawn, &sc.energy_drawn_ends),
+                        (&sc.energy_bought, &sc.energy_bought_ends),
+                    ] {
+                        let lo = if i == 0 { 0 } else { ends[i - 1] as usize };
+                        let mine = units[lo..ends[i] as usize].iter().filter(|x| x.1 == g);
+                        buyers.extend(mine.map(|&(account, _, units)| (account, units)));
                     }
-                    let l = &sc.local[g - nt];
-                    let lo = if i == 0 {
-                        0
-                    } else {
-                        l.bought_ends[i - 1] as usize
-                    };
-                    buyers.extend_from_slice(&l.bought[lo..l.bought_ends[i] as usize]);
                 }
             }
             let units: f64 = buyers.iter().map(|b| b.1).sum();
