@@ -8,6 +8,10 @@
 - A country's income counts again for how fast its lives grow longer. On the full pack every country counted as equally rich, since a territory with output and nobody in it made the rich countries' mean income no number.
 - The report of the P4 gate prints the figures of 2000 and each country's income as well.
 
+### The distance fit starts near its answer (RFC 0675, #1478)
+
+- `calibrate` with the distance fit on searches the border frictions and the elasticity of coal and other mining outwards from the values fitted before. From the far ends of their bands one try could take hours on the full pack. The fit moves within its own tolerance. The CI pack, which has no distance fit, does not change.
+
 ### BEHAVIOUR: gradual refill, contract shares and full cost are on by default (RFC 0666, #1907)
 
 - Every world opens with `section.local_refill`, `section.contract_shares` and `section.full_cost` on. With the money anchor (`trade.anchor`) `section.full_cost` stays off. The value 0 at the start of a run switches one off. All state hashes change; a calm run moves by 0.03% at most.

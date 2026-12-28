@@ -1307,7 +1307,9 @@ PLAN Tasks 18b to 18d). Values are held fixed and prices solved first:
    round, and is an error only if it is still there once the rounds settle. A target within `MET_REL` of the share's
    floor is met at target (1 + MET_REL) instead of at the bracket's end (ADR 0635). RFC 0364 (ADRs 0398 to 0402, P183; not yet in code, #664)
    replaces Brent by a bracketed Newton iteration per group, takes the upper ends in one scaling and
-   seeds later rounds from the previous round's roots. Until it lands: within a
+   seeds later rounds from the previous round's roots. Until it lands: a trial's border fits bracket each nu around the
+   inputs' own, widened fourfold until the root is inside (ADR 1213), and theta_2 is searched the same
+   way; a group whose share lies on its floor, and a fit outside a trial, takes the wide bracket: within a
    round the roots (five on the 2000 pack) are found by Brent's method per group, its bracket narrowed to 1e-9 in
    nu over [0, 10] (the upper end halved where the scaling fails there, on a scaling failure
    only), the groups sharing each evaluation and every scaling starting from the scaling at nu
