@@ -274,20 +274,40 @@ impl OrderRule {
     /// system 243's ([`OrderRule::refresh`]).
     pub fn step(&mut self, obs: &Observation, work: &[f64], capital: &[f64]) {
         let n = self.classes();
-        for (e, &p) in obs.profit.iter().enumerate() {
-            self.profit[e] += p;
-            let spent: f64 = (e * n..(e + 1) * n)
-                .map(|j| obs.unit_price[j] * work[j])
-                .sum();
-            self.uncovered[e] += (-p).clamp(0.0, spent);
-            for j in e * n..(e + 1) * n {
-                self.work[e] += obs.unit_price[j] * work[j];
-                self.capital[e] += obs.unit_price[j] * capital[j];
-                let c = self.country[e] as usize;
-                self.dearness[c * n + j % n] +=
-                    self.reference[j] * obs.unit_price[j] / obs.output_price[c];
+        let (price, country) = (&obs.unit_price, &self.country);
+        let sums = (
+            &mut self.profit,
+            &mut self.uncovered,
+            &mut self.work,
+            &mut self.capital,
+        );
+        // each enterprise's own sums beside those by country
+        let own = || {
+            sums.into_par_iter()
+                .enumerate()
+                .with_min_len(crate::investment::BLOCK)
+                .for_each(|(e, (profit, uncovered, spent_so_far, value))| {
+                    let p = obs.profit[e];
+                    *profit += p;
+                    let own = e * n..(e + 1) * n;
+                    let spent: f64 = own.clone().map(|j| price[j] * work[j]).sum();
+                    *uncovered += (-p).clamp(0.0, spent);
+                    for j in own {
+                        *spent_so_far += price[j] * work[j];
+                        *value += price[j] * capital[j];
+                    }
+                });
+        };
+        let (dearness, reference) = (&mut self.dearness, &self.reference);
+        let by_country = || {
+            for (e, &c) in country.iter().enumerate() {
+                let c = c as usize;
+                for j in e * n..(e + 1) * n {
+                    dearness[c * n + j % n] += reference[j] * price[j] / obs.output_price[c];
+                }
             }
-        }
+        };
+        rayon::join(own, by_country);
         for (c, (&v, &r)) in obs.output.iter().zip(&obs.cost).enumerate() {
             self.output[c] += v;
             self.cost[c] += r;

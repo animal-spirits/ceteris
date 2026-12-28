@@ -483,7 +483,7 @@ pub fn investment(w: &mut EconWorld) {
     // the prices of the month's observation serve the banks too
     let mut price = None;
     if let Some(obs) = obs {
-        let capital: Vec<f64> = c.pipelines.iter().map(|p| p.capital()).collect();
+        let capital: Vec<f64> = c.pipelines.par_iter().map(|p| p.capital()).collect();
         let rule = c.rule.as_mut().expect("checked");
         rule.step(&obs, &work, &capital);
         price = Some(obs.unit_price);
@@ -571,16 +571,22 @@ pub fn investment_order(w: &mut EconWorld) {
 /// its mix (goods without a finite price left out), each country's real value added
 /// ([`output_and_potential`]) and its cost of capital ([`cost_of_capital`]).
 pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
+    let cost = cost_of_capital(w, loan_premium);
+    let premium = (cost.iter().zip(cost_of_capital(w, |_, _| 0.0)))
+        .map(|(r, calm)| r - calm)
+        .collect();
+    // each adds up by country on one thread
+    let (unit_price, (output, output_price)) = rayon::join(
+        || capital_prices(w),
+        || rayon::join(|| output_and_potential(w).0, || output_prices(w)),
+    );
     crate::investment_rule::Observation {
         profit: w.profit.clone(),
-        unit_price: capital_prices(w),
-        output: output_and_potential(w).0,
-        output_price: output_prices(w),
-        cost: cost_of_capital(w, loan_premium),
-        premium: (cost_of_capital(w, loan_premium).iter())
-            .zip(cost_of_capital(w, |_, _| 0.0))
-            .map(|(r, calm)| r - calm)
-            .collect(),
+        unit_price,
+        output,
+        output_price,
+        cost,
+        premium,
     }
 }
 

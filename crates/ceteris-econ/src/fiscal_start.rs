@@ -87,16 +87,8 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
         target: target.to_string(),
         detail,
     };
-    let names = &w.inputs().goods.name;
-    let extractive: Vec<usize> = (0..names.len())
-        .filter(|&g| EXTRACTIVE.contains(&names[g].as_str()))
-        .collect();
-    if extractive.len() != EXTRACTIVE.len() {
-        return Err(refuse("the goods are not the ten of ADR 0970".into()));
-    }
-    let gdp: Vec<f64> = (w.inputs().base_gdp().iter())
-        .map(|y| y * MINOR_PER_UNIT)
-        .collect();
+    let extractive = extractive(w).map_err(refuse)?;
+    let gdp = monthly_gdp(w);
 
     let mut energy_notes = Vec::new();
     let mut fuel_taxes = None;
@@ -141,27 +133,9 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
         }
     }
 
-    let mut government = blank(&start, extractive);
-    let (purchases, mut held) =
-        take_over_purchases(w, &government, &start, &gdp).map_err(refuse)?;
-    government.purchases = purchases;
-    if let Some(due) = &fuel_taxes {
-        w.energy = Some(wedges(w, &government, due).map_err(refuse)?);
-    }
-
-    // the bases of tick 0 (ADR 0975): once with every rate zero, and once with the royalties,
-    // which come out of the profit pool before corporate tax reads it
-    let bases = first_bases(w, &government).map_err(refuse)?;
-    for (c, s) in start.iter().enumerate() {
-        government.fiscal[c].instruments[ROYALTIES] =
-            royalties(s, gdp[c], bases[c][ROYALTIES]).map_err(|e| refuse(at(c, ROYALTIES, &e)))?;
-    }
-    let bases = first_bases(w, &government).map_err(refuse)?;
-    let mut people = vec![0.0; start.len()];
-    let provinces = &w.inputs().provinces;
-    for (&c, n) in provinces.country.iter().zip(&provinces.population) {
-        people[c as usize] += n;
-    }
+    let (mut government, bases, mut held) =
+        opening(w, &start, extractive, &gdp, fuel_taxes.as_deref()).map_err(refuse)?;
+    let people = population(w);
     let levied = |s: &CountryStart| s.revenue.iter().map(|r| r.revenue).sum();
     government.rule = (start.iter().zip(&gdp).zip(&people))
         .map(|((s, y), n)| BudgetRule::new(levied(s), 12.0 * y / MINOR_PER_UNIT / n, *y))
@@ -210,34 +184,116 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
     Ok(notes)
 }
 
-/// `budget` as every country's table, for a pack without the fiscal tables: what a tax brings in is held to what a rate of
-/// `most` collects on the country's own base in the first tick of `w`, so that [`open`] refuses no country whose wages or
-/// sales are a small part of its GDP (#1941).
+/// The indices of the goods whose producers pay royalties.
+fn extractive(w: &EconWorld) -> Result<Vec<usize>, String> {
+    let names = &w.inputs().goods.name;
+    let found: Vec<usize> = (0..names.len())
+        .filter(|&g| EXTRACTIVE.contains(&names[g].as_str()))
+        .collect();
+    if found.len() == EXTRACTIVE.len() {
+        Ok(found)
+    } else {
+        Err("the goods are not the ten of ADR 0970".into())
+    }
+}
+
+/// Each country's GDP of a month, minor units.
+fn monthly_gdp(w: &EconWorld) -> Vec<f64> {
+    (w.inputs().base_gdp().iter())
+        .map(|y| y * MINOR_PER_UNIT)
+        .collect()
+}
+
+/// Each country's population.
+fn population(w: &EconWorld) -> Vec<f64> {
+    let mut people = vec![0.0; w.inputs().n_countries()];
+    let provinces = &w.inputs().provinces;
+    for (&c, n) in provinces.country.iter().zip(&provinces.population) {
+        people[c as usize] += n;
+    }
+    people
+}
+
+/// Governments with their purchases and royalties and no other tax, the bases of tick 0 under them
+/// (ADR 0975) and the notes; `w` takes the purchases, and the wedges where `fuel_taxes` is given.
+/// Each base is read once with every rate zero, and once with the royalties, which come out of the
+/// profit pool before corporate tax reads it.
+#[allow(clippy::type_complexity)]
+fn opening(
+    w: &mut EconWorld,
+    start: &[CountryStart],
+    extractive: Vec<usize>,
+    gdp: &[f64],
+    fuel_taxes: Option<&[f64]>,
+) -> Result<(Government, Vec<[i128; N_REVENUE]>, Vec<String>), String> {
+    let mut government = blank(start, extractive);
+    let (purchases, notes) = take_over_purchases(w, &government, start, gdp)?;
+    government.purchases = purchases;
+    if let Some(due) = fuel_taxes {
+        w.energy = Some(wedges(w, &government, due)?);
+    }
+    let bases = first_bases(w, &government)?;
+    for (c, s) in start.iter().enumerate() {
+        government.fiscal[c].instruments[ROYALTIES] =
+            royalties(s, gdp[c], bases[c][ROYALTIES]).map_err(|e| at(c, ROYALTIES, &e))?;
+    }
+    let bases = first_bases(w, &government)?;
+    Ok((government, bases, notes))
+}
+
+/// Gives `w`, whose pack has no fiscal tables, `budget` as every country's: what a tax brings in is held to what a rate of
+/// `most` collects on the country's own base (#1941). To be called with every other section on, right before
+/// `section.fiscal`, which then opens for every country, since the bases are read the way [`open`] reads them. `budget`
+/// has no royalties.
 ///
 /// # Errors
 ///
-/// Where the first tick without taxes halts.
-pub fn made_up(
-    w: &EconWorld,
-    budget: &CountryStart,
-    most: f64,
-) -> Result<Vec<CountryStart>, String> {
-    let mut start = vec![budget.clone(); w.inputs().n_countries()];
-    let bases = first_bases(w, &blank(&start, Vec::new()))?;
-    for ((s, bases), gdp) in start.iter_mut().zip(&bases).zip(w.inputs().base_gdp()) {
-        let gdp = gdp * MINOR_PER_UNIT;
-        // the VAT first: the other taxes are collected as well as it is ([`invert`])
-        let mut kappa = 1.0;
-        for i in [VAT, PERSONAL_INCOME, PAYROLL, CORPORATE, EXCISES] {
-            let r = &mut s.revenue[i];
-            let formal = (1.0 - r.informality) * (bases[i] as f64).max(0.0);
-            r.revenue = r.revenue.min(most * kappa * formal / gdp);
-            if i == VAT && r.revenue > 0.0 && r.rate_published {
-                kappa = (r.revenue * gdp / (r.statutory_rate * formal)).min(1.0);
+/// Where the first tick without taxes halts, or a few passes find no budget that opens.
+pub fn make_up(w: &mut EconWorld, budget: &CountryStart, most: f64) -> Result<(), String> {
+    let (gdp, people, extractive) = (monthly_gdp(w), population(w), extractive(w)?);
+    let mut start = vec![budget.clone(); gdp.len()];
+    let mut refused = String::new();
+    // less revenue buys less, which moves the bases a little: each pass reads them again
+    for _ in 0..MAKE_UP_PASSES {
+        let (_, bases, _) = opening(&mut w.clone(), &start, extractive.clone(), &gdp, None)?;
+        match invert(&start, &gdp, &people, &bases) {
+            Ok(_) => {
+                Arc::make_mut(&mut w.inputs).fiscal = Some(Arc::new(start));
+                return Ok(());
             }
+            Err(e) => refused = e,
+        }
+        hold(&mut start, &bases, &gdp, most);
+    }
+    Err(refused)
+}
+
+/// Passes of [`make_up`].
+const MAKE_UP_PASSES: usize = 5;
+
+/// Holds each tax of `start` to what a rate of `most` collects on `bases`.
+fn hold(start: &mut [CountryStart], bases: &[[i128; N_REVENUE]], gdp: &[f64], most: f64) {
+    let formal = |s: &CountryStart, c: usize, i: usize| {
+        (1.0 - s.revenue[i].informality) * (bases[c][i] as f64).max(0.0)
+    };
+    // the VAT first: the other taxes are collected as well as it is, and where a country has none, at worst as
+    // badly as the worst country's ([`invert`])
+    let own: Vec<Option<f64>> = (start.iter_mut().enumerate())
+        .map(|(c, s)| {
+            let formal = formal(s, c, VAT);
+            let r = &mut s.revenue[VAT];
+            r.revenue = r.revenue.min(most * formal / gdp[c]);
+            (r.revenue > 0.0 && r.rate_published)
+                .then(|| (r.revenue * gdp[c] / (r.statutory_rate * formal)).min(1.0))
+        })
+        .collect();
+    let worst = own.iter().flatten().copied().fold(1.0, f64::min);
+    for (c, s) in start.iter_mut().enumerate() {
+        for i in [PERSONAL_INCOME, PAYROLL, CORPORATE, EXCISES] {
+            let can = most * own[c].unwrap_or(worst) * formal(s, c, i) / gdp[c];
+            s.revenue[i].revenue = s.revenue[i].revenue.min(can);
         }
     }
-    Ok(start)
 }
 
 /// Each country's spending shares and interest rate, with every tax at zero.

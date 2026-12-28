@@ -981,6 +981,122 @@ impl<'a> Border<'a> {
     }
 }
 
+/// Where the money legs of a good's dispatch go ([`trade_legs`]).
+struct Paid<'a, T> {
+    posts: &'a mut Vec<Post<T>>,
+    entries: &'a mut Vec<Entry>,
+    edge_amt: &'a mut Vec<i64>,
+    legs_of: &'a mut Vec<(Flow, AccountId, AccountId)>,
+    detail: bool,
+    topo: bool,
+}
+
+impl<T: Real> Paid<'_, T> {
+    /// A leg's amount in minor units, its tangents (the rounding held) posted beside it.
+    fn leg(&mut self, flow: Flow, from: AccountId, to: AccountId, amount: i64, value: T) {
+        if T::TANGENTS {
+            self.posts.push(Post::Money(from, to, value));
+        }
+        if self.detail {
+            if amount != 0 {
+                self.entries.push(Entry {
+                    flow,
+                    from,
+                    to,
+                    amount,
+                });
+            }
+        } else {
+            self.edge_amt.push(amount);
+            if self.topo {
+                self.legs_of.push((flow, from, to));
+            }
+        }
+    }
+}
+
+/// Destination gateways whose crossings one task of [`trade_legs`] pays.
+const CROSSED: usize = 64;
+
+/// What the crossings of a good's dispatch `r` pay: each destination gateway splits what it took in, `at` (with tangents
+/// `at_t`), over the gateways that shipped to it.
+struct Crossed<'a, T: Real> {
+    acc: &'a Accounts,
+    kernel: &'a Kernel,
+    r: &'a Sourced<T>,
+    border: Option<&'a Border<'a>>,
+    at: &'a [i64],
+    at_t: &'a [T],
+}
+
+impl<T: Real> Crossed<'_, T> {
+    /// The legs into gateways `into`, each passed to `leg`; what each origin gateway gets is added to `from`, and in a
+    /// gradient run its tangents to `from_t`.
+    fn pay(
+        &self,
+        into: std::ops::Range<usize>,
+        parts: &mut Vec<i64>,
+        (from, from_t): (&mut [i64], &mut [T]),
+        mut leg: impl FnMut(Flow, AccountId, AccountId, i64, T),
+    ) {
+        let (acc, r) = (self.acc, self.r);
+        for b in into {
+            let legs = self.kernel.crossings_by_target().column(b);
+            let weights = legs
+                .iter()
+                .map(|&(_, j)| r.crossing_value[j as usize].value());
+            split(self.at[b], weights, parts);
+            let sum: T = if T::TANGENTS {
+                legs.iter()
+                    .map(|&(_, j)| r.crossing_value[j as usize])
+                    .sum()
+            } else {
+                T::cst(0.0)
+            };
+            for (&(a, j), &part) in legs.iter().zip(parts.iter()) {
+                let a = a as usize;
+                let part_t = part_of(
+                    self.at_t.get(b).copied().unwrap_or_default(),
+                    r.crossing_value[j as usize],
+                    sum,
+                );
+                match self.border {
+                    Some(bd) if bd.gate_cur[b] != bd.gate_cur[a] => {
+                        // the destination gateway pays its financier, the origin's pays the origin
+                        // gateway the converted amount
+                        let (paid, got_in) = (bd.gate_cur[b], bd.gate_cur[a]);
+                        let got = bd.cur.convert(paid, got_in, part);
+                        let got_t = part_t * (bd.cur.e[paid as usize] / bd.cur.e[got_in as usize]);
+                        let financier = |c: u32| bd.cur.financier[c as usize];
+                        leg(TRADE, acc.gateway[b], financier(paid), part, part_t);
+                        leg(TRADE, financier(got_in), acc.gateway[a], got, got_t);
+                        from[a] += got;
+                        if T::TANGENTS {
+                            from_t[a] += got_t;
+                        }
+                    }
+                    _ => {
+                        leg(TRADE, acc.gateway[b], acc.gateway[a], part, part_t);
+                        from[a] += part;
+                        if T::TANGENTS {
+                            from_t[a] += part_t;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The tangents of a part of `total` split by weight, `w` of `sum`; 0 outside a gradient run.
+fn part_of<T: Real>(total: T, w: T, sum: T) -> T {
+    if T::TANGENTS && sum.value() > 0.0 {
+        total * w / sum
+    } else {
+        T::cst(0.0)
+    }
+}
+
 /// The money legs of good `g`'s dispatch `r` in minor units, rounded half to even per leg,
 /// as ledger entries in payment order, after the buyers' ([`buyer_orders`]): destinations
 /// pay origins and their gateways, each gateway splits what it takes in over the legs that
@@ -1028,33 +1144,20 @@ fn trade_legs<T: Real + Sync>(
             }
         }
     }
-    // a leg's amount in minor units, its tangents (the rounding held) posted beside it
-    let mut leg = |flow: Flow, from: AccountId, to: AccountId, amount: i64, value: T| {
-        if T::TANGENTS {
-            posts.push(Post::Money(from, to, value));
-        }
-        if detail {
-            if amount != 0 {
-                entries.push(Entry {
-                    flow,
-                    from,
-                    to,
-                    amount,
-                });
-            }
-        } else {
-            edge_amt.push(amount);
-            if topo {
-                legs_of.push((flow, from, to));
-            }
-        }
+    let mut paid = Paid {
+        posts,
+        entries,
+        edge_amt,
+        legs_of,
+        detail,
+        topo,
     };
     for o in 0..if netted { 0 } else { np } {
         let lo = gk.domestic.offsets[o] as usize;
         for (j, e) in gk.domestic.row(o).iter().enumerate() {
             let value = r.domestic_value[lo + j] / e_prov(o);
             let (from, to) = (acc.market[e.col as usize], acc.market[o]);
-            leg(TRADE, from, to, to_minor(value.value()), value);
+            paid.leg(TRADE, from, to, to_minor(value.value()), value);
         }
     }
     p.at_gateway.clear();
@@ -1069,82 +1172,62 @@ fn trade_legs<T: Real + Sync>(
             let b = e.col as usize;
             let value = r.access_in_value[lo + j] / e_prov(d);
             let amount = to_minor(value.value());
-            leg(TRADE, acc.market[d], acc.gateway[b], amount, value);
+            paid.leg(TRADE, acc.market[d], acc.gateway[b], amount, value);
             p.at_gateway[b] += amount;
             if T::TANGENTS {
                 at_t[b] += value;
             }
         }
     }
-    let share = |total: T, w: T, sum: T| {
-        if T::TANGENTS && sum.value() > 0.0 {
-            total * w / sum
-        } else {
-            T::cst(0.0)
-        }
-    };
     p.from_gateway.clear();
     p.from_gateway.resize(ng, 0);
     let mut from_t = vec![T::cst(0.0); if T::TANGENTS { ng } else { 0 }];
-    for b in 0..ng {
-        let legs = kernel.crossings_by_target().column(b);
-        let weights = legs
-            .iter()
-            .map(|&(_, j)| r.crossing_value[j as usize].value());
-        split(p.at_gateway[b], weights, &mut p.parts);
-        let sum: T = if T::TANGENTS {
-            legs.iter()
-                .map(|&(_, j)| r.crossing_value[j as usize])
-                .sum()
-        } else {
-            T::cst(0.0)
-        };
-        for (&(a, j), &part) in legs.iter().zip(p.parts.iter()) {
-            let a = a as usize;
-            let part_t = if T::TANGENTS {
-                share(
-                    at_t.get(b).copied().unwrap_or_default(),
-                    r.crossing_value[j as usize],
-                    sum,
-                )
-            } else {
-                T::cst(0.0)
-            };
-            match border {
-                Some(bd) if bd.gate_cur[b] != bd.gate_cur[a] => {
-                    // the destination gateway pays its financier, the origin's pays the origin
-                    // gateway the converted amount
-                    let (from, to) = (bd.gate_cur[b], bd.gate_cur[a]);
-                    let got = bd.cur.convert(from, to, part);
-                    let got_t = part_t * (bd.cur.e[from as usize] / bd.cur.e[to as usize]);
-                    leg(
-                        TRADE,
-                        acc.gateway[b],
-                        bd.cur.financier[from as usize],
-                        part,
-                        part_t,
-                    );
-                    leg(
-                        TRADE,
-                        bd.cur.financier[to as usize],
-                        acc.gateway[a],
-                        got,
-                        got_t,
-                    );
-                    p.from_gateway[a] += got;
-                    if T::TANGENTS {
-                        from_t[a] += got_t;
-                    }
-                }
-                _ => {
-                    leg(TRADE, acc.gateway[b], acc.gateway[a], part, part_t);
-                    p.from_gateway[a] += part;
-                    if T::TANGENTS {
-                        from_t[a] += part_t;
-                    }
-                }
+    let crossings = Crossed {
+        acc,
+        kernel,
+        r,
+        border,
+        at: &p.at_gateway,
+        at_t: &at_t,
+    };
+    if netted {
+        // each task its own amounts, legs and sums by origin gateway, joined in the order of the gateways
+        let blocks: Vec<_> = (0..ng).step_by(CROSSED).collect();
+        let done: Vec<_> = (blocks.par_iter())
+            .map(|&lo| {
+                let (mut amounts, mut named) = (Vec::new(), Vec::new());
+                let mut from = vec![0; ng];
+                crossings.pay(
+                    lo..ng.min(lo + CROSSED),
+                    &mut Vec::new(),
+                    (&mut from, &mut []),
+                    |flow, from, to, amount, _| {
+                        amounts.push(amount);
+                        if topo {
+                            named.push((flow, from, to));
+                        }
+                    },
+                );
+                (amounts, named, from)
+            })
+            .collect();
+        for (amounts, named, from) in done {
+            paid.edge_amt.extend_from_slice(&amounts);
+            paid.legs_of.extend_from_slice(&named);
+            for (total, x) in p.from_gateway.iter_mut().zip(from) {
+                *total += x;
             }
         }
+    } else {
+        let from = (&mut p.from_gateway[..], &mut from_t[..]);
+        crossings.pay(
+            0..ng,
+            &mut p.parts,
+            from,
+            |flow, from, to, amount, value| {
+                paid.leg(flow, from, to, amount, value);
+            },
+        );
     }
     // with an export-tax table each origin gateway has two EXPORT_TAX legs with its country's
     // rebate account, the same for every good (ADR 0908): a subsidy paid in before it pays its
@@ -1165,7 +1248,7 @@ fn trade_legs<T: Real + Sync>(
             let rate = border.map_or(1.0, |b| b.cur.e[b.gate_cur[a] as usize]);
             let subsidy = (-tax / rate).max(T::cst(0.0));
             let amount = to_minor(subsidy.value());
-            leg(EXPORT_TAX, rebate, acc.gateway[a], amount, subsidy);
+            paid.leg(EXPORT_TAX, rebate, acc.gateway[a], amount, subsidy);
             total += amount;
             if T::TANGENTS {
                 total_t += subsidy;
@@ -1191,27 +1274,19 @@ fn trade_legs<T: Real + Sync>(
             T::cst(0.0)
         };
         for (&(o, j), &part) in legs.iter().zip(p.parts.iter()) {
-            let part_t = if T::TANGENTS {
-                share(total_t, r.access_out_value[j as usize], sum)
-            } else {
-                T::cst(0.0)
-            };
-            leg(TRADE, acc.gateway[a], acc.market[o as usize], part, part_t);
+            let part_t = part_of(total_t, r.access_out_value[j as usize], sum);
+            paid.leg(TRADE, acc.gateway[a], acc.market[o as usize], part, part_t);
         }
         if taxed {
             let part = p.parts[legs.len()];
-            let part_t = if T::TANGENTS {
-                share(total_t, tax, sum)
-            } else {
-                T::cst(0.0)
-            };
-            leg(EXPORT_TAX, acc.gateway[a], rebate, part, part_t);
+            let part_t = part_of(total_t, tax, sum);
+            paid.leg(EXPORT_TAX, acc.gateway[a], rebate, part, part_t);
         }
     }
     for d in 0..np {
         let rebate = acc.rebate[inp.country_of(d)];
         let value = r.tariff[d] / e_prov(d);
-        leg(
+        paid.leg(
             TARIFF,
             acc.market[d],
             rebate,

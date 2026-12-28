@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### One good's shipments run on several cores (#1939, #1941)
+
+- The dispatch of a good and the payments of its crossings are shared out within the good, where each good was one task, and firms' investment works out its independent parts at the same time. No result moves. It helps machines with more cores than traded goods: two goods on 4 threads take a quarter less.
+- `flatness` sizes its made-up budgets after every other section is on, on the bases that `section.fiscal` itself reads, so that the section opens for every country. The made-up budgets of the last two runs on the full pack were refused.
+
 ### Births, deaths and ageing run on every core (#1944)
 
 - With `section.population` on (off by default) the month's deaths, exits and births are worked out for many countries at once. No result moves. On the CI pack with 4 threads they take 9.5 ms a month, 38 before.

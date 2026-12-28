@@ -9,7 +9,7 @@
 | ADR 0774 | A rise of the policy rate lowers real private credit over months 12 to 36, 32 members, beside the P5a criteria | CI pack: -0.21%, and every other criterion holds with banks on (RFCs 0642, 0643, 0653). Full pack, 32 of 32 members, months 6 to 24 unless said: credit -0.23% over months 12 to 36, output lower by 0.15% on average and lowest in month 22, household purchases lower by 0.18% and lower in all 32, prices 0.17% lower over months 24 to 48, the currency 1.7% dearer in the month of the rise | CI RFC 0653, full 05d3dcd2 | yes |
 | ADR 0080 | Every coupling in the tick has a test (`specs/COUPLINGS.md`) | `cargo run -p ceteris-rows -- check` (#1878) | #1878 | yes |
 | ADR 1081 | How often crises start, reported, no limit before P9 | far too seldom, below | 30766d70 | reported |
-| 19.2 | The tick within its budgets with the P5b sections on | not measured: on the full pack the made-up budget asked one country for a tax that no rate collects (#1941) | 05d3dcd2 | |
+| 19.2 | The tick within its budgets with the P5b sections on | not measured: `section.fiscal` refused the made-up budget on the full pack, at 05d3dcd2 for a tax that no rate collects (#1941) and at dea811a6 for one that needs a rate of 1.46, since the sections that start before it shrink the bases. It is now sized last, on the bases that the section itself reads | dea811a6 | |
 
 Still to come: the budgets, on the owner's machine.
 
