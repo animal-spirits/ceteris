@@ -111,7 +111,7 @@ fn a_government_that_is_shut_out_balances_its_budget() {
     bases[PERSONAL_INCOME] = Some(1_000_000_000);
     let shares: f64 = g.spending_share[0].iter().sum();
     g.spending_share[0] = g.spending_share[0].map(|s| 1.5 * s / shares);
-    let b = &g.step(&[bases], &[1_000_000_000], &[0.0], &[0.0])[0];
+    let b = &g.step(&[bases], &[1_000_000_000], &[0.0], &[0.0], &[])[0];
     let balance = b.revenue.iter().sum::<i128>() - b.spending - b.interest;
     assert!(b.interest > 0 && balance.abs() < 10, "{balance}");
 }

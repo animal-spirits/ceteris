@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### BEHAVIOUR: the IMF lends to governments that lenders shut out (RFC 0659, #217)
+
+- With `section.fiscal`, `section.monetary` and `section.currencies` on, a government that defaults gets 4% of its GDP over three years and pays it back over the next two. Before, it had to live on its revenue from the first month. Snapshots without such a loan are unchanged.
+
 ### BEHAVIOUR: stocks refill more slowly under an output target (RFC 0658, #1904)
 
 - With `section.output_target` on (off by default), enterprises plan to close 12.5% of a gap of stock in a quarter, where they closed 35%. Before, the refills started a stock cycle that grew over decades in 9 of 32 members.

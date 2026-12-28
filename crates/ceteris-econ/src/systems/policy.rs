@@ -277,6 +277,16 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
                 subject: EntityId(c as u32),
                 value: lost as f64 / debt[c] as f64,
             });
+            if let Some(cur) = &w.currencies {
+                let gdp = debt[c] as f64 / rule.owed;
+                let k = cur.of_country[c] as usize;
+                let size = (crate::fund::SIZE * gdp * cur.e[k]).round() as i128;
+                let loans = &mut government.fund;
+                loans.resize(debt.len(), crate::fund::Loan::default());
+                if loans[c].left == 0 {
+                    loans[c] = crate::fund::Loan::new(size);
+                }
+            }
             debt[c] -= lost;
             forgiven[c] = lost;
         }
@@ -299,7 +309,14 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
         })
         .collect();
     w.scratch.fiscal.owed.clone_from(&debt);
-    let mut budgets = government.step(&bases, &debt, &gap, &left_out);
+    let fund = borrow_from_the_fund(
+        &mut government.fund,
+        w.monetary.as_ref(),
+        w.currencies.as_ref(),
+        &mut w.ledger,
+        &lay.accounts.government,
+    );
+    let mut budgets = government.step(&bases, &debt, &gap, &left_out, &fund);
     for (b, lost) in budgets.iter_mut().zip(forgiven) {
         b.forgiven = lost;
     }
@@ -594,6 +611,29 @@ pub(super) fn real_mortgage_rate(w: &EconWorld) -> Vec<f64> {
 fn forgive(ledger: &mut Ledger, holder: AccountId, government: AccountId, amount: i128) {
     let amount = i64::try_from(amount).unwrap_or_else(|_| overflow("a haircut".into()));
     pay(ledger, GOV_DEBT, holder, government, amount);
+}
+
+/// A month of the IMF's `loans` (RFC 0659), at the policy rate of the numeraire's bank: per country, in its money, what it lends less
+/// what it is paid, and what it is then owed.
+fn borrow_from_the_fund(
+    loans: &mut [crate::fund::Loan],
+    policy: Option<&crate::monetary::Policy>,
+    currencies: Option<&Currencies>,
+    ledger: &mut Ledger,
+    government: &[AccountId],
+) -> Vec<[i128; 2]> {
+    let (Some(policy), Some(cur)) = (policy, currencies) else {
+        return Vec::new();
+    };
+    let rate = policy.rates[cur.bank_country()[cur.numeraire as usize]];
+    (loans.iter_mut().enumerate())
+        .map(|(c, loan)| {
+            let month = loan.month(rate);
+            let k = cur.of_country[c] as usize;
+            let lent = crate::fund::post(cur, ledger, k, government[c], month);
+            [lent, (loan.owed as f64 / cur.e[k]).round() as i128]
+        })
+        .collect()
 }
 
 /// Whether each country's bank is its own (RFC 0654): it makes more than half of the GDP of those that share its currency.

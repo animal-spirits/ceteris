@@ -284,6 +284,9 @@ The register lists every parameter that is not pinned by data, with its prior an
 | P291 | Elasticity of life expectancy to income per person (6.2, ADR 1175) | Population | 0.051; 0.040 to 0.095 | Georgiadis, Pineda and Rodriguez (2010), Table 3: 136 countries, 1970 to 2010; Table 1's levels of 2010 above and those of poor countries below | Literature | literature | 0 | 1.0 |
 | P292 | Years in which half of a country's unexplained distance to the record closes (6.2, ADR 1175) | Population | 32.8; 8.2 to 63.7 | the same Table 3: all countries; those above and below a human development index of 0.5 | Literature | literature | 0 | 1.0 |
 | P293 | Years over which income is averaged for it (6.2, ADR 1177) | Population | 5; 1 to 10 | No estimate found: it keeps a slump from costing lives at once | Free (numerical) | numerical | 0 | 1.0 |
+| P294 | Size of a programme of the IMF over the country's GDP (9.4, ADR 1180) | Finance | 0.04; 0.004 to 0.086 over quintiles since 1990 (Krahnke 2020), 0.10 to 0.16 from 2008 | Reinhart and Trebesch (2016), Figure 6: medians of the 1980s and of 2003 to 2007 | Literature | literature | 0 | 1.0 |
+| P295 | Months over which it is paid out (9.4, ADR 1180) | Finance | 36; 12 to 48 | Reinhart and Trebesch (2016), Figure 8 | Literature | literature | 0 | 1.0 |
+| P296 | Months after those over which it is paid back (9.4, ADR 1180) | Finance | 24; to 72 for an extended loan | Krahnke (2020): stand-by loans of up to 3 years are due within 5 | Literature | literature | 0 | 1.0 |
 
 **Codes without a row.** P48, P49, P64 and P67 were never allocated. P60 to P63, P65, P74, P75, P77 to P80, P126 and P127 were provisional numbers; their parameters were renumbered and the rows above name the old number. P151, the storable price clip, was folded into the clip of every good (ADR 0543).
 

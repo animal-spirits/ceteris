@@ -963,10 +963,10 @@ impl EconWorld {
     /// What breaks the government accounts' books this tick (ADRs 0627 and 0873), if anything:
     /// a flow that is not fiscal, one that moves the debt holders' accounts once a tick has opened
     /// (ADR 0869) but the debt that a government in default does not pay back (RFC 0654), a balance that is not its opening one plus the tick's postings, or taxes,
-    /// transfers, interest or debt forgiven in the journal other than the budgets of system 232 and the wedges
+    /// transfers, interest, debt forgiven or loans of the IMF in the journal other than the budgets of system 232 and the wedges
     /// of system 233.
     fn budget_violation(&self) -> Option<String> {
-        const FISCAL: [Flow; 10] = [
+        const FISCAL: [Flow; 12] = [
             TAX,
             GOV_TRANSFER,
             GOV_INTEREST,
@@ -976,6 +976,8 @@ impl EconWorld {
             DIVIDEND,
             MINT,
             RESCUE,
+            LOAN,
+            INTEREST,
             GOV_DEBT,
         ];
         let accounts = &self.layout.accounts.government;
@@ -1027,12 +1029,13 @@ impl EconWorld {
             let of = |v: &[[i128; 2]]| v.get(c).copied().unwrap_or_default();
             let (all, own) = (of(&tick.wedges), of(&tick.own_wedges));
             let [wedges, subsidies] = [all[0] - own[0], all[1] - own[1]];
-            let [tax, transfer, interest, scaled, .., debt] = *net;
+            let [tax, transfer, interest, scaled, .., lent, charged, debt] = *net;
             for (what, got, want) in [
                 ("taxes", tax, b.revenue.iter().sum::<i128>() + wedges),
                 ("transfers", -transfer, b.transfers() + subsidies),
                 ("interest", -interest, b.interest),
                 ("debt forgiven", debt, b.forgiven),
+                ("the IMF's loan", lent + charged, b.fund),
             ] {
                 if got != want {
                     return Some(format!(
