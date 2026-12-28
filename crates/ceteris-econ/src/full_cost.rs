@@ -47,7 +47,11 @@ pub fn unit_costs(w: &EconWorld) -> Vec<(usize, f64)> {
 /// (RFC 0664), in [0, 1].
 fn unfilled(orders: f64, made: f64, stock: f64, target: f64) -> f64 {
     let goods = made + (stock - target).max(0.0);
-    if orders > goods { 1.0 - goods / orders } else { 0.0 }
+    if orders > goods {
+        1.0 - goods / orders
+    } else {
+        0.0
+    }
 }
 
 /// Raises the new price of each market toward its full cost of `costs` by the share of its orders that sellers cannot fill
@@ -60,7 +64,8 @@ pub fn raise(w: &mut EconWorld, costs: &[(usize, f64)], last: &[f64]) {
         let target = w.trade.coverage[x % ng] * m.demand[x];
         let ask = cost.min(last[x] * most);
         if m.active[x] && cost.is_finite() && ask > m.price[x] {
-            m.price[x] += unfilled(m.demand[x], m.supply[x], m.inventory[x], target) * (ask - m.price[x]);
+            m.price[x] +=
+                unfilled(m.demand[x], m.supply[x], m.inventory[x], target) * (ask - m.price[x]);
         }
     }
 }
