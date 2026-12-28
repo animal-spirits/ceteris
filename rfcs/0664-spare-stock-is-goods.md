@@ -46,19 +46,17 @@ Fixed before the first run.
 
 ## Results
 
-On the CI pack, the pack of 32 countries, where a run is not on the fixture.
+On the CI pack, the pack of 32 countries, where a run is not on the fixture. All of them are of both decisions.
 
 1. Met. With `section.markdowns`, `section.local_refill` and `section.full_cost` on, `v1_fixture_frictionless_matches_reference` and both tests of `s12_nesting` pass. Before, prices were up to 6% off in the first.
-2. Met. Every criterion of the P5b gate passes: output is 0.25% lower at its trough in month 22, prices 0.19% lower after two to four years, credit 0.21% lower, and household purchases are lower in 32 of 32 members.
-3. Met. The largest swing of inflation in the 32 members is 0.23 points, Japan's, against 1.01 in its record. The United States' is 0.14 against 1.20.
+2. Met. Every criterion of the P5b gate passes: output is 0.26% lower at its trough in month 22, prices 0.19% lower after two to four years, credit 0.21% lower, and household purchases are lower in 32 of 32 members.
+3. Met. The largest swing of inflation in the 32 members is 0.16 points, Japan's, against 1.01 in its record. The United States' is 0.14 against 1.20.
 4. Met.
+5. Met. Both tests pass with the three sections on. The effect of border costs on trade is back beside today's too: with borders 10% dearer the ratio of trade lost to what the gravity equation says has a median of 1.175 and a correlation of 0.924 over the countries, against 1.158 and 0.924 with the sections off. With D1 alone they were 1.267 and 0.708, and one country had the wrong sign.
 
-Over a century with `section.population` on (members 1 and 3) Japan's workforce falls to 40% of what it was, and its inflation swings more from decade to decade: its yearly inflation ranges over 1.3 points in the second decade of member 3 and over 15 in the seventh. Its sellers' targets fall with their sales, so they always hold spare stock, and they still asked full cost. With this RFC the range is 1.0 in the second and 3.6 in the seventh. The rest has another cause (RFC 0665).
+Over a century with `section.population` on (members 1 and 3, with D1 alone) Japan's workforce falls to 40% of what it was, and its inflation swings more from decade to decade: its yearly inflation ranges over 1.3 points in the second decade of member 3 and over 15 in the seventh. Its sellers' targets fall with their sales, so they always hold spare stock, and they still asked full cost. With D1 the range is 1.0 in the second and 3.6 in the seventh. The rest has another cause (RFC 0665).
 
-What still fails with the three sections on, for the day they become the default (#1907):
-
-- Two tests of the money-anchored price rule, which is no longer planned as the default (ADR 1133). In the x10 border ensemble (`e3_x10_ensemble_record`) prices stay within 10% and output above 90% of the start for 700 months in 15 of 32 members, and the band asks 27. Without this RFC it is 0 of 32. After a nominal shock a currency is 2.4% off after 60 months, where the test asks 2%, and 1.1% after 72.
-- Tests that hold numbers of the old default.
+At twice the border costs of 2000 (#1904), with the sections of the rate-shock gate, prices in Malta and Slovenia run away with this RFC and rise about fivefold without it. Neither version is right: provinces there stop for good when power, building and services are short at once, whatever the price rule. That has its own cause and its own mend (RFC 0667). At borders a quarter dearer, which CI checks, prices stay calm.
 
 ## Spec changes
 
