@@ -15,6 +15,7 @@
 
 use std::collections::VecDeque;
 
+use ceteris_core::ledger::Draw;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 use rayon::prelude::*;
 
@@ -430,7 +431,7 @@ impl Capital {
         &mut self,
         goods: usize,
         held: impl Fn(usize, usize) -> f64 + Sync,
-    ) -> (Vec<f64>, Vec<Vec<(usize, usize, f64)>>) {
+    ) -> (Vec<f64>, Vec<Vec<Draw>>) {
         let (classes, order, mix) = (self.classes, &self.order, &self.mix);
         let blocks: (Vec<_>, _) = (self.pipelines.par_chunks_mut(classes * BLOCK).enumerate())
             .map(|(b, pipelines)| {

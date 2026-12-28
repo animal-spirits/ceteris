@@ -230,6 +230,9 @@ impl<const N: usize> Drop for Collection<'_, N> {
     }
 }
 
+/// A quantity that a holder uses up of a good: (holder, good, quantity).
+pub type Draw = (usize, usize, f64);
+
 /// Entries per parallel chunk of [`Ledger::post`].
 const POST_CHUNK: usize = 1 << 17;
 
@@ -667,11 +670,11 @@ impl Ledger {
         self.destroyed[good] += qty;
     }
 
-    /// [`Ledger::destroy`] of every (holder, good, quantity) of `blocks` in turn, `account` giving each holder's account. The
+    /// [`Ledger::destroy`] of every [`Draw`] of `blocks` in turn, `account` giving each holder's account. The
     /// blocks run in parallel, so each must hold a run of accounts of its own, after the runs of those before it.
     pub fn destroy_blocks(
         &mut self,
-        blocks: &[Vec<(usize, usize, f64)>],
+        blocks: &[Vec<Draw>],
         account: impl Fn(usize) -> AccountId + Sync,
     ) {
         let ng = self.n_goods;

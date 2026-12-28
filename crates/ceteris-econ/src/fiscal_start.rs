@@ -212,7 +212,7 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
 
 /// `budget` as every country's table, for a pack without the fiscal tables: what a tax brings in is held to what a rate of
 /// `most` collects on the country's own base in the first tick of `w`, so that [`open`] refuses no country whose wages or
-/// sales are a small part of its GDP (#ISSUE).
+/// sales are a small part of its GDP (#1941).
 ///
 /// # Errors
 ///

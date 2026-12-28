@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Banks and budgets run on every core (#1942, #1941)
+
+- The sections of the banks milestone are spread over the cores, and the record of ship traffic is written while the trade payments are posted. No result moves. On the CI pack with 4 threads a month with banks and budgets on takes 70 ms, 95 before #1939 and this change.
+- `flatness` can time public budgets on the full pack: its made-up budget holds each tax to what a rate of a half collects on the country's own base.
+
 ### The money sections run on every core (#1939)
 
 - Full cost, investment, monetary policy's view of output, the work that profits pay for, the netted payments of trade and the check of public budgets are spread over the cores. No result moves. With the money sections on a month on the CI pack takes 65 ms instead of 79 with 4 threads.

@@ -102,7 +102,7 @@ fn the_first_tick_collects_the_tables_revenue() {
 }
 
 /// A made-up budget that no rate can collect is refused, and opens once each tax is held to what a rate of a half
-/// collects (#ISSUE); one within reach of every country stays as it is.
+/// collects (#1941); one within reach of every country stays as it is.
 #[test]
 fn a_made_up_budget_is_held_to_what_a_country_can_pay() {
     let mut budget = country();

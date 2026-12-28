@@ -334,7 +334,7 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
 
     let acc = &lay.accounts;
     // per country, what each of its pops pays of the four taxes, and gets of the transfers and the interest
-    let shares: Vec<([Vec<i64>; 4], Vec<i64>, Vec<i64>)> = (budgets.par_iter())
+    let shares: Vec<[Vec<i64>; 6]> = (budgets.par_iter())
         .zip(&lay.country_pops)
         .map(|(b, pops)| {
             let taxes = [
@@ -343,7 +343,7 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
                 (b.revenue[VAT], &spending),
                 (b.revenue[EXCISES], &spending),
             ];
-            let taxes = taxes.map(|(tax, amounts)| {
+            let [income, payroll, vat, excises] = taxes.map(|(tax, amounts)| {
                 let weights: Vec<i64> = pops.iter().map(|&k| amounts[k as usize]).collect();
                 let mut parts = Vec::with_capacity(pops.len());
                 largest_remainder(tax, &weights, &mut parts);
@@ -361,11 +361,12 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
             let (mut transfers, mut interest) = (Vec::new(), Vec::new());
             split(b.transfers(), population, &mut transfers);
             split(b.interest.abs(), wealth, &mut interest);
-            (taxes, transfers, interest)
+            [income, payroll, vat, excises, transfers, interest]
         })
         .collect();
     for (c, (b, pops)) in budgets.iter().zip(&lay.country_pops).enumerate() {
-        let (gov, (taxes, transfers, interest)) = (acc.government[c], &shares[c]);
+        let gov = acc.government[c];
+        let [taxes @ .., transfers, interest] = &shares[c];
         for parts in taxes {
             for (&k, &part) in pops.iter().zip(parts) {
                 pay(&mut w.ledger, TAX, acc.pop[k as usize], gov, part);
