@@ -268,7 +268,7 @@ pub fn pack_sources(root: &Path) -> Result<BTreeSet<String>, String> {
         used.insert("geoboundaries".into());
     }
     if config.join("currencies.toml").exists() {
-        used.insert(crate::econ::currencies::SOURCE.into());
+        used.extend(crate::econ::TYPED.map(|(_, source)| source.to_owned()));
     }
     Ok(used)
 }
