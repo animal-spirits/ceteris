@@ -2,7 +2,7 @@ use super::{cap_cuts, loss_cap};
 
 /// RFC 0510 (#1485): the econ schedule reaches both cadences. System 243, the order rule's
 /// refresh, is quarterly right after 234 and fires at ticks 2, 5, 8, ...; system 223,
-/// education, is annual in month 0 right before 220 and fires at ticks 0, 12, 24. With the
+/// education, is annual in month 0 before 226, epidemics, and 220 and fires at ticks 0, 12, 24. With the
 /// rule on, a run has refreshed once per quarter's end it has passed, and with population on,
 /// tick 0 steps the cohorts as `Demography::step` does.
 #[test]
@@ -17,7 +17,8 @@ fn the_schedule_runs_quarterly_and_annual_systems_on_their_months() {
     assert_eq!(at(236), at(234) + 1);
     assert_eq!(at(243), at(236) + 1);
     assert_eq!(def(223).cadence, Cadence::Annual { month: 0 });
-    assert_eq!(at(223) + 1, at(220));
+    assert_eq!(at(226), at(223) + 1);
+    assert_eq!(at(220), at(226) + 1);
     assert_eq!(at(223), at(209) + 1);
     let due = |id: u16| {
         (0..36)
