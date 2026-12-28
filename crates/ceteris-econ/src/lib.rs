@@ -7,6 +7,7 @@ pub mod births;
 pub mod block;
 pub mod calibration;
 pub mod channels;
+pub mod chokepoint;
 pub mod clearing;
 pub mod consumption;
 pub mod contract_shares;

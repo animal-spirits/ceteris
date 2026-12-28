@@ -327,6 +327,7 @@ impl ToyWorld {
             population: None,
             fitted: false,
             market_elasticity: None,
+            chokepoints: None,
         };
         inputs.set_base_prices(trade);
         inputs.set_coefficients();

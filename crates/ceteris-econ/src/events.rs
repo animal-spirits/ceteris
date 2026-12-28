@@ -35,6 +35,9 @@ pub const LENDING_LIMIT: EventKind = EventKind(1);
 /// thousand people of the world and year.
 pub const OUTBREAK: EventKind = EventKind(1);
 
+/// System 245: a chokepoint closed or opened again (RFC 0679). The subject is its place in the graph's order; the value is 1 where it closed.
+pub const CHOKEPOINT: EventKind = EventKind(1);
+
 /// Writes the tagged section.
 pub fn encode(log: &EventLog, e: &mut Encoder) {
     e.u32(SNAPSHOT_TAG);

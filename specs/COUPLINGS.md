@@ -89,6 +89,7 @@ no coupling here.
 | 45 | health → demography (220) | domino | epidemics' monthly chance of dying | `systems::demography` | `section.epidemics` | `an_outbreak_takes_lives_and_work` (world/tests/rfc0669.rs) |
 | 46 | health → economy | domino | hours of work that epidemics take | `systems::tech_at_work` (E2, E3, 232), `EconWorld::wage_bill` | `section.epidemics` | `an_outbreak_takes_lives_and_work` (world/tests/rfc0669.rs) |
 | 47 | economy → health | domino | real income per head: how far people can keep apart | `systems::epidemics` (226) | `section.epidemics` | `people_keep_apart_while_many_die` (epidemic.rs) |
+| 48 | transport → trade | domino | the network that is left as a canal or strait closes | `EconWorld::close_chokepoints` (245), which builds the kernel again | `section.chokepoints` | `a_closure_moves_trade_and_ends` (world/tests/rfc0679.rs), `chokepoints_switch_on` (section_switches.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by

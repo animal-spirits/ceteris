@@ -7300,3 +7300,27 @@ rows = "1218"
 topic = "[No sea edge crosses Central America or the Malay Peninsula, and the edges that cross a line from shore to shore, not those within a radius, carry a strait's tag, with a link for Malacca, so that every chokepoint closes; it comes with the next build of each pack (amends ADR 0007, #222)](../rfcs/0678-ships-do-not-sail-over-land.md)"
 sections = "5.3"
 status = "accepted"
+
+[[entry]]
+rows = "1219"
+topic = "[Every canal and strait of the transport graph closes for more than a month at the same chance, P320 of 0.40% a year, five closures in 1,256 years of passages since 1900 outside the world wars; war takes over in 2.0 (#222)](../rfcs/0679-canals-and-straits-close-by-chance.md)"
+sections = "13.3, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1220"
+topic = "[A closed passage opens again at the same chance every month, P321 of 51 months on average, from three endings in 154 months closed (#222)](../rfcs/0679-canals-and-straits-close-by-chance.md)"
+sections = "13.3, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1221"
+topic = "[A blocked canal shuts and goods go round it; a blocked strait takes P322 of 114 dollars of 2000 a tonne more to pass, the price of Hormuz in October 2026, so that whoever has no other way pays (#222)](../rfcs/0679-canals-and-straits-close-by-chance.md)"
+sections = "5.3, 13.3, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1222"
+topic = "[section.chokepoints, off by default, builds the trade network again from the pack's graph the month after a passage closes or opens; a snapshot says which are closed (#222)](../rfcs/0679-canals-and-straits-close-by-chance.md)"
+sections = "5.3, 13.3"
+status = "accepted"
