@@ -19,6 +19,7 @@ pub mod edit;
 pub mod energy_policy;
 pub mod ensemble;
 pub mod entry_exit;
+pub mod epidemic;
 pub mod equilibrium;
 pub mod events;
 mod exact;

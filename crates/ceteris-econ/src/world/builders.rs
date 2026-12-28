@@ -3,9 +3,16 @@
 use super::*;
 
 impl<T: Real> EconWorld<T> {
-    /// The pay of enterprise `e` at the current wages.
+    /// The part of the hours of work that an epidemic leaves in province `i` this month (ADR 1204); 1 without one.
+    pub fn hours(&self, i: usize) -> f64 {
+        let c = self.inputs.country_of(i);
+        self.scratch.hours.get(c).copied().unwrap_or(1.0)
+    }
+
+    /// The pay of enterprise `e` at the current wages, for the hours worked.
     pub fn wage_bill(&self, e: usize) -> f64 {
-        let wage = self.wage[self.inputs.enterprises.province[e] as usize].value();
+        let i = self.inputs.enterprises.province[e] as usize;
+        let wage = self.wage[i].value() * self.hours(i);
         match &self.segments {
             None => wage * self.employment[e].value(),
             Some(s) => (0..s.n_skills())
@@ -146,6 +153,7 @@ impl EconWorld {
             gradual_refill: true,
             full_cost: trade.anchor.is_none(),
             outside_option: false,
+            epidemics: None,
             contract_shares: true,
             disease: None,
             demand_base: None,
@@ -282,10 +290,11 @@ impl EconWorld {
     }
 
     /// Whether a section that writes the event log is on (RFC 0509): today the monetary
-    /// section with its regime hazards, the banks, for the runs on them (RFC 0608), and risk appetite (RFC 0620). The snapshot carries the log while this holds.
+    /// section with its regime hazards, the banks, for the runs on them (RFC 0608), risk appetite (RFC 0620) and epidemics (RFC 0669). The snapshot carries the log while this holds.
     pub fn logging(&self) -> bool {
         self.banks.is_some()
             || self.risk.is_some()
+            || self.epidemics.is_some()
             || self.monetary.as_ref().is_some_and(|m| m.hazards.is_some())
     }
 
@@ -1647,6 +1656,7 @@ impl EconWorld<f64> {
             ("output target", self.forecasts.is_some()),
             ("export prices", self.export_prices.is_some()),
             ("disease", self.disease.is_some()),
+            ("epidemics", self.epidemics.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
         ]
@@ -1716,6 +1726,7 @@ impl EconWorld<f64> {
             gradual_refill: self.gradual_refill,
             full_cost: self.full_cost,
             outside_option: false,
+            epidemics: None,
             contract_shares: self.contract_shares,
             disease: None,
             demand_base: self.demand_base.clone(),

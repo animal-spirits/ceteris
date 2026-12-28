@@ -37,6 +37,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || full_cost_next(d)
         || outside_option_next(d)
         || contract_shares_next(d)
+        || epidemics_next(d)
         || demand_next(d)
         || crate::money_scale::pending_next(d)
         || crate::events::next(d)
@@ -88,6 +89,10 @@ fn full_cost_next(d: &Decoder) -> bool {
 
 fn outside_option_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(OUTSIDE_OPTION_TAG as usize)
+}
+
+fn epidemics_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::epidemic::SNAPSHOT_TAG as usize)
 }
 
 fn contract_shares_next(d: &Decoder) -> bool {
@@ -684,6 +689,12 @@ impl State for EconWorld {
         if contract_shares {
             d.u32()?;
         }
+        let epidemics = if epidemics_next(d) {
+            let n = self.inputs.n_countries();
+            Some(crate::epidemic::Epidemics::decode(d, n)?)
+        } else {
+            None
+        };
         let within = if demand_next(d) {
             d.u32()?;
             let within = (0..self.inputs.n_countries())
@@ -878,6 +889,7 @@ impl State for EconWorld {
             gradual_refill,
             full_cost,
             outside_option,
+            epidemics,
             contract_shares,
             disease,
             demand_base: None,

@@ -8,6 +8,10 @@ use super::*;
 pub struct Scratch<T: Real = f64> {
     /// Per country, this tick's output over what last tick's workforce would make; empty with population off.
     pub workforce_growth: Vec<f64>,
+    /// The part of the hours of work that epidemics leave this month, per country; empty without one (RFC 0669).
+    pub hours: Vec<f64>,
+    /// The chance that this month's epidemics kill a person, `[province * N_AGE + age group]`; empty without one (RFC 0669).
+    pub epidemic_deaths: Vec<f64>,
     /// Channel recording and shutdown ([`crate::channels`]); configuration, not state.
     pub channels: crate::channels::Channels,
     /// Output Y of each enterprise at E2.
@@ -170,6 +174,8 @@ impl Scratch {
         Self {
             channels: Default::default(),
             workforce_growth: Vec::new(),
+            hours: Vec::new(),
+            epidemic_deaths: Vec::new(),
             produced: vec![0.0; n_ent],
             input_before: vec![0.0; n_ent * ng],
             input_used: vec![0.0; n_ent * ng],
@@ -240,6 +246,8 @@ impl Scratch<f64> {
         let c2 = |v: &[[f64; 2]]| v.iter().map(|&[a, b]| [U::cst(a), U::cst(b)]).collect();
         Scratch {
             workforce_growth: self.workforce_growth.clone(),
+            hours: self.hours.clone(),
+            epidemic_deaths: self.epidemic_deaths.clone(),
             channels: self.channels.clone(),
             produced: c(&self.produced),
             input_before: c(&self.input_before),

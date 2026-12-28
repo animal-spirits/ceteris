@@ -71,6 +71,7 @@
 //! `section.full_cost` has sellers with more orders than goods ask at least their full cost ([`crate::full_cost`], RFC 0626).
 //!
 //! `section.contract_shares` shares a scarce local good by what each enterprise used at the opening ([`crate::contract_shares`], RFC 0667).
+//! `section.epidemics` has new diseases break out by chance and spread over the world ([`crate::epidemic`], RFC 0669).
 //!
 //! `section.outside_option` moves the floor of the wage with what work pays in the country ([`crate::outside_option`], RFC 0661).
 //!
@@ -498,6 +499,18 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "outside_option" => {
             w.outside_option |= on;
+            Ok(())
+        }
+        "epidemics" => {
+            if on && w.pop.is_none() {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.population".into(),
+                });
+            }
+            if on && w.epidemics.is_none() {
+                w.epidemics = Some(crate::epidemic::Epidemics::default());
+            }
             Ok(())
         }
         "contract_shares" => {

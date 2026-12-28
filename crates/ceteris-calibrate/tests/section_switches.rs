@@ -790,9 +790,14 @@ fn local_refill_switches_on() {
     };
     let codes = benchmark::codes(&pack).unwrap();
     let shocks = shock::parse("border 2\n", &codes, benchmark::n_goods(&pack).unwrap()).unwrap();
-    let off = benchmark::world(&pack, &shocks, None).unwrap();
-    let mut on = off.clone();
-    apply_edit(&mut on, &switch("section.local_refill")).unwrap();
+    // on by default (RFC 0666)
+    let on = benchmark::world(&pack, &shocks, None).unwrap();
+    let mut off = on.clone();
+    let edit = Edit {
+        value: 0.0,
+        ..switch("section.local_refill")
+    };
+    apply_edit(&mut off, &edit).unwrap();
     let jumps = |w: EconWorld| {
         let mut sim = Sim::new(w, schedule(), SEED);
         let mut jumps = 0;

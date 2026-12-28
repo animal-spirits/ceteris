@@ -87,29 +87,31 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
    shares through the world dividend account), cross-country transfers, and loss write-offs.
 10. `education` (223): in month 0 of each year (ticks 0, 12, 24 ...), education progression on
     the cohort cells.
-11. `demography` (220): every month, deaths at life-table rates and exits to the next age
+11. `epidemics` (226): pandemics that break out by chance or by a scenario, and a month of each that runs (RFC 0669; off
+    by default).
+12. `demography` (220): every month, deaths at life-table rates and exits to the next age
     group on the month-start stock (10-14 entering 15-19 spread over education levels), then
     fertility into age 0 and the disease step on the cohort cells (RFC 0556).
-12. `sectors` (225): workers move between the sectors of their province on expected wages, with
+13. `sectors` (225): workers move between the sectors of their province on expected wages, with
     sector switching on.
-13. `migration` (227): internal migration and capped international admissions.
-14. `settlement` (229): settlement-class counts follow the cohort totals per province.
-15. `monetary` (230): each central bank's policy rate from its currency area's price level and output gap, with
+14. `migration` (227): internal migration and capped international admissions.
+15. `settlement` (229): settlement-class counts follow the cohort totals per province.
+16. `monetary` (230): each central bank's policy rate from its currency area's price level and output gap, with
     hazard-driven regime switches.
-16. `risk_appetite` (238): the world price of risk, one autoregressive series drawn each month and moved by
+17. `risk_appetite` (238): the world price of risk, one autoregressive series drawn each month and moved by
     surprises of the policy rate at the centre (RFC 0620; off by default).
-17. `fx` (231): the exchange-rate rule of the external-balance closure (ADR 0228).
-18. `fiscal` (232): taxes on wage income, payroll and spending, the money set aside for next month's
+18. `fx` (231): the exchange-rate rule of the external-balance closure (ADR 0228).
+19. `fiscal` (232): taxes on wage income, payroll and spending, the money set aside for next month's
     government purchases, transfers and interest; deficits are debt on the government account.
-19. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278),
+20. `energy_policy` (233): energy excises and subsidies held at their 2000 rates (ADR 0278),
     then what households will save for the debt their government took on this month (RFC 0623).
-20. `investment` (234): advances the capital pipelines.
-21. `housing` (236): each province's stock of homes and their price (RFC 0611).
-22. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order
+21. `investment` (234): advances the capital pipelines.
+22. `housing` (236): each province's stock of homes and their price (RFC 0611).
+23. `investment_order` (243): in the last month of each quarter (ticks 2, 5, 8 ...), the order
     rule's refresh of the next quarter's orders.
-23. `firms` (244): firms' return and failures each month, and each quarter the entry and exit of
+24. `firms` (244): firms' return and failures each month, and each quarter the entry and exit of
     firms in every enterprise.
-24. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
+25. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
     where it arose.
 
 Interventions and replay tapes are applied before the systems of their tick (spec 4.4, step 1;

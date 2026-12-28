@@ -68,7 +68,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0048 | [Grounding the war module in modern evidence](0048-military-realism-grounding.md) | proposed | ADR 0048 |
 | 0049 | [Explainability panels and event chronicle](0049-explainability-panels-and-event-chronicle.md) | accepted (RFC 0536) | ADR 0049 |
 | 0050 | [Research and release pack profiles, and sources to audit](0050-research-and-release-pack-profiles.md) | accepted | ADR 0050 |
-| 0051 | [A fat-tailed hazard library for rare events](0051-fat-tailed-hazard-library.md) | proposed | ADR 0051 |
+| 0051 | [A fat-tailed hazard library for rare events](0051-fat-tailed-hazard-library.md) | accepted | ADR 0051 |
 | 0052 | [Forecast scorecard: real-time vintages, hard benchmarks and proper tests](0052-forecast-scorecard-vintages-and-benchmarks.md) | accepted (RFC 0375) | ADR 0052 |
 | 0053 | [Robust inference and model selection](0053-robust-inference-and-model-selection.md) | accepted (RFC 0375) | ADR 0053 |
 | 0054 | [Explicit exclusions](0054-explicit-exclusions.md) | proposed | ADR 0054 |

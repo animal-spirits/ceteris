@@ -31,6 +31,7 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     }
     let _span = timing::span("e2.provinces", NONE);
     let np = inp.n_provinces();
+    let hours: Vec<f64> = (0..np).map(|i| w.hours(i)).collect();
     let ranges: Vec<[std::ops::Range<usize>; 3]> = (0..np)
         .map(|i| {
             [
@@ -154,8 +155,8 @@ pub fn produce<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
 
             for (skill, effective) in effective.iter().enumerate() {
                 let bill = match segments {
-                    None => wage[i] * employment[e],
-                    Some(s) => T::cst(s.pay(inp, e, skill, wage[i].value())),
+                    None => wage[i] * employment[e] * T::cst(hours[i]),
+                    Some(s) => T::cst(s.pay(inp, e, skill, wage[i].value() * hours[i])),
                 };
                 split(
                     to_minor(bill.value()),
@@ -414,10 +415,7 @@ pub fn cap_output<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .into_par_iter()
         .map(|e| {
             let ent = &inp.enterprises;
-            let (s_l, (a, l0)) = (
-                inp.ent_s_l(e),
-                tech(inp, &w.scratch.drift, &w.scratch.cap, e),
-            );
+            let (s_l, (a, l0)) = (inp.ent_s_l(e), tech_at_work(world, e));
             let c = |x| T::cst(x);
             let va = value_added(c(a), c(ent.va0[e]), c(l0), c(s_l), r, employment[e]);
             let account = acc.enterprise[e];

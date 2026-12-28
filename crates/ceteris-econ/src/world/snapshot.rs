@@ -567,6 +567,9 @@ impl Encode for EconWorld {
         if self.contract_shares {
             e.u32(CONTRACT_SHARES_TAG);
         }
+        if let Some(x) = &self.epidemics {
+            x.encode(e);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {

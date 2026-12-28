@@ -149,6 +149,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             }
         });
     let (pipeline, lead) = (&w.pipeline, &sc.lead);
+    let hours = &sc.hours;
     let (short, notional, drift, kfac) = (&sc.short, &sc.notional, &sc.drift, &sc.cap);
     let employment = &w.employment;
     let capital = w.capital.as_ref();
@@ -161,6 +162,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             let ent = &inp.enterprises;
             let i = ent.province[e] as usize;
             let (prices, s_l, (a, l0)) = (row(i), inp.ent_s_l(e), tech(inp, drift, kfac, e));
+            let a = at_hours(a, hours.get(inp.country_of(i)).copied().unwrap_or(1.0), s_l);
             let (a, va0, l0, s_l) = (T::cst(a), T::cst(ent.va0[e]), T::cst(l0), T::cst(s_l));
             let output = |l: T| value_added(a, va0, l0, s_l, r, l) / lay.a_va[e];
             let capacity = output(employment[e]);

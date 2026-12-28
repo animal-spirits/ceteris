@@ -31,6 +31,10 @@ pub const SOVEREIGN_DEFAULT: EventKind = EventKind(1);
 /// home's value that the limit takes off.
 pub const LENDING_LIMIT: EventKind = EventKind(1);
 
+/// System 226: a new disease broke out (RFC 0669). The subject is the country it came from; the value is the deaths it will bring, per
+/// thousand people of the world and year.
+pub const OUTBREAK: EventKind = EventKind(1);
+
 /// Writes the tagged section.
 pub fn encode(log: &EventLog, e: &mut Encoder) {
     e.u32(SNAPSHOT_TAG);
