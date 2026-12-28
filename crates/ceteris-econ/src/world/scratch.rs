@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// The output that the enterprises of a market would make in a month if they could sell it (RFC 0621).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Spare<T = f64> {
+    /// This many times what they make.
+    Times(T),
+    /// These units, where they make next to nothing (RFC 0670).
+    Units(T),
+}
+
 /// Per-tick evidence and buffers of the systems. Written within a tick before it is read,
 /// so it is not part of snapshots; a restored world starts with it zeroed.
 #[derive(Clone, Debug)]
@@ -124,9 +133,9 @@ pub struct Scratch<T: Real = f64> {
     /// without the input cap (its employment where no cap binds in its province); E3 orders
     /// those inputs on the output at that employment (ADR 0266).
     pub short: Vec<u64>,
-    /// Per market, the output its enterprises would make if they could sell it over what they make; empty without
-    /// `section.output_target` (RFC 0621).
-    pub spare: Vec<f64>,
+    /// Per market, the output its enterprises would make if they could sell it; empty without `section.output_target`
+    /// (RFC 0621) and `section.markdowns` (RFC 0670).
+    pub spare: Vec<Spare<T>>,
     pub notional: Vec<T>,
     /// Per enterprise, the employment E1 would have allocated on targets that only the traded inputs cap (RFC 0667). Empty
     /// without `section.contract_shares`.
@@ -296,7 +305,12 @@ impl Scratch<f64> {
             dispatch_due: c(&self.dispatch_due),
             dispatch_scale: c(&self.dispatch_scale),
             short: self.short.clone(),
-            spare: self.spare.clone(),
+            spare: (self.spare.iter())
+                .map(|x| match *x {
+                    Spare::Times(x) => Spare::Times(U::cst(x)),
+                    Spare::Units(x) => Spare::Units(U::cst(x)),
+                })
+                .collect(),
             notional: c(&self.notional),
             served: c(&self.served),
             unserved: c(&self.unserved),

@@ -33,6 +33,11 @@
 
 - The smoothed calibration build takes soft forms of the four kinks of `section.full_cost`, and derivatives with respect to `econ.sigma_fl` pass through it. An ordinary run keeps its results to the last bit.
 
+### Makers stop at a full warehouse (RFC 0670, #1932)
+
+- With `section.markdowns` on (off by default), makers of a good that keeps a stock stop at twice its target, where sellers start to cut the price, and their price falls while they stand idle. Before, a small industry could grow a hundredfold for orders that were not there and stop and start again every few years, and Slovenia never came to rest after borders grew a tenth dearer.
+- With `section.output_target` on (off by default), the price of a maker that has stopped reads what it could make, as that of the others does.
+
 ### BEHAVIOUR: gradual refill, contract shares and full cost are on by default (RFC 0666, #1907)
 
 - Every world opens with `section.local_refill`, `section.contract_shares` and `section.full_cost` on. With the money anchor (`trade.anchor`) `section.full_cost` stays off. The value 0 at the start of a run switches one off. All state hashes change; a calm run moves by 0.03% at most.
