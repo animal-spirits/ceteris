@@ -233,9 +233,9 @@ rows of ages 0 and 1 weighted by its members' births and its births their sum.
 
     TFR = TFR^min + (TFR^max - TFR^min) * sigma(gamma_0 - gamma_e e^f - gamma_y ln y - gamma_u urban + gamma_m child mortality)
 
-(spec 6.2; not built). As built (ADRs 1189 to 1191, `births.rs`), system 223 moves the levels of `econ_fertility` once a year, before the
+(spec 6.2; not built). As built (ADRs 1189 to 1191 and 1212, `births.rs`), system 223 moves the levels of `econ_fertility` once a year, before the
 year's education. `T_c` is the mean of the country's rates over its women from 15 to 49 by education. Above P304 = 1.77,
-`T'_c = T_c - P303 min(1, T_c - P304)`; each level's distance to secondary's is then scaled by `w(T'_c) / w(T_c)`,
+`T'_c = T_c - P303 min(1, T_c - P304)`, and below it `T'_c = P304 - P318^(1/5) (P304 - T_c)`; each level's distance to secondary's is then scaled by `w(T'_c) / w(T_c)`,
 `w(T) = min(1, max(0.12, (T - 1.5) / 1.5))` of ADR 0719, and all levels by one factor so that their mean is `T'_c`. Schooling moves
 `T_c` through the women. Age-specific rates follow a parametric schedule (Hadwiger or Gamma) whose mean age
 `mu` is shifted by tempo (P165: responds to female education and housing cost). Births in period of
@@ -511,6 +511,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 |---|---|---|---|
 | P164 | Education progression response to spending and income | WCDE prior | free, calibrated |
 | P303, P304 | Yearly fall of the TFR at the same schooling; where it ends | 0.049; 1.77 (ADR 1190) | literature |
+| P318 | Part of the distance below P304 left after five years | 0.89 (ADR 1212) | literature |
 | P165 | Fertility tempo response to female education and housing cost | Bongaarts-Feeney range | free |
 | P162, P163 | Sector-class catch-up factor; formalization scaled by enforcement | ADR 0031 priors | literature, free |
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |

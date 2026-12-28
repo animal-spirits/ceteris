@@ -7128,7 +7128,7 @@ status = "accepted"
 
 [[entry]]
 rows = "1190"
-topic = "[At the same schooling a country's rate falls by P303 = 0.049 births per woman a year, and in the last child above P304 = 1.77 by that times what is left; a country below it stays there (#1920)](../rfcs/0662-families-get-smaller.md)"
+topic = "[At the same schooling a country's rate falls by P303 = 0.049 births per woman a year, and in the last child above P304 = 1.77 by that times what is left; a country below it goes back up (ADR 1212, #1920)](../rfcs/0662-families-get-smaller.md)"
 sections = "6.2, 17.1"
 status = "accepted"
 
@@ -7214,4 +7214,10 @@ status = "accepted"
 rows = "1204"
 topic = "[An epidemic's deaths go to the age groups of every province on top of ordinary mortality, and the hours of work it takes lower what each enterprise makes at its labour share, its people still employed (#222)](../rfcs/0669-new-diseases-break-out-by-chance.md)"
 sections = "13.3"
+status = "accepted"
+
+[[entry]]
+rows = "1212"
+topic = "[A country whose births per woman are below P304 = 1.77 closes its distance to it by 11% in five years (P318 = 0.89 is left), as the countries whose rate had turned up by 2010 did (#1920)](../rfcs/0674-very-small-families-grow-again.md)"
+sections = "6.2, 17.1"
 status = "accepted"

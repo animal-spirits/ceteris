@@ -25,7 +25,8 @@ use ceteris_pack::read::wpp::{
 
 /// Months from the start of the run to 1 July 2010, the day of the United Nations' figures.
 const MONTHS: usize = 126;
-const YEAR: i64 = 2010;
+/// The first year and the gate's.
+const YEARS: [i64; 2] = [2000, 2010];
 /// ADR 0335: births per woman, years, share of the people, and the share of the world's people that must be within the first two.
 const BIRTHS: f64 = 0.3;
 const LIFE: f64 = 1.5;
@@ -39,16 +40,16 @@ struct Figures {
     people: f64,
 }
 
-/// The United Nations' figures of 2010 by ISO code.
-fn united_nations(codes: &[String]) -> Option<Vec<Option<Figures>>> {
+/// The United Nations' figures of `year` by ISO code.
+fn united_nations(codes: &[String], year: i64) -> Option<Vec<Option<Figures>>> {
     let [indicators, population] = [INDICATORS, POPULATION].map(path_of);
     if !(indicators.exists() && population.exists()) {
         eprintln!("skipping: {INDICATORS} and {POPULATION} are not both in the fetch cache");
         return None;
     }
-    let births = read_indicators(&indicators, YEAR).unwrap().countries;
-    let life = read_rates(&indicators, YEAR, "LEx").unwrap();
-    let people = read_population(&population, YEAR).unwrap();
+    let births = read_indicators(&indicators, year).unwrap().countries;
+    let life = read_rates(&indicators, year, "LEx").unwrap();
+    let people = read_population(&population, year).unwrap();
     let of = |code: &String| {
         let parts: Vec<&str> = match PARTS.iter().find(|(c, _)| c == code) {
             Some((_, parts)) => parts.to_vec(),
@@ -122,7 +123,7 @@ fn births_lives_and_people_of_2010() {
         return;
     };
     let codes = benchmark::codes(&dir).unwrap();
-    let Some(un) = united_nations(&codes) else {
+    let [Some(un_then), Some(un)] = YEARS.map(|year| united_nations(&codes, year)) else {
         return;
     };
     let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
@@ -140,6 +141,12 @@ fn births_lives_and_people_of_2010() {
     if migrates {
         switch(&mut w, "section.migration", 1.0).unwrap();
     }
+    let then = figures(&w);
+    // over that of the rich countries, at the prices of 2000 (RFC 0657 D3)
+    let income = {
+        let (d, _) = w.pop.as_ref().expect("section.population is on");
+        d.health.as_ref().expect("health is on").income.clone()
+    };
     let run = if whole {
         let mut sim = Sim::new(w, schedule(), SEED);
         for month in 1..=MONTHS {
@@ -153,12 +160,15 @@ fn births_lives_and_people_of_2010() {
         figures(&w)
     };
     println!(
-        "| Country | Births, run | UN | Life, run | UN | People, millions, run | UN |\n|---|---|---|---|---|---|---|"
+        "| Country | Income, 2000 | Births, run, 2000 | UN | 2010 | UN | Life, run, 2000 | UN | 2010 | UN | People, millions, run, 2010 | \
+         UN |\n|---|---|---|---|---|---|---|---|---|---|---|---|"
     );
     let (mut all, mut births, mut life) = (0.0, 0.0, 0.0);
     let (mut ours, mut off) = (0.0, 0);
-    for ((code, r), un) in codes.iter().zip(&run).zip(&un) {
-        let Some(un) = un else { continue };
+    for (c, ((code, r), un)) in codes.iter().zip(&run).zip(&un).enumerate() {
+        let (Some(un), Some(before)) = (un, &un_then[c]) else {
+            continue;
+        };
         if r.people == 0.0 {
             continue;
         }
@@ -168,9 +178,14 @@ fn births_lives_and_people_of_2010() {
         life += un.people * f64::from(u8::from((r.life - un.life).abs() <= LIFE));
         off += usize::from((r.people / un.people - 1.0).abs() > PEOPLE);
         println!(
-            "| {code} | {:.2} | {:.2} | {:.1} | {:.1} | {:.1} | {:.1} |",
+            "| {code} | {:.3} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} | {:.2} |",
+            income[c],
+            then[c].births,
+            before.births,
             r.births,
             un.births,
+            then[c].life,
+            before.life,
             r.life,
             un.life,
             r.people / 1e6,

@@ -1,6 +1,6 @@
 //! Families that get smaller (RFC 0662): once a year women of the same schooling have fewer children, by as much as they did in
-//! 72 poor and middle-income countries, until a country has as few as those that went before it. What more schooling does comes
-//! on top, since each level of education has its own rate.
+//! 72 poor and middle-income countries, until a country has as few as those that went before it. One that has fewer still
+//! goes back up to that, slowly. What more schooling does comes on top, since each level of education has its own rate.
 
 use crate::pop::{Cohorts, FERT_BANDS, N_EDU};
 
@@ -11,6 +11,10 @@ pub const PACE: f64 = 0.049;
 /// P304, births per woman at which the fall ends: what women born in 1975 had in 37 countries that are through it (Myrskyla,
 /// Goldstein and Cheng 2012, Table 2).
 pub const FLOOR: f64 = 1.77;
+
+/// P318, the part of a country's distance below [`FLOOR`] that is left after five years, fitted to the 21 countries whose rate had
+/// turned up again by 2010 (Raftery, Alkema and Gerland 2014).
+pub const LEFT_BELOW: f64 = 0.89;
 
 /// How far the levels of education are apart at a country's `rate`, 1 where families are large: `w` of ADR 0719, by which
 /// `ceteris_pack::econ::fertility::ratios` splits the rate of 2000.
@@ -51,18 +55,22 @@ pub fn by_country(
         .collect()
 }
 
-/// A year on: each country's rate falls by [`PACE`], less in the last child above [`FLOOR`], and its levels of education come
-/// closer as [`apart`] says.
+/// A year on: each country's rate falls by [`PACE`], less in the last child above [`FLOOR`], or rises towards it from below
+/// ([`LEFT_BELOW`]), and its levels of education come closer as [`apart`] says.
 pub fn year(rates: &mut [[f64; N_EDU]], cohorts: &Cohorts, country: &[usize]) {
     let n = country.iter().max().map_or(0, |c| c + 1);
     let women = women(cohorts);
     for c in 0..n {
         let now = national(rates, &women, country, c);
         // not a number where nobody lives
-        if now.is_nan() || now <= FLOOR {
+        if now.is_nan() {
             continue;
         }
-        let next = now - PACE * (now - FLOOR).min(1.0);
+        let next = if now > FLOOR {
+            now - PACE * (now - FLOOR).min(1.0)
+        } else {
+            FLOOR - (FLOOR - now) * libm::pow(LEFT_BELOW, 0.2)
+        };
         let closer = apart(next) / apart(now);
         let own = || country.iter().enumerate().filter(|&(_, &k)| k == c);
         for (p, _) in own() {
@@ -110,7 +118,7 @@ mod tests {
     }
 
     /// At the same schooling a country falls by the pace while families are large, stops at the floor, and keeps the split of its
-    /// levels; one that is below the floor stays.
+    /// levels; one that is below the floor goes back to it.
     #[test]
     fn families_get_smaller_until_the_floor() {
         let women = [[40, 30, 20, 10], [80, 60, 40, 20], [5, 20, 60, 15]];
@@ -123,7 +131,8 @@ mod tests {
         }
         let now = by_country(&rates, &c, &COUNTRY, 2);
         assert!((now[0] - (6.0 - 10.0 * PACE)).abs() < 1e-9, "{now:?}");
-        assert_eq!(rates[2], low);
+        let back = FLOOR - (FLOOR - 1.3) * 0.89 * 0.89;
+        assert!((now[1] - back).abs() < 1e-9, "{now:?}");
         for _ in 0..300 {
             year(&mut rates, &c, &COUNTRY);
         }

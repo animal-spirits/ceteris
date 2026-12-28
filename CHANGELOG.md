@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### BEHAVIOUR: very small families grow again, and poor countries' lives no longer too fast (RFC 0674, #1920)
+
+- With `section.population` on (off by default), births per woman below 1.77 go back towards it, 11% of the way in five years. They stayed where they were.
+- A country's income counts again for how fast its lives grow longer. On the full pack every country counted as equally rich, since a territory with output and nobody in it made the rich countries' mean income no number.
+- The report of the P4 gate prints the figures of 2000 and each country's income as well.
+
 ### BEHAVIOUR: gradual refill, contract shares and full cost are on by default (RFC 0666, #1907)
 
 - Every world opens with `section.local_refill`, `section.contract_shares` and `section.full_cost` on. With the money anchor (`trade.anchor`) `section.full_cost` stays off. The value 0 at the start of a run switches one off. All state hashes change; a calm run moves by 0.03% at most.

@@ -252,7 +252,12 @@ fn families_get_smaller_on_the_ci_pack() {
         if *then > FLOOR + 0.5 {
             assert!((0.2..1.0).contains(&fell), "country {k} fell by {fell}");
         } else {
-            assert!((-0.05..0.4).contains(&fell), "country {k} fell by {fell}");
+            // one below the floor closes a fifth of its distance to it (RFC 0674)
+            let back = (FLOOR - then).max(0.0) * (1.0 - 0.89 * 0.89);
+            assert!(
+                (-0.05 - back..0.4).contains(&fell),
+                "country {k} fell by {fell}"
+            );
         }
     }
 }
