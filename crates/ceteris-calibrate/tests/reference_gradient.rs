@@ -87,39 +87,44 @@ fn sigma_fl_tangents_of_the_long_run_state_match_the_reference() {
     } else {
         TICKS
     };
-    let world = EconWorld::new(Arc::new(econ.clone()), params, trade);
-    let mut d = world.lift::<Dual<1>>();
-    d.seeds = Seeds::new(vec!["econ.sigma_fl".into()]);
-    for t in 0..ticks {
-        gradient_tick(&mut d, t);
-    }
-    let index = d.world_price_index();
-    let log_tangent = |x: Dual<1>| x.d[0] / x.v - index.d[0] / index.v;
-    let engine = [
-        inp.active_cells()
-            .iter()
-            .map(|&c| log_tangent(d.markets.price[c]))
-            .collect::<Vec<_>>(),
-        d.wage.iter().map(|&w| log_tangent(w)).collect(),
-    ];
-    // the CES derivative is not zero by its normalisation at L0
-    assert!(
-        d.employment
-            .iter()
-            .zip(&econ.enterprises.l0)
-            .any(|(l, &l0)| (l.value() / l0 - 1.0).abs() > 1e-3),
-        "long-run labour is L0 everywhere"
-    );
-
     let h = 1e-4 * inp.sigma_fl;
     let up = reference_logs(&inp, inp.sigma_fl + h);
     let down = reference_logs(&inp, inp.sigma_fl - h);
-    for (b, name) in ["prices", "wages"].into_iter().enumerate() {
-        let reference: Vec<f64> = up[b]
-            .iter()
-            .zip(&down[b])
-            .map(|(u, l)| (u - l) / (2.0 * h))
-            .collect();
-        check_block(name, &engine[b], &reference);
+    // markdowns change how much sellers hold, not the long run (RFC 0670)
+    for markdowns in [false, true] {
+        let mut world = EconWorld::new(Arc::new(econ.clone()), params.clone(), trade.clone());
+        world.markets.markdowns = markdowns;
+        let mut d = world.lift::<Dual<1>>();
+        d.seeds = Seeds::new(vec!["econ.sigma_fl".into()]);
+        // with them the tangents take 1,800 ticks to settle, the prices as long as without
+        let ticks = if markdowns { 2 * ticks } else { ticks };
+        for t in 0..ticks {
+            gradient_tick(&mut d, t);
+        }
+        let index = d.world_price_index();
+        let log_tangent = |x: Dual<1>| x.d[0] / x.v - index.d[0] / index.v;
+        let engine = [
+            inp.active_cells()
+                .iter()
+                .map(|&c| log_tangent(d.markets.price[c]))
+                .collect::<Vec<_>>(),
+            d.wage.iter().map(|&w| log_tangent(w)).collect(),
+        ];
+        // the CES derivative is not zero by its normalisation at L0
+        assert!(
+            d.employment
+                .iter()
+                .zip(&econ.enterprises.l0)
+                .any(|(l, &l0)| (l.value() / l0 - 1.0).abs() > 1e-3),
+            "long-run labour is L0 everywhere"
+        );
+        for (b, name) in ["prices", "wages"].into_iter().enumerate() {
+            let reference: Vec<f64> = up[b]
+                .iter()
+                .zip(&down[b])
+                .map(|(u, l)| (u - l) / (2.0 * h))
+                .collect();
+            check_block(name, &engine[b], &reference);
+        }
     }
 }

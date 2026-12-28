@@ -328,8 +328,8 @@ kappa1_cell is kappa1 (P03a) capped per market at the share m (P03d) of its stab
 (ADR 0267; Stability region, Block gain): kappa1 itself in every market of inputs without a
 calibration.
 
-With `section.output_target` on, Q in this step is the output times `Scratch::spare` (econ SPEC, Output target; ADR 1094); the stock and the
-sales are those of the output made.
+With `section.output_target` or `section.markdowns` on, Q in this step is the output that the makers would make if they could sell it,
+`Scratch::spare` (econ SPEC, Output target; ADRs 1094 and 1206); the stock and the sales are those of the output made.
 
 **Markdowns (RFC 0592, ADRs 1030 and 1031; `section.markdowns`, off by default).** With `Markets::markdowns` on, a market
 of a good without competitive storage that has orders and holds more than M = P224 (2) times its target stock takes the lower of the step above and
@@ -341,6 +341,7 @@ dlnp = pi^e - P223 min(1, S' / (M S*) - 1),   P223 = 0.0275 a month
 so sellers with twice M times their target cut by the whole of P223. In the money-anchored rule minus the nominal term stands for pi^e. The rule reads the stock and not the flow:
 a market whose own production has stopped still marks down while months of sales are left, where the gap (D - Q)/Q alone would raise the price. Up to M times the target the
 step is the same bits as with the rule off.
+Makers stop at that stock: E1 caps the output at a market of a good that keeps a stock at what is ordered and missing up to `M S*` (RFC 0670, ADR 1205; econ SPEC, Output target).
 
 **Full cost (RFCs 0626 and 0641, ADRs 1106, 1107, 1130 and 1195; `section.full_cost`, on by default but with the money anchor, ADR 1196).** After the step the price of a market with D > H, H = Q + max(0, S - s_g D) its output and its stock S
 above target, moves toward its cost by the share of its orders that it cannot fill (ADR 1193):

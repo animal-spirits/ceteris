@@ -7217,6 +7217,18 @@ sections = "13.3"
 status = "accepted"
 
 [[entry]]
+rows = "1205"
+topic = "[With section.markdowns on, makers stop at the stock from which sellers cut the price, P224 times the target: output is at most the month's orders and what is missing up to that stock (#1932)](../rfcs/0670-makers-stop-at-a-full-warehouse.md)"
+sections = "7.3, 8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1206"
+topic = "[Where a maker that holds back its output makes next to nothing, the price rule reads the units it could make in the month, as ADR 1094 has it for the others by a ratio (#1932)](../rfcs/0670-makers-stop-at-a-full-warehouse.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
 rows = "1209"
 topic = "[In the smoothed calibration build the four kinks of section.full_cost take the soft minimum and maximum of ADR 0530 at its tau: stock above target and the unfilled share over the orders, the rise to the cost over the price, labour over normal labour; econ.sigma_fl enters the cost through the seeds; without a tau the release build keeps its bits (#1931)](../rfcs/0672-smooth-full-cost-in-gradient-runs.md)"
 sections = "15.2, 15.7"
