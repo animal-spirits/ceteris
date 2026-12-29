@@ -220,9 +220,9 @@ fn above_cost<T: Real + Send + Sync>(w: &mut EconWorld<T>, rule: impl FnOnce(&mu
     if !w.full_cost {
         return rule(w);
     }
-    let (costs, last) = (crate::full_cost::unit_costs(w), w.markets.price.clone());
+    let costs = crate::full_cost::unit_costs(w);
     rule(w);
-    crate::full_cost::raise(w, &costs, &last);
+    crate::full_cost::raise(w, &costs);
 }
 
 fn reprice_by_rule(w: &mut EconWorld) {

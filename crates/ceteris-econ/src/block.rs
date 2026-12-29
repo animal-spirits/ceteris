@@ -1366,6 +1366,7 @@ pub struct BlockMap {
     /// The calibration's block maps, one per block.
     pub maps: Vec<Map>,
     measured: std::sync::Mutex<Vec<Measured>>,
+    digest: std::sync::OnceLock<ceteris_core::snapshot::Hash>,
 }
 
 impl BlockMap {
@@ -1374,7 +1375,15 @@ impl BlockMap {
         BlockMap {
             maps,
             measured: std::sync::Mutex::new(Vec::new()),
+            digest: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The hash of the maps.
+    pub(crate) fn digest(&self) -> ceteris_core::snapshot::Hash {
+        *self
+            .digest
+            .get_or_init(|| crate::kept_limits::digest(&self.maps))
     }
 
     /// `component` at `point`, measured by `measure` unless an earlier asker in this process has

@@ -40,3 +40,12 @@ in two of the four runs, in Malta for one, whose runaway prices have since been 
 countries (#575) and budgets, which the CI pack does not have: with a made-up one governments default (RFC 0654) and take their banks' capital
 with them (RFC 0656). Every house price bust is in Bulgaria, Romania or
 Czechia, most of them within the first six years.
+
+## The tick with the P5b sections on (29 December 2026)
+
+Full pack, 14 threads, 9ce8e48d, the median of three runs of 20 years: 49.6 ms a month against 35 asked, and finance 11.7 against 8.
+Over the 20 years a month grew 12% slower. The threads are in `p5a-gate.md`.
+
+The month grew slower on the clock (44 to 49.5 ms) while its processor time stayed the same (437 to 443 ms, 1.5%), so it was work of one core
+that grew. The likely cause, to be confirmed on the full pack: banks that call in loans searched every firm of the world for those of their
+own country, once per country, and more banks do so as the run goes on. They look only at their own country's firms now.

@@ -570,6 +570,12 @@ impl Encode for EconWorld {
         if let Some(x) = &self.epidemics {
             x.encode(e);
         }
+        if let Some(x) = &self.chokepoints {
+            x.encode(e);
+        }
+        if let Some(x) = &self.growth {
+            x.encode(e);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {

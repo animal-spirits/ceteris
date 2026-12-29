@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "crates/ceteris-calibrate/**"
+      - "crates/ceteris-compare/**"
       - "crates/ceteris-trade/**"
       - "crates/ceteris-econ/**"
       - "crates/ceteris-pack/**"
@@ -19,6 +20,7 @@ on:
   pull_request:
     paths:
       - "crates/ceteris-calibrate/**"
+      - "crates/ceteris-compare/**"
       - "crates/ceteris-trade/**"
       - "crates/ceteris-econ/**"
       - "crates/ceteris-pack/**"

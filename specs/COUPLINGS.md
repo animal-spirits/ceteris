@@ -32,7 +32,7 @@ found at each phase gate by channel shutdown and by reading the systems (ADR 008
 | banks | loans, interest and losses inside 209; `banking::lend_for_investment` in 243, `lend_for_homes` in 236 | `section.banks` |
 | firms | 244 firms | `section.entry_exit` |
 | housing | 236 housing | `section.housing` (needs `section.investment_rule`) |
-| energy | 233 energy policy; state energy cells inside 209 | `section.energy_policy` (opens fiscal), `with_state_cells` (needs fiscal) |
+| energy | 233 energy policy; state energy cells inside 209 | `section.energy_policy` (opens fiscal), `section.state_cells` (before fiscal) |
 | infrastructure | the trade kernel built from the network, distances and wedges (advanced in 201) | always on; `Channel::TradeShares` holds it |
 
 Politics, conflict, climate, water, food and information have no system in the tick, so they have
@@ -54,7 +54,7 @@ no coupling here.
 | 10 | energy → economy | feedback, with 11 | wedges against their base in `buyer_index`; TAX and GOV_TRANSFER on buyers' accounts | `labour`, `demand` | `with_energy_policy` | `energy_wedges_book_the_government_account_against_the_fiscal_only_run`, `energy_wedge_is_paid_on_the_units_bought_in_the_country` (world.rs) |
 | 11 | economy → energy | feedback, with 10 | units bought: dispatch orders, energy drawn at E2, local purchases at T3 | `systems::energy_policy` | `with_energy_policy` | `energy_wedge_is_paid_on_the_units_bought_in_the_country` (world.rs) |
 | 12 | energy → finance (232) | domino | government account balance (the debt) | `systems::fiscal` (interest on the debt) | `with_energy_policy` | `energy_and_state_cells_move_the_debt_through_fiscal_flows` (world.rs) |
-| 13 | economy → energy (state cells) → finance (232) | domino | the state part of an enterprise's payout | `distribute`; the debt read by `systems::fiscal` | `with_state_cells` | `state_cells_post_profits_to_the_government_account_against_the_fiscal_only_run`, `energy_and_state_cells_move_the_debt_through_fiscal_flows` (world.rs) |
+| 13 | economy → energy (state cells) → finance (232) | domino | the state part of an enterprise's payout | `distribute`; the spending and the debt of `systems::fiscal` | `section.state_cells` | `state_cells_post_profits_to_the_government_account_against_the_fiscal_only_run`, `energy_and_state_cells_move_the_debt_through_fiscal_flows` (world.rs), `state_cells_switches_on` (section_switches.rs) |
 | 14 | economy → demography (227) | domino | wage | `migration::Migration::step` | `with_migration`; `Channel::Wages` holds it | `a_higher_wage_draws_migrants` (world.rs: doubling one province's wage on a held wage path draws persons into it) |
 | 15 | demography (220, 223, 227) → economy (labour segments) | domino | each pop's labour force by education, as the supply of each skill | `segments::Segments::read` (E1) | `section.skills` (moves with `section.population`) | `graduates_start_at_their_premium_and_more_of_them_lower_it` (world/tests/rfc0584.rs) |
 | 16 | economy → demography (229) | domino | the person-weighted real wage index sets income, and income the class premium P213; the province wage itself cancels between classes (ADR 0698) | `systems::settlement`, `settlement::Settlement::premia` | `with_settlement` | `a_higher_real_wage_lowers_the_city_share` (world.rs); `a_raise_common_to_every_class_moves_nobody` (settlement.rs, unit) |
@@ -89,6 +89,7 @@ no coupling here.
 | 45 | health → demography (220) | domino | epidemics' monthly chance of dying | `systems::demography` | `section.epidemics` | `an_outbreak_takes_lives_and_work` (world/tests/rfc0669.rs) |
 | 46 | health → economy | domino | hours of work that epidemics take | `systems::tech_at_work` (E2, E3, 232), `EconWorld::wage_bill` | `section.epidemics` | `an_outbreak_takes_lives_and_work` (world/tests/rfc0669.rs) |
 | 47 | economy → health | domino | real income per head: how far people can keep apart | `systems::epidemics` (226) | `section.epidemics` | `people_keep_apart_while_many_die` (epidemic.rs) |
+| 48 | transport → trade | domino | the network that is left as a canal or strait closes | `EconWorld::close_chokepoints` (245), which builds the kernel again | `section.chokepoints` | `a_closure_moves_trade_and_ends` (world/tests/rfc0679.rs), `chokepoints_switch_on` (section_switches.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by

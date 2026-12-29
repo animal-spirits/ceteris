@@ -48,6 +48,7 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ### Task A2: Frontier growth, technology jumps and the catch-up term
 
+- [x] The growth that all countries share, P323, in productivity, capital, wages and money (`section.growth`, RFC 0681). Tests: `a_growing_world_keeps_its_prices`, `a_growing_world_builds_its_capital`, `a_growing_world_keeps_its_targets`.
 - [ ] Frontier productivity growth with technology jumps registered as hazards (ADR 0242 D6); catch-up term multiplied by the sector-class factor of ADR 0031 (P4); ADR 0103 drifts become the 1995-2000 residuals left after it, so convergence is counted once.
 - [ ] Failing tests: `catch_up_off_equals_status_quo`; `drift_plus_catch_up_do_not_double_count_convergence`; `growth_2000_2010_and_sector_shares_within_tolerance` (reported at the branch, asserted at the gate).
 
@@ -71,13 +72,14 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ## Branch E: `p8/emissions-and-structure` (#221)
 
-- [ ] Emissions accounting from fuel use, process and land channels; learning curves in energy feed back into costs; structural change reads the P4 sector-class factors. Tests: `emissions_2000_2010_match_within_tolerance`; `run_to_2150_stays_numerically_stable_with_ensembles` (gate item 2; Mac).
+- [x] **E1** Emissions accounting from fuel use, processes, farms and waste, land use held (RFC 0680). Tests: `the_count_changes_nothing`, `emissions_follow_what_is_used_and_made`, `the_first_year_emits_what_the_origin_did`.
+- [ ] **E2** Emissions against the record; learning curves in energy feed back into costs; structural change reads the P4 sector-class factors. Tests: `emissions_2000_2010_match_within_tolerance`; `run_to_2150_stays_numerically_stable_with_ensembles` (gate item 2; Mac).
 
 ## Branch F: `p8/hazards` (ADRs 0051, 0242; #222)
 
 - [ ] **F1** Hazard library: each hazard registers a frequency model, a severity model and pooling; next-event times and severities from the run's RNG streams recorded on the shock tape. Tests: `draws_reproduce_fitted_distributions_by_ks_on_1e6_draws`; `draws_are_deterministic_per_seed`; `ensemble_spread_widens_with_tail_index_uncertainty_by_the_analytic_amount`.
 - [ ] **F2** Epidemics: arrival and intensity from the Marani et al. distribution, SEIR with endogenous behavioural distancing, vaccine arrival as a stochastic research lag, non-pharmaceutical interventions as policy choices, post-infection labour-supply hazard. Tests: `pandemic_frequency_intensity_matches_the_marani_curve_by_ks`; `pandemics_start_more_often_where_spillover_covariates_are_higher` (rank correlation with lambda_p).
-- [ ] **F3** Chokepoint closures as hazards on the transport network (edge capacity to zero for a duration). Tests: `chokepoint_events_emerge_from_hazards`; `zero_rate_hazards_leave_hashes_unchanged`.
+- [x] **F3** Chokepoint closures as hazards on the transport network (RFC 0679). Tests: `closures_follow_the_record`, `passages_close_by_chance`, `an_open_sea_changes_nothing`, `chokepoints_switch_on`.
 
 ## Branch G: gate
 

@@ -7,16 +7,17 @@
 # The epsilon fit is off: hosted runners have no BACI/CEPII cache (#609).
 # PART splits the work over jobs, each calibrating on its own: `gate` runs gate items 1 to 3,
 # `bench` the benchmark, the x10 restart and the sector matrices, `reference` the run limits,
-# gate item 6 and the border refit; `all` (the default) runs every part. The PR workflow runs
+# gate item 6 and the border refit; `all` (the default) runs every part. `golden` is the
+# calibration and the hashes alone, for other platforms (#1464). The PR workflow runs
 # `gate` and `bench`, the nightly all three parts as three jobs (#1055). The short-run fit, 51
 # minutes in a job that takes two hours with it, runs in the nightly's `gate`, which has the room
 # (#1834).
 set -euo pipefail
 
-logs=${1:?usage: scripts/pack-ci.sh LOG_DIR [FIT_CACHE_DIR [all|gate|bench|reference]]}
+logs=${1:?usage: scripts/pack-ci.sh LOG_DIR [FIT_CACHE_DIR [all|gate|bench|reference|golden]]}
 cache=${2:-}
 part=${3:-all}
-case $part in all | gate | bench | reference) ;; *) echo "unknown part: $part" >&2; exit 2 ;; esac
+case $part in all | gate | bench | reference | golden) ;; *) echo "unknown part: $part" >&2; exit 2 ;; esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$logs"
 work=$(mktemp -d)
@@ -79,8 +80,11 @@ if runs bench; then
   report sfc cargo test --release -p ceteris-calibrate --test sfc_ci -- --nocapture
   # a run without a shock swings less than the record (RFC 0648, ADR 1150), half a minute
   report calm-run cargo test --release -p ceteris-calibrate --test swings_report -- --nocapture
-  # small-pack goldens (RFC 0353 item 3): the state hashes of a run from the calibrated steady
-  # state, their own set, moved only by a reviewed re-bless; last, so a move skips no other step
+fi
+# small-pack goldens (RFC 0353 item 3): the state hashes of a run from the calibrated steady
+# state, their own set, moved only by a reviewed re-bless; after the rest of `bench`, so a move
+# skips no other step
+if runs bench || [ "$part" = golden ]; then
   check golden cargo test --release -p ceteris-calibrate --test pack_ci_golden -- --nocapture
 fi
 # The PR workflow's jobs do not hold this part: RFC 0438's run limits (member 3's blocks stable
@@ -100,6 +104,9 @@ if runs reference; then
   # packs calibrated under their switches (scripts/pack-ci-re.sh, scripts/pack-ci-iceberg.sh)
   report section-switches cargo test --release -p ceteris-calibrate --test section_switches -- \
     --skip re_storage --skip iceberg_paths --nocapture
+  # the least-iceberg legs' own calibration and switch-on test; the pack above, on freight legs, is
+  # the one that has to refuse the switch (#1559)
+  report iceberg-paths "$root/scripts/pack-ci-iceberg.sh" "$logs" "$cache"
 fi
 if [ ${#failed[@]} -gt 0 ]; then
   echo "failed: ${failed[*]}" >&2

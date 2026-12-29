@@ -108,6 +108,15 @@ country = "key"
 fuels = "mean"
 fuels_imputed = "any"
 
+# Greenhouse gas emissions by source (RFC 0680): gigagrams, summed.
+[rules.econ_emissions]
+country = "key"
+source = "key"
+co2 = "sum"
+ch4 = "sum"
+n2o = "sum"
+emissions_imputed = "any"
+
 # Migrants by country pair (ADR 0988): persons, summed.
 [rules.econ_migrants]
 origin = "key"

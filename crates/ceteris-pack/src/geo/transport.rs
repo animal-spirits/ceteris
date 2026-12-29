@@ -1103,7 +1103,9 @@ mod graph {
             let b = buffer(&square, 0.5).unwrap();
             let ring = b.get_exterior_ring().unwrap();
             assert_eq!(ring.get_num_points().unwrap(), 69);
-            assert_eq!(b.area().unwrap(), 3.7841371226364857);
+            // the arcs take the sine of the machine's maths library, so the last digit is its own
+            let area = b.area().unwrap();
+            assert!((area - 3.7841371226364857).abs() < 1e-14, "{area}");
         }
     }
 }
@@ -1178,8 +1180,26 @@ mod tests {
         };
         let isthmuses = isthmuses().unwrap();
         let blocked = |(a, b)| isthmuses.iter().any(|l| crosses(a, b, l));
-        assert!(blocked(pair([-78.7, 9.5], [-78.8, 8.4])), "Panama");
-        assert!(blocked(pair([99.3, 9.6], [98.2, 9.4])), "Kra");
+        for (name, a, b) in [
+            ("Panama", [-78.7, 9.5], [-78.8, 8.4]),
+            ("Kra", [99.3, 9.6], [98.2, 9.4]),
+            ("Honshu", [136.73, 34.98], [135.86, 35.71]),
+            ("Java", [109.75, -6.77], [109.42, -7.79]),
+            ("Java", [113.24, -7.6], [112.91, -8.6]),
+            ("Sulawesi", [120.3, -0.51], [119.26, -0.69]),
+            ("Sulawesi", [120.3, -0.51], [119.61, 0.35]),
+            ("Sulawesi", [122.79, 0.91], [122.43, -0.15]),
+            ("Sulawesi", [122.79, 0.91], [123.51, 0.03]),
+            ("Sulawesi", [123.88, 1.1], [123.51, 0.03]),
+            ("Sulawesi", [123.88, 1.1], [124.6, 0.22]),
+            ("Northland", [173.68, -36.2], [174.89, -35.71]),
+            ("Auckland", [174.79, -36.84], [173.68, -36.2]),
+            ("Auckland", [174.79, -36.84], [173.56, -37.33]),
+            ("Auckland", [174.79, -36.84], [174.69, -37.97]),
+            ("Chignecto", [-64.1, 46.28], [-65.06, 45.38]),
+        ] {
+            assert!(blocked(pair(a, b)), "{name}");
+        }
         let all = chokepoints().unwrap();
         for (name, a, b) in [
             ("Danish Straits", [11.0, 55.2], [11.8, 56.1]),

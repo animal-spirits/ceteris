@@ -1,9 +1,23 @@
 //! A country's local-unit state restated at a factor r (RFC 0482, ADRs 0712 and 0713): what a
 //! currency-union entry at the cross rate r = e_X / e_U does before ADR 0675's re-take, and, with
-//! the ledger and the currency's own levels, a redenomination.
+//! the ledger and the currency's own levels, a redenomination ([`EconWorld::redenominate`]).
+//!
+//! A currency whose prices have run away drops zeros at the start of a month (RFC 0686), as countries do, so its money keeps fitting
+//! the ledger: nothing real changes.
 
+use ceteris_core::ledger::AccountId;
+use ceteris_core::schedule::SystemId;
+
+use crate::events::ZEROS_DROPPED;
 use crate::exact::scale;
-use crate::world::EconWorld;
+use crate::world::{EconWorld, MONEY_SCALE};
+
+/// P326: how many times the opening's a currency's prices reach before it drops zeros. A payment in a large country's money outgrows the
+/// ledger at some thousand times.
+pub const RUN_AWAY: f64 = 100.0;
+
+/// How many old units make a new one. Brazil dropped three zeros in five of its six changes of value.
+pub const ZEROS: f64 = 1000.0;
 
 /// `x e_X / e_U`, exactly, to the nearest minor unit, ties to even, as balances convert (ADR
 /// 0674); the caller has checked it fits ([`EconWorld::local_amounts_fit`]).
@@ -126,6 +140,9 @@ impl EconWorld {
             if let Some(past) = p.past.get_mut(country) {
                 past.iter_mut().for_each(|l| *l *= r);
             }
+            if let Some(q) = p.quarters.get_mut(country) {
+                q.restate(r);
+            }
         }
         if let Some(g) = &mut self.fiscal {
             g.one_off[country] = minor64(g.one_off[country], ex, eu);
@@ -150,5 +167,79 @@ impl EconWorld {
             .as_mut()
             .expect("a restatement needs currencies");
         cur.unit[country] *= r;
+    }
+
+    /// The currencies that drop zeros before the next month: those whose prices stand above [`RUN_AWAY`] times the opening's, and those
+    /// pegged to them, which share their unit. The numeraire keeps its own, since every rate is in it.
+    pub fn due_to_drop_zeros(&self) -> Vec<usize> {
+        let Some((cur, fx)) = (self.currencies.as_ref()).and_then(|c| Some((c, c.fx.as_ref()?)))
+        else {
+            return Vec::new();
+        };
+        let over = |a: usize| cur.price_level[a] > RUN_AWAY * fx.base[a];
+        if !(0..cur.e.len()).any(over) {
+            return Vec::new();
+        }
+        let anchor = self.area_anchors();
+        (0..cur.e.len())
+            .filter(|&a| {
+                let root = anchor[a];
+                !cur.retired[a] && root as u32 != cur.numeraire && over(root)
+            })
+            .collect()
+    }
+
+    /// The first currency that dropped zeros in this run, and the month. A run that should be calm failed if there is one.
+    pub fn first_to_drop_zeros(&self) -> Option<(u32, u32)> {
+        (self.events.events().iter())
+            .find(|e| e.system == SystemId(246) && e.kind == ZEROS_DROPPED)
+            .map(|e| (e.subject.0, e.tick + 1))
+    }
+
+    /// Drops the zeros that [`EconWorld::due_to_drop_zeros`] names.
+    pub(crate) fn drop_zeros(&mut self) {
+        for a in self.due_to_drop_zeros() {
+            self.redenominate(a, ZEROS);
+        }
+    }
+
+    /// Replaces currency `a`, between two months, by one of which each unit is `old` of the old ones: every balance, price, wage
+    /// and other amount in it is divided by `old` and its exchange rate multiplied. The changes of the balances are the next
+    /// month's, as those of a [`EconWorld::scale_money`]. Not for the numeraire.
+    pub fn redenominate(&mut self, a: usize, old: f64) {
+        let cur = self.currencies.as_ref().expect("needs currencies");
+        assert_ne!(a as u32, cur.numeraire, "every rate is in the numeraire");
+        let members: Vec<usize> = (0..cur.of_country.len())
+            .filter(|&c| cur.of_country[c] as usize == a)
+            .collect();
+        for c in members {
+            self.restate_local(c, 1.0, old);
+        }
+        let from = self.ledger.journal().len();
+        self.scratch.money_scaled.get_or_insert(from);
+        let cur = self.currencies.as_mut().expect("checked");
+        for k in 0..self.ledger.n_accounts() {
+            let id = AccountId(k as u32);
+            if cur.of_account[k] as usize == a && id != cur.mint[a] && self.ledger.is_open(id) {
+                let held = self.ledger.money_wide(id);
+                let change = minor(held, 1.0, old) - held;
+                crate::fx::move_wide(&mut self.ledger, MONEY_SCALE, cur.mint[a], id, change);
+            }
+        }
+        for levels in [
+            &mut cur.price_level,
+            &mut cur.base_index,
+            &mut cur.chain_level,
+            &mut cur.base_money,
+        ] {
+            if let Some(l) = levels.get_mut(a) {
+                *l /= old;
+            }
+        }
+        cur.e[a] *= old;
+        cur.m[a] *= old;
+        if let Some(p) = &mut self.export_prices {
+            p.restate(a as u32, 1.0 / old);
+        }
     }
 }

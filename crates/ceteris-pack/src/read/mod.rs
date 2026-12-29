@@ -17,6 +17,7 @@ pub mod icio;
 pub mod migrants;
 pub mod natural_earth;
 pub mod people;
+pub mod primap;
 pub mod sdmx;
 pub mod sea;
 pub mod tariffs;
@@ -311,6 +312,11 @@ impl<R: Read> Csv<R> {
             columns,
             origin: origin.display().to_string(),
         })
+    }
+
+    /// The column names, in order.
+    pub fn header(&self) -> &[String] {
+        &self.header
     }
 
     /// Index of a column; a missing column is an error, as the KeyError of the Python reader.

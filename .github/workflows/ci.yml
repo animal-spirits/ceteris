@@ -95,6 +95,9 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Determinism bans still fire (ADR 0097)
         run: scripts/check_clippy_bans.sh
+      # after clippy, whose build of the dependencies it reads
+      - name: Missing docs stay at each crate's baseline (#842)
+        run: scripts/check_missing_docs.sh
       - run: cargo deny check licenses
       # Pull requests stop here (about 2.5 of 12 minutes); the merge queue and main run the full suite (#922).
       - name: Workspace tests
@@ -108,3 +111,85 @@ jobs:
       - name: Data-source licence manifest and research pack profile (ADRs 0005, 0050)
         if: github.event_name != 'pull_request'
         run: cargo run --profile test --bin ceteris -- pack check-sources --profile research
+
+  # The map build of the owner's machine links GEOS, which no other job has, so code behind the
+  # `geos` feature could stop compiling unseen (#1447, #1955). conda-forge has the version the build
+  # needs, and the digest is the one of its index.
+  geos:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+      GEOS_VERSION: 3.15.1
+      GEOS_BUILD: hee9eb32_1
+      GEOS_SHA256: 695a8a68efaf46d9d57a151e6d25ae959ba715eaaa4fd10fd02a8c6edd4b4af2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: GEOS
+        run: |
+          prefix="$RUNNER_TEMP/geos"
+          package="geos-$GEOS_VERSION-$GEOS_BUILD"
+          mkdir "$prefix" && cd "$prefix"
+          curl --fail --silent --show-error --location --retry 3 --output package.conda \
+            "https://conda.anaconda.org/conda-forge/linux-64/$package.conda"
+          echo "$GEOS_SHA256  package.conda" | sha256sum --check
+          unzip -q package.conda
+          tar --extract --zstd --file "pkg-$package.tar.zst"
+          echo "GEOS_LIB_DIR=$prefix/lib" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$prefix/lib" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy -p ceteris-geos-coverage -p ceteris-pack -p ceteris-cli --features ceteris-cli/geos --all-targets -- -D warnings
+      - run: cargo test -p ceteris-geos-coverage -p ceteris-pack --features ceteris-pack/geos
+
+  # The app is a workspace of its own, so no other job builds it, and it links the engine's crates: a
+  # change to either can break it (#795). Mesa's lavapipe draws the offscreen tests on the processor.
+  app:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Software Vulkan driver and font headers
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --quiet --yes --no-install-recommends \
+            libfontconfig-dev libxkbcommon-dev mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest,cargo-deny
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      # a process for each test: lavapipe crashed with the devices of several tests in one (#1973)
+      - run: cargo nextest run
+      - run: cargo deny --config ../deny.toml check licenses
+
+  # A page that does not render fails here; missing pages and dead links already fail `rows` (#842).
+  book:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: mdbook@0.5.4
+      - run: mdbook build docs/book

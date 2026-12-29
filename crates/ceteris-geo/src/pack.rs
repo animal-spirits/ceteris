@@ -189,6 +189,7 @@ impl Provinces {
     }
 }
 
+#[derive(Clone, Debug)]
 pub struct Pack {
     pub dir: PathBuf,
     pub provinces: Provinces,

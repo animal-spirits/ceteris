@@ -4,7 +4,8 @@
 //! that for inflation (RFC 0648); the ignored report prints which draws are not and asserts nothing but the engine's invariants.
 //!
 //! The report: `MEMBERS` (4) runs of `YEARS` (20) in the sections of the rate-shock gate, with banks where `BANKS` is set, and
-//! only member `MEMBER` where that is set; `SWINGS_EXTRA` names further sections, with commas between them. Needs `CETERIS_PACK` set to a calibrated pack. Run with `--release --ignored
+//! only member `MEMBER` where that is set; `SWINGS_EXTRA` names further sections, with commas between them, and `FAST_TRADE`
+//! leaves out the slow change of suppliers that `section.export_prices` excludes. Needs `CETERIS_PACK` set to a calibrated pack. Run with `--release --ignored
 //! --nocapture`.
 
 #[path = "common/data.rs"]
@@ -68,7 +69,13 @@ struct Quarters {
 
 /// `years` of the run of `member`, or of the default parameters where there is none.
 fn run(inputs: &Arc<EconInputs>, member: Option<u64>, years: usize, banks: bool) -> Quarters {
-    let base = (EconParams::default(), policy_shock::trade_params(inputs));
+    let slow_trade = std::env::var_os("FAST_TRADE").is_none();
+    let trade = if slow_trade {
+        policy_shock::trade_params(inputs)
+    } else {
+        inputs.trade_params()
+    };
+    let base = (EconParams::default(), trade);
     let priors = member.map_or(vec![], |_| register_priors());
     let member = member.unwrap_or(0);
     let mut sim = member_sim(inputs, &base, &priors, member).unwrap();
@@ -87,6 +94,12 @@ fn run(inputs: &Arc<EconInputs>, member: Option<u64>, years: usize, banks: bool)
             break;
         }
         let w = sim.world();
+        if let Some((currency, _)) = w.first_to_drop_zeros() {
+            println!(
+                "member {member} stops in month {month}: prices ran away, currency {currency} drops zeros"
+            );
+            break;
+        }
         let rates = &w.monetary.as_ref().expect("a gate section").rates;
         for (c, (sum, level)) in sum.iter_mut().zip(price_levels(w)).enumerate() {
             sum[0] += level;
@@ -218,6 +231,18 @@ fn a_calm_run_is_calmer_than_the_record() {
     assert_eq!(beyond_the_record(&q, &codes), []);
 }
 
+/// The highest inflation of a year in any country once the run has settled, with its country and quarter.
+fn highest(q: &Quarters) -> (f64, usize, usize) {
+    let years = |(c, path): (usize, &Vec<f64>)| {
+        let rises = over_a_year(path).into_iter().enumerate();
+        rises
+            .map(|(t, x)| (x, c, SETTLE + t + 1))
+            .collect::<Vec<_>>()
+    };
+    let all = q.prices.iter().enumerate().flat_map(years);
+    all.max_by(|a, b| a.0.total_cmp(&b.0)).expect("a run")
+}
+
 #[test]
 #[ignore = "a minute a member; the report of #1848"]
 fn swings_beside_the_record() {
@@ -252,6 +277,11 @@ fn swings_beside_the_record() {
     }
     runs.retain(|(_, r)| r.prices.first().is_some_and(|p| p.len() == 4 * years));
     for (m, r) in &runs {
+        let (top, c, quarter) = highest(r);
+        println!(
+            "member {m}: prices rise most in {}, {top:.2} points in the year to quarter {quarter}",
+            codes[c]
+        );
         for (code, decade, swing) in beyond_the_record(r, &codes) {
             println!(
                 "member {m}: {code}'s inflation beyond the record in decade {decade}, {swing:.2}"

@@ -324,13 +324,13 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
             .collect();
         government.renew_debt(&policy.rates, &premium);
     }
-    // the workforce's growth is the run's own (ADR 1011)
+    // the growth of the workforce and of the world is the run's own (ADRs 1011 and 1229)
     let left_out: Vec<f64> = (0..bases.len())
         .map(|c| match government.trend.get(c) {
             Some(x) => {
                 x - w
                     .scratch
-                    .workforce_growth
+                    .output_growth
                     .get(c)
                     .map_or(0.0, |g| libm::log(*g))
             }
@@ -345,7 +345,14 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
         &mut w.ledger,
         &lay.accounts.government,
     );
-    let mut budgets = government.step(&bases, &debt, &gap, &left_out, &fund);
+    let mut budgets = government.step(
+        &bases,
+        &w.scratch.fiscal.dividends,
+        &debt,
+        &gap,
+        &left_out,
+        &fund,
+    );
     for (b, lost) in budgets.iter_mut().zip(forgiven) {
         b.forgiven = lost;
     }
@@ -383,26 +390,24 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
             [income, payroll, vat, excises, transfers, interest]
         })
         .collect();
-    for (c, (b, pops)) in budgets.iter().zip(&lay.country_pops).enumerate() {
-        let gov = acc.government[c];
-        let [taxes @ .., transfers, interest] = &shares[c];
-        for parts in taxes {
-            for (&k, &part) in pops.iter().zip(parts) {
-                pay(&mut w.ledger, TAX, acc.pop[k as usize], gov, part);
-            }
+    in_countries(&mut w.ledger, lay, &shares, |c, shares, ledger| {
+        let (gov, pops) = (acc.government[c], &lay.country_pops[c]);
+        let [taxes @ .., transfers, interest] = shares;
+        for (&k, &part) in taxes.iter().flat_map(|parts| pops.iter().zip(parts)) {
+            ledger.settle(TAX, acc.pop[k as usize], gov, part);
         }
         for (&k, &part) in pops.iter().zip(transfers) {
-            pay(&mut w.ledger, GOV_TRANSFER, gov, acc.pop[k as usize], part);
+            ledger.settle(GOV_TRANSFER, gov, acc.pop[k as usize], part);
         }
         for (&k, &part) in pops.iter().zip(interest) {
             let pop = acc.pop[k as usize];
-            if b.interest >= 0 {
-                pay(&mut w.ledger, GOV_INTEREST, gov, pop, part);
+            if budgets[c].interest >= 0 {
+                ledger.settle(GOV_INTEREST, gov, pop, part);
             } else {
-                pay(&mut w.ledger, GOV_INTEREST, pop, gov, part);
+                ledger.settle(GOV_INTEREST, pop, gov, part);
             }
         }
-    }
+    });
     w.scratch.fiscal.budgets = budgets;
     super::population::education_spending(w, &education);
 }
@@ -440,15 +445,23 @@ pub(super) fn save_for_debt(w: &mut EconWorld) {
 
 /// What each account of `government` paid for goods this tick.
 fn paid_for_goods(ledger: &Ledger, government: &[AccountId]) -> Vec<i128> {
+    let (country, none) = (
+        crate::world::place_in(government),
+        vec![0; government.len()],
+    );
     let parts: Vec<&[Entry]> = ledger.journal().parts(1 << 14).collect();
-    let bought: Vec<Vec<&Entry>> = (parts.par_iter())
-        .map(|x| x.iter().filter(|x| x.flow == FINAL_DEMAND).collect())
-        .collect();
-    let mut paid = vec![0; government.len()];
-    for x in bought.into_iter().flatten() {
-        if let Some(c) = government.iter().position(|a| *a == x.from) {
-            paid[c] += i128::from(x.amount);
+    let by_part = parts.par_iter().map(|part| {
+        let mut paid = none.clone();
+        for x in part.iter().filter(|x| x.flow == FINAL_DEMAND) {
+            if let Some(paid) = paid.get_mut(country(x.from)) {
+                *paid += i128::from(x.amount);
+            }
         }
+        paid
+    });
+    let mut paid = none.clone();
+    for part in by_part.collect::<Vec<_>>() {
+        paid.iter_mut().zip(part).for_each(|(a, b)| *a += b);
     }
     paid
 }
@@ -578,6 +591,11 @@ pub fn investment_order(w: &mut EconWorld) {
     let c = w.capital.as_mut().expect("checked");
     let rule = c.rule.as_mut().expect("checked");
     rule.refresh(&inflation, &mut c.order);
+    // homes follow what people earn through their price, so they take no growth of their own
+    if let Some(g) = &w.growth {
+        let grown = g.productivity(1.0, false);
+        c.order.iter_mut().for_each(|x| *x *= grown);
+    }
     if let Some(h) = &w.housing {
         for (e, &i) in w.inputs.enterprises.province.iter().enumerate() {
             if usize::from(w.inputs.enterprises.good[e]) == h.services {
@@ -595,17 +613,22 @@ pub fn investment_order(w: &mut EconWorld) {
 /// What the 7.4 order rule reads at system 234 (RFC 0477): each enterprise's profit in
 /// numeraire, each pipeline's cost of a unit of capital at its province's buyer prices through
 /// its mix (goods without a finite price left out), each country's real value added
-/// ([`output_and_potential`]) and its cost of capital ([`cost_of_capital`]).
+/// ([`output_and_potential`]), over the world's growth (RFC 0681), which orders follow by themselves, and its cost of
+/// capital ([`cost_of_capital`]).
 pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
     let cost = cost_of_capital(w, loan_premium);
     let premium = (cost.iter().zip(cost_of_capital(w, |_, _| 0.0)))
         .map(|(r, calm)| r - calm)
         .collect();
     // each adds up by country on one thread
-    let (unit_price, (output, output_price)) = rayon::join(
+    let (unit_price, (mut output, output_price)) = rayon::join(
         || capital_prices(w),
         || rayon::join(|| output_and_potential(w).0, || output_prices(w)),
     );
+    if let Some(g) = &w.growth {
+        let grown = g.productivity(1.0, false);
+        output.iter_mut().for_each(|y| *y /= grown);
+    }
     crate::investment_rule::Observation {
         profit: w.profit.clone(),
         unit_price,
@@ -657,16 +680,28 @@ fn expected_inflation(w: &EconWorld) -> Vec<f64> {
     inflation
 }
 
-/// Each country's policy rate less the inflation it expects, annual; 0 without monetary policy.
-pub(super) fn real_policy_rate(w: &EconWorld) -> Vec<f64> {
-    (expected_inflation(w).iter().enumerate())
+/// The part of [`expected_inflation`] that makes loans cheap: at most [`crate::banks::DEAR_INFLATION`], or the trend where that is higher
+/// (RFC 0684). What a lower real rate does to credit was measured on changes of a few points; at minus hundreds of percent the same
+/// figures have everyone borrow all there is.
+fn inflation_off_loans(w: &EconWorld) -> Vec<f64> {
+    (expected_inflation(w).into_iter().enumerate())
+        .map(|(c, pi)| {
+            let trend = w.monetary.as_ref().map_or(0.0, |m| m.trend(c));
+            pi.min(trend.max(crate::banks::DEAR_INFLATION))
+        })
+        .collect()
+}
+
+/// Each country's policy rate less the inflation that its borrowers count ([`inflation_off_loans`]), annual; 0 without monetary policy.
+pub(crate) fn real_policy_rate(w: &EconWorld) -> Vec<f64> {
+    (inflation_off_loans(w).iter().enumerate())
         .map(|(c, pi)| w.monetary.as_ref().map_or(0.0, |m| m.rates[c]) - pi)
         .collect()
 }
 
-/// Each country's mortgage rate less the inflation it expects, annual: the policy rate with its banks' premium.
-pub(super) fn real_mortgage_rate(w: &EconWorld) -> Vec<f64> {
-    (expected_inflation(w).iter().enumerate())
+/// Each country's mortgage rate less the inflation that its borrowers count, annual: the policy rate with its banks' premium.
+pub(crate) fn real_mortgage_rate(w: &EconWorld) -> Vec<f64> {
+    (inflation_off_loans(w).iter().enumerate())
         .map(|(k, pi)| {
             let i = w.monetary.as_ref().map_or(0.0, |m| m.rates[k]);
             i + loan_premium(w, k) - pi
@@ -779,7 +814,7 @@ pub fn energy_policy(w: &mut EconWorld) {
                 continue;
             }
             buyers.clear();
-            for i in (0..inp.n_provinces()).filter(|&i| inp.country_of(i) == c) {
+            for i in lay.country_provinces[c].iter().map(|&i| i as usize) {
                 if g < nt {
                     let p = &sc.payments[g];
                     let lo = if i == 0 {

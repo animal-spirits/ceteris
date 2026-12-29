@@ -357,8 +357,9 @@ pub struct Pwt {
 }
 
 /// PWT 11 series of the initial drift (ADR 0103): TFP at constant national prices, the capital
-/// stock and GDP at constant national prices, the investment share and the depreciation rate.
-pub const DRIFT_SERIES: [&str; 5] = ["rtfpna", "rnna", "rgdpna", "csh_i", "delta"];
+/// stock and GDP at constant national prices, the investment share and the depreciation rate; and those of the catch-up
+/// (ADR 0108): TFP against the United States' at current PPPs and the human capital index.
+pub const DRIFT_SERIES: [&str; 7] = ["rtfpna", "rnna", "rgdpna", "csh_i", "delta", "ctfp", "hc"];
 
 /// PWT 11 Data sheet: labour share, GDP per person, population and the price level of domestic
 /// absorption by year, and the price level's basis in `at_year`.

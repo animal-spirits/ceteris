@@ -11,6 +11,7 @@ use crate::ledger::AccountId;
 
 pub trait Real:
     Copy
+    + PartialEq
     + Default
     + core::fmt::Debug
     + Add<Output = Self>

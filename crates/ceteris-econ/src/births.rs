@@ -22,11 +22,11 @@ pub fn apart(rate: f64) -> f64 {
     ((rate - 1.5) / 1.5).clamp(0.12, 1.0)
 }
 
-/// Births per woman of country `c`: the mean of `rates` (by province and education) over its women from 15 to 49.
-fn national(rates: &[[f64; N_EDU]], women: &[[f64; N_EDU]], country: &[usize], c: usize) -> f64 {
+/// Births per woman of the country of `provinces`: the mean of `rates` (by province and education) over its women from 15 to 49.
+fn national(rates: &[[f64; N_EDU]], women: &[[f64; N_EDU]], provinces: &[usize]) -> f64 {
     let (mut births, mut all) = (0.0, 0.0);
-    for ((rate, women), _) in (rates.iter().zip(women).zip(country)).filter(|&(_, &k)| k == c) {
-        for (x, n) in rate.iter().zip(women) {
+    for &p in provinces {
+        for (x, n) in rates[p].iter().zip(&women[p]) {
             births += x * n;
             all += n;
         }
@@ -42,6 +42,15 @@ fn women(cohorts: &Cohorts) -> Vec<[f64; N_EDU]> {
         .collect()
 }
 
+/// The provinces of each of `n` countries, in order.
+fn provinces(country: &[usize], n: usize) -> Vec<Vec<usize>> {
+    let mut of = vec![Vec::new(); n];
+    for (p, &c) in country.iter().enumerate().filter(|&(_, &c)| c < n) {
+        of[c].push(p);
+    }
+    of
+}
+
 /// Births per woman of each of `n` countries, province p of `cohorts` in country `country[p]`; not a number without women.
 pub fn by_country(
     rates: &[[f64; N_EDU]],
@@ -50,8 +59,8 @@ pub fn by_country(
     n: usize,
 ) -> Vec<f64> {
     let women = women(cohorts);
-    (0..n)
-        .map(|c| national(rates, &women, country, c))
+    (provinces(country, n).iter())
+        .map(|own| national(rates, &women, own))
         .collect()
 }
 
@@ -60,8 +69,8 @@ pub fn by_country(
 pub fn year(rates: &mut [[f64; N_EDU]], cohorts: &Cohorts, country: &[usize]) {
     let n = country.iter().max().map_or(0, |c| c + 1);
     let women = women(cohorts);
-    for c in 0..n {
-        let now = national(rates, &women, country, c);
+    for own in provinces(country, n) {
+        let now = national(rates, &women, &own);
         // not a number where nobody lives
         if now.is_nan() {
             continue;
@@ -72,15 +81,14 @@ pub fn year(rates: &mut [[f64; N_EDU]], cohorts: &Cohorts, country: &[usize]) {
             FLOOR - (FLOOR - now) * libm::pow(LEFT_BELOW, 0.2)
         };
         let closer = apart(next) / apart(now);
-        let own = || country.iter().enumerate().filter(|&(_, &k)| k == c);
-        for (p, _) in own() {
+        for &p in &own {
             let secondary = rates[p][2];
             for x in &mut rates[p] {
                 *x = secondary + (*x - secondary) * closer;
             }
         }
-        let scale = next / national(rates, &women, country, c);
-        for (p, _) in own() {
+        let scale = next / national(rates, &women, &own);
+        for p in own {
             rates[p] = rates[p].map(|x| x * scale);
         }
     }

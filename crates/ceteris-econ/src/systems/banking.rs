@@ -239,18 +239,18 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
             w.scratch.lost_loans[e] = on_loan;
             lost += i128::from(on_loan);
         }
-        write_down(&mut book.loans, lost, &losses);
-        write_down(&mut book.mortgages, lost_homes, &losses);
+        take_from(&mut book.loans, lost, &losses);
+        take_from(&mut book.mortgages, lost_homes, &losses);
         let pool = lay.accounts.dividend[c];
         pay(&mut w.ledger, DIVIDEND, account, pool, to_payment(dividend));
     }
 }
 
-/// Takes `lost` off what each archetype holds of one kind of loan, in proportion to its `losses` as far as it holds that much. The
-/// rest comes off the others in proportion to what they still hold, since losses follow all of an archetype's loans.
-fn write_down(held: &mut [i128; N_ARCHETYPE], lost: i128, losses: &[i128; N_ARCHETYPE]) {
+/// Takes `total` off what each archetype holds of one kind of loan, in proportion to `by` as far as it holds that much. The rest
+/// comes off the others in proportion to what they still hold, since losses follow all of an archetype's loans.
+pub(crate) fn take_from(held: &mut [i128; N_ARCHETYPE], total: i128, by: &[i128; N_ARCHETYPE]) {
     let mut parts = Vec::new();
-    split(lost, losses.iter().map(|&x| x as f64), &mut parts);
+    split(total, by.iter().map(|&x| x as f64), &mut parts);
     let mut left = 0;
     for (held, &part) in held.iter_mut().zip(&parts) {
         let part = i128::from(part);
@@ -348,26 +348,31 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
     let called: Vec<i128> = (banks.books.iter())
         .map(|b| b.as_ref().map_or(0, |b| b.called().iter().sum()))
         .collect();
-    let mut parts = Vec::new();
+    let lay = &*w.layout;
     // the loans that mature and are not renewed, in proportion to what each enterprise owes (RFC 0608)
-    for c in (0..called.len()).filter(|&c| called[c] > 0) {
-        let mine: Vec<usize> = (0..banks.loans.len())
-            .filter(|&e| inp.country_of(inp.enterprises.province[e] as usize) == c)
-            .collect();
-        let owed: Vec<i64> = mine.iter().map(|&e| banks.loans[e]).collect();
-        largest_remainder(called[c], &owed, &mut parts);
-        for (&e, &part) in mine.iter().zip(&parts) {
-            pay(
-                &mut w.ledger,
-                LOAN,
-                acc.enterprise[e],
-                banks.account[c],
-                part,
-            );
+    if called.iter().any(|&x| x > 0) {
+        let (loans, account) = (&banks.loans, &banks.account);
+        let due = called.iter().copied();
+        let repaid = in_countries(&mut w.ledger, lay, due, |c, due, ledger| {
+            let (mut mine, mut parts) = (Vec::new(), Vec::new());
+            if due > 0 {
+                let provinces = lay.country_provinces[c].iter();
+                mine.extend(provinces.flat_map(|&i| lay.enterprises(i as usize)));
+                let owed: Vec<i64> = mine.iter().map(|&e| loans[e]).collect();
+                largest_remainder(due, &owed, &mut parts);
+                for (&e, &part) in mine.iter().zip(&parts) {
+                    ledger.settle(LOAN, acc.enterprise[e], account[c], part);
+                }
+            }
+            (mine, parts)
+        });
+        for (e, part) in repaid
+            .into_iter()
+            .flat_map(|(mine, parts)| mine.into_iter().zip(parts))
+        {
             banks.loans[e] -= part;
         }
     }
-    let lay = &*w.layout;
     let sizes = || blocks(inp.n_provinces()).map(|r| enterprises_in(lay, &r).len());
     let columns = (split_runs(&mut banks.loans, sizes()).into_iter())
         .zip(split_runs(&mut banks.uncovered, sizes()));
@@ -385,7 +390,7 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
                 let (ent, loan) = (acc.enterprise[e], &mut loans[e - first_of]);
                 uncovered[e - first_of] += to_minor((-profit[e]).clamp(0.0, spent[e]));
                 if !first {
-                    let target = kept[c] * leverage[e] * worth[e];
+                    let target = most(kept[c] * leverage[e] * worth[e]);
                     let step = to_minor(gain * (target - to_numeraire(*loan)))
                         - kept_back.map_or(0, |k| k[e]);
                     let step = step.max(-*loan);
@@ -412,11 +417,14 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
         repaid[c] += paid;
         overdrafts[c] += overdrawn;
     }
-    for (c, book) in banks.books.iter_mut().enumerate() {
-        let Some(book) = book else { continue };
-        let pops = &w.layout.country_pops[c];
+    let account = &banks.account;
+    let lent = in_countries(&mut w.ledger, lay, &mut banks.books, |c, book, ledger| {
+        let Some(book) = book else {
+            return (Vec::new(), Vec::new());
+        };
+        let (pops, bank) = (&lay.country_pops[c], account[c]);
         let held: Vec<i64> = (pops.iter())
-            .map(|&k| w.ledger.money(acc.pop[k as usize]).max(0))
+            .map(|&k| to_payment(ledger.money_wide(acc.pop[k as usize]).max(0)))
             .collect();
         let savings: i128 = held.iter().map(|&x| i128::from(x)).sum();
         let wanted: i128 = askers[c].iter().map(|&(_, x)| i128::from(x)).sum();
@@ -424,40 +432,48 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
         book.repay(repaid[c], called[c]);
         let (lent, idle) = book.lend(wanted.min(savings + returned), overdrafts[c]);
         let weights: Vec<i64> = askers[c].iter().map(|&(_, x)| x).collect();
-        largest_remainder(lent, &weights, &mut parts);
-        for (&(e, _), &part) in askers[c].iter().zip(&parts) {
-            pay(
-                &mut w.ledger,
-                LOAN,
-                banks.account[c],
-                acc.enterprise[e],
-                part,
-            );
-            banks.loans[e] += part;
+        let (mut loans, mut deposits) = (Vec::new(), Vec::new());
+        largest_remainder(lent, &weights, &mut loans);
+        for (&(e, _), &part) in askers[c].iter().zip(&loans) {
+            ledger.settle(LOAN, bank, acc.enterprise[e], part);
         }
         let saved = lent - idle - returned;
         if saved >= 0 {
-            largest_remainder(saved, &held, &mut parts);
+            largest_remainder(saved, &held, &mut deposits);
         } else {
             let people = pops.iter().map(|&k| inp.pops.population[k as usize]);
-            split(-saved, people, &mut parts);
-            parts.iter_mut().for_each(|x| *x = -*x);
+            split(-saved, people, &mut deposits);
+            deposits.iter_mut().for_each(|x| *x = -*x);
         }
-        for (&k, &part) in pops.iter().zip(&parts) {
-            let (k, bank) = (k as usize, banks.account[c]);
-            let pop = acc.pop[k];
+        for (&k, &part) in pops.iter().zip(&deposits) {
+            let pop = acc.pop[k as usize];
             if part >= 0 {
-                pay(&mut w.ledger, DEPOSIT, pop, bank, part);
+                ledger.settle(DEPOSIT, pop, bank, part);
             } else {
-                pay(&mut w.ledger, DEPOSIT, bank, pop, -part);
+                ledger.settle(DEPOSIT, bank, pop, -part);
             }
-            // a pop's saving is neither spending nor income
-            if let Some(rule) = &mut w.consumption {
-                rule.after[k] -= part;
+        }
+        (loans, deposits)
+    });
+    for (c, (loans, deposits)) in lent.into_iter().enumerate() {
+        for (&(e, _), part) in askers[c].iter().zip(loans) {
+            banks.loans[e] += part;
+        }
+        // a pop's saving is neither spending nor income
+        if let Some(rule) = &mut w.consumption {
+            for (&k, part) in lay.country_pops[c].iter().zip(deposits) {
+                rule.after[k as usize] -= part;
             }
         }
     }
     withhold(banks, &owed, &worth, gain);
+}
+
+/// The debt `target`, at most a quarter of what the ledger holds in one payment. It is no payment, and its price can be that of goods
+/// nobody can get: what is lent is at most what the country's savers hold ([`crate::banks::Book::lend`]).
+fn most(target: f64) -> f64 {
+    let most = to_numeraire(i64::MAX / 4);
+    if target > most { most } else { target }
 }
 
 /// What each enterprise's credit fell short by in a month in which its loans went from `owed` to today's, at the end of
@@ -467,7 +483,7 @@ fn withhold(banks: &mut Banks, owed: &[i64], worth: &[f64], gain: f64) {
     let (leverage, loans) = (&banks.leverage, &banks.loans);
     let terms = (banks.withheld.par_iter_mut()).zip(&mut banks.squeeze);
     (terms.zip(owed).enumerate()).for_each(|(e, ((held, squeeze), &was))| {
-        let target = leverage[e] * worth[e];
+        let target = most(leverage[e] * worth[e]);
         let free = was + *held;
         let step = to_minor(gain * (target - to_numeraire(free))).max(-free);
         let withheld = (free + step - loans[e]).max(0);
@@ -516,24 +532,24 @@ pub(super) fn pay_depositors<T: Real>(w: &mut EconWorld<T>, months: &[Month]) {
 }
 
 /// Every province's households pay the interest on their mortgages out of the month's income, in proportion to it ([`charge_interest`]).
-pub(super) fn pay_mortgages<T: Real>(w: &mut EconWorld<T>) {
+pub(super) fn pay_mortgages<T: Real + Sync>(w: &mut EconWorld<T>) {
     let Some(banks) = &w.banks else { return };
-    let mut parts = Vec::new();
-    for (i, &due) in w.scratch.mortgage_due.iter().enumerate() {
-        let bank = banks.account[w.inputs.country_of(i)];
-        let pops = w.layout.pops(i);
-        let income = pops.clone().map(|k| w.income[k].value().max(0.0));
-        split(due, income, &mut parts);
-        for (k, &part) in pops.zip(&parts) {
-            pay(
-                &mut w.ledger,
-                INTEREST,
-                w.layout.accounts.pop[k],
-                bank,
-                part,
-            );
-        }
+    let (inp, lay, income, due) = (&*w.inputs, &*w.layout, &w.income, &w.scratch.mortgage_due);
+    if due.is_empty() {
+        return;
     }
+    let none = blocks(inp.n_provinces()).map(|_| ());
+    in_blocks(&mut w.ledger, lay, none, |provinces, (), ledger| {
+        let mut parts = Vec::new();
+        for i in provinces {
+            let (bank, pops) = (banks.account[inp.country_of(i)], lay.pops(i));
+            let income = pops.clone().map(|k| income[k].value().max(0.0));
+            split(due[i], income, &mut parts);
+            for (k, &part) in pops.zip(&parts) {
+                ledger.settle(INTEREST, lay.accounts.pop[k], bank, part);
+            }
+        }
+    });
 }
 
 /// A month of the mortgages (RFC 0612), after house prices have moved. `value` is each province's value of its homes over the
@@ -687,12 +703,12 @@ mod tests {
         let mut held = [1_000i128; N_ARCHETYPE];
         held[0] = 10;
         let before: i128 = held.iter().sum();
-        write_down(&mut held, 500, &losses);
+        take_from(&mut held, 500, &losses);
         assert_eq!(held[0], 0);
         assert!(held.iter().all(|&x| x >= 0));
         assert_eq!(before - held.iter().sum::<i128>(), 500);
         let mut rich = [1_000_000i128; N_ARCHETYPE];
-        write_down(&mut rich, 1_000, &losses);
+        take_from(&mut rich, 1_000, &losses);
         assert_eq!(rich[0], 1_000_000 - 900);
         assert_eq!(rich[1], 1_000_000 - 25);
     }

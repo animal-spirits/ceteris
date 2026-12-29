@@ -25,9 +25,8 @@ PR until its row is ruled. The other columns are the review:
 
 Kernels with no run path have no switch yet and are counted under wire-or-park (ADR 0353), 10
 against the cap of three at 2026-12-21 (ADR 0783; population wired by #729) and 6 since the switches of fiscal (#1651),
-migration (#730), settlement (#732) and energy policy (#629), 5 since the labour segments (#733), and 4 since firm entry and exit (#535): the sections whose tests in
-`crates/ceteris-calibrate/tests/section_switches.rs` are ignored (disease, state
-cells; #731, #629) and the parked
+migration (#730), settlement (#732) and energy policy (#629), 5 since the labour segments (#733), 4 since firm entry and exit (#535), and 3 since the state cells (#629), the cap: the section whose test in
+`crates/ceteris-calibrate/tests/section_switches.rs` is ignored (disease, #731) and the parked
 kernels (structural change #536, route choice #235). A section gets its row
 here when its switch lands. Run-start and
 diagnostic flags (`--data-state`, `--from-equilibrium`, `--perturb`, `--inject-halt`,
@@ -47,6 +46,7 @@ switches (#1095).
 | `econ.transfers` | `crates/ceteris-econ/src/params.rs` | `Transfers::FixedShares` | ADRs 0100 and 0822 | dated | #225 | P9 2027-03-31 | S22 `ObservedPath` (lab profile), reached through replay from the P9 hindcast with replay on; `Off` serves inputs without transfers and is out of scope (#1139) |
 | `section.banks` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0367 to 0369, 1019 to 1023, 1028, 1029, 1040 to 1043, 1045 to 1047 and 1051 to 1053 | dated | #575 | P5b 2027-02-12 | Each country's banks from the pack's `econ_banks`, which a later pack build adds; not a default before the contagion loop |
 | `section.capital` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0204, 0617 and 0618 | dated | #214 | P5a 2027-01-29 | Shortcuts #1186; a golden for the switched-on configuration #1455 |
+| `section.chokepoints` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 1219 to 1222 | dated | #222 | P8 2027-03-05 | Canals and straits close by chance and open again; the default waits for the Suez test of RFC 0679 on the first full pack built after ADR 1218 |
 | `section.consumption` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0709, 1122 and 1123 | dated | #1346 | P5a 2027-01-29 | The default once P37 is calibrated and w* and the initial balances come from one pack series (RFC 0480) |
 | `section.contract_shares` | `crates/ceteris-econ/src/sections.rs` | `on` | ADRs 1196 to 1198 | on | - | - | A scarce local good is shared by what each enterprise used at the opening, and what they go without counts as unfilled orders; its value 0 switches it off |
 | `section.currencies` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0525 to 0527 | dated | #213 | P5a 2027-01-29 | Wired by #734; a golden for the switched-on configuration #1455 |
@@ -58,6 +58,7 @@ switches (#1095).
 | `section.fiscal` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0417, 0418, 0884, 0974 to 0976 and 1014 to 1018 | dated | #949 | P4 2027-01-29 | Government accounts, taxes, spending and governments' own purchases from the pack's fiscal tables, which the next pack build adds; the 2000 debt follows with #1657; goes on last (#1651) |
 | `section.full_cost` | `crates/ceteris-econ/src/sections.rs` | `on` | ADRs 1106, 1107, 1130, 1193, 1195 and 1196 | on | - | - | A market with more orders than goods asks at least what its orders cost to make; off with `trade.anchor`; its value 0 switches it off |
 | `section.fx` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0403 to 0407 and 0527 | dated | #213 | P5a 2027-01-29 | Needs `section.currencies` |
+| `section.growth` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 1227 to 1230 | dated | #220 | P8 2027-03-05 | What a worker can make rises by 1.85% a year everywhere; the default waits for the catch-up of poorer countries and the test of growth from 2000 to 2010 |
 | `section.housing` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 1069 to 1072 | dated | #217 | P5b 2027-02-12 | House prices and home building by province; needs `section.investment_rule`; mortgages with `section.banks` on (ADRs 1073 to 1076) |
 | `section.iceberg_paths` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0279, 0779 and 0839 | dated | #1483 | P9 2027-03-31 | The run surface of `transport.path_choice`: refused unless the calibration was solved on least-iceberg legs (RFC 0530); ablation, then the default with P04d or deletion |
 | `section.investment_rule` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0694, 0696 and 1194 | dated | #214 | P5a 2027-01-29 | Needs `section.capital`; its shortcuts wait on #1328 and #1329 (ADR 0696) |
@@ -75,6 +76,7 @@ switches (#1095).
 | `section.sector_switching` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0519, 0520, 0523, 0524, 1009 and 1010 | dated | #1785 | P4 2027-01-29 | Workers belong to a sector and move between those of their province on expected wages; needs no table; excludes `frictionless` |
 | `section.settlement` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0417, 0418, 0701 to 0704 and 0994 to 0998 | dated | #949 | P4 2027-01-29 | Rural, town and city persons from the pack's `econ_settlement`, which the next pack build adds; needs `section.migration`; no system reads the classes yet (#732) |
 | `section.skills` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0519 to 0522, 1007 and 1008 | dated | #1785 | P4 2027-01-29 | Tertiary workers and the rest at wages of their own, from `econ_skill_premium` and `econ_sector_skill`, which a later pack build adds |
+| `section.state_cells` | `crates/ceteris-econ/src/sections.rs` | `off` | ADRs 0278, 0417, 0418 and 1215 to 1217 | dated | #949 | P4 2027-01-29 | The state's part of the profits of oil, gas and power, from the pack's `econ_state_share`, which a later pack build adds; goes on before `section.fiscal` or `section.energy_policy` |
 | `trade.anchor` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0338, 0343 and 0571 | instrument | - | - | The E1 rule and the E3 package, `run --price-anchor e1` or `e3`; no longer planned as the default (ADR 1133), kept to compare price rules; `price_anchor_cli.rs` runs both |
 | `trade.re_storage` | `crates/ceteris-trade/src/params.rs` | `None` | ADRs 0111, 0541 and 0542 | dated | #1138 | P9 2027-03-31 | Set from a calibration solved under `calibrate.storage` `Re`; the report-only pack-ci re-storage job runs it |
 | `trade.rho` | `crates/ceteris-trade/src/params.rs` | `[1.0; N_CLASSES]` | ADRs 0590, 0638 and 0639 | dated | #1295 | P5b 2027-02-12 | S12; off is rho = 1 for every class; the default needs ADR 0590's test and the nesting of ADR 0668 |

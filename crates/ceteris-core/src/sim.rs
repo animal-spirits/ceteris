@@ -111,7 +111,7 @@ impl<W: State> Sim<W> {
     }
 
     pub fn state_hash(&self) -> Hash {
-        snapshot::state_hash(&snapshot::canonical(self.tick, &self.world))
+        snapshot::hash_parts(&snapshot::canonical_parts(self.tick, &self.world))
     }
 
     /// Snapshot hashes by tick, in tick order.
@@ -120,13 +120,15 @@ impl<W: State> Sim<W> {
     }
 
     fn snapshot(&mut self) {
-        let bytes = {
+        let parts = {
             let _span = timing::span("snap.encode", timing::NONE);
-            snapshot::canonical(self.tick, &self.world)
+            snapshot::canonical_parts(self.tick, &self.world)
         };
-        self.store.insert(self.tick, &bytes);
+        self.store.insert_later(self.tick, parts);
     }
 
+    /// Runs one tick. A caller with many of them runs them on a thread of the pool (`rayon::scope`), so that no parallel step has to
+    /// wake it.
     pub fn step(&mut self) -> Result<(), Violation> {
         let t = self.tick;
         timing::set_tick(t);

@@ -305,6 +305,10 @@ const POST_LANES: usize = 32;
 /// Accounts per parallel task when [`Ledger::post`] applies its sums.
 const ACCOUNT_CHUNK: usize = 1 << 12;
 
+/// Accounts per mark of a lane that it moved the money of one of them. Most lanes of a tick hold the payments of few accounts,
+/// so only marked runs are added up and cleared. Divides [`ACCOUNT_CHUNK`].
+const MARK: usize = 1 << 8;
+
 /// Whether `flow` is in the tracked set `mask` ([`Ledger::track`]).
 fn tracks(mask: u64, flow: Flow) -> bool {
     flow.0 < 64 && mask >> flow.0 & 1 == 1
@@ -355,6 +359,8 @@ fn moved(balance: i128, wide: bool, delta: i128) -> i128 {
 #[derive(Clone, Debug, Default)]
 pub struct PostScratch {
     deltas: Vec<Vec<i128>>,
+    /// Per lane, whether a sum of each run of [`MARK`] accounts moved.
+    marks: Vec<Vec<bool>>,
     dirty: bool,
     /// Per lane, its entries of tallied flows.
     tallied: Vec<Vec<Entry>>,
@@ -652,6 +658,21 @@ impl Ledger {
         }
     }
 
+    /// [`Ledger::transfer`] of each entry in turn, for entries worked out elsewhere: `block` becomes the journal's.
+    pub fn post_block(&mut self, block: Vec<Entry>) {
+        for e in &block {
+            debug_assert!(self.is_open(e.from) && self.is_open(e.to));
+            let (f, t) = (e.from.0 as usize, e.to.0 as usize);
+            let amount = i128::from(e.amount);
+            self.money[f] = self.moved(f, -amount);
+            self.money[t] = self.moved(t, amount);
+            if tracks(self.tracked, e.flow) {
+                tally_payment(&mut self.tally, f, t, e.amount);
+            }
+        }
+        self.journal.seal(block);
+    }
+
     /// Moves the money of `blocks`: each account by the integer sum of its entries, summed in
     /// `i128` over `POST_LANES` lanes in parallel and added in lane order.
     fn apply(&mut self, blocks: &[&[Entry]], scratch: &mut PostScratch) {
@@ -660,9 +681,11 @@ impl Ledger {
         let lanes = POST_LANES.min(all.len());
         if scratch.dirty {
             scratch.deltas.iter_mut().for_each(|d| d.fill(0));
+            scratch.marks.iter_mut().for_each(|m| m.fill(false));
         }
         if scratch.deltas.len() < lanes {
             scratch.deltas.resize_with(lanes, Vec::new);
+            scratch.marks.resize_with(lanes, Vec::new);
         }
         if scratch.tallied.len() < lanes {
             scratch.tallied.resize_with(lanes, Vec::new);
@@ -670,14 +693,17 @@ impl Ledger {
         let deltas = &mut scratch.deltas[..lanes];
         // every delta is zero between calls, so this only sizes them
         deltas.iter_mut().for_each(|d| d.resize(n, 0));
+        let marks = &mut scratch.marks[..lanes];
+        (marks.iter_mut()).for_each(|m| m.resize(n.div_ceil(MARK), false));
         let (open, tracked) = (&self.open, self.tracked);
         scratch.dirty = true;
         let all = &all;
         deltas
             .par_iter_mut()
+            .zip(marks.par_iter_mut())
             .zip(scratch.tallied[..lanes].par_iter_mut())
             .enumerate()
-            .for_each(|(lane, (delta, tallied))| {
+            .for_each(|(lane, ((delta, marks), tallied))| {
                 tallied.clear();
                 for chunk in all.iter().skip(lane).step_by(POST_LANES) {
                     for e in *chunk {
@@ -685,6 +711,8 @@ impl Ledger {
                         let (f, t) = (e.from.0 as usize, e.to.0 as usize);
                         delta[f] -= i128::from(e.amount);
                         delta[t] += i128::from(e.amount);
+                        marks[f / MARK] = true;
+                        marks[t / MARK] = true;
                         if tracks(tracked, e.flow) {
                             tallied.push(*e);
                         }
@@ -697,25 +725,32 @@ impl Ledger {
         }
         // each account adds its lane sums in lane order; accounts are independent, so they
         // run in parallel
-        let (deltas, wide) = (&*deltas, &self.wide);
+        let (lanes_of, wide) = (|| deltas.iter().zip(&*marks), &self.wide);
         self.money
             .par_chunks_mut(ACCOUNT_CHUNK)
             .zip(wide.par_chunks(ACCOUNT_CHUNK))
             .enumerate()
             .for_each(|(k, (money, wide))| {
-                let lo = k * ACCOUNT_CHUNK;
-                for (j, (m, &wide)) in money.iter_mut().zip(wide).enumerate() {
-                    for delta in deltas {
-                        let d = delta[lo + j];
-                        if d != 0 {
-                            *m = moved(*m, wide, d);
+                let runs = money.chunks_mut(MARK).zip(wide.chunks(MARK));
+                for (r, (money, wide)) in runs.enumerate() {
+                    let run = k * (ACCOUNT_CHUNK / MARK) + r;
+                    for (delta, _) in lanes_of().filter(|(_, marks)| marks[run]) {
+                        let delta = &delta[run * MARK..];
+                        for ((m, &wide), &d) in money.iter_mut().zip(wide).zip(delta) {
+                            if d != 0 {
+                                *m = moved(*m, wide, d);
+                            }
                         }
                     }
                 }
             });
-        scratch.deltas[..lanes]
-            .par_iter_mut()
-            .for_each(|d| d.fill(0));
+        (deltas.par_iter_mut().zip(marks)).for_each(|(delta, marks)| {
+            for (run, marked) in delta.chunks_mut(MARK).zip(marks) {
+                if std::mem::take(marked) {
+                    run.fill(0);
+                }
+            }
+        });
         scratch.dirty = false;
     }
 
@@ -773,8 +808,9 @@ impl Ledger {
         ranges: &[[std::ops::Range<usize>; 3]],
     ) -> Vec<ProvinceLedger<'_>> {
         let ng = self.n_goods;
-        let mut order: Vec<(usize, usize)> = (0..ranges.len())
-            .flat_map(|p| (0..3).map(move |r| (p, r)))
+        // each kind of run mostly ascends over the provinces, so the sort has little to do
+        let mut order: Vec<(usize, usize)> = (0..3)
+            .flat_map(|r| (0..ranges.len()).map(move |p| (p, r)))
             .filter(|&(p, r)| !ranges[p][r].is_empty())
             .collect();
         order.sort_by_key(|&(p, r)| ranges[p][r].start);
@@ -812,11 +848,12 @@ impl Ledger {
                 tally: t,
             });
         }
-        parts
-            .into_iter()
-            .map(|[a, b, c]| ProvinceLedger {
+        let tracked = self.tracked;
+        let journals: Vec<Vec<Entry>> = parts.iter().map(|_| self.journal.buffer()).collect();
+        (parts.into_par_iter().zip(journals).with_min_len(64))
+            .map(|([a, b, c], journal)| ProvinceLedger {
                 n_goods: ng,
-                tracked: self.tracked,
+                tracked,
                 parts: [a, b, c].map(|x| {
                     x.unwrap_or(Part {
                         base: 0,
@@ -826,7 +863,7 @@ impl Ledger {
                         tally: &mut [],
                     })
                 }),
-                journal: self.journal.buffer(),
+                journal,
                 outside: Vec::new(),
                 created: vec![0.0; ng],
                 destroyed: vec![0.0; ng],

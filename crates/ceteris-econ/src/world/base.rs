@@ -294,6 +294,7 @@ pub(super) fn delivered_prices<T: Real + Send + Sync>(
         .zip(columns.par_iter_mut())
         .enumerate()
         .for_each(|(g, (unit, col))| {
+            let _span = timing::span("e3.refresh_good", g as u32);
             col.gather(price, active, g, ng);
             col.gather_weight(weight_price, g, ng);
             col.prices_to_numeraire(rate);

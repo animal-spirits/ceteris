@@ -91,13 +91,16 @@ impl SeaLegs {
 }
 
 /// The kilometres of the legs' sea and canal edges by sea zone, zone by zone: zone z's entries
-/// are `offsets[z]..offsets[z + 1]` of `leg` and `km`, in leg order, so a zone's sum runs in
+/// are `offsets[z]..offsets[z + 1]` of `place` and `km`, in leg order, so a zone's sum runs in
 /// one order whatever the thread count. `legs` is the number of legs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ZoneKm {
     pub legs: u32,
     pub offsets: Vec<u32>,
-    pub leg: Vec<u32>,
+    /// The legs with an edge in a zone, ascending.
+    pub at_sea: Vec<u32>,
+    /// By entry, the place of its leg in `at_sea`.
+    pub place: Vec<u32>,
     pub km: Vec<f64>,
 }
 
@@ -106,7 +109,8 @@ impl Default for ZoneKm {
         Self {
             legs: 0,
             offsets: vec![0],
-            leg: Vec::new(),
+            at_sea: Vec::new(),
+            place: Vec::new(),
             km: Vec::new(),
         }
     }
@@ -124,12 +128,16 @@ impl ZoneKm {
             offsets[z + 1] += offsets[z];
         }
         let n = offsets[zones as usize] as usize;
-        let (mut leg, mut km) = (vec![0u32; n], vec![0.0; n]);
+        let (mut place, mut km) = (vec![0u32; n], vec![0.0; n]);
+        let mut at_sea = Vec::new();
         let mut fill = offsets.clone();
         for (i, entries) in per_leg.iter().enumerate() {
+            if !entries.is_empty() {
+                at_sea.push(i as u32);
+            }
             for &(z, k) in entries {
                 let at = fill[z as usize] as usize;
-                leg[at] = i as u32;
+                place[at] = at_sea.len() as u32 - 1;
                 km[at] = k;
                 fill[z as usize] += 1;
             }
@@ -137,7 +145,8 @@ impl ZoneKm {
         Self {
             legs: u32::try_from(per_leg.len()).expect("fewer than 2^32 legs"),
             offsets,
-            leg,
+            at_sea,
+            place,
             km,
         }
     }
@@ -148,8 +157,13 @@ impl ZoneKm {
 
     /// The (leg, km) entries of zone `z`.
     pub fn of(&self, z: usize) -> impl Iterator<Item = (u32, f64)> + '_ {
+        (self.places(z)).map(|(at, km)| (self.at_sea[at as usize], km))
+    }
+
+    /// [`ZoneKm::of`] with each leg's place in `at_sea`.
+    pub fn places(&self, z: usize) -> impl Iterator<Item = (u32, f64)> + '_ {
         let r = self.offsets[z] as usize..self.offsets[z + 1] as usize;
-        self.leg[r.clone()]
+        self.place[r.clone()]
             .iter()
             .copied()
             .zip(self.km[r].iter().copied())

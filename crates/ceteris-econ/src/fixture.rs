@@ -28,6 +28,10 @@ use crate::inputs::{
     TRANSFER_YEARS,
 };
 use crate::params::EconParams;
+use crate::pop::{
+    self, CountryMortality, InfantStart, LifeTables, N_AGE, N_SEX, OPEN, PACK_CELLS,
+    PROGRESSION_ROWS, PackTables,
+};
 use crate::segments::SkillStart;
 
 const MAINLAND: usize = 3;
@@ -197,6 +201,52 @@ pub fn with_skills(mut inputs: EconInputs) -> EconInputs {
         pay_share: (0..nc * ng)
             .map(|x| 0.1 + 0.5 * (x % ng) as f64 / ng as f64)
             .collect(),
+    }));
+    inputs
+}
+
+/// `inputs` with made-up population tables: every cell of province p holds `100 + p` persons more than its cell index;
+/// country c's Brass level is `0.1 c` (national and every education), its rate factors `1 + 0.01 c`, its exit rates
+/// `0.2 + 0.01 c` a year, its 2000 births `1000 (c + 1)` and `L_0` 0.95, its TFR and mean age are `2 + c` and `27 + c` at
+/// every level, and its progression rates `0.1 (c + 1)`.
+pub fn with_population(mut inputs: EconInputs) -> EconInputs {
+    let (np, nc) = (inputs.n_provinces(), inputs.n_countries());
+    inputs.population = Some(Arc::new(PackTables {
+        cohorts: (0..np * PACK_CELLS)
+            .map(|k| (100 + k / PACK_CELLS + k % PACK_CELLS) as u64)
+            .collect(),
+        outside: 0,
+        std_l: (0..nc)
+            .map(|c| [core::array::from_fn(|a| 1.0 - (0.04 + 0.001 * c as f64) * a as f64); N_SEX])
+            .collect(),
+        mortality: (0..nc)
+            .map(|c| CountryMortality {
+                beta: 1.0,
+                national: 0.1 * c as f64,
+                alpha: [0.1 * c as f64; pop::N_EDU],
+                e100: [2.0; N_SEX],
+            })
+            .collect(),
+        life: Some(LifeTables {
+            factor: (0..nc)
+                .map(|c| [[1.0 + 0.01 * c as f64; N_AGE]; N_SEX])
+                .collect(),
+            exit: (0..nc)
+                .map(|c| [[0.2 + 0.01 * c as f64; OPEN]; N_SEX])
+                .collect(),
+            start: (0..nc)
+                .map(|c| InfantStart {
+                    births: 1000.0 * (c + 1) as f64,
+                    big_l0: [0.95; N_SEX],
+                })
+                .collect(),
+        }),
+        tfr: (0..nc).map(|c| [2.0 + c as f64; pop::N_EDU]).collect(),
+        mu: (0..nc).map(|c| [27.0 + c as f64; pop::N_EDU]).collect(),
+        progression: (0..nc)
+            .map(|c| [[[0.1 * (c + 1) as f64; pop::N_EDU - 1]; PROGRESSION_ROWS]; N_SEX])
+            .collect(),
+        headship: None,
     }));
     inputs
 }
@@ -417,12 +467,15 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
         fiscal: None,
         banks: None,
         energy: None,
+        state_share: None,
+        emissions: None,
         skills: None,
         migrants: None,
         settlement: None,
         population: None,
         fitted: false,
         market_elasticity: None,
+        chokepoints: None,
     };
     inputs.set_base_prices(&TradeParams::default());
     inputs.set_coefficients();

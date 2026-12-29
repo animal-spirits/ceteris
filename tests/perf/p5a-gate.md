@@ -11,7 +11,7 @@ on a Mac with 14 cores, the CI pack on a Linux host with 4, on 26 to 28 December
 | ADR 1131 | Borders ten times dearer, frictionless, with households that save, output targets and markdowns: prices weighted by sales move by at most 0.42% over the last 50 months, 0.1% a year, on both packs | Full pack 0.38%, 0.09% a year; the largest move of one price was 45-fold, and markets that moved by more than 1% hold 3.5% of sales. CI pack 0.12%, 0.03% a year (`border_report`) | 1e9b4080 | yes |
 | #1848 | Calm runs swing less than the record (RFC 0648) | Full pack: 32 runs of 20 years with banks, inflation, growth and policy rates below the record in every one; United States inflation 0.08 points in the middle run and 0.56 in the worst, 1.20 in the record (`swings_report`) | 1e9b4080 | yes |
 | ADR 0080 | Every coupling in the tick has a test (`specs/COUPLINGS.md`) | `cargo run -p ceteris-rows -- check` | this one | yes |
-| ADR 0354 | Every switch is on by default, has a dated issue or goes | Reviewed 27 December 2026 (`specs/SWITCHES.md`); four kernels have no path from a run, where ADR 0353 allows three | this one | switches yes, kernels one over |
+| ADR 0354 | Every switch is on by default, has a dated issue or goes | Reviewed 27 December 2026 (`specs/SWITCHES.md`); three kernels have no path from a run, as many as ADR 0353 allows, since the state's part of oil, gas and power has a switch (RFC 0677) | this one | yes |
 | 19.2 | The tick within its budgets with the P5a sections on | Full pack, every core: about 37 ms where 35 is asked, below | dea811a6 | no |
 | G1 | A month as fast after 100 years as at the start, with the P5a sections on | Full pack, one thread: 195.0 ms in years 1 to 5, 201.7 in the last five, ratio 1.034 | a35fa227 | yes |
 | 21.2 | No system more than 20% slower than its baseline | One thread, 10, 20 and 45 goods: the largest ratio is 1.16, `distribute` at 45 goods | a35fa227 | yes |
@@ -54,3 +54,42 @@ and 7 traded goods, so 2 to 4 ms less a month is expected there (an estimate, no
 
 Not in this gate: borders twice as dear and more with currencies, central banks and banks on stop a
 run after 6 to 31 years (#1904).
+
+On 29 December at 9ce8e48d the full pack ran three times for 20 years on 14 threads (`speed-dec29.sh`), and then for 6 years on 1
+to 14 threads. The load stayed below 3.
+
+| Budget line | Asked | Without sections | With the sections |
+|---|---|---|---|
+| tick | 35 | 31.05 | 37.8 |
+| finance, fiscal, monetary | 8 | 0 | 2.9 |
+
+| Threads | 1 | 2 | 4 | 8 | 10 | 14 |
+|---|---|---|---|---|---|---|
+| Without sections, ms a month | 186.5 | 103.2 | 58.6 | 34.8 | 32.1 | 30.8 |
+| With the sections | 213.3 | 119.4 | 68.9 | 42.5 | 38.4 | 37.3 |
+| With banks (P5b) | 222.6 | 128.6 | 76.1 | 49.3 | 46.1 | 46.9 |
+
+So the last four threads, the machine's slow cores, give 0 to 4%, and `dispatch`, `refresh_early` and `labour` take over half of a
+month at every number of threads.
+
+`flatness` ran with the system's memory allocator until 29 December, though section 19 asks for the program's (ADR 0297). So every figure
+above is that of a slower program than the one that ships. On the CI pack with 4 threads the allocator alone makes a month with money 5.8%
+shorter (44.9 to 42.3 ms, the best of three runs each), and with banks 6.4%.
+
+What else is faster since 9ce8e48d, on the same machine, with every result the same to the bit (best of two or three runs of 12 months):
+
+| System, ms a month | Before | After |
+|---|---|---|
+| ships at sea, in `dispatch` | 3.3 | 2.5 |
+| writing the snapshot, spread over a year | 0.9 | 0.5 |
+| the checks at a month's end | 1.5 | 1.1 |
+| hiring | 7.4 | 6.6 |
+| schooling (P4) | 0.87 | 0.27 |
+
+On top of these, a month with banks is shorter by 6% on 4 threads and by 11% on one (CI pack, the best of four and of two runs), since it now
+runs on a thread of the pool and no longer wakes the pool at each parallel step, the snapshot is compressed beside the next month, and naming
+the trade's payments no longer waits in the first good's task.
+
+Tried without gain: the loop over a country's legs in `dispatch` written so that the compiler works on several legs at once (22.0 and 22.5 ms on one
+thread), and payments of taxes, loans and mortgages as blocks of the journal by country, and a budget check that looks up fewer
+accounts. What is left of that check is reading the month's payments once.

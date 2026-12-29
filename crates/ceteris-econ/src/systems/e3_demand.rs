@@ -157,11 +157,10 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let employment = &w.employment;
     let capital = w.capital.as_ref();
     let gradual = w.gradual_refill;
-    sc.ent_order
-        .par_chunks_mut(ng)
+    let work_due: Vec<f64> = (sc.ent_order.par_chunks_mut(ng))
         .zip(sc.ent_spend.par_chunks_mut(ng))
         .enumerate()
-        .for_each(|(e, (orders, spend))| {
+        .map_init(Vec::new, |need: &mut Vec<f64>, (e, (orders, spend))| {
             let ent = &inp.enterprises;
             let i = ent.province[e] as usize;
             let (prices, s_l, (a, l0)) = (row(i), inp.ent_s_l(e), tech(inp, drift, kfac, e));
@@ -174,11 +173,15 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             } else {
                 capacity
             };
-            let mut need = Vec::new();
-            if let Some(c) = capital {
+            let due = capital.map_or(0.0, |c| {
                 need.resize(ng, 0.0);
-                c.need(e, &mut need);
-            }
+                c.need(e, need);
+                (need.iter().zip(prices))
+                    .map(|(n, p)| (n, p.value()))
+                    .filter(|(_, p)| p.is_finite())
+                    .map(|(n, p)| n * p)
+                    .sum()
+            });
             for k in 0..ng {
                 let a = lay.coef[e][k];
                 let n = need.get(k).copied().unwrap_or(0.0);
@@ -215,7 +218,14 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     zero
                 };
             }
-        });
+            due
+        })
+        .collect();
+    sc.work_due = if capital.is_some() {
+        work_due
+    } else {
+        Vec::new()
+    };
     // local goods: demand at the province market, in pop then enterprise order, then the
     // government's purchase in units at the posted price (ADR 0910)
     w.markets.demand.copy_from_slice(&sc.drawn);
@@ -319,56 +329,78 @@ pub(super) fn province_split(
 /// as an energy tax is money the government owes itself; in value, empty while no government buys.
 ///
 /// [`Purchases::per_head`]: crate::fiscal::Purchases::per_head
-fn government_purchases<T: Real>(w: &EconWorld<T>) -> Vec<T> {
+fn government_purchases<T: Real + Send + Sync>(w: &EconWorld<T>) -> Vec<T> {
     let Some(g) = w.fiscal.as_ref().filter(|g| g.buys()) else {
         return Vec::new();
     };
     let inp = &*w.inputs;
     let (ng, np) = (inp.n_goods(), inp.n_provinces());
     let mut out = vec![T::cst(0.0); np * ng];
+    let blocks = &w.layout.country_blocks;
+    let runs = split_runs(&mut out, blocks.iter().map(|(_, r)| r.len() * ng));
+    blocks
+        .par_iter()
+        .zip(runs)
+        .for_each(|((countries, run), out)| {
+            for c in countries.clone() {
+                country_purchases(w, g, c, run.start, out);
+            }
+        });
+    out
+}
+
+/// What the government of country `c` buys, added to `out`, whose first row is province `first`'s.
+fn country_purchases<T: Real>(
+    w: &EconWorld<T>,
+    g: &Government,
+    c: usize,
+    first: usize,
+    out: &mut [T],
+) {
+    let inp = &*w.inputs;
+    let ng = inp.n_goods();
+    let provinces: Vec<usize> = (w.layout.country_provinces[c].iter())
+        .map(|&i| i as usize)
+        .collect();
     let mut parts = Vec::new();
-    for c in 0..inp.n_countries() {
-        let provinces: Vec<usize> = (0..np).filter(|&i| inp.country_of(i) == c).collect();
-        for good in 0..ng {
-            let total = g.final_demand.get(c * ng + good).copied().unwrap_or(0);
-            if total == 0 {
-                continue;
-            }
-            let population = provinces.iter().map(|&i| inp.provinces.population[i]);
-            province_split(total, population, &mut parts);
-            for (&i, &part) in provinces.iter().zip(&parts) {
-                out[i * ng + good] = T::cst(to_numeraire(part));
-            }
-        }
-        let Some(p) = &g.purchases else { continue };
-        let mut weight = vec![0.0; provinces.len()];
-        for (&i, x) in provinces.iter().zip(&mut weight) {
-            let people = w.layout.pops(i).map(|k| w.people.population[k]);
-            *x = p.per_head[i] * people.sum::<f64>();
-        }
-        let all: f64 = weight.iter().sum();
-        if all <= 0.0 {
+    for good in 0..ng {
+        let total = g.final_demand.get(c * ng + good).copied().unwrap_or(0);
+        if total == 0 {
             continue;
         }
-        let mut units = vec![T::cst(0.0); ng];
-        for (shares, &aside) in w.layout.pigl[c].bundles().into_iter().zip(&p.reserve[c]) {
-            if aside == 0 {
-                continue;
-            }
-            // the final demand of which the amount is the share
-            let demand = to_numeraire_wide(aside) / shares.iter().sum::<f64>();
-            for (&i, x) in provinces.iter().zip(&weight) {
-                let row = i * ng..(i + 1) * ng;
-                let prices = &w.price_index[row.clone()];
-                units.fill(T::cst(0.0));
-                fixed_shares(shares, prices, T::cst(demand * (x / all)), &mut units);
-                for ((out, &q), &price) in out[row].iter_mut().zip(&units).zip(prices) {
-                    if q.value() > 0.0 {
-                        *out += q * price;
-                    }
+        let population = provinces.iter().map(|&i| inp.provinces.population[i]);
+        province_split(total, population, &mut parts);
+        for (&i, &part) in provinces.iter().zip(&parts) {
+            out[(i - first) * ng + good] = T::cst(to_numeraire(part));
+        }
+    }
+    let Some(p) = &g.purchases else { return };
+    let mut weight = vec![0.0; provinces.len()];
+    for (&i, x) in provinces.iter().zip(&mut weight) {
+        let people = w.layout.pops(i).map(|k| w.people.population[k]);
+        *x = p.per_head[i] * people.sum::<f64>();
+    }
+    let all: f64 = weight.iter().sum();
+    if all <= 0.0 {
+        return;
+    }
+    let mut units = vec![T::cst(0.0); ng];
+    for (shares, &aside) in w.layout.pigl[c].bundles().into_iter().zip(&p.reserve[c]) {
+        if aside == 0 {
+            continue;
+        }
+        // the final demand of which the amount is the share
+        let demand = to_numeraire_wide(aside) / shares.iter().sum::<f64>();
+        for (&i, x) in provinces.iter().zip(&weight) {
+            let prices = &w.price_index[i * ng..(i + 1) * ng];
+            let row = (i - first) * ng..(i - first + 1) * ng;
+            units.fill(T::cst(0.0));
+            fixed_shares(shares, prices, T::cst(demand * (x / all)), &mut units);
+            for ((out, &q), &price) in out[row].iter_mut().zip(&units).zip(prices) {
+                if q.value() > 0.0 {
+                    *out += q * price;
                 }
             }
         }
     }
-    out
 }

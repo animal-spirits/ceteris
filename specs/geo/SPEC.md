@@ -66,6 +66,7 @@ canal     = line(sea) + h_canal
 Path cost: c_od = min over paths of the sum of edge prices (Dijkstra; heap keys are the bit
 patterns of non-negative `f64`, ties pop the lower node first). Hours accumulate along the
 chosen least-cost path. A closed chokepoint prices its edges at infinity.
+`TransportGraph::set_blocked` (ADR 1221) closes canals so, and adds P322 = 114 dollars a tonne to the edges of a strait.
 
 Per-good trees (ADR 0279, accepted 2026-11-01; built, off by default: `TransportParams::path_choice`
 is `PathChoice::Freight`; a run takes the choice from its calibration, RFC 0530 D1, ADR 0839). Under `PathChoice::Iceberg`, for traded good g the edge weight is

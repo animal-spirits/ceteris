@@ -16,7 +16,7 @@ pub enum Spare<T = f64> {
 #[derive(Clone, Debug)]
 pub struct Scratch<T: Real = f64> {
     /// Per country, this tick's output over what last tick's workforce would make; empty with population off.
-    pub workforce_growth: Vec<f64>,
+    pub output_growth: Vec<f64>,
     /// The part of the hours of work that epidemics leave this month, per country; empty without one (RFC 0669).
     pub hours: Vec<f64>,
     /// The chance that this month's epidemics kill a person, `[province * N_AGE + age group]`; empty without one (RFC 0669).
@@ -109,11 +109,16 @@ pub struct Scratch<T: Real = f64> {
     pub netted: Vec<Vec<Entry>>,
     pub buyer_tot: Vec<i64>,
     pub edge_tot: Vec<i64>,
+    /// The network legs of `edge_tot`: what pays, from which account and to which.
+    pub legs: Vec<NetworkLeg>,
     /// The price refresh of E3 when [`EconWorld::start_refresh`] began it early.
     pub refresh: Refresh<T>,
     /// What each enterprise makes now and at its natural-rate employment, from system 230 to 236
     /// (`systems::output_and_potential`).
     pub made: Option<Vec<[f64; 2]>>,
+    /// What the work due this month on each enterprise's pipelines costs at its province's buyer prices, numeraire
+    /// ([`crate::investment::Capital::need`]), from E3 to E4; empty with capital off.
+    pub work_due: Vec<f64>,
     /// Per traded good, its ledger column while T1 and T2b move its goods.
     pub stock: Vec<GoodColumn>,
     /// Expected months in transit of each traded good to each destination, the arrival
@@ -175,6 +180,8 @@ pub struct FiscalTick {
     pub wedges: Vec<[i128; 2]>,
     /// The part of `wedges` on the government's own purchases, which it owes to itself.
     pub own_wedges: Vec<[i128; 2]>,
+    /// Per country, what its state-owned enterprises paid the government this tick, minor units; empty without them.
+    pub dividends: Vec<i128>,
     /// Whether `section.fiscal` set the rates on this world's bases (ADR 0976).
     pub on_bases: bool,
 }
@@ -184,7 +191,7 @@ impl Scratch {
         let (ng, n_traded) = (goods.n(), goods.traded);
         Self {
             channels: Default::default(),
-            workforce_growth: Vec::new(),
+            output_growth: Vec::new(),
             hours: Vec::new(),
             epidemic_deaths: Vec::new(),
             produced: vec![0.0; n_ent],
@@ -196,6 +203,7 @@ impl Scratch {
             energy_drawn_ends: Vec::new(),
             energy_bought: Vec::new(),
             made: None,
+            work_due: Vec::new(),
             energy_bought_ends: Vec::new(),
             chain_iterations: vec![0; np],
             chain_stalled: vec![false; np],
@@ -225,6 +233,7 @@ impl Scratch {
             netted: Vec::new(),
             buyer_tot: Vec::new(),
             edge_tot: Vec::new(),
+            legs: Vec::new(),
             stock: Vec::new(),
             refresh: Refresh::default(),
             lead: vec![0.0; np * ng],
@@ -257,7 +266,7 @@ impl Scratch<f64> {
         let c = |v: &[f64]| v.iter().map(|&x| U::cst(x)).collect();
         let c2 = |v: &[[f64; 2]]| v.iter().map(|&[a, b]| [U::cst(a), U::cst(b)]).collect();
         Scratch {
-            workforce_growth: self.workforce_growth.clone(),
+            output_growth: self.output_growth.clone(),
             hours: self.hours.clone(),
             epidemic_deaths: self.epidemic_deaths.clone(),
             channels: self.channels.clone(),
@@ -270,6 +279,7 @@ impl Scratch<f64> {
             energy_drawn_ends: self.energy_drawn_ends.clone(),
             energy_bought: self.energy_bought.clone(),
             made: self.made.clone(),
+            work_due: self.work_due.clone(),
             energy_bought_ends: self.energy_bought_ends.clone(),
             chain_iterations: self.chain_iterations.clone(),
             chain_stalled: self.chain_stalled.clone(),
@@ -301,6 +311,7 @@ impl Scratch<f64> {
             netted: self.netted.clone(),
             buyer_tot: self.buyer_tot.clone(),
             edge_tot: self.edge_tot.clone(),
+            legs: self.legs.clone(),
             refresh: Refresh::default(),
             stock: self.stock.clone(),
             lead: c(&self.lead),
@@ -445,6 +456,9 @@ impl<T: Real> Post<T> {
     }
 }
 
+/// A leg that money takes over the trade network: its flow, from which account and to which.
+pub type NetworkLeg = (Flow, AccountId, AccountId);
+
 /// One traded good's dispatch to its buyers and its money legs at T2b, computed in the
 /// good's task and applied afterwards (`systems::buyer_orders`, `systems::trade_legs`): each
 /// buyer's order in province and buyer order, with the end of each province's orders, and the
@@ -456,11 +470,10 @@ pub struct Payments<T: Real = f64> {
     pub order_ends: Vec<u32>,
     pub entries: Vec<Entry>,
     /// Netted mode: the good's rounded payment per buyer index (pops, then enterprises) and per
-    /// network leg in the fixed leg order, zero where none; `topo` names the legs of the first
-    /// good ([`Payments::entries`] holds the same amounts one by one in detail mode).
+    /// network leg in the order of [`Scratch::legs`], zero where none
+    /// ([`Payments::entries`] holds the same amounts one by one in detail mode).
     pub buyer_amt: Vec<i64>,
     pub edge_amt: Vec<i64>,
-    pub topo: Vec<(Flow, AccountId, AccountId)>,
     pub buyers: Vec<Buyer<T>>,
     pub at_gateway: Vec<i64>,
     pub from_gateway: Vec<i64>,

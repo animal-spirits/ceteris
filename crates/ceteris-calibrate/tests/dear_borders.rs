@@ -10,6 +10,7 @@ use ceteris_calibrate::policy_shock::{self, Gate};
 use ceteris_calibrate::{benchmark, shock};
 use ceteris_core::sim::Sim;
 use ceteris_econ::edit::apply_edit;
+use ceteris_econ::redenominate::ZEROS;
 use ceteris_econ::systems::{SEED, price_levels, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_econ_io::PackInputs;
@@ -78,6 +79,11 @@ fn at_work(w: &EconWorld) -> Vec<f64> {
     out
 }
 
+/// What one unit of country `c`'s money at the start is in today's.
+fn unit(w: &EconWorld, c: usize) -> f64 {
+    w.currencies.as_ref().map_or(1.0, |cur| cur.unit[c])
+}
+
 /// `years` years of `w`, `each` reading a year, the world's output over the first month's and the countries.
 fn run(w: EconWorld, years: u32, mut each: impl FnMut(u32, f64, &[Year])) -> Result<(), String> {
     let (start, hired) = (price_levels(&w), at_work(&w));
@@ -93,7 +99,7 @@ fn run(w: EconWorld, years: u32, mut each: impl FnMut(u32, f64, &[Year])) -> Res
             let work = at_work(sim.world());
             let countries: Vec<Year> = (0..start.len())
                 .map(|c| Year {
-                    prices: prices[c] / start[c],
+                    prices: prices[c] / unit(sim.world(), c) / start[c],
                     output: made[c] / first[c],
                     at_work: work[c] / hired[c],
                 })
@@ -147,5 +153,47 @@ fn borders_get_much_dearer() {
     });
     if let Err(stop) = end {
         println!("stopped in {stop}");
+    }
+}
+
+/// RFC 0686: with borders ten times dearer prices run away, and no payment outgrows the ledger in the ten years that follow, since the
+/// currencies drop zeros. Without that the run stopped in its fourth year.
+#[test]
+fn money_fits_the_ledger_when_borders_get_much_dearer() {
+    let Some((w, _)) = world(10.0, &[], false) else {
+        return;
+    };
+    let mut sim = Sim::new(w, schedule(), SEED);
+    sim.run_until(120).unwrap();
+    assert!(sim.world().first_to_drop_zeros().is_some());
+}
+
+/// RFC 0686: a currency that drops zeros a year into a run changes nothing real in the two years that follow, with every section of the
+/// gate on. In the new unit its prices are a thousandth, and its rate a thousand times the old one.
+#[test]
+fn dropping_zeros_changes_nothing_real() {
+    let Some((w, codes)) = world(1.1, &[], false) else {
+        return;
+    };
+    let mut year = Sim::new(w, schedule(), SEED);
+    year.run_until(12).unwrap();
+    let start = || Sim::new(year.world().clone(), schedule(), SEED);
+    let (mut old, mut new) = (start(), start());
+    let sweden = codes.iter().position(|c| c == "SWE").unwrap();
+    let area = new.world().currencies.as_ref().unwrap().of_country[sweden] as usize;
+    new.world_mut().redenominate(area, ZEROS);
+    let near = |x: f64, y: f64| (x / y - 1.0).abs() < 1e-4;
+    for month in 1..=24 {
+        old.step().unwrap();
+        new.step().unwrap();
+        let (a, b) = (old.world(), new.world());
+        for ((x, y), code) in output(a).iter().zip(output(b)).zip(&codes) {
+            assert!(near(*x, y), "{code}'s output in month {month}: {x}, {y}");
+        }
+        let (x, y) = (price_levels(a)[sweden], price_levels(b)[sweden]);
+        assert!(near(x, ZEROS * y), "prices in month {month}: {x}, {y}");
+        let rate = |w: &EconWorld| w.currencies.as_ref().unwrap().e[area];
+        let (x, y) = (rate(a), rate(b));
+        assert!(near(ZEROS * x, y), "the rate in month {month}: {x}, {y}");
     }
 }

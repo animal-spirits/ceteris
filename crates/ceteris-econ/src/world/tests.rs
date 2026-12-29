@@ -1889,7 +1889,10 @@ fn state_cells_post_profits_to_the_government_account_against_the_fiscal_only_ru
             .map(|&a| w.ledger.money_wide(a))
             .sum()
     };
-    assert!(gov(on.world()) > gov(off.world()));
+    // this government spends more than it takes, of the profits too, so its debt moves either way (ADR 1216)
+    let paid = &on.world().scratch.fiscal.dividends;
+    assert!(paid.iter().all(|&x| x > 0), "{paid:?}");
+    assert_ne!(gov(on.world()), gov(off.world()));
     assert_eq!(gov(below.world()), gov(off.world()));
     let pops = |w: &EconWorld| -> Vec<i64> {
         w.layout
@@ -1932,6 +1935,18 @@ fn state_cells_without_fiscal_are_refused() {
     let _ = world().with_state_cells(crate::state_cells::StateCells {
         share: vec![0.5; n_ent],
     });
+}
+
+/// A run whose state cells were switched on without a fiscal system after them halts in its first month (ADR 1217).
+#[test]
+#[should_panic(expected = "needs `section.fiscal` or `section.energy_policy` on after it")]
+fn state_cells_without_a_government_halt_the_run() {
+    let mut w = world();
+    w.state_cells = Some(crate::state_cells::StateCells {
+        share: vec![0.5; w.inputs().n_enterprises()],
+    });
+    let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
+    let _ = sim.step();
 }
 
 /// With energy wedges or state cells on, only fiscal flows move the government account, which
@@ -2821,38 +2836,6 @@ fn union_entry_out_of_range_is_refused_and_changes_nothing() {
     }
 }
 
-/// Redenominates country `c`'s own currency by `k` (ADR 0715's fixture): its local levels,
-/// its currency's balances and the currency's levels times `k`, its rate over `k`.
-fn redenominate(w: &mut EconWorld, c: usize, k: f64) {
-    w.restate_local(c, k, 1.0);
-    let cur = w.currencies.as_mut().unwrap();
-    let x = cur.of_country[c] as usize;
-    assert_eq!(
-        cur.of_country.iter().filter(|&&q| q as usize == x).count(),
-        1
-    );
-    for a in 0..w.ledger.n_accounts() {
-        let id = AccountId(a as u32);
-        if cur.of_account[a] as usize == x && id != cur.mint[x] && w.ledger.is_open(id) {
-            let b = w.ledger.money_wide(id);
-            let add = crate::exact::scale(b, k, 1.0).unwrap() - b;
-            crate::fx::move_wide(&mut w.ledger, MINT, cur.mint[x], id, add);
-        }
-    }
-    for v in [
-        &mut cur.price_level,
-        &mut cur.base_index,
-        &mut cur.chain_level,
-        &mut cur.base_money,
-    ] {
-        if let Some(l) = v.get_mut(x) {
-            *l *= k;
-        }
-    }
-    cur.e[x] /= k;
-    cur.m[x] /= k;
-}
-
 /// Redenomination is neutral across an entry (ADR 0715): the fixture with its entrant
 /// redenominated by 2 at tick 0 and its rate at 1/2, rates held, follows the unconverted
 /// fixture over ticks 1 to 48 across an entry into the host's union at tick 24 (cross rate
@@ -2864,7 +2847,8 @@ fn redenomination_is_neutral_across_an_entry() {
     let run = |k: f64| {
         let (mut w, c, h) = cross_rate_world(false);
         if k != 1.0 {
-            redenominate(&mut w, c, k);
+            let x = w.currencies.as_ref().unwrap().of_country[c] as usize;
+            w.redenominate(x, 1.0 / k);
         }
         let mut sim = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
         let mut out = Vec::new();
@@ -4347,3 +4331,7 @@ mod rfc0661;
 mod rfc0667;
 mod rfc0669;
 mod rfc0670;
+mod rfc0679;
+mod rfc0680;
+mod rfc0681;
+mod rfc0684;

@@ -379,6 +379,14 @@ pub struct EconInputs {
     /// `econ_energy_wedges` (ADR 0999), which `section.energy_policy` starts from; `None` without
     /// it. Out of the digest, as `fiscal`.
     pub energy: Option<Arc<Vec<f64>>>,
+    /// The part of each country's oil and gas extraction and of its power that the state owned in 2000, over value added,
+    /// from the pack's `econ_state_share` (ADR 1215), which `section.state_cells` starts from; `None` without it. Out of the
+    /// digest, as `fiscal`.
+    pub state_share: Option<Arc<Vec<[f64; 2]>>>,
+    /// Each country's greenhouse gas emissions a year at the origin, from the pack's `econ_emissions` (RFC 0680), which
+    /// [`EconWorld::emissions`](crate::world::EconWorld::emissions) moves with the run; `None` without it. Out of the digest,
+    /// which no system's reading depends on.
+    pub emissions: Option<Arc<Vec<crate::emissions::BySource>>>,
     /// Migrants and movers by country pair from the pack's `econ_migrants` (ADR 0988), which
     /// `section.migration` starts from; `None` without it. Out of the digest: the migration they
     /// build is in the world's state.
@@ -397,6 +405,9 @@ pub struct EconInputs {
     /// The calibration's elasticities of each market's price loop (ADR 0263), which cap its
     /// price gain; `None` uncalibrated, where every market runs kappa1.
     pub market_elasticity: Option<MarketElasticity>,
+    /// The chokepoints of the pack's transport graph and the network without some of them, which `section.chokepoints` closes by
+    /// chance (RFC 0679); `None` without a graph. Out of the digest: the network that a world runs on is in it.
+    pub chokepoints: Option<crate::chokepoint::Chokepoints>,
 }
 
 impl EconInputs {
@@ -1119,6 +1130,9 @@ impl EconInputs {
             fiscal: _,
             banks: _,
             energy: _,
+            state_share: _,
+            // read by no system, only by the emissions of a month
+            emissions: _,
             migrants: _,
             settlement: _,
             skills: _,
@@ -1126,6 +1140,7 @@ impl EconInputs {
             // world's state
             population: _,
             fitted: _,
+            chokepoints: _,
             border_nu,
             market_elasticity,
         } = self;

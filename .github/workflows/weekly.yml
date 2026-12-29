@@ -1,0 +1,65 @@
+name: weekly
+
+# Checks too slow for a pull request that ran nowhere (#1447): the bounded proofs of the accounting
+# identities, and ten minutes of fuzzing for each parser of an untrusted file. A pull request that
+# changes this file runs it.
+on:
+  schedule:
+    - cron: "23 7 * * 6"
+  pull_request:
+    paths: [".github/workflows/weekly.yml", "scripts/kani.sh"]
+  workflow_dispatch:
+
+concurrency:
+  group: weekly-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Kani
+        run: |
+          cargo install --locked kani-verifier@0.69.0
+          cargo kani setup
+      - run: scripts/kani.sh
+
+  fuzz:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [scenario, interventions, tape, manifest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # admits cargo-fuzz's -Z flags on the pinned toolchain (fuzz/README.md)
+      RUSTC_BOOTSTRAP: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz@0.13.2
+      - name: Shipped scenarios as the first inputs
+        run: |
+          mkdir -p fuzz/corpus/scenario
+          cp scenarios/*.toml fuzz/corpus/scenario/
+      # the target is named because the prebuilt cargo-fuzz defaults to its own, musl, which has no sanitizers
+      - run: cargo fuzz run --target x86_64-unknown-linux-gnu ${{ matrix.target }} -- -max_total_time=600
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: fuzz/artifacts
+          retention-days: 30

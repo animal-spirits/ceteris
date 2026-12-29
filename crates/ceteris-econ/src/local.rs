@@ -167,27 +167,21 @@ impl<T: Real> Province<T> {
         let own = (0..local.len())
             .map(|j| producer[j].map_or(0.0, |p| lay.coef[p + first][local.start + j]))
             .collect();
+        let n = ents.len() * local.len();
+        let (mut coef, mut stock) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        for e in ents.clone() {
+            let account = lay.accounts.enterprise[e];
+            coef.extend(
+                local
+                    .clone()
+                    .map(|k| if k == good(e) { 0.0 } else { lay.coef[e][k] }),
+            );
+            stock.extend(local.clone().map(|k| held(account, k)));
+        }
         let province = Province::from_parts(
             cap.to_vec(),
-            Rows::from_rows(
-                local.len(),
-                ents.clone().map(|e| {
-                    let mut c: Vec<f64> = local.clone().map(|k| lay.coef[e][k]).collect();
-                    if let Some(j) = local.clone().position(|k| k == good(e)) {
-                        c[j] = 0.0;
-                    }
-                    c
-                }),
-            ),
-            Rows::from_rows(
-                local.len(),
-                ents.clone().map(|e| {
-                    local
-                        .clone()
-                        .map(|k| held(lay.accounts.enterprise[e], k))
-                        .collect::<Vec<_>>()
-                }),
-            ),
+            Rows::from_flat(coef, local.len()),
+            Rows::from_flat(stock, local.len()),
             producer,
             own,
         );
@@ -457,6 +451,17 @@ impl<T: Real> Province<T> {
         let (mut y, mut other) = (Vec::new(), Vec::new());
         self.outputs(f, &mut y);
         self.balance(j, f, &y, &mut other)
+    }
+
+    /// Whether every local good's producer makes more than its users need, by the part `room`, when none of them is cut.
+    pub(crate) fn has_room(&self, room: f64) -> bool {
+        let full = vec![T::cst(1.0); self.n_local()];
+        let (mut y, mut other) = (Vec::new(), Vec::new());
+        self.outputs(&full, &mut y);
+        (0..self.n_local()).all(|j| {
+            let (uncovered, rest) = self.balance(j, &full, &y, &mut other);
+            uncovered.value() <= rest.value() * (1.0 - room)
+        })
     }
 
     /// The first of [`Province::balance_at`] less its second.

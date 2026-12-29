@@ -155,6 +155,9 @@ impl EconWorld {
             full_cost: trade.anchor.is_none(),
             outside_option: false,
             epidemics: None,
+            chokepoints: None,
+            growth: None,
+            emissions_base: None,
             contract_shares: true,
             disease: None,
             demand_base: None,
@@ -212,6 +215,9 @@ impl EconWorld {
         }
         if let Some(cells) = &w.layout.re_cells {
             w.markets.enable_re_storage(cells.clone());
+        }
+        if w.inputs.emissions.is_some() {
+            w.emissions_base = Some(Arc::new(w.opening_activity()));
         }
         w
     }
@@ -291,11 +297,12 @@ impl EconWorld {
     }
 
     /// Whether a section that writes the event log is on (RFC 0509): today the monetary
-    /// section with its regime hazards, the banks, for the runs on them (RFC 0608), risk appetite (RFC 0620) and epidemics (RFC 0669). The snapshot carries the log while this holds.
+    /// section with its regime hazards, the banks, for the runs on them (RFC 0608), risk appetite (RFC 0620), epidemics (RFC 0669) and chokepoints (RFC 0679). The snapshot carries the log while this holds.
     pub fn logging(&self) -> bool {
         self.banks.is_some()
             || self.risk.is_some()
             || self.epidemics.is_some()
+            || self.chokepoints.is_some()
             || self.monetary.as_ref().is_some_and(|m| m.hazards.is_some())
     }
 
@@ -441,6 +448,10 @@ impl EconWorld {
             }],
         ));
         self.capital.as_mut().expect("switched on above").own = own;
+        if let Some(g) = &self.growth {
+            let rate = g.rate;
+            self.grow_capital(rate);
+        }
         self.stock_investment_goods();
     }
 
@@ -512,7 +523,24 @@ impl EconWorld {
             orders, mixes, &schedules,
         ));
         self.capital.as_mut().expect("switched on above").own = own;
+        if let Some(g) = &self.growth {
+            let rate = g.rate;
+            self.grow_capital(rate);
+        }
         self.stock_investment_goods();
+    }
+
+    /// Switches growth of `rate` a year on (RFC 0681).
+    pub fn open_growth(&mut self, rate: f64) {
+        self.growth = Some(crate::growth::Growth::new(rate));
+        if self.capital.is_some() {
+            self.grow_capital(rate);
+        }
+    }
+
+    fn grow_capital(&mut self, rate: f64) {
+        let capital = self.capital.as_mut().expect("capital on");
+        capital.sustain_growth(rate / 12.0);
     }
 
     /// Switches the 7.4 order rule on over capital switched on (RFC 0477): the orders now are
@@ -1309,6 +1337,25 @@ impl EconWorld {
         );
     }
 
+    /// Closes the chokepoints that `closed` names and opens every other (RFC 0679), between ticks or at the end of one:
+    /// [`EconWorld::set_network`] with the network that is left, or the run's first one when all are open.
+    ///
+    /// # Panics
+    ///
+    /// Unless `section.chokepoints` is on.
+    pub fn close_chokepoints(&mut self, closed: Vec<bool>) {
+        let network = if closed.contains(&true) {
+            let all = self.inputs.chokepoints.as_ref();
+            all.expect("the section's graph")
+                .network(&self.inputs, &closed)
+        } else {
+            Network::clone(&self.networks[0].1)
+        };
+        self.set_network(network);
+        let state = self.chokepoints.as_mut();
+        state.expect("section.chokepoints is on").closed = closed;
+    }
+
     /// Replaces the applied tariffs between ticks, an ex-post policy edit: the kernel is
     /// rebuilt as in [`EconWorld::set_network`] and the digest follows.
     pub fn set_wedges(&mut self, wedges: ceteris_trade::network::Wedges) {
@@ -1657,6 +1704,8 @@ impl EconWorld<f64> {
             ("export prices", self.export_prices.is_some()),
             ("disease", self.disease.is_some()),
             ("epidemics", self.epidemics.is_some()),
+            ("chokepoints", self.chokepoints.is_some()),
+            ("growth", self.growth.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
         ]
@@ -1727,6 +1776,9 @@ impl EconWorld<f64> {
             full_cost: self.full_cost,
             outside_option: false,
             epidemics: None,
+            chokepoints: None,
+            growth: None,
+            emissions_base: None,
             contract_shares: self.contract_shares,
             disease: None,
             demand_base: self.demand_base.clone(),

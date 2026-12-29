@@ -10,8 +10,8 @@
 //! the area's annual potential output at this tick's posted prices ([`nominal_output`], RFC
 //! 0498), so Gamma_c Q_c is the position as a share of the area's nominal output and a
 //! redenomination leaves it where it is; m_c is the expectation of the rate at equal stances and a closed position, which goes
-//! back to purchasing power with a half-life of P272 where central banks set rates (RFC 0636) and follows the rate itself with
-//! one of P185 where none does. The financier's expected log
+//! back to purchasing power with a half-life of P272 where central banks set rates (RFC 0636), moves with prices while a currency
+//! falls freely ([`follow_prices`], RFC 0683), and follows the rate itself with a half-life of P185 where no bank sets rates. The financier's expected log
 //! excess return on holding c, g_c - g* + ln(m_c / e_c), equals Gamma_c Q_c (RFCs 0496 and 0624). ADR
 //! 0622's rule has the excess return ln(1 + Gamma_c q_c e_c(t-1) / (1 + i*)), so the two agree to
 //! first order in Gamma_c Q_c only at equal stances and where i* = 0 and e_c(t-1) = e_c(0). The rate is positive at every
@@ -123,6 +123,18 @@ pub fn anchor(m: f64, goal: f64, decay: f64) -> f64 {
         return m.min(goal);
     }
     a
+}
+
+/// Moves the expected rate of each currency that falls freely (`free`), and of every other one while the numeraire does, by what its
+/// prices rose less than the numeraire's since last month, `inflation` a log per currency (RFC 0683).
+pub(crate) fn follow_prices(cur: &mut Currencies, inflation: &[f64], free: &[bool]) {
+    let n = cur.numeraire as usize;
+    for (c, m) in cur.m.iter_mut().enumerate() {
+        if c != n && !cur.retired[c] && (free[c] || free[n]) {
+            // positive however long prices rise
+            *m = (*m * libm::exp(inflation[n] - inflation[c])).max(f64::MIN_POSITIVE);
+        }
+    }
 }
 
 /// The most `i64` transfers a peg's [`trade`] makes for one balance: far past any position a run

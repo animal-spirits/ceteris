@@ -320,12 +320,15 @@ impl ToyWorld {
             fiscal: None,
             banks: None,
             energy: None,
+            state_share: None,
+            emissions: None,
             skills: None,
             migrants: None,
             settlement: None,
             population: None,
             fitted: false,
             market_elasticity: None,
+            chokepoints: None,
         };
         inputs.set_base_prices(trade);
         inputs.set_coefficients();

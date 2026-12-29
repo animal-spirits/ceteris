@@ -504,23 +504,34 @@ pub(crate) fn run_core(args: &Args) -> Result<(), RunFailure> {
     if args.timing {
         timing::enable();
     }
+    let people = |sim: &Sim<EconWorld>| sim.world().pop.as_ref().map(|(_, c)| c.total());
+    let first = people(&sim);
+    // The months run on a thread of the pool, where each parallel step starts at once: from a thread outside, every one of
+    // them would wake the pool and put the caller to sleep.
     // An injected halt stops the healthy run at its tick; later ticks are never run.
     let stop = args.inject_halt.map_or(ticks, |h| h.min(ticks));
     if args.history {
-        let history = run_recorded(&mut sim, stop, args.history_every.unwrap_or(1))
-            .map_err(RunFailure::Halt)?;
+        let every = args.history_every.unwrap_or(1);
+        let history =
+            rayon::scope(|_| run_recorded(&mut sim, stop, every)).map_err(RunFailure::Halt)?;
         inject(args, stop)?;
         write_run(&args.out, sim.world()).map_err(|e| e.to_string())?;
         history
             .write(&args.out, args.history_format.unwrap_or(Format::Arrow))
             .map_err(|e| e.to_string())?;
     } else {
-        sim.run_until(stop).map_err(RunFailure::Halt)?;
+        rayon::scope(|_| sim.run_until(stop)).map_err(RunFailure::Halt)?;
         inject(args, stop)?;
         write_run(&args.out, sim.world()).map_err(|e| e.to_string())?;
     }
     if args.timing {
         write_timing(&args.out, &timing::take()).map_err(|e| e.to_string())?;
+    }
+    println!("{stop} months run; every month's money and goods add up");
+    if let (Some(first), Some(last)) = (first, people(&sim)) {
+        println!(
+            "so do its births, deaths and moves: {first} people at the start, {last} at the end"
+        );
     }
     notice(&args.source, &args.out)?;
     Ok(())

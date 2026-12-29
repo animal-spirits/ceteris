@@ -60,6 +60,8 @@ use crate::world::{
 };
 
 mod banking;
+mod chokepoints;
+mod drop_zeros;
 mod e1_labour;
 mod e2_produce;
 mod e3_demand;
@@ -77,6 +79,8 @@ mod trade;
 #[allow(clippy::disallowed_methods)]
 mod tests;
 
+pub(crate) use banking::take_from;
+pub use chokepoints::*;
 pub use e1_labour::*;
 pub use e2_produce::*;
 pub use e3_demand::*;
@@ -110,7 +114,8 @@ pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
 /// RFC 0608); risk appetite (238), once on, two normals for the world (`risk::KIND`, RFC 0620); and migration (227), with migration on, the steps of its
 /// controlled rounding on a stream per (tick, origin) (`migration::KIND`, ADR 0930); and housing (236), with
 /// lending limits on, one per country and tick (`lending_limits::KIND`, RFC 0660); and epidemics (226), once on, one per
-/// province and tick and two more for an outbreak (`epidemic::KIND`, RFC 0669); the seed
+/// province and tick and two more for an outbreak (`epidemic::KIND`, RFC 0669); and chokepoints (245), once on, one per chokepoint and tick
+/// (`chokepoint::KIND`, RFC 0679); the seed
 /// changes a state only through these.
 pub const SEED: Seed = Seed(42);
 
@@ -186,6 +191,8 @@ pub fn schedule() -> Schedule<EconWorld> {
             investment_order(w)
         }),
         def(244, "firms", |w, ctx| firms(w, ctx.tick)),
+        def(245, "chokepoints", chokepoints),
+        def(246, "drop_zeros", drop_zeros::log),
         def(210, "assert", |w, ctx| assert_invariants(w, ctx.tick)),
     ]);
     Schedule::new(systems)
@@ -217,10 +224,21 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
             if let Some((_, cohorts)) = &w.pop {
                 let before = w.people.supply.clone();
                 w.people.read(&w.inputs, &w.params.edu_eff, cohorts);
-                let growth = labour_growth(w, &before);
-                w.grow_money(&growth);
-                w.scratch.workforce_growth = growth;
+                w.scratch.output_growth = labour_growth(w, &before);
             }
+            if let Some(g) = &mut w.growth {
+                let by = g.step();
+                if let Some(c) = &mut w.capital {
+                    c.keep_pace(by);
+                }
+                if w.pop.is_none() {
+                    w.scratch.output_growth = vec![1.0; w.inputs.n_countries()];
+                }
+                w.scratch.output_growth.iter_mut().for_each(|x| *x *= by);
+            }
+            let growth = std::mem::take(&mut w.scratch.output_growth);
+            w.grow_money(&growth);
+            w.scratch.output_growth = growth;
             drift(w, ctx.tick);
             deliver(w)
         }),
@@ -274,7 +292,8 @@ pub fn drift_factors(inp: &EconInputs, params: &EconParams, tick: u32) -> Vec<[f
 }
 
 /// E0: this tick's multipliers of A and L0 into `Scratch::drift`: the initial drift's, and on A
-/// public capital's with the fiscal system on (ADR 0977).
+/// public capital's with the fiscal system on (ADR 0977) and the world's growth (RFC 0681). With capital on, which grows
+/// alike, an enterprise's A takes the labour share of that growth: the rest is taken off its factor from capital.
 pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     w.scratch.drift = drift_factors(&w.inputs, &w.params, tick);
     if let Some(g) = &w.fiscal {
@@ -286,13 +305,25 @@ pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
         Vec::new()
     } else {
         let (capital, firms) = (w.capital.as_ref(), w.firms.as_ref());
-        (0..w.inputs.n_enterprises())
+        let inp = &*w.inputs;
+        (0..inp.n_enterprises())
+            .into_par_iter()
+            .with_min_len(256)
             .map(|e| {
-                capital.map_or(1.0, |c| c.factor(e, w.inputs.ent_s_l(e)))
+                capital.map_or(1.0, |c| c.factor(e, inp.ent_s_l(e)))
                     * firms.map_or(1.0, |f| f.factor(e))
             })
             .collect()
     };
+    if let Some(g) = &w.growth {
+        let all = g.productivity(1.0, false);
+        w.scratch.drift.iter_mut().for_each(|d| d[0] *= all);
+        if w.capital.is_some() {
+            for (e, k) in w.scratch.cap.iter_mut().enumerate() {
+                *k *= g.productivity(w.inputs.ent_s_l(e), true) / all;
+            }
+        }
+    }
 }
 
 /// Each country's output over last month's as its labour supply moves from `before` (ADR 1011):
@@ -353,10 +384,23 @@ fn pay_across(
     to: AccountId,
     amount: i64,
 ) -> i64 {
+    entries_across(cur, from, to, amount, |from, to, amount| {
+        pay(ledger, flow, from, to, amount);
+    })
+}
+
+/// [`pay_across`] whose payments `pay` makes, in turn and those of 0 too.
+fn entries_across(
+    cur: Option<&crate::currency::Currencies>,
+    from: AccountId,
+    to: AccountId,
+    amount: i64,
+    mut pay: impl FnMut(AccountId, AccountId, i64),
+) -> i64 {
     match cur {
-        Some(c) => c.cross(ledger, flow, from, to, amount),
+        Some(c) => c.cross_by(from, to, amount, pay),
         None => {
-            pay(ledger, flow, from, to, amount);
+            pay(from, to, amount);
             amount
         }
     }

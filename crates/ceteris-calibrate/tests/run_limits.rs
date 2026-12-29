@@ -270,6 +270,57 @@ fn a_limit_is_measured_once_per_point() {
     assert_eq!(calls.get(), 3);
 }
 
+/// Limits kept in a folder (#1884) are those that a run without one measures, bit for bit, when it writes them and when it reads
+/// them back.
+#[test]
+fn kept_limits_are_the_measured_ones() {
+    use ceteris_econ::world::run_elasticity_kept_in;
+    let (_, _, econ) = calibrated();
+    let folder = tempfile::tempdir().unwrap();
+    let params = EconParams {
+        eta: 0.4,
+        ..EconParams::default()
+    };
+    let trade = TradeParams {
+        kappa1: 0.7,
+        ..TradeParams::default()
+    };
+    // each run with a map that has measured nothing yet, as a new process has
+    let run = |folder: Option<&Path>| {
+        let mut econ = econ.clone();
+        let m = econ.market_elasticity.as_mut().unwrap();
+        let maps = m.blocks.as_ref().unwrap().maps.clone();
+        m.blocks = Some(std::sync::Arc::new(measure::BlockMap::new(maps)));
+        let m = run_elasticity_kept_in(folder, &econ, &params, &trade, None).unwrap();
+        m.unwrap().into_owned()
+    };
+    let measured = run(None);
+    let written = run(Some(folder.path()));
+    let files = || std::fs::read_dir(folder.path()).unwrap().count();
+    let kept = files();
+    let read = run(Some(folder.path()));
+    assert!(kept > 0 && files() == kept);
+    for (m, what) in [(&written, "written"), (&read, "read back")] {
+        let vectors = |m: &ceteris_econ::inputs::MarketElasticity| {
+            let all = m
+                .limit
+                .iter()
+                .chain(&m.nominal_limit)
+                .chain(&m.anchored_limit);
+            all.chain(&m.good_limit)
+                .chain(m.stock.iter().flatten())
+                .flatten()
+                .copied()
+                .collect::<Vec<f64>>()
+        };
+        same(&vectors(m), &vectors(&measured), what);
+    }
+    assert_ne!(
+        bits(&measured.limit[0]),
+        bits(&econ.market_elasticity.as_ref().unwrap().limit[0])
+    );
+}
+
 /// Which parameters leave the calibration's point (ADR 0596): kappa1, P03d, eta and the wage
 /// rule's gains, the latter not frictionless, and the anchor's gains for its components only.
 #[test]

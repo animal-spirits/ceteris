@@ -177,7 +177,11 @@ proptest! {
         let (from, to) = (AccountId(pair.0.index(n) as u32), AccountId(pair.1.index(n) as u32));
         prop_assume!(from != to && w.ledger.is_open(from) && w.ledger.is_open(to));
         let before = (w.ledger.money_wide(from), w.ledger.money_wide(to));
-        let got = c.cross(&mut w.ledger, TRADE, from, to, amount);
+        let got = c.cross_by(from, to, amount, |from, to, amount| {
+            if amount != 0 {
+                w.ledger.transfer(TRADE, from, to, amount);
+            }
+        });
         let (cf, ct) = (c.of_account[from.0 as usize], c.of_account[to.0 as usize]);
         prop_assert_eq!(got, c.convert(cf, ct, amount));
         if !c.financier.contains(&from) && !c.financier.contains(&to) {

@@ -59,6 +59,9 @@
 //! `section.lending_limits` has governments limit mortgages by themselves ([`crate::lending_limits`], RFC 0660), over
 //! `section.banks` and `section.housing`.
 //!
+//! `section.state_cells` gives the state its part of the profits of oil, gas and power ([`crate::state_cells`], RFC 0677), from the
+//! pack's `econ_state_share`. It goes on before `section.fiscal` or `section.energy_policy`, whose government gets them.
+//!
 //! `section.risk_appetite` switches on the premium that lenders everywhere ask ([`crate::risk`], RFC 0620) over
 //! `section.investment_rule`.
 //!
@@ -71,6 +74,10 @@
 //! `section.full_cost` has sellers with more orders than goods ask at least their full cost ([`crate::full_cost`], RFC 0626).
 //!
 //! `section.contract_shares` shares a scarce local good by what each enterprise used at the opening ([`crate::contract_shares`], RFC 0667).
+//! `section.chokepoints` has canals and straits of the pack's transport graph close by chance ([`crate::chokepoint`], RFC 0679).
+//!
+//! `section.growth` has what a worker can make, and money, grow everywhere at the same rate ([`crate::growth`], RFC 0681).
+//!
 //! `section.epidemics` has new diseases break out by chance and spread over the world ([`crate::epidemic`], RFC 0669).
 //!
 //! `section.outside_option` moves the floor of the wage with what work pays in the country ([`crate::outside_option`], RFC 0661).
@@ -226,6 +233,13 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         "energy_policy" => {
             if on && w.energy.is_none() {
                 w.scratch.notes = crate::fiscal_start::open(w, target, true)?;
+            }
+            Ok(())
+        }
+        // the fiscal system that goes on after it takes its profits
+        "state_cells" => {
+            if on && w.state_cells.is_none() {
+                w.state_cells = Some(crate::state_cells::open(w.inputs(), target)?);
             }
             Ok(())
         }
@@ -510,6 +524,30 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             }
             if on && w.epidemics.is_none() {
                 w.epidemics = Some(crate::epidemic::Epidemics::default());
+            }
+            Ok(())
+        }
+        "chokepoints" => {
+            let Some(all) = &w.inputs().chokepoints else {
+                return if on {
+                    Err(EditError::NoTable {
+                        target: target.to_string(),
+                        table: "chokepoints".into(),
+                    })
+                } else {
+                    Ok(())
+                };
+            };
+            if on && w.chokepoints.is_none() {
+                w.chokepoints = Some(crate::chokepoint::Closures {
+                    closed: vec![false; all.names.len()],
+                });
+            }
+            Ok(())
+        }
+        "growth" => {
+            if on && w.growth.is_none() {
+                w.open_growth(crate::growth::YEARLY);
             }
             Ok(())
         }
@@ -1031,58 +1069,9 @@ mod tests {
         );
     }
 
-    /// Pack tables for the fixture: every cell of province p holds `100 + p` persons more than
-    /// its cell index; country c's Brass level is `0.1 c` (national and every education), its
-    /// rate factors `1 + 0.01 c`, its exit rates `0.2 + 0.01 c` a year, its 2000 births
-    /// `1000 (c + 1)` and `L_0` 0.95, its TFR and mean age are `2 + c` and `27 + c` at every
-    /// level, and its progression rates `0.1 (c + 1)`.
+    /// The fixture with [`with_population`]'s tables.
     fn with_population_tables() -> EconWorld {
-        use crate::pop::{
-            CountryMortality, InfantStart, LifeTables, N_AGE, N_SEX, OPEN, PACK_CELLS,
-            PROGRESSION_ROWS, PackTables,
-        };
-        let mut inputs = small_world();
-        let (np, nc) = (inputs.n_provinces(), inputs.n_countries());
-        inputs.population = Some(Arc::new(PackTables {
-            cohorts: (0..np * PACK_CELLS)
-                .map(|k| (100 + k / PACK_CELLS + k % PACK_CELLS) as u64)
-                .collect(),
-            outside: 0,
-            std_l: (0..nc)
-                .map(|c| {
-                    [core::array::from_fn(|a| 1.0 - (0.04 + 0.001 * c as f64) * a as f64); N_SEX]
-                })
-                .collect(),
-            mortality: (0..nc)
-                .map(|c| CountryMortality {
-                    beta: 1.0,
-                    national: 0.1 * c as f64,
-                    alpha: [0.1 * c as f64; N_EDU],
-                    e100: [2.0; N_SEX],
-                })
-                .collect(),
-            life: Some(LifeTables {
-                factor: (0..nc)
-                    .map(|c| [[1.0 + 0.01 * c as f64; N_AGE]; N_SEX])
-                    .collect(),
-                exit: (0..nc)
-                    .map(|c| [[0.2 + 0.01 * c as f64; OPEN]; N_SEX])
-                    .collect(),
-                start: (0..nc)
-                    .map(|c| InfantStart {
-                        births: 1000.0 * (c + 1) as f64,
-                        big_l0: [0.95; N_SEX],
-                    })
-                    .collect(),
-            }),
-            tfr: (0..nc).map(|c| [2.0 + c as f64; N_EDU]).collect(),
-            mu: (0..nc).map(|c| [27.0 + c as f64; N_EDU]).collect(),
-            progression: (0..nc)
-                .map(|c| [[[0.1 * (c + 1) as f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX])
-                .collect(),
-            headship: None,
-        }));
-        banked(inputs)
+        banked(crate::fixture::with_population(small_world()))
     }
 
     /// Without `econ_cohorts`, or without `econ_mortality`'s life-table columns (a pack built

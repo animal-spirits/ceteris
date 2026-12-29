@@ -31,7 +31,7 @@ fn deficits(g: &mut Government, months: usize) -> Vec<f64> {
     bases[PERSONAL_INCOME] = Some(GDP);
     (0..months)
         .map(|_| {
-            let b = &g.step(&[bases], &[0], &[0.0], &[0.0], &[])[0];
+            let b = &g.step(&[bases], &[], &[0], &[0.0], &[0.0], &[])[0];
             (b.spending - b.revenue.iter().sum::<i128>()) as f64 / GDP as f64
         })
         .collect()
@@ -61,10 +61,10 @@ fn interest_is_part_of_the_deficit() {
     let mut bases = [None; N_REVENUE];
     bases[PERSONAL_INCOME] = Some(GDP);
     let owed = 10 * GDP;
-    let first = g.step(&[bases], &[owed], &[0.0], &[0.0], &[])[0].spending;
+    let first = g.step(&[bases], &[], &[owed], &[0.0], &[0.0], &[])[0].spending;
     let mut last = first;
     for _ in 0..36 {
-        last = g.step(&[bases], &[owed], &[0.0], &[0.0], &[])[0].spending;
+        last = g.step(&[bases], &[], &[owed], &[0.0], &[0.0], &[])[0].spending;
     }
     assert!(last < first, "{last} {first}");
 }

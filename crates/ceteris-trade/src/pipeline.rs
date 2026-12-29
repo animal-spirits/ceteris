@@ -232,15 +232,7 @@ impl Encode for Pipeline<f64> {
         // buyer-major bytes, as before good-major slots (RFC 0319 D2)
         let (buyers, goods) = (self.buyers, self.goods);
         for s in &self.slots {
-            let mut out = vec![0.0; buyers * goods];
-            if goods > 0 {
-                out.par_chunks_mut(goods).enumerate().for_each(|(b, row)| {
-                    for (g, x) in row.iter_mut().enumerate() {
-                        *x = s[g * buyers + b];
-                    }
-                });
-            }
-            e.f64s(&out);
+            e.f64s_by(buyers * goods, |i| s[i % goods * buyers + i / goods]);
         }
     }
 }

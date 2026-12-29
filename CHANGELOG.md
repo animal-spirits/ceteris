@@ -7,9 +7,84 @@
 - `read::latest`, `latest_year` and `latest_entry` take a series' value from the latest year in [origin - 5, origin], never a later year; `read::nearest` is gone. The WDI tables, the WDI tariff rates, the EIA energy balances and motor fuel use, ICIO's industry accounts, DOSE's manufacturing GVA, the Penn World Table and inequality series and the price levels read this way. `nearest_year` stays for validation data only (WID). Headship census years (ADR 0721) and ICIO's income years are unchanged (#1530).
 - The pack format goes from 3 to 4 (RFC 0519, ADR 0814), so a build from before the origin year refuses the new packs. The full 2000 pack, the CI pack and their goldens are taken again owner-side before this lands (#1555).
 
+### Runs with sections on have stored hashes (#1455)
+
+- `tests/golden/p2-sections.txt` holds the state hashes of the fixture over 20 years with money, banks, people and the remaining sections switched on. Until now only the default run was held to its hashes, so a section could change what it does unseen. No existing hash moves. `p2-as-built-rule.txt`, which nothing read any more, is gone.
+
+### The last stage of the distance fit finishes (RFC 0688, #1529)
+
+- `calibrate` with the distance fit on gives each class of goods its own scale after the search for epsilon. On the full pack of 2000 that stage ran out of time: it looked for scales at the far end of what is allowed, where trade hardly balances, and threw them away. It now searches outwards from the scale a class has, solves world trade once per look, and prints each look. With `--fit-cache` a fit that was stopped goes on where it was. The fit moves within its own tolerance.
+
+### Credit while prices run away (RFC 0684, #1904)
+
+- With `section.banks` on, inflation above 15% a year no longer makes loans cheaper for firms and households. Until now a hyperinflation had households want e to the 18 times their mortgages for each 100% that prices rose faster than the interest rate, and borrow all that savers had, which fed it. Banks lend less, not more, where inflation passes 15%.
+- With `section.capital` on, building work that a firm plans but can't do for want of goods no longer counts as money spent, nor as national income.
+
+### A currency drops zeros (RFC 0686, #1904)
+
+- With `section.fx` on, a currency drops three zeros at the start of the month after its prices pass a hundred times the opening's, as Brazil's did five times. Nothing real changes, and money keeps fitting the ledger in a hyperinflation, where it stopped the run. The event log says when it happens (system 246), and a calm run of the gate's tests in which it does counts as one that stopped.
+
+### When a currency falls freely (RFC 0683, #1949, #1962)
+
+- With `section.currencies` and central banks on, a currency falls freely while its prices are more than 40% above those of a year ago. Its people then learn inflation at 17% of the gap a month, as Hungary's did from 1921 to 1925, where it is 1.3% elsewhere. And its expected exchange rate falls as fast as its prices rise. It used to close 1.9% of its gap to purchasing power a month whatever prices did, so in a very high inflation the currency hardly fell. Both sections are off by default.
+
+### The whole world grows (RFC 0681, #220)
+
+- `section.growth` (off by default) has what a worker can make rise by 1.85% a year in every country, the pace of 113 countries over the last 118 years. Until now no country got richer in the long run. Capital, wages and money grow with it, so prices stay where they are.
+- `cargo test -p ceteris-pack --test catch_up_backtest` holds rules for how fast poorer countries catch up to the record of 1960 to 2019. Its study is `docs/research/catch-up-backtest-2026-12-29.md`; the rule itself comes later.
+
+### Measured price limits can be kept between runs (#1884)
+
+- With `CETERIS_LIMITS=folder` in the environment, the gains at which a run's prices, wages and stocks are stable are written to that folder and read back bit for bit by the next run with the same map, parameters and measuring code. Each member of an ensemble measures its own, minutes of processor time on the CI pack, and used to do so again in every process.
+
+### A seller short of goods asks its whole cost (RFC 0682, #1961)
+
+- A market with more orders than goods moves its price toward what the goods cost to make. A month's move was held to a factor of e^0.3, so where makers needed each other's goods and one price had run ahead, all of them rose by that factor and those that sold below cost never opened again. One calm run in 32 on the full map stopped that way after 19 years, with prices in Burundi millions of times higher. The limit no longer bounds the way to the cost; it still bounds what orders and stocks do to a price.
+
+### Goods ship for both kinds of buyers at once (#1942)
+
+- A month works out where each good ships for firms and for households in one pass over the routes, side by side, instead of one pass each. That step takes a third less time on the CI pack, and a month with banks 5% less on one thread and on four. No result moves.
+- Delivered prices, worked out in the background while goods arrive, share each good's routes out over the cores. They took one good on one core each, so 7 cores at most worked on them.
+- The payments along the routes are written where they belong at once, not first in each task and then copied one after the other.
+
+### One core does less of a month alone (#1942)
+
+- The yearly snapshot writes investment that is still being built on every core, and the bytes are the same. What capital adds to each maker's output and what each government buys in its provinces are worked out on every core, and handing each core its part of the ledger takes less sorting. On the CI pack with banks, what one core does alone falls by 16%, from 38.8 to 32.4 million instructions a month. No result moves.
+
+### Makers' hiring plans are worked out once a month (#1942)
+
+- To keep wages from swinging, a month asks how fast hiring falls when the wage rises. It worked out every maker's hiring and every province's local supplies twice more for that, at a slightly higher and a slightly lower wage. A formula now shows when the answer cannot matter, which is every month in every province of the CI pack, and the two extra rounds run only when it could. The labour step takes half the time, and a month with banks 11% less on one thread and 8% less on four. No result moves.
+
+### A month takes less time, and is timed as the program runs it (#1939, #1942)
+
+- Taxes, transfers, dividends, loans and mortgages are paid country by country on several cores, schooling runs on every core, and banks look only at their own country's firms when they call in loans. The yearly snapshot is written on every core, the checks at a month's end run side by side, and hiring asks for each province's shortages once less. No result moves. On the CI pack with 4 threads a month takes 9% less time with money and 5% less with banks.
+- The months of `ceteris run` run among the worker threads. They used to run beside them, so each of a month's hundreds of parallel steps woke the workers and put the month itself to sleep. The yearly snapshot is compressed while the next month runs.
+- `flatness` uses the memory allocator of the `ceteris` program, as section 19 asks (ADR 0297). It used the system's, which made a month 6% longer than in the program. Earlier figures of the full pack were taken that way.
+- `ceteris run` ends with a line that says how many months it ran and that money and goods add up in each, and with the population on how many people there are at the start and at the end.
+
+### Earnings abroad come after the wear of capital (RFC 0685, #1860)
+
+- The pack gave the owners of foreign firms their share of the whole operating surplus. The part of it that only replaces worn capital now stays with the host, as the balance of payments counts it. So income from abroad is smaller, and with it what each country's trade has to balance. It comes with the next build of each pack, so no result moves yet.
+
+### Ships do not sail over Honshu, Java and three other necks of land (#1958)
+
+- Ships from Nagoya and Osaka reached the Sea of Japan over land, 560 km from Nagoya to Niigata where the sea way through the Kanmon Strait has 1,810. So did ships between the two coasts of Java, Sulawesi, New Zealand's North Island and Nova Scotia. Five more lines in `chokepoints.toml` stop them, as RFC 0678 did at Panama. It comes with the next build of each pack, so no result moves yet.
+
 ### Ships do not sail over land (RFC 0678, #222)
 
 - The sea lanes of the pack crossed Panama and the Kra isthmus of Thailand, where land is narrower than the sea grid's cells, so ships between Europe and East Asia took a way 800 km too short, no ship paid the Panama Canal, and closing Panama, Malacca, Singapore or Dover changed nothing. Two lines along the land now stop them, and a line across each strait closes it. It comes with the next build of each pack, so no result moves yet.
+
+### Greenhouse gas emissions by country (RFC 0680, #221)
+
+- `ceteris run --history` also writes `run_history_emissions`: what each country emits of CO2, methane and nitrous oxide a month, by source, from the fuel its firms and households burn and from what its mines, factories and farms make. It starts from the new pack table `econ_emissions`, what each country emitted at the origin by PRIMAP-hist. No pack has the table yet, so nothing is written until the next build. No result moves.
+
+### Canals and straits close by chance (RFC 0679, #222)
+
+- `section.chokepoints` (off by default) closes each of the ten canals and straits of the map as often and for as long as those that closed since 1900: once in 25 years somewhere, for four years on average. Goods go round a closed canal, and pay 114 dollars a tonne more to pass a strait or take another way. No result moves.
+
+### The state's part of oil, gas and power can be switched on (RFC 0677, #629)
+
+- `section.state_cells` (off by default) pays the state its part of the profits of oil, gas and power, from the new pack table `econ_state_share`, and the government spends the same share of them as of its taxes. No pack has the table yet, so the switch is refused by name. No result moves. Three kernels are left that no run can reach, as many as ADR 0353 allows.
 
 ### Payouts, lending and the markets of local goods run on every core (#1942)
 
@@ -793,6 +868,7 @@
 - An ensemble member's systems draw from its own seed (`EconWorld::try_sim_seeded`, `ensemble::member_sim`) in place of `systems::SEED`; a run that names no seed keeps `SEED`. With the regime hazards on, two members now draw different switches. The P2 tick draws nothing otherwise, so no state hash or golden moves.
 - The app's workbench builds a branch as the CLI's member of the scenario's first seed: the register-prior draws, the replay events on every branch, and each tick's edits through `edit::apply_due` (`Workbench::with_replay`, `edit::workbench_apply`). `Workbench::new` takes a per-tick apply. `EconInputs::scenario_log` and `with_replay` build every log, and the app's effects, why and comparison jobs add replay's events as the CLI does. The branch view therefore shows that member's parameters, not the defaults.
 - `SystemId::OFF_TICK` (id 0) names the fixed-seed draws made outside a run; `Schedule::new` refuses it. Draws are unchanged.
+
 ### Changed: the GP emulator's kernel is Matern 5/2 (RFC 0516, ADRs 0805, 0806, #1511)
 
 - `ceteris_calibrate::inference::gp` uses a Matern 5/2 kernel in place of the squared exponential; box, starts and nugget unchanged. After the data state's start moved (#1506), the squared-exponential emulator covered 5 of 10 held-out toy-world runs within 2 sd, failing `emulator_variance_covers_held_out_toy_world_outputs` on main; with Matern 5/2, 10 of 10. The check's criterion is unchanged. The unit test `predicts_a_smooth_function_off_the_design` bounds each error by 0.04 (was 0.02); its coverage criterion is unchanged.
@@ -1140,6 +1216,7 @@
 ### Decided: S12 stays off, and the short-run level is filed against theta (RFC 0460, ADR 0637, ADR 0638, ADR 0639, #1140)
 
 - The register now says what the code runs: 17.2 lists S12 (sourcing inertia), off by default, and P53's value is rho = 1 while it is off. The model's one-year trade elasticity on the full pack, 7.835 at instant adjustment against 15.7's band of [0.5, 1.5], is recorded against P01, which keeps its sources. No behaviour changes.
+
 ### Changed: under S12, sourcing inertia holds quantity weights and the buyer pays the target index (ADR 0633, ADR 0634, #1209)
 
 - Under S12 a duty or transport change keeps each crossing's units and rescales its spending weight at once; the smoothed origin price is held at power -(theta + 1), and the delivered price index and buyer price read the long-run kernel at posted prices (`ceteris_trade::Sticky`). With S12 off, goldens and hashes are unchanged.
