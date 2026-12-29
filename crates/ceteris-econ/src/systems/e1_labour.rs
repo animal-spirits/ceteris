@@ -167,6 +167,8 @@ struct ChainCaps {
     province: local::Province,
     /// The last call's targets, none before the first.
     labour: Vec<f64>,
+    /// The value added of the last call's targets.
+    made: Vec<f64>,
     /// The output each enterprise's traded inputs allow at the last call's targets.
     cap: Vec<f64>,
     /// What the last call returned.
@@ -190,6 +192,7 @@ impl ChainCaps {
                 critical,
             ),
             labour: Vec::new(),
+            made: vec![0.0; cap.len()],
             cap,
             caps: None,
             missing: Vec::new(),
@@ -224,7 +227,8 @@ impl ChainCaps {
             }
             moved = true;
             self.labour[j] = l;
-            let cap = va_of(e, l) / lay.a_va[e];
+            self.made[j] = va_of(e, l);
+            let cap = self.made[j] / lay.a_va[e];
             self.cap[j] = if world.params.critical_inputs {
                 let account = lay.accounts.enterprise[e];
                 traded_output(world, e, cap, |k| world.ledger.goods(account, k))
@@ -265,7 +269,42 @@ impl ChainCaps {
         }
         self.caps.as_deref()
     }
+
+    /// Whether the last call's targets left every local good with room.
+    fn has_room(&self) -> bool {
+        self.caps.is_none() && self.province.has_room(NEAR)
+    }
 }
+
+/// -d(sum of targets) / d ln w in closed form, in workers, where the local chain holds no enterprise back: with its capital given,
+/// an enterprise on its own demand curve has the elasticity sigma / (1 - s), s = w L / (p_VA VA) the share of labour, and one held
+/// by its inputs or its sales has 0. `target` holds the targets under those caps, `made` their value added, `wanted` the targets
+/// at the wage `w` alone. Within [`NEAR`] of its cap an enterprise counts as on its curve, so there this is an upper bound; not
+/// finite and positive where the form has no value.
+fn slope_with_room(
+    sigma: f64,
+    w: f64,
+    p_va: impl Iterator<Item = f64>,
+    wanted: impl Iterator<Item = f64>,
+    target: impl Iterator<Item = f64>,
+    made: &[f64],
+) -> f64 {
+    let each = p_va.zip(wanted).zip(target).zip(made);
+    each.filter(|&(((p, wanted), l), _)| p > 0.0 && wanted <= l * (1.0 + NEAR))
+        .map(|(((p, _), l), va)| {
+            let share = w * l / (p * va);
+            if share < 1.0 {
+                sigma / (1.0 - share) * l
+            } else {
+                f64::INFINITY
+            }
+        })
+        .sum()
+}
+
+/// Relative distance from a cap within which [`slope_with_room`] counts an enterprise as on its own demand curve, and from a full
+/// local chain within which it may hold one back.
+const NEAR: f64 = 1e-3;
 
 /// Relative rounding within which a traded input ties for the scarcest (ADR 0266): stocks of
 /// the same months of use of every input (the data state before RFC 0513) give ratios that
@@ -273,6 +312,8 @@ impl ChainCaps {
 pub const SCARCEST: f64 = 1e-9;
 /// Step in ln w of the central difference for a province's labour-demand slope (E1 wage gain cap).
 const GAIN_CAP_SLOPE_STEP: f64 = 1e-6;
+/// What [`slope_with_room`] is multiplied by before it settles that the gain cap is slack.
+const SLOPE_MARGIN: f64 = 1.25;
 
 /// Whether the input cap cut a labour target (ADR 0266, `Scratch::short`): the target without
 /// the cap exceeds the cap by more than [`SCARCEST`], relative. Frictionless, the rationed wage
@@ -586,7 +627,8 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                         let (a, l0) = tech(e);
                         let s_l = c(inp.ent_s_l(e));
                         let of = |l: T| value_added(a, c(ent.va0[e]), l0, s_l, r, l);
-                        let (able, made) = (of(able), of(l));
+                        let made = of(l);
+                        let able = if able == l { made } else { of(able) };
                         if made.value() > able.value() * 1e-9 {
                             Spare::Times((able / made).max(c(1.0)))
                         } else {
@@ -660,6 +702,8 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     spare,
                 );
             }
+            // what enterprises want at last month's wage, where the wage is sticky
+            let posted = (!fixed && !params.frictionless).then(|| wants(w0));
             // the wage, the targets, whether the wage step was clipped, and the targets without
             // the caps at the wage they were set at
             let (w1, t, clipped, free) = if fixed {
@@ -795,22 +839,42 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 }
                 cleared
             } else {
+                let posted = posted.as_deref().unwrap_or_default();
+                let free = sold(&sellable, posted.to_vec());
+                let targets = capped(&free);
+                let t = chained(targets.clone());
+                let excess = (T::fixed_sum(&t) - c(supply)) / c(supply);
                 // wage gain cap (econ SPEC, Wage rule): at most the share P03d of the
                 // province's limit 2 / Lambda_i, Lambda_i = -dx_i / d ln w of the targets,
                 // held at its primal
-                let at = |h: f64| {
-                    T::fixed_sum(&chained(capped(&sold(&sellable, wants(w0 * c(h).exp()))))).value()
+                let binds = |slope: f64| params.kappa_w * slope > 2.0 * gain_share;
+                let slope = || {
+                    let at = |h: f64| {
+                        let wants = wants(w0 * c(h).exp());
+                        T::fixed_sum(&chained(capped(&sold(&sellable, wants)))).value()
+                    };
+                    (at(-GAIN_CAP_SLOPE_STEP) - at(GAIN_CAP_SLOPE_STEP))
+                        / (2.0 * GAIN_CAP_SLOPE_STEP * supply)
                 };
-                let slope = (at(-GAIN_CAP_SLOPE_STEP) - at(GAIN_CAP_SLOPE_STEP))
-                    / (2.0 * GAIN_CAP_SLOPE_STEP * supply);
-                // after the two of the slope, so that the chain still holds these targets where `unserved` asks for them
-                let free = sold(&sellable, wants(w0));
-                let t = chained(capped(&free));
-                let excess = (T::fixed_sum(&t) - c(supply)) / c(supply);
-                let kappa_w = if params.kappa_w * slope > 2.0 * gain_share {
-                    c(2.0 * gain_share / slope)
-                } else {
+                // the difference takes two more runs of the local chain, and is only asked for where the closed form does not
+                // show that the cap is far from binding
+                let near = slope_with_room(
+                    params.sigma_fl,
+                    w0.value(),
+                    p_va.iter().map(|p| p.value()),
+                    posted.iter().map(|l| l.value()),
+                    targets.iter().map(|l| l.value()),
+                    &chain.borrow().made,
+                ) / supply;
+                let slack = !binds(near * SLOPE_MARGIN) && chain.borrow().has_room();
+                debug_assert!(!slack || !binds(slope()), "{near} is below the slope");
+                let kappa_w = if slack {
                     kappa_w
+                } else {
+                    match slope() {
+                        slope if binds(slope) => c(2.0 * gain_share / slope),
+                        _ => kappa_w,
+                    }
                 };
                 let clipped = (kappa_w.value() * (excess.value() + u_star)).abs() > c_max;
                 // the floor bounds the step after the clip and the rigidity, a rise to it
@@ -840,7 +904,9 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             };
             let spare = if sellable.is_some() {
                 let mut able = vec![c(0.0); l.len()];
-                let t = chained(capped(&wants(if params.frictionless { w1 } else { w0 })));
+                let wants =
+                    posted.unwrap_or_else(|| wants(if params.frictionless { w1 } else { w0 }));
+                let t = chained(capped(&wants));
                 allocate(&t, &prev[lay.enterprises(i)], eta, c(supply), &mut able);
                 spare(&able, &l)
             } else {
@@ -886,6 +952,54 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 _ => employed,
             };
             w.employed[k] = T::cst(w.people.labour_force[k]) * employed;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{labour_target, slope_with_room};
+    use crate::production::{rho, value_added};
+
+    /// The closed form is the central difference of the capped targets, for makers on their own curve, one at its cap and one
+    /// that sells below its cost.
+    #[test]
+    fn the_slope_with_room_is_the_slope_of_the_targets() {
+        let (a, l0, w, supply) = (1.3, 2.0, 0.9, 50.0);
+        let p = [1.0, 1.4, 1.2, -0.1];
+        let s_l = [0.6, 0.35, 0.7, 0.5];
+        let cap = [f64::INFINITY, f64::INFINITY, 1.0, f64::INFINITY];
+        for sigma in [0.5, 0.8, 1.0, 1.3] {
+            let r = rho(sigma);
+            let wants = |w: f64| -> Vec<f64> {
+                (0..4)
+                    .map(|j| labour_target(p[j], w, a, 3.0, l0, s_l[j], r, supply))
+                    .collect()
+            };
+            let capped =
+                |v: &[f64]| -> Vec<f64> { v.iter().zip(cap).map(|(l, c)| l.min(c)).collect() };
+            let total = |h: f64| capped(&wants(w * libm::exp(h))).iter().sum::<f64>();
+            let (wanted, target) = (wants(w), capped(&wants(w)));
+            assert!(
+                wanted[2] > 1.1 && wanted[..2].iter().all(|&l| l > 0.0 && l < supply),
+                "{wanted:?}"
+            );
+            let made: Vec<f64> = (0..4)
+                .map(|j| value_added(a, 3.0, l0, s_l[j], r, target[j]))
+                .collect();
+            let near = slope_with_room(
+                sigma,
+                w,
+                p.into_iter(),
+                wanted.iter().copied(),
+                target.iter().copied(),
+                &made,
+            );
+            let slope = (total(-1e-5) - total(1e-5)) / 2e-5;
+            assert!(
+                (near / slope - 1.0).abs() < 1e-7,
+                "sigma {sigma}: {near} {slope}"
+            );
         }
     }
 }
