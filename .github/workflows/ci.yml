@@ -111,7 +111,7 @@ jobs:
 
   # The map build of the owner's machine links GEOS, which no other job has, so code behind the
   # `geos` feature could stop compiling unseen (#1447, #1955). conda-forge has the version the build
-  # needs; conda comes with the runner and checks the package's digest.
+  # needs, and the digest is the one of its index.
   geos:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
@@ -122,6 +122,7 @@ jobs:
       CARGO_INCREMENTAL: 0
       GEOS_VERSION: 3.15.1
       GEOS_BUILD: hee9eb32_1
+      GEOS_SHA256: 695a8a68efaf46d9d57a151e6d25ae959ba715eaaa4fd10fd02a8c6edd4b4af2
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain (pinned by rust-toolchain.toml)
@@ -129,8 +130,13 @@ jobs:
       - name: GEOS
         run: |
           prefix="$RUNNER_TEMP/geos"
-          "$CONDA/bin/conda" create --yes --quiet --prefix "$prefix" --override-channels \
-            --channel conda-forge "geos=$GEOS_VERSION=$GEOS_BUILD"
+          package="geos-$GEOS_VERSION-$GEOS_BUILD"
+          mkdir "$prefix" && cd "$prefix"
+          curl --fail --silent --show-error --location --retry 3 --output package.conda \
+            "https://conda.anaconda.org/conda-forge/linux-64/$package.conda"
+          echo "$GEOS_SHA256  package.conda" | sha256sum --check
+          unzip -q package.conda
+          tar --extract --zstd --file "pkg-$package.tar.zst"
           echo "GEOS_LIB_DIR=$prefix/lib" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$prefix/lib" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
