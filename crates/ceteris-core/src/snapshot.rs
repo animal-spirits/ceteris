@@ -276,10 +276,13 @@ pub struct SnapshotStore {
     pending: Option<Pending>,
 }
 
+/// A snapshot's hash and blob.
+type Packed = (Hash, Vec<u8>);
+
 /// A snapshot that the pool hashes and compresses while its caller goes on.
 struct Pending {
     tick: u32,
-    slot: Arc<Mutex<Option<std::thread::Result<(Hash, Vec<u8>)>>>>,
+    slot: Arc<Mutex<Option<std::thread::Result<Packed>>>>,
 }
 
 impl Pending {
@@ -295,7 +298,7 @@ impl Pending {
     }
 
     /// `of` the snapshot's hash and blob once they are there.
-    fn read<R>(&self, of: impl FnOnce(&mut (Hash, Vec<u8>)) -> R) -> R {
+    fn read<R>(&self, of: impl FnOnce(&mut Packed) -> R) -> R {
         loop {
             if let Some(packed) = self.slot.lock().expect("snapshot lock").as_mut() {
                 return of(packed.as_mut().expect("a snapshot failed"));
@@ -310,7 +313,7 @@ impl Pending {
 
 /// The hash of `parts` joined, and their blob: concatenated zstd frames of [`ZSTD_FRAME`] bytes, compressed in parallel and
 /// read back whole by `decode_all`.
-fn pack<P: AsRef<[u8]> + Sync>(parts: &[P]) -> (Hash, Vec<u8>) {
+fn pack<P: AsRef<[u8]> + Sync>(parts: &[P]) -> Packed {
     rayon::join(
         || hash_parts(parts),
         || {
