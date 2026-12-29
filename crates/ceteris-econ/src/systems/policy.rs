@@ -324,13 +324,13 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
             .collect();
         government.renew_debt(&policy.rates, &premium);
     }
-    // the workforce's growth is the run's own (ADR 1011)
+    // the growth of the workforce and of the world is the run's own (ADRs 1011 and 1229)
     let left_out: Vec<f64> = (0..bases.len())
         .map(|c| match government.trend.get(c) {
             Some(x) => {
                 x - w
                     .scratch
-                    .workforce_growth
+                    .output_growth
                     .get(c)
                     .map_or(0.0, |g| libm::log(*g))
             }
@@ -591,6 +591,11 @@ pub fn investment_order(w: &mut EconWorld) {
     let c = w.capital.as_mut().expect("checked");
     let rule = c.rule.as_mut().expect("checked");
     rule.refresh(&inflation, &mut c.order);
+    // homes follow what people earn through their price, so they take no growth of their own
+    if let Some(g) = &w.growth {
+        let grown = g.productivity(1.0, false);
+        c.order.iter_mut().for_each(|x| *x *= grown);
+    }
     if let Some(h) = &w.housing {
         for (e, &i) in w.inputs.enterprises.province.iter().enumerate() {
             if usize::from(w.inputs.enterprises.good[e]) == h.services {
@@ -608,17 +613,22 @@ pub fn investment_order(w: &mut EconWorld) {
 /// What the 7.4 order rule reads at system 234 (RFC 0477): each enterprise's profit in
 /// numeraire, each pipeline's cost of a unit of capital at its province's buyer prices through
 /// its mix (goods without a finite price left out), each country's real value added
-/// ([`output_and_potential`]) and its cost of capital ([`cost_of_capital`]).
+/// ([`output_and_potential`]), over the world's growth (RFC 0681), which orders follow by themselves, and its cost of
+/// capital ([`cost_of_capital`]).
 pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
     let cost = cost_of_capital(w, loan_premium);
     let premium = (cost.iter().zip(cost_of_capital(w, |_, _| 0.0)))
         .map(|(r, calm)| r - calm)
         .collect();
     // each adds up by country on one thread
-    let (unit_price, (output, output_price)) = rayon::join(
+    let (unit_price, (mut output, output_price)) = rayon::join(
         || capital_prices(w),
         || rayon::join(|| output_and_potential(w).0, || output_prices(w)),
     );
+    if let Some(g) = &w.growth {
+        let grown = g.productivity(1.0, false);
+        output.iter_mut().for_each(|y| *y /= grown);
+    }
     crate::investment_rule::Observation {
         profit: w.profit.clone(),
         unit_price,

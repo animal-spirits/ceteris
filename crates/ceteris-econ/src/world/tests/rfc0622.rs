@@ -70,7 +70,7 @@ fn the_workforces_growth_is_left_in_the_interest() {
     let debt = w.fiscal.as_ref().unwrap().debt(&balances);
     s.run_until(2).unwrap_or_else(|v| panic!("{v}"));
     let w = s.world();
-    let growth = &w.scratch.workforce_growth;
+    let growth = &w.scratch.output_growth;
     assert!(growth.len() == nc && growth.iter().any(|&g| g != 1.0));
     for ((b, g), owed) in w.scratch.fiscal.budgets.iter().zip(growth).zip(debt) {
         let rate = 0.004 - (0.003 - libm::log(*g));

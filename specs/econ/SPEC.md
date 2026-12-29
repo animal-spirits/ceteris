@@ -1071,6 +1071,14 @@ calibration tables, `--fixture` runs) base sales are A VA0 / a_VA, so the cap is
 which is harmless while A is near 1 and is not corrected. An enterprise that loses money every month becomes a perpetual levy on its
 country's pops once its cap is full.
 
+**The world's growth (RFC 0681; ADRs 1227 to 1230; `econ::growth`, `section.growth`, off by default).** From the second
+month on what a worker can make rises by P323 = 1.85% a year in every country. E0 multiplies productivity by exp(s_L x) with
+capital on and by exp(x) without, x the log of the growth so far and s_L the enterprise's labour share, and the floor of the
+wage by exp(x). Orders for capital grow by the same factor each month, and the order rule reads output over it; orders for
+homes answer incomes through the price of homes and take none. The pipelines
+open as those of orders that always grew: this month's work is what it was without growth, older orders are smaller, and the
+stock is what is finished over delta + g. The level and the rate are state, with a snapshot section of their own.
+
 **Initial drift (ADR 0103; S23 `EconParams::drift`, P153 `drift_half_life`).** At E0 each
 country's multipliers are set from the tick (`systems::drift_factors`): with fade(t) = 1 -
 2^(-t / h), t = tick / 12 years, ln alpha_c = g_A,c h / ln 2 fade(t) (TFP growing at g_A,c

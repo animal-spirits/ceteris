@@ -5,6 +5,10 @@
 ### The last stage of the distance fit finishes (RFC 0688, #1529)
 
 - `calibrate` with the distance fit on gives each class of goods its own scale after the search for epsilon. On the full pack of 2000 that stage ran out of time: it looked for scales at the far end of what is allowed, where trade hardly balances, and threw them away. It now searches outwards from the scale a class has, solves world trade once per look, and prints each look. With `--fit-cache` a fit that was stopped goes on where it was. The fit moves within its own tolerance.
+### The whole world grows (RFC 0681, #220)
+
+- `section.growth` (off by default) has what a worker can make rise by 1.85% a year in every country, the pace of 113 countries over the last 118 years. Until now no country got richer in the long run. Capital, wages and money grow with it, so prices stay where they are.
+- `cargo test -p ceteris-pack --test catch_up_backtest` holds rules for how fast poorer countries catch up to the record of 1960 to 2019. Its study is `docs/research/catch-up-backtest-2026-12-29.md`; the rule itself comes later.
 
 ### Measured price limits can be kept between runs (#1884)
 

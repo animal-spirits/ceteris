@@ -48,6 +48,7 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ### Task A2: Frontier growth, technology jumps and the catch-up term
 
+- [x] The growth that all countries share, P323, in productivity, capital, wages and money (`section.growth`, RFC 0681). Tests: `a_growing_world_keeps_its_prices`, `a_growing_world_builds_its_capital`, `a_growing_world_keeps_its_targets`.
 - [ ] Frontier productivity growth with technology jumps registered as hazards (ADR 0242 D6); catch-up term multiplied by the sector-class factor of ADR 0031 (P4); ADR 0103 drifts become the 1995-2000 residuals left after it, so convergence is counted once.
 - [ ] Failing tests: `catch_up_off_equals_status_quo`; `drift_plus_catch_up_do_not_double_count_convergence`; `growth_2000_2010_and_sector_shares_within_tolerance` (reported at the branch, asserted at the gate).
 

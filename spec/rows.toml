@@ -7371,4 +7371,25 @@ status = "accepted"
 rows = "1239"
 topic = "[The fit cache keeps each finished border fit, theta_2 and s_c of the class stage under the trial it starts from, and a fit started again replays them bit for bit (amends ADR 0373, #1529)](../rfcs/0688-the-class-stage-searches-near-its-answer.md)"
 sections = "15.3"
+rows = "1227"
+topic = "[What a person makes rises by P323, 1.85% a year, in every country and all through a run, with section.growth on (default off); growth that follows research stays the lane of ADR 0108 (#220)](../rfcs/0681-the-world-grows.md)"
+sections = "7.5"
+status = "accepted"
+
+[[entry]]
+rows = "1228"
+topic = "[With capital on, an enterprise's productivity takes the labour share of the world's growth and capital the rest, orders for capital grow with it, and the floor of the wage rises with it; without capital productivity takes all of it (#220)](../rfcs/0681-the-world-grows.md)"
+sections = "7.5, 9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1229"
+topic = "[Each country's mint supplies the money that the world's growth needs, in proportion to the money its pops hold, as ADR 1011 does for the workforce; the treasury's debt leaves out as much less (#220)](../rfcs/0681-the-world-grows.md)"
+sections = "8.7"
+status = "accepted"
+
+[[entry]]
+rows = "1230"
+topic = "[In a world that grows, capital opens as that of orders that always grew: the first month works on as much as before, older orders are smaller, and the stock is what is finished over delta + g (#220)](../rfcs/0681-the-world-grows.md)"
+sections = "7.5, 9.2"
 status = "accepted"

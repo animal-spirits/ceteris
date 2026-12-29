@@ -72,6 +72,8 @@ Because growth depends on research effort, a shrinking or aging world population
 
 - **Learning by doing in energy.** Renewable generation and storage-intensive sectors follow Wright's law: unit costs fall with cumulative global output, the pattern documented for solar, wind and batteries by Way et al. (2022). This captures the energy transition without naming technologies.
 
+Built so far (`section.growth`, off by default): the growth that all countries share, P323 a year for as long as a run lasts (ADR 1227). With capital on, an enterprise's productivity rises by the labour share of it and capital brings the rest, so that output, capital and wages grow alike (ADR 1228). Each country's money grows with it (ADR 1229), and its capital opens as that of a country that has grown at this pace all along (ADR 1230). Research effort, the catch-up and the jumps come on top.
+
 Initial productivity gaps are backed out from 2000 output, inputs and prices; frontier growth rates per sector are calibrated to productivity accounts. A share of frontier growth arrives as fat-tailed sector jumps with the same mean (ADR 0242).
 
 ### 7.6 Structural change
