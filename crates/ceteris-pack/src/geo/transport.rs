@@ -1103,7 +1103,9 @@ mod graph {
             let b = buffer(&square, 0.5).unwrap();
             let ring = b.get_exterior_ring().unwrap();
             assert_eq!(ring.get_num_points().unwrap(), 69);
-            assert_eq!(b.area().unwrap(), 3.7841371226364857);
+            // the arcs take the sine of the machine's maths library, so the last digit is its own
+            let area = b.area().unwrap();
+            assert!((area - 3.7841371226364857).abs() < 1e-14, "{area}");
         }
     }
 }
