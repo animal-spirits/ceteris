@@ -38,6 +38,10 @@
 - Delivered prices, worked out in the background while goods arrive, share each good's routes out over the cores. They took one good on one core each, so 7 cores at most worked on them.
 - The payments along the routes are written where they belong at once, not first in each task and then copied one after the other.
 
+### The yearly snapshot writes building work on every core (#1942)
+
+- Investment that is still being built is a table per province and kind of capital, and one core wrote them one after the other. All cores do now, which takes 1% off a month with capital on the CI pack with 4 threads. No snapshot changes.
+
 ### Makers' hiring plans are worked out once a month (#1942)
 
 - To keep wages from swinging, a month asks how fast hiring falls when the wage rises. It worked out every maker's hiring and every province's local supplies twice more for that, at a slightly higher and a slightly lower wage. A formula now shows when the answer cannot matter, which is every month in every province of the CI pack, and the two extra rounds run only when it could. The labour step takes half the time, and a month with banks 11% less on one thread and 8% less on four. No result moves.

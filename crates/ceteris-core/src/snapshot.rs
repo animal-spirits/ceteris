@@ -49,6 +49,8 @@ pub struct Encoder {
 
 /// Numbers from which a slice is written in parallel.
 const LONG: usize = 1 << 14;
+/// Items that [`Encoder::each`] writes as one task.
+const EACH: usize = 1 << 11;
 
 impl Encoder {
     pub fn into_bytes(self) -> Vec<u8> {
@@ -74,6 +76,24 @@ impl Encoder {
             .map(&bytes)
             .collect();
         self.done.push(part.into_flattened());
+    }
+    /// The bytes of `each(0)` to `each(n - 1)` one after another, written on every core.
+    pub fn each(&mut self, n: usize, each: impl Fn(usize, &mut Self) + Sync) {
+        if n < EACH {
+            (0..n).for_each(|i| each(i, self));
+            return;
+        }
+        let parts: Vec<Self> = (0..n.div_ceil(EACH))
+            .into_par_iter()
+            .map(|block| {
+                let mut e = Self::default();
+                (block * EACH..n.min((block + 1) * EACH)).for_each(|i| each(i, &mut e));
+                e
+            })
+            .collect();
+        self.done.push(std::mem::take(&mut self.buf));
+        self.done
+            .extend(parts.into_iter().flat_map(Self::into_parts));
     }
     /// [`Encoder::f64s`] of `n` numbers, number i being `v(i)`.
     pub fn f64s_by(&mut self, n: usize, v: impl Fn(usize) -> f64 + Sync) {
@@ -111,7 +131,7 @@ impl Encoder {
     }
     pub fn bools(&mut self, vs: &[bool]) {
         self.count(vs.len());
-        vs.iter().for_each(|&v| self.u8(u8::from(v)));
+        self.buf.extend(vs.iter().map(|&v| u8::from(v)));
     }
 }
 
@@ -447,6 +467,31 @@ mod tests {
         assert!(decode_canonical::<Sample>(&bytes[..bytes.len() - 1]).is_err());
         bytes.push(0);
         assert!(decode_canonical::<Sample>(&bytes).is_err());
+    }
+
+    /// Items written in parallel, long slices among them, give the bytes of a plain loop.
+    #[test]
+    fn many_items_are_written_as_one_after_another() {
+        let long: Vec<f64> = (0..LONG + 1).map(|x| x as f64).collect();
+        let item = |i: usize, e: &mut Encoder| {
+            e.u32(i as u32);
+            let n = if i.is_multiple_of(EACH) {
+                LONG + 1
+            } else {
+                i % 5
+            };
+            e.f64s(&long[..n]);
+        };
+        for n in [0, 3, EACH, 2 * EACH + 7] {
+            let (mut plain, mut parallel) = (Encoder::default(), Encoder::default());
+            plain.u8(1);
+            (0..n).for_each(|i| item(i, &mut plain));
+            plain.u8(2);
+            parallel.u8(1);
+            parallel.each(n, item);
+            parallel.u8(2);
+            assert!(plain.into_bytes() == parallel.into_bytes(), "{n} items");
+        }
     }
 
     /// Slices long enough to be written in parallel give the bytes, the hash and the snapshot of a plain loop.
