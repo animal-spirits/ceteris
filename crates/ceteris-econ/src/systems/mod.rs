@@ -305,9 +305,12 @@ pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
         Vec::new()
     } else {
         let (capital, firms) = (w.capital.as_ref(), w.firms.as_ref());
-        (0..w.inputs.n_enterprises())
+        let inp = &*w.inputs;
+        (0..inp.n_enterprises())
+            .into_par_iter()
+            .with_min_len(256)
             .map(|e| {
-                capital.map_or(1.0, |c| c.factor(e, w.inputs.ent_s_l(e)))
+                capital.map_or(1.0, |c| c.factor(e, inp.ent_s_l(e)))
                     * firms.map_or(1.0, |f| f.factor(e))
             })
             .collect()

@@ -38,9 +38,9 @@
 - Delivered prices, worked out in the background while goods arrive, share each good's routes out over the cores. They took one good on one core each, so 7 cores at most worked on them.
 - The payments along the routes are written where they belong at once, not first in each task and then copied one after the other.
 
-### The yearly snapshot writes building work on every core (#1942)
+### One core does less of a month alone (#1942)
 
-- Investment that is still being built is a table per province and kind of capital, and one core wrote them one after the other. All cores do now, which takes 1% off a month with capital on the CI pack with 4 threads. No snapshot changes.
+- The yearly snapshot writes investment that is still being built on every core, and the bytes are the same. What capital adds to each maker's output and what each government buys in its provinces are worked out on every core, and handing each core its part of the ledger takes less sorting. On the CI pack with banks, what one core does alone falls by 16%, from 38.8 to 32.4 million instructions a month. No result moves.
 
 ### Makers' hiring plans are worked out once a month (#1942)
 

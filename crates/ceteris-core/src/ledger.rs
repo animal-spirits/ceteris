@@ -808,8 +808,9 @@ impl Ledger {
         ranges: &[[std::ops::Range<usize>; 3]],
     ) -> Vec<ProvinceLedger<'_>> {
         let ng = self.n_goods;
-        let mut order: Vec<(usize, usize)> = (0..ranges.len())
-            .flat_map(|p| (0..3).map(move |r| (p, r)))
+        // each kind of run mostly ascends over the provinces, so the sort has little to do
+        let mut order: Vec<(usize, usize)> = (0..3)
+            .flat_map(|r| (0..ranges.len()).map(move |p| (p, r)))
             .filter(|&(p, r)| !ranges[p][r].is_empty())
             .collect();
         order.sort_by_key(|&(p, r)| ranges[p][r].start);
