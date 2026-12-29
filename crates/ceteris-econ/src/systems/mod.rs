@@ -357,10 +357,23 @@ fn pay_across(
     to: AccountId,
     amount: i64,
 ) -> i64 {
+    entries_across(cur, from, to, amount, |from, to, amount| {
+        pay(ledger, flow, from, to, amount);
+    })
+}
+
+/// [`pay_across`] whose payments `pay` makes, in turn and those of 0 too.
+fn entries_across(
+    cur: Option<&crate::currency::Currencies>,
+    from: AccountId,
+    to: AccountId,
+    amount: i64,
+    mut pay: impl FnMut(AccountId, AccountId, i64),
+) -> i64 {
     match cur {
-        Some(c) => c.cross(ledger, flow, from, to, amount),
+        Some(c) => c.cross_by(from, to, amount, pay),
         None => {
-            pay(ledger, flow, from, to, amount);
+            pay(from, to, amount);
             amount
         }
     }

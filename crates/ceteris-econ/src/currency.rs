@@ -8,7 +8,7 @@
 /// The date each country's currency is read at (ADR 0526): the run's start, held for the run.
 pub const CURRENCY_DATE: &str = "2000-01-01";
 
-use ceteris_core::ledger::{AccountId, Flow, Ledger};
+use ceteris_core::ledger::{AccountId, Ledger};
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 use crate::fx::move_wide;
@@ -267,24 +267,9 @@ impl Currencies {
     /// Pays `amount` of `from`'s currency to `to`. Across currencies it goes through the
     /// financiers (RFC 0366, Conversion at the border): `from` pays its currency's financier,
     /// the financier of `to`'s currency pays `to` the converted amount, rounding staying with
-    /// the financiers. Returns the amount `to` received, in its currency.
-    pub fn cross(
-        &self,
-        ledger: &mut Ledger,
-        flow: Flow,
-        from: AccountId,
-        to: AccountId,
-        amount: i64,
-    ) -> i64 {
-        self.cross_by(from, to, amount, |from, to, amount| {
-            if amount != 0 {
-                ledger.transfer(flow, from, to, amount);
-            }
-        })
-    }
-
-    /// [`Currencies::cross`] whose payments `pay` makes, in turn and those of 0 too.
-    pub(crate) fn cross_by(
+    /// the financiers. `pay` makes the payments, in turn and those of 0 too. Returns the amount `to`
+    /// received, in its currency.
+    pub fn cross_by(
         &self,
         from: AccountId,
         to: AccountId,

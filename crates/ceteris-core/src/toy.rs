@@ -503,24 +503,24 @@ mod tests {
         }
     }
 
-    fn one_system(run: fn(&mut Toy, &Ctx)) -> Sim<Toy> {
+    fn planted(provinces: usize, run: fn(&mut Toy, &Ctx)) -> Sim<Toy> {
         let def = SystemDef {
             id: SystemId(1),
             name: "planted",
             cadence: Cadence::Monthly,
             run,
         };
-        Sim::new(Toy::new(2), Schedule::new(vec![def]), Seed(1))
+        Sim::new(Toy::new(provinces), Schedule::new(vec![def]), Seed(1))
     }
 
     #[test]
     fn an_overflow_in_a_system_halts_the_step_with_a_violation() {
-        fn planted(_: &mut Toy, ctx: &Ctx) {
+        fn bad(_: &mut Toy, ctx: &Ctx) {
             if ctx.tick == 2 {
                 crate::invariant::overflow("payment 1e300 does not fit the ledger".into());
             }
         }
-        let mut sim = one_system(planted);
+        let mut sim = planted(2, bad);
         let v = sim.run_until(5).unwrap_err();
         assert_eq!(
             (v.tick, v.invariant, v.detail.as_str()),
@@ -529,13 +529,29 @@ mod tests {
         assert_eq!(sim.tick(), 2);
     }
 
+    /// The thread that packs a snapshot may be the one that runs the next tick, so neither waits for the other.
+    #[test]
+    fn a_run_on_the_pool_leaves_the_same_snapshots() {
+        fn demand(toy: &mut Toy, ctx: &Ctx) {
+            toy.demand[0] = f64::from(ctx.tick);
+        }
+        let (mut outside, mut inside) = (planted(10_000, demand), planted(10_000, demand));
+        outside.run_until(240).unwrap();
+        for _ in 0..240 {
+            rayon::scope(|_| inside.step()).unwrap();
+            let read = rayon::scope(|_| inside.snapshot_hashes());
+            assert_eq!(read, outside.snapshot_hashes()[..read.len()]);
+        }
+        assert_eq!(outside.snapshot_hashes().len(), 21);
+    }
+
     #[test]
     #[should_panic(expected = "a programmer error")]
     fn any_other_panic_in_a_system_stays_a_panic() {
-        fn planted(_: &mut Toy, _: &Ctx) {
+        fn bad(_: &mut Toy, _: &Ctx) {
             panic!("a programmer error");
         }
-        let _ = one_system(planted).step();
+        let _ = planted(2, bad).step();
     }
 
     #[test]

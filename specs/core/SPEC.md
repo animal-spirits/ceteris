@@ -67,7 +67,8 @@ Tick `t` runs: `world.begin_tick(t)`, each due system in order, `world.end_tick(
 (invariants), then `tick = t + 1`, then a snapshot if `tick % snapshot_every == 0`,
 then the interventions recorded at that tick (`Sim::intervene`), so a snapshot holds the world before them and
 `seek` replays them. An `Overflow` raised in a system stops the tick as a violation (ADR 0214).
-A snapshot is also taken at tick 0. Systems run singly, in schedule order; an overlap is paired
+A snapshot is also taken at tick 0. `ceteris run` runs its ticks on a thread of the pool, so that their parallel steps start without waking one. A
+snapshot is encoded in the tick but hashed and compressed beside the next ones; what reads the store before that is done packs it again, since the packing thread may itself be running the reader's tick. Systems run singly, in schedule order; an overlap is paired
 by hand, with its reads and writes listed in its module SPEC and a test that the overlapped result
 equals the serial one (19.4, ADR 0663).
 
@@ -124,7 +125,7 @@ start, end) when it drops, and `take()` returns and clears the spans. While it i
 one relaxed atomic load. `Sim::step` spans the tick, `begin_tick`, `end_tick` and the snapshot;
 `Schedule::run_tick` spans each system by name; econ adds the T2b phases (`t2b.goods`,
 `t2b.apply`, `t2b.post`, `t2b.transit`), each good's T2b task and its parts (`t2b.good`, `t2b.kernel`,
-`t2b.record`, `t2b.legs`, `t2b.moves`), `e2.local_chain` and `e3.price_refresh`. Spans read
+`t2b.record`, `t2b.legs`, `t2b.moves`), the kernel's tasks (`t2b.home`, `t2b.into`, `t2b.dest`), `e2.local_chain` and `e3.price_refresh`. Spans read
 only the clock, so state hashes and the journal are the same with timing on or off
 (checked by `cargo run --release -p ceteris-econ --example identity`, which prints the
 state hash and journal hash per tick). The QoS class of each worker is not recorded: reading it

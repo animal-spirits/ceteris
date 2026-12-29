@@ -97,6 +97,10 @@ pub struct Layout {
     pub a_va: Vec<f64>,
     /// Pops of each country in ID order, for the tariff rebate.
     pub country_pops: Vec<Vec<u32>>,
+    /// Provinces of each country, in order.
+    pub country_provinces: Vec<Vec<u32>>,
+    /// Consecutive countries, and the run of provinces that is theirs and nobody else's: [`country_blocks`].
+    pub country_blocks: Vec<(Range<usize>, Range<usize>)>,
     /// Weights of the world price index, [`price_index_weights`].
     pub index_weights: Vec<f64>,
     /// Frictionless wage floor of each province at base consumer prices, z w0 / P0
@@ -127,6 +131,24 @@ pub struct Layout {
     pub re_cells: Option<Vec<Option<CellPolicy>>>,
 }
 
+/// The countries in blocks of at least [`BLOCK_PROVINCES`] of the `n` provinces, but the last, which one task can pay on its own: one
+/// block where the provinces do not come country by country.
+fn country_blocks(provinces: &[Vec<u32>], n: usize) -> Vec<(Range<usize>, Range<usize>)> {
+    const BLOCK_PROVINCES: usize = 64;
+    if !provinces.iter().flatten().copied().eq(0..n as u32) {
+        return vec![(0..provinces.len(), 0..n)];
+    }
+    let (mut blocks, mut first, mut from, mut to) = (Vec::new(), 0, 0, 0);
+    for (c, own) in provinces.iter().enumerate() {
+        to += own.len();
+        if to - from >= BLOCK_PROVINCES || c + 1 == provinces.len() {
+            blocks.push((first..c + 1, from..to));
+            (first, from) = (c + 1, to);
+        }
+    }
+    blocks
+}
+
 impl Layout {
     /// The layout of `inp` under `params` and `trade`, over the accounts opened at load.
     pub fn build(
@@ -136,10 +158,15 @@ impl Layout {
         accounts: Accounts,
     ) -> Layout {
         let (np, n_pops, n_ent) = (inp.n_provinces(), inp.n_pops(), inp.n_enterprises());
+        let mut country_provinces = vec![Vec::new(); inp.n_countries()];
+        for i in 0..inp.n_provinces() {
+            country_provinces[inp.country_of(i)].push(i as u32);
+        }
         let mut country_pops = vec![Vec::new(); inp.n_countries()];
         for k in 0..n_pops {
             country_pops[inp.country_of(inp.pops.province[k] as usize)].push(k as u32);
         }
+        let country_blocks = country_blocks(&country_provinces, np);
         let (pigl, sigma_income) = household_preferences(inp, params);
         let coef = match params.technology {
             Technology::PuttyClay => inp.enterprises.coef.clone(),
@@ -177,6 +204,8 @@ impl Layout {
             ownership,
             dividend: inp.pop_dividend_shares(),
             country_pops,
+            country_provinces,
+            country_blocks,
             a_va: inp.enterprises.a_va.clone(),
             coef,
             gamma: gamma_columns(&inp.provinces.gamma, &inp.goods),

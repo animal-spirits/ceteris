@@ -41,10 +41,9 @@ pub fn distribute<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32) {
     // the markets' payments, and what a pop receives and pays
     w.ledger
         .reserve(2 * w.profit.len() + inp.n_provinces() + 4 * acc.pop.len());
-    let mut work = work_due(w);
+    let mut work = std::mem::take(&mut w.scratch.work_due);
     let external = external_work(w, &work);
     let mut months = banking::charge_interest(w);
-    let mut parts = Vec::new();
     let mut parts_t = Vec::new();
     let n_abroad = if acc.foreign.is_some() {
         inp.n_countries()
@@ -92,25 +91,39 @@ pub fn distribute<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32) {
     }
     let bt = &mut w.balance_t;
     if let Some(account) = acc.foreign {
-        for (h, &total) in abroad.iter().enumerate().filter(|(_, x)| **x > 0) {
-            let owners = &inp.countries.owners[h];
-            split(total, owners.iter().copied(), &mut parts);
-            if T::TANGENTS {
-                let weights: Vec<T> = owners.iter().map(|&o| T::cst(o)).collect();
-                split_t(abroad_t[h], &weights, &mut parts_t);
-            }
-            for (o, &part) in parts.iter().enumerate() {
-                pay_across(
-                    &mut w.ledger,
-                    w.currencies.as_ref(),
-                    FOREIGN_DIVIDEND,
-                    account,
-                    acc.dividend[o],
-                    part,
-                );
-                if T::TANGENTS {
-                    post_t(bt, account, acc.dividend[o], parts_t[o]);
+        let currencies = w.currencies.as_ref();
+        let entries: Vec<Vec<Entry>> = (abroad.par_iter().enumerate())
+            .map(|(h, &total)| {
+                let (mut parts, mut entries) = (Vec::new(), Vec::new());
+                if total > 0 {
+                    split(total, inp.countries.owners[h].iter().copied(), &mut parts);
                 }
+                for (&part, &pool) in parts.iter().zip(&acc.dividend) {
+                    let pay = |from, to, amount| {
+                        if amount != 0 {
+                            entries.push(Entry {
+                                flow: FOREIGN_DIVIDEND,
+                                from,
+                                to,
+                                amount,
+                            });
+                        }
+                    };
+                    entries_across(currencies, account, pool, part, pay);
+                }
+                entries
+            })
+            .collect();
+        for block in entries {
+            w.ledger.post_block(block);
+        }
+        for (h, _) in (abroad_t.iter().enumerate()).filter(|&(h, _)| abroad[h] > 0) {
+            let weights: Vec<T> = (inp.countries.owners[h].iter())
+                .map(|&o| T::cst(o))
+                .collect();
+            split_t(abroad_t[h], &weights, &mut parts_t);
+            for (&pool, &part) in acc.dividend.iter().zip(&parts_t) {
+                post_t(bt, account, pool, part);
             }
         }
     }
@@ -146,54 +159,76 @@ pub fn distribute<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32) {
     }
     banking::pay_depositors(w, &months);
     pay_for_external(w, &external, &mut invested);
-    let bt = &mut w.balance_t;
-    for (c, pops) in lay.country_pops.iter().enumerate() {
-        for (flow, payer) in [(DIVIDEND, acc.dividend[c]), (REBATE, acc.rebate[c])] {
-            // the pool by dividend share (by wealth, ADR 0104), the rebate by population
-            let weights = pops.iter().map(|&k| {
-                let k = k as usize;
-                if flow == DIVIDEND && !inp.pops.dividend.is_empty() {
-                    inp.pops.dividend[k]
-                } else if flow == DIVIDEND {
-                    inp.pops.population[k]
-                } else {
-                    w.people.population[k]
-                }
-            });
-            let total = w.ledger.money_wide(payer);
-            if flow == DIVIDEND && invested[c] > 0 {
-                let income = |k: u32| w.scratch.income_paid[k as usize];
-                invest_by_income(
-                    total,
-                    invested[c],
-                    weights.clone(),
-                    pops.iter().map(|&k| income(k)),
-                    &mut parts,
-                );
-            } else {
-                split(total, weights.clone(), &mut parts);
-            }
-            if T::TANGENTS {
-                let weights: Vec<T> = weights.map(T::cst).collect();
-                split_t(held_t(bt, payer, total), &weights, &mut parts_t);
-            }
-            for (j, (&k, &part)) in pops.iter().zip(parts.iter()).enumerate() {
-                pay(&mut w.ledger, flow, payer, acc.pop[k as usize], part);
-                let paid = &mut w.scratch.income_paid[k as usize];
-                *paid = (paid.checked_add(part))
-                    .unwrap_or_else(|| overflow("ledger overflow: income paid beyond i64".into()));
-                if T::TANGENTS {
-                    post_t(bt, payer, acc.pop[k as usize], parts_t[j]);
-                    w.scratch.income_t[k as usize] += parts_t[j].tangent();
-                }
-            }
-        }
-    }
+    pay_pools(w, lay, &invested);
     transfer(w, tick, &work, &state);
     let income: Vec<T> = (0..w.income.len()).map(|k| w.income_paid(k)).collect();
     w.income = income;
     banking::pay_mortgages(w);
     write_off(w);
+}
+
+/// Pays each country's profit pool to its pops by dividend share (by wealth, ADR 0104), less what they save of it for the
+/// `invested` of its enterprises, and then its tariff rebate by population.
+fn pay_pools<T: Real + Send + Sync>(w: &mut EconWorld<T>, lay: &Layout, invested: &[i128]) {
+    let (inp, acc) = (&*w.inputs, &lay.accounts);
+    let held: Vec<[i128; 2]> = (acc.dividend.iter().zip(&acc.rebate))
+        .map(|(&pool, &rebate)| [w.ledger.money_wide(pool), w.ledger.money_wide(rebate)])
+        .collect();
+    let (paid, people, bt) = (&w.scratch.income_paid, &w.people.population, &w.balance_t);
+    let shares = if inp.pops.dividend.is_empty() {
+        &inp.pops.population
+    } else {
+        &inp.pops.dividend
+    };
+    let done = in_countries(&mut w.ledger, lay, held, |c, [pool, rebate], ledger| {
+        let pops = &lay.country_pops[c];
+        let of = |x: &'_ [f64]| -> Vec<f64> { pops.iter().map(|&k| x[k as usize]).collect() };
+        let (shares, people) = (of(shares), of(people));
+        let [mut dividends, mut rebates] = [Vec::new(), Vec::new()];
+        if invested[c] > 0 {
+            let before = pops.iter().map(|&k| paid[k as usize]);
+            let weights = shares.iter().copied();
+            invest_by_income(pool, invested[c], weights, before, &mut dividends);
+        } else {
+            split(pool, shares.iter().copied(), &mut dividends);
+        }
+        split(rebate, people.iter().copied(), &mut rebates);
+        for (flow, payer, parts) in [
+            (DIVIDEND, acc.dividend[c], &dividends),
+            (REBATE, acc.rebate[c], &rebates),
+        ] {
+            for (&k, &part) in pops.iter().zip(parts) {
+                ledger.settle(flow, payer, acc.pop[k as usize], part);
+            }
+        }
+        let mut tangents = [Vec::new(), Vec::new()];
+        if T::TANGENTS {
+            let lift = |x: Vec<f64>| -> Vec<T> { x.into_iter().map(T::cst).collect() };
+            let of = [
+                (acc.dividend[c], pool, lift(shares)),
+                (acc.rebate[c], rebate, lift(people)),
+            ];
+            for ((payer, total, weights), parts) in of.into_iter().zip(&mut tangents) {
+                split_t(held_t(bt, payer, total), &weights, parts);
+            }
+        }
+        ([dividends, rebates], tangents)
+    });
+    let sc = &mut w.scratch;
+    for (c, (parts, tangents)) in done.into_iter().enumerate() {
+        let pops = &lay.country_pops[c];
+        for (&k, &part) in parts.iter().flat_map(|parts| pops.iter().zip(parts)) {
+            let paid = &mut sc.income_paid[k as usize];
+            *paid = (paid.checked_add(part))
+                .unwrap_or_else(|| overflow("ledger overflow: income paid beyond i64".into()));
+        }
+        for (payer, parts) in [acc.dividend[c], acc.rebate[c]].into_iter().zip(tangents) {
+            for (&k, part) in pops.iter().zip(parts) {
+                post_t(&mut w.balance_t, payer, acc.pop[k as usize], part);
+                sc.income_t[k as usize] += part.tangent();
+            }
+        }
+    }
 }
 
 /// What the enterprises and the market of one province paid out, in minor units, beside their entries.
@@ -255,6 +290,46 @@ pub(super) fn in_blocks<C: Send, R: Send>(
         .unzip();
     ledger.put_province_slices(totals);
     results
+}
+
+/// Runs `task` on every country with its entry of `columns`, the countries of a block one after another and the blocks in
+/// parallel, with the ledger's accounts of their enterprises and pops, which settle with others as in [`in_blocks`]. The ledger
+/// and the journal are those of one country after another, and the results are in their order.
+pub(super) fn in_countries<C: Send, R: Send>(
+    ledger: &mut Ledger,
+    lay: &Layout,
+    columns: impl IntoIterator<Item = C>,
+    task: impl Fn(usize, C, &mut ProvinceLedger) -> R + Sync,
+) -> Vec<R> {
+    let (acc, blocks) = (&lay.accounts, &lay.country_blocks);
+    let runs: Vec<_> = (blocks.iter())
+        .map(|(_, r)| {
+            if r.is_empty() {
+                return [0..0, 0..0, 0..0];
+            }
+            let pops = lay.pops(r.start).start..lay.pops(r.end - 1).end;
+            [
+                account_run(&acc.enterprise, enterprises_in(lay, r)),
+                account_run(&acc.pop, pops),
+                0..0,
+            ]
+        })
+        .collect();
+    let mut columns = columns.into_iter();
+    let tasks: Vec<_> = (blocks.iter().zip(ledger.province_slices(&runs)))
+        .map(|((countries, _), slice)| {
+            let own: Vec<C> = columns.by_ref().take(countries.len()).collect();
+            (countries.clone().zip(own), slice)
+        })
+        .collect();
+    let (results, totals): (Vec<Vec<R>>, Vec<_>) = (tasks.into_par_iter())
+        .map(|(countries, mut slice)| {
+            let done = countries.map(|(c, own)| task(c, own, &mut slice)).collect();
+            (done, slice.finish())
+        })
+        .unzip();
+    ledger.put_province_slices(totals);
+    results.into_iter().flatten().collect()
 }
 
 /// The payouts of [`distribute`]: every enterprise's into its country's pool, and abroad with foreign owners, and every
@@ -453,22 +528,6 @@ fn invest_by_income(
     for (part, s) in parts.iter_mut().zip(saved) {
         *part -= s;
     }
-}
-
-/// What the work due this month on each enterprise's pipelines costs at its province's buyer prices, numeraire
-/// ([`crate::investment::Capital::need_cost`]); empty with capital off.
-fn work_due<T: Real>(w: &EconWorld<T>) -> Vec<f64> {
-    let Some(capital) = &w.capital else {
-        return Vec::new();
-    };
-    let ng = w.inputs.n_goods();
-    let price: Vec<f64> = w.price_index.iter().map(|p| p.value()).collect();
-    (w.inputs.enterprises.province.par_iter().enumerate())
-        .map_init(
-            || vec![0.0; ng],
-            |need, (e, &i)| capital.need_cost(e, &price[i as usize * ng..][..ng], need),
-        )
-        .collect()
 }
 
 /// A tax of one payment, `x` minor units.

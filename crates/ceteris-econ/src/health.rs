@@ -1,6 +1,8 @@
 //! Life expectancy that rises (RFC 0657): medicine carries the longest-lived country on, the others close what income does not
 //! explain of their distance to it, and income closes the rest. The answer is one shift of every Brass level of the country.
 
+use rayon::prelude::*;
+
 use crate::pop::{Brass, Cohorts, N_AGE, N_EDU, N_SEX, OPEN, cell};
 use crate::settlement::HIGH_INCOME;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
@@ -202,13 +204,20 @@ impl Health {
             -self.gain * t - self.shift[leader],
         );
         let ahead = self.income[leader];
-        for (c, people) in people.iter().enumerate() {
-            if people.iter().all(|&x| x == 0) || self.grown[c] <= 0.0 {
-                continue;
-            }
-            let income = INCOME * libm::log(self.income[c] * self.grown[c] / of_rich / ahead);
-            let years = record * libm::exp(income + self.gap[c] * left);
-            let step = shift_for(table, c, people, years);
+        let (health, levels) = (&*self, &*table);
+        let steps: Vec<Option<f64>> = (people.par_iter().enumerate())
+            .map(|(c, people)| {
+                if people.iter().all(|&x| x == 0) || health.grown[c] <= 0.0 {
+                    return None;
+                }
+                let income = health.income[c] * health.grown[c] / of_rich / ahead;
+                let income = INCOME * libm::log(income);
+                let years = record * libm::exp(income + health.gap[c] * left);
+                Some(shift_for(levels, c, people, years))
+            })
+            .collect();
+        for (c, step) in steps.into_iter().enumerate() {
+            let Some(step) = step else { continue };
             self.shift[c] += step;
             let m = &mut table.country[c];
             m.national += step;

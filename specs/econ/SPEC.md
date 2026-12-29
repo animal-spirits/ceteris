@@ -902,7 +902,10 @@ kappa_w,i = min( kappa_w, 2 m / Lambda_i )      (P39, P03d)
 ```
 
 m the gain share P03d of the price caps (ADR 0263), held at its primal for tangents as the clip is
-(ADR 0096); the counted clip uses kappa_w,i. At kappa_w 0.1 it binds nowhere on the fixture
+(ADR 0096); the counted clip uses kappa_w,i. The difference costs two more runs of the local chain, so it is only taken where it
+could matter: with no local good within 1e-3 of being short, Lambda_i has the closed form sum over the enterprises on their own
+demand curve of sigma_fl / (1 - s_e) L_e / L^s_i, s_e the labour share of value added, and a cap that is slack at 1.25 times that
+is slack (`slope_with_room`). At kappa_w 0.1 it binds nowhere on the fixture
 (largest Lambda 1.88) or the CI pack (7.6). The coupled tick is measured, not proved: the block
 (trade SPEC, Block gain) applies the same cap
 (`wage_gain_cap_keeps_the_rule_inside_its_limit`: at kappa_w 3 on the fixture the capped rule

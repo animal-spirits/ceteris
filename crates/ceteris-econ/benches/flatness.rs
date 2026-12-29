@@ -25,6 +25,10 @@ use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
 
+/// The allocator of the `ceteris` binary (ADR 0297).
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 const TICKS_PER_YEAR: usize = 12;
 
 fn inputs() -> (EconInputs, &'static str) {
@@ -144,7 +148,8 @@ fn main() {
         let wall0 = Instant::now();
         for _ in 0..TICKS_PER_YEAR {
             let t = Instant::now();
-            sim.step().expect("invariants hold");
+            // on a thread of the pool, as `ceteris run` does: from outside, every parallel step wakes the pool anew
+            rayon::scope(|_| sim.step()).expect("invariants hold");
             secs.push(t.elapsed().as_secs_f64());
             let mut spans = BTreeMap::<&str, Vec<f64>>::new();
             for sp in timing::take() {

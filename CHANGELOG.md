@@ -6,6 +6,23 @@
 
 - A market with more orders than goods moves its price toward what the goods cost to make. A month's move was held to a factor of e^0.3, so where makers needed each other's goods and one price had run ahead, all of them rose by that factor and those that sold below cost never opened again. One calm run in 32 on the full map stopped that way after 19 years, with prices in Burundi millions of times higher. The limit no longer bounds the way to the cost; it still bounds what orders and stocks do to a price.
 
+### Goods ship for both kinds of buyers at once (#1942)
+
+- A month works out where each good ships for firms and for households in one pass over the routes, side by side, instead of one pass each. That step takes a third less time on the CI pack, and a month with banks 5% less on one thread and on four. No result moves.
+- Delivered prices, worked out in the background while goods arrive, share each good's routes out over the cores. They took one good on one core each, so 7 cores at most worked on them.
+- The payments along the routes are written where they belong at once, not first in each task and then copied one after the other.
+
+### Makers' hiring plans are worked out once a month (#1942)
+
+- To keep wages from swinging, a month asks how fast hiring falls when the wage rises. It worked out every maker's hiring and every province's local supplies twice more for that, at a slightly higher and a slightly lower wage. A formula now shows when the answer cannot matter, which is every month in every province of the CI pack, and the two extra rounds run only when it could. The labour step takes half the time, and a month with banks 11% less on one thread and 8% less on four. No result moves.
+
+### A month takes less time, and is timed as the program runs it (#1939, #1942)
+
+- Taxes, transfers, dividends, loans and mortgages are paid country by country on several cores, schooling runs on every core, and banks look only at their own country's firms when they call in loans. The yearly snapshot is written on every core, the checks at a month's end run side by side, and hiring asks for each province's shortages once less. No result moves. On the CI pack with 4 threads a month takes 9% less time with money and 5% less with banks.
+- The months of `ceteris run` run among the worker threads. They used to run beside them, so each of a month's hundreds of parallel steps woke the workers and put the month itself to sleep. The yearly snapshot is compressed while the next month runs.
+- `flatness` uses the memory allocator of the `ceteris` program, as section 19 asks (ADR 0297). It used the system's, which made a month 6% longer than in the program. Earlier figures of the full pack were taken that way.
+- `ceteris run` ends with a line that says how many months it ran and that money and goods add up in each, and with the population on how many people there are at the start and at the end.
+
 ### Ships do not sail over land (RFC 0678, #222)
 
 - The sea lanes of the pack crossed Panama and the Kra isthmus of Thailand, where land is narrower than the sea grid's cells, so ships between Europe and East Asia took a way 800 km too short, no ship paid the Panama Canal, and closing Panama, Malacca, Singapore or Dover changed nothing. Two lines along the land now stop them, and a line across each strait closes it. It comes with the next build of each pack, so no result moves yet.
