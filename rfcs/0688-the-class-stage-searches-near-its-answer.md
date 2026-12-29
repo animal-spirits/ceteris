@@ -1,0 +1,75 @@
+# RFC 0688. The class stage of the distance fit searches near its answer
+
+Status: accepted
+Date: 2026-12-29
+Design sections: 15.3
+Release: 1.0, P9 (#1478)
+Research: none; it carries RFC 0675 on to the stage after the trials
+
+## Summary
+
+After the search for epsilon, the distance fit gives each theta class its own scale s_c (ADR 0415). On the full pack of 2000 with the data of #1529 this stage ran for more than three hours after eight finished trials and was stopped by its time limit, silent for its last 78 minutes in the class of fuels. RFC 0675 mended the trials and left this stage as it was.
+
+Four things made it slow:
+
+1. A class whose groups sit at nu 0 looked for the s_c that meets the data's distance coefficient on [0, 4], and only then for the smaller s_c that its import share allows. The far end is probed first. Trade hardly balances there, and one Sinkhorn scaling can take up to 1,000,000 sweeps. The far root was then thrown away.
+2. A class whose nu falls to 0 during its joint solve was bisected on [0, 4] for the s_c where that happens, with a full solve for nu at each of about 22 steps.
+3. Each probe of the joint solve computed the data state twice: once for the distance coefficient, once for the import share.
+4. The first pass fitted the borders and theta_2 again, which the trial had just done.
+
+The stage kept nothing of what it had finished, so a rerun began it again.
+
+## Decisions
+### D1. How does a class find its s_c?
+
+Options:
+
+- A. Outwards from the s_c it has, widening fourfold up to the ends allowed today. A class at nu 0 follows the smaller of its two residuals, the distance coefficient's and the import share's: both fall as s_c rises, so the smaller root is the root of the smaller residual and the larger root is never looked for. A class whose nu falls to 0 in the joint solve is solved that way first; if the share sets its s_c there, that is the cap that the bisection looked for.
+- B. As today, with a scaling that gives up after a while. RFC 0675 tried that on the P2 fixture and found it unsafe: a scaling stood still for 50,000 sweeps and converged after 91,598.
+- C. Leave out the class stage where it does not finish. The classes would keep s_c 1 and miss their own distance coefficients (ADR 0415).
+
+Recommendation: A.
+
+Decision: A, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-29.
+Row: ADR 1238
+
+The definition of the answer does not change, and its root moves within the tolerance of the search, 1e-6 in s_c. One case that was an error is now a result: a class whose data coefficient is out of reach even at s_c 4 while its import share sets a smaller s_c. The share's s_c is the answer there, as it is when the coefficient's root is 3.9.
+
+Each probe reads the coefficient and the shares from one data state, and the first pass takes the borders and theta_2 of the trial, which settled at the same scales. Neither changes what is solved.
+
+### D2. What is kept of a class stage that is stopped?
+
+Options:
+
+- A. Each finished border fit, theta_2 and s_c, in the fit cache under the trial it starts from. A rerun replays them bit for bit and goes on.
+- B. Each probe. A rerun would lose less, but a probe starts its scalings from the first probe of its search, which would have to be kept or computed again.
+- C. Nothing, as today.
+
+Recommendation: A, because the longest step is one border fit, ten minutes on the full pack.
+
+Decision: A, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-29.
+Row: ADR 1239
+
+The stage also prints a line for each probe, so a log shows what it does.
+
+## Pass criteria
+
+1. The tests of the distance fit pass, with no tolerance changed.
+2. On the CI pack, set up as the full pack's fit (fuels capped by their imports), the stage gives the same scales as before within 1e-5, in fewer data states.
+3. A stage stopped half way and started again ends on the same bits as one that was not.
+4. On the full pack with the data of #1529 the stage finishes. The owner's machine measures it.
+
+## Results
+
+1. Met: the 36 tests that were there pass as they were, and two new ones hold the search below the cap and the replay of a stopped stage.
+2. Being measured.
+3. Met on the P2 fixture (`a_stopped_class_fit_goes_on_where_it_was`): the last line of the kept steps cut in the middle, the same bits at the end.
+4. Open until the owner's machine has run it.
+
+## Spec changes
+
+- 15.3; appendix A; econ SPEC, the epsilon fit.
+
+## References
+
+- RFC 0353 (ADR 0373); RFC 0361; RFC 0369 (ADR 0415); RFC 0499; RFC 0675; #931; #1478; #1529.

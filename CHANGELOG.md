@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### The last stage of the distance fit finishes (RFC 0688, #1529)
+
+- `calibrate` with the distance fit on gives each class of goods its own scale after the search for epsilon. On the full pack of 2000 that stage ran out of time: it looked for scales at the far end of what is allowed, where trade hardly balances, and threw them away. It now searches outwards from the scale a class has, solves world trade once per look, and prints each look. With `--fit-cache` a fit that was stopped goes on where it was. The fit moves within its own tolerance.
+
 ### A seller short of goods asks its whole cost (RFC 0682, #1961)
 
 - A market with more orders than goods moves its price toward what the goods cost to make. A month's move was held to a factor of e^0.3, so where makers needed each other's goods and one price had run ahead, all of them rose by that factor and those that sold below cost never opened again. One calm run in 32 on the full map stopped that way after 19 years, with prices in Burundi millions of times higher. The limit no longer bounds the way to the cost; it still bounds what orders and stocks do to a price.

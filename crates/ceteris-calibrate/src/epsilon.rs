@@ -19,7 +19,7 @@ use ceteris_pack::read::tariffs::{GRAVITY, read_distances};
 use ceteris_reference::io::Inputs;
 use ceteris_reference::ppml;
 
-use crate::fit_cache::TrialCache;
+use crate::fit_cache::{Steps, TrialCache, fit_of, fit_values};
 use crate::gravity::baci_flows;
 use crate::json::Json;
 use crate::run_log::{RunLog, trial_json};
@@ -71,6 +71,10 @@ pub const MET_REL: f64 = 1e-6;
 fn met(f: f64, target: f64) -> bool {
     f.abs() <= MET_REL * target.abs()
 }
+/// Half-width of the first bracket of a class's s_c around the scale it starts from, and by how
+/// much it widens where the root lies outside (RFC 0688).
+const SCALE_WARM: f64 = 0.05;
+const SCALE_WIDEN: f64 = 4.0;
 /// A group of a scaled class whose nu is at most this counts as pinned at 0.
 const PIN_NU: f64 = 1e-6;
 /// Refits of nu and s_c against each other before the trial gives up.
@@ -81,7 +85,7 @@ pub const SCALE_MAX: f64 = 4.0;
 /// Half-width in s_c of the band the settled class fit's root must lie in at the returned nu
 /// ([`class_fit_met`], #1256). It is the sum of what the solvers leave between the point the
 /// class's root was solved at and the point the trial is returned at, in units of s_c: the
-/// root's own resolution, [`SCALE_TOL`] (Brent's bracket in [`coefficient_root`] and
+/// root's own resolution, [`SCALE_TOL`] (Brent's bracket in [`held_root`] and
 /// [`reduced_root`], the last step of [`joint_newton`]), and the settling of
 /// [`fit_class_scales`], which settles once no class's s_c moved more than 10 [`SCALE_TOL`] in a
 /// pass: the class's root used the border fit's nu at the scales that pass began with, the trial
@@ -675,60 +679,183 @@ fn unidentified(what: &str, x: &[f64], id: &ppml::Identification) -> Calibration
     .into()
 }
 
-/// s in [0, [`SCALE_MAX`]] at which class `c`'s model distance coefficient equals `data`, the
-/// other classes at `scale` and every good at `nu`, by Brent's method; the coefficient falls as s
-/// rises. A class whose data coefficient is at or above the model's at s = 0 takes 0 (P179's
-/// floor); one still above the data at [`SCALE_MAX`] is an error, not a clamp, unless within
-/// [`MET_REL`] of it: then it takes [`SCALE_MAX`].
+/// Where the root of a residual that falls as s_c rises lies.
+enum Outward {
+    /// At or below 0: the residual is not above 0 at s_c 0.
+    Floor,
+    /// Above [`SCALE_MAX`]: the residual there.
+    Top(f64),
+    /// Past an s_c above which the residual has no value.
+    Cap,
+    /// In a bracket.
+    Inside(Brent),
+}
+
+/// The root in [0, [`SCALE_MAX`]] of `f`, falling in s_c, searched from `start` outwards: a class's
+/// s_c is near the one it starts from, and far above it trade hardly balances, where one scaling
+/// can take an hour (RFC 0688). An s_c without a value (None) is past the root.
+fn outward(
+    start: f64,
+    mut f: impl FnMut(f64) -> Result<Option<f64>, CalibrationError>,
+) -> Result<Outward, CalibrationError> {
+    let mut width = SCALE_WARM;
+    let mut lo = (start - width).max(0.0);
+    let above = |v: Option<f64>| v.filter(|&f| f > 0.0);
+    let mut v = f(lo)?;
+    let (mut hi, mut v_hi) = (lo, v);
+    let mut f_lo = loop {
+        match above(v) {
+            Some(f_lo) => break f_lo,
+            None if lo == 0.0 => return Ok(Outward::Floor),
+            None => {
+                (hi, v_hi) = (lo, v);
+                width *= SCALE_WIDEN;
+                lo = (start - width).max(0.0);
+                v = f(lo)?;
+            }
+        }
+    };
+    while hi == lo || above(v_hi).is_some() {
+        if hi == SCALE_MAX {
+            return Ok(Outward::Top(f_lo));
+        }
+        hi = (start + width).min(SCALE_MAX);
+        width *= SCALE_WIDEN;
+        v_hi = f(hi)?;
+        if let Some(f_hi) = above(v_hi) {
+            (lo, f_lo) = (hi, f_hi);
+        }
+    }
+    let f_hi = loop {
+        if let Some(f_hi) = v_hi {
+            break f_hi;
+        }
+        if hi - lo <= SCALE_TOL {
+            return Ok(Outward::Cap);
+        }
+        let mid = 0.5 * (lo + hi);
+        let v = f(mid)?;
+        match above(v) {
+            Some(f_mid) => (lo, f_lo) = (mid, f_mid),
+            None => (hi, v_hi) = (mid, v),
+        }
+    };
+    Ok(Outward::Inside(Brent::new(lo, f_lo, hi, f_hi)))
+}
+
+/// Class `c`'s model distance coefficient at its s_c `s`, the other classes at `scale` and every
+/// good at `nu`, and what each group buys there: both read from one data state, its scalings
+/// started from `start`.
 #[allow(clippy::too_many_arguments)]
-fn coefficient_root(
+fn class_state(
     inp: &Inputs,
     t: &Targets,
     ln_d0: &[f64],
     scale: &[f64],
     epsilon: f64,
     c: usize,
+    s: f64,
+    nu: &[f64],
+    limits: Limits,
+    start: Option<&border::Reference>,
+) -> Result<(f64, border::Parts), CalibrationError> {
+    let mut sc = scale.to_vec();
+    sc[c] = s;
+    let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?;
+    let groups = border::friction_groups(t.theta_class);
+    let p = within(
+        border::data_state_parts_from(&at, nu, &groups, t.icio, limits, start),
+        || format!("epsilon {epsilon}: class {c} probed at s_c {s}, scales {scale:?}, nu {nu:?}"),
+    )?;
+    let (n_c, n_g) = (at.n_countries(), at.n_goods());
+    let own = sums(&p.pairs, n_c * n_c, n_g, &class_goods(t, c));
+    Ok((t.gravity.coefficient(&own)?.0, p))
+}
+
+/// What sets the s_c of a class held at nu 0 ([`held_root`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Bound {
+    /// Its groups' pooled target share: a larger s_c would cut their trade below it.
+    Share,
+    /// The data's distance coefficient.
+    Coefficient,
+    /// Neither below [`SCALE_MAX`]: the coefficient's residual there.
+    Top(f64),
+}
+
+/// s in [0, [`SCALE_MAX`]] of class `c` with its groups `ks` at nu 0 (`nu` holds the 0), the other
+/// classes at `scale`: the smaller of the s at which its model distance coefficient equals `data`
+/// and the s at which `ks` buy their target cross-border share pooled ([`pooled_miss`]), and which
+/// of the two it is. Both residuals fall as s rises, so the smaller root is the root of the smaller
+/// residual, and the larger, which may lie where trade hardly balances, is never looked for
+/// (RFC 0688). A class with either residual at or below 0 at s = 0 takes 0 (P179's floor, ADR 0387).
+#[allow(clippy::too_many_arguments)]
+fn held_root(
+    inp: &Inputs,
+    t: &Targets,
+    ln_d0: &[f64],
+    scale: &[f64],
+    epsilon: f64,
+    c: usize,
+    ks: &[usize],
     data: f64,
     nu: &[f64],
     limits: Limits,
-) -> Result<f64, CalibrationError> {
-    let f = |s: f64| -> Result<f64, CalibrationError> {
-        let mut sc = scale.to_vec();
-        sc[c] = s;
-        let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?;
-        let (_, classes) = within(model_coefficients(&at, t, nu, limits, Some(c)), || {
-            format!("epsilon {epsilon}: class {c}'s coefficient probed at s_c {s}, scales {sc:?}")
-        })?;
-        Ok(classes[c] - data)
-    };
-    let f_lo = f(0.0)?;
-    if f_lo <= 0.0 {
-        return Ok(0.0);
-    }
-    let f_hi = f(SCALE_MAX)?;
-    if f_hi > 0.0 && met(f_hi, data) {
-        return Ok(SCALE_MAX);
-    }
-    if f_hi > 0.0 {
-        let mut sc = scale.to_vec();
-        sc[c] = SCALE_MAX;
-        let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?;
-        let id = model_identification(&at, t, nu, limits, c)?;
-        return Err(above(
-            &format!("epsilon {epsilon}: class {c}"),
-            "",
-            data,
-            f_hi,
-            &id,
+    progress: &mut dyn FnMut(&str),
+) -> Result<(f64, Bound), CalibrationError> {
+    // every evaluation but the first starts from the first's scalings (RFC 0361 D5)
+    let mut reference = None;
+    let mut seen: Vec<(f64, f64, f64)> = vec![];
+    let mut f = |s: f64| -> Result<f64, CalibrationError> {
+        let (coefficient, p) = class_state(
+            inp,
+            t,
+            ln_d0,
+            scale,
+            epsilon,
+            c,
+            s,
+            nu,
+            limits,
+            reference.as_ref(),
+        )?;
+        let (miss, all) = ks.iter().fold((0.0, 0.0), |(m, a), &k| {
+            (
+                m + p.abroad[k] - t.nu_target[k] * p.total[k],
+                a + p.total[k],
+            )
+        });
+        reference.get_or_insert(p.reference);
+        let (gap, miss) = (coefficient - data, miss / all);
+        progress(&format!(
+            "epsilon {epsilon}: class {c} at nu 0, s_c {s}: distance coefficient {gap} above the data's, cross-border share {miss} above its target"
         ));
-    }
-    let mut brent = Brent::new(0.0, f_lo, SCALE_MAX, f_hi);
-    brent.solve(
-        SCALE_TOL,
-        SCALE_ROUNDS,
-        || format!("epsilon {epsilon}: class {c}'s scale"),
-        f,
-    )
+        seen.push((s, gap, miss));
+        Ok(gap.min(miss))
+    };
+    let root = match outward(scale[c], |s| f(s).map(Some))? {
+        Outward::Floor => 0.0,
+        Outward::Top(_) => SCALE_MAX,
+        Outward::Inside(mut brent) => brent.solve(
+            SCALE_TOL,
+            SCALE_ROUNDS,
+            || format!("epsilon {epsilon}: class {c}'s scale at nu 0"),
+            &mut f,
+        )?,
+        Outward::Cap => unreachable!("every s_c has a value"),
+    };
+    let &(_, gap, miss) = seen
+        .iter()
+        .rfind(|e| e.0 == root)
+        .expect("the root is a probed point");
+    let bound = if gap > 0.0 && miss > 0.0 && root == SCALE_MAX {
+        Bound::Top(gap)
+    } else if miss <= gap || (root == 0.0 && miss <= 0.0) {
+        Bound::Share
+    } else {
+        Bound::Coefficient
+    };
+    Ok((root, bound))
 }
 
 /// `x` solving the dense `a x = b` (row-major, n squared) by Gaussian elimination with partial
@@ -763,12 +890,21 @@ fn solve_dense(mut a: Vec<f64>, mut b: Vec<f64>) -> Option<Vec<f64>> {
 /// Forward-difference step of [`joint_root`].
 const JOINT_STEP: f64 = 1e-6;
 
+/// What [`joint_root`] found.
+enum Joined {
+    /// s_c first, then the nu per group, and the coefficient's identification there.
+    Root(Rooted),
+    /// The groups the shares hold at nu 0, with their [`held_root`] where it was solved.
+    Held(Vec<usize>, Option<(f64, Bound)>),
+}
+
 /// s_c and the nu of class `c`'s groups `ks` solved together (ADR 0415): the class's model
 /// distance coefficient at `data` and each group's cross-border share at its target, the other
 /// classes at `scale` and the other goods at `nu`, by [`joint_newton`] from `start` (s_c first,
 /// then nu per group of `ks`), or by [`reduced_root`] when that does not settle or steps a nu
 /// below 0. Groups whose nu the shares take below 0 at the root are returned instead: nu cannot
-/// go below 0, so the share caps s_c there.
+/// go below 0, so the share caps s_c there. A class of one group is first solved with the group at
+/// nu 0: where its share sets s_c there, that s_c is the cap (RFC 0688).
 #[allow(clippy::too_many_arguments)]
 fn joint_root(
     inp: &Inputs,
@@ -782,59 +918,105 @@ fn joint_root(
     nu: &[f64],
     start: Vec<f64>,
     limits: Limits,
-) -> Result<Result<Rooted, Vec<usize>>, CalibrationError> {
+    progress: &mut dyn FnMut(&str),
+) -> Result<Joined, CalibrationError> {
     let groups = border::friction_groups(t.theta_class);
-    let point = |x: &[f64]| -> Result<(Inputs, Vec<f64>), CalibrationError> {
-        let mut sc = scale.to_vec();
-        sc[c] = x[0];
+    let nu_at = |x: &[f64]| {
         let mut nu_x = nu.to_vec();
         for (i, &k) in ks.iter().enumerate() {
             for &g in &groups[k] {
                 nu_x[g] = x[1 + i];
             }
         }
-        Ok((
-            at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?,
-            nu_x,
-        ))
+        nu_x
     };
+    let reference = std::cell::OnceCell::new();
+    let lines = std::cell::RefCell::new(&mut *progress);
     let residual = |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
-        let (at, nu_x) = point(x)?;
-        let what = || format!("epsilon {epsilon}: class {c} joint probe at {x:?}");
-        let (_, classes) = within(model_coefficients(&at, t, &nu_x, limits, Some(c)), what)?;
-        let shares = within(
-            border::data_state_shares(&at, &nu_x, &groups, t.icio, limits),
-            what,
+        let (coefficient, p) = class_state(
+            inp,
+            t,
+            ln_d0,
+            scale,
+            epsilon,
+            c,
+            x[0],
+            &nu_at(x),
+            limits,
+            reference.get(),
         )?;
-        let mut r = vec![classes[c] - data];
-        r.extend(ks.iter().map(|&k| shares[k] - t.nu_target[k]));
+        let mut r = vec![coefficient - data];
+        r.extend(
+            ks.iter()
+                .map(|&k| p.abroad[k] / p.total[k] - t.nu_target[k]),
+        );
+        let _ = reference.set(p.reference);
+        lines.borrow_mut()(&format!(
+            "epsilon {epsilon}: class {c} at s_c {} and nu {:?}: residuals {r:?}",
+            x[0],
+            &x[1..]
+        ));
         Ok(r)
     };
     let what = format!("epsilon {epsilon}: class {c}");
     let shares: Vec<f64> = ks.iter().map(|&k| t.nu_target[k]).collect();
     // a full step below nu 0 is no verdict in a near-singular valley: the reduced solve decides
     let found = match joint_newton(residual, start.clone())? {
-        Joint::Unsettled(x) => reduced_root(residual, x, data, &shares, &what)?,
-        Joint::Below(_) => reduced_root(residual, start, data, &shares, &what)?,
-        found => found,
+        Joint::Unsettled(x) => Err(x),
+        Joint::Below(_) => Err(start),
+        found => Ok(found),
     };
-    Ok(match found {
+    let found = match found {
+        Ok(found) => found,
+        Err(from) => {
+            if let [_] = ks {
+                let held = held_root(
+                    inp,
+                    t,
+                    ln_d0,
+                    scale,
+                    epsilon,
+                    c,
+                    ks,
+                    data,
+                    &nu_at(&[scale[c], 0.0]),
+                    limits,
+                    &mut |l| lines.borrow_mut()(l),
+                )?;
+                if held.1 == Bound::Share {
+                    return Ok(Joined::Held(ks.to_vec(), Some(held)));
+                }
+            }
+            reduced_root(residual, from, data, &shares, &what)?
+        }
+    };
+    let identified = |x: &[f64]| {
+        let mut sc = scale.to_vec();
+        sc[c] = x[0];
+        let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?;
+        model_identification(&at, t, &nu_at(x), limits, c)
+    };
+    match found {
         Joint::Root(x) => {
-            let (at, nu_x) = point(&x)?;
-            let id = model_identification(&at, t, &nu_x, limits, c)?;
+            let id = identified(&x)?;
             if !id.identified {
                 return Err(unidentified(&what, &x, &id));
             }
-            Ok((x, id))
+            Ok(Joined::Root((x, id)))
         }
-        Joint::Below(below) => Err(below.into_iter().map(|i| ks[i]).collect()),
-        Joint::Above(x, f) => {
-            let (at, nu_x) = point(&x)?;
-            let id = model_identification(&at, t, &nu_x, limits, c)?;
-            return Err(above(&what, " with its nu at the shares", data, f, &id));
-        }
+        Joint::Below(below) => Ok(Joined::Held(
+            below.into_iter().map(|i| ks[i]).collect(),
+            None,
+        )),
+        Joint::Above(x, f) => Err(above(
+            &what,
+            " with its nu at the shares",
+            data,
+            f,
+            &identified(&x)?,
+        )),
         Joint::Unsettled(x) => unreachable!("reduced_root settles or errs, at {x:?}"),
-    })
+    }
 }
 
 /// A root of [`joint_root`] (s_c first, then nu) and its coefficient's identification.
@@ -867,7 +1049,7 @@ enum Joint {
 /// returns their indices among the nu.
 ///
 /// A full step below s_c 0 that no halving keeps in the bracket while reducing the residual
-/// holds s_c at 0, P179's floor as in [`coefficient_root`], and solves the shares for the nu
+/// holds s_c at 0, P179's floor as in [`held_root`], and solves the shares for the nu
 /// alone (#928): the coefficient falls as s_c rises, so one still below the data's at s_c 0 has
 /// its root below the bracket. That solution is the root when the coefficient there is at or
 /// below the data's; otherwise the floor is released once and the whole system solved from it.
@@ -960,9 +1142,9 @@ fn joint_newton(
 /// ([`nu_newton`]), and s_c is found by Brent's method on the coefficient's residual, which falls
 /// as s_c rises. Where the coefficient and the shares answer s_c and nu almost alike, the joint
 /// Jacobian is near singular and its Newton steps run along the valley without settling; the
-/// shares alone are well conditioned in nu. The ends are [`coefficient_root`]'s: a residual at or
-/// below 0 at s_c 0 takes 0 (P179's floor), one still above 0 at [`SCALE_MAX`] is an error unless
-/// within [`MET_REL`] of `data`. A nu whose full step goes below 0 returns those groups. `shares`
+/// shares alone are well conditioned in nu. The search goes from `start` outwards ([`outward`]): a
+/// residual at or below 0 at s_c 0 takes 0 (P179's floor), one still above 0 at [`SCALE_MAX`] is an
+/// error unless within [`MET_REL`] of `data`. A nu whose full step goes below 0 returns those groups. `shares`
 /// are the groups' target shares, for [`nu_newton`].
 fn reduced_root(
     residual: impl Fn(&[f64]) -> Result<Vec<f64>, CalibrationError>,
@@ -972,63 +1154,58 @@ fn reduced_root(
     what: &str,
 ) -> Result<Joint, CalibrationError> {
     let mut warm = start[1..].to_vec();
-    let mut at = |s: f64| -> Result<Result<(f64, Vec<f64>), Below>, CalibrationError> {
+    // the last probe's point, or its nu below 0
+    let mut last: Result<Vec<f64>, Below> = Err(vec![]);
+    let mut below: Below = vec![];
+    let mut at = |s: f64| -> Result<Option<f64>, CalibrationError> {
         let mut x = vec![s];
         x.extend(&warm);
         Ok(match nu_newton(&residual, x, shares, what)? {
             Ok((x, r)) => {
                 warm = x[1..].to_vec();
-                Ok((r[0], x))
+                last = Ok(x);
+                Some(r[0])
             }
-            Err(below) => Err(below),
+            Err(b) => {
+                below = b.clone();
+                last = Err(b);
+                None
+            }
         })
     };
-    let (f_lo, x_lo) = match at(0.0)? {
-        Ok(v) => v,
-        Err(below) => return Ok(Joint::Below(below)),
-    };
-    if f_lo <= 0.0 {
-        return Ok(Joint::Root(x_lo));
-    }
-    // Past the s_c where a nu reaches 0 the shares have no root at nu >= 0: bisect for the
-    // coefficient's sign change below that cap, or the cap itself.
-    let (mut lo, mut hi) = (0.0, SCALE_MAX);
-    let f_hi = loop {
-        match at(hi)? {
-            Ok((f, x)) if f > 0.0 && hi == SCALE_MAX => {
-                if met(f, data) {
-                    return Ok(Joint::Root(x));
+    // Past the s_c where a nu reaches 0 the shares have no root at nu >= 0.
+    let root = match outward(start[0], &mut at)? {
+        Outward::Floor => {
+            return Ok(match last {
+                Ok(x) => Joint::Root(x),
+                Err(below) => Joint::Below(below),
+            });
+        }
+        Outward::Top(f) => {
+            let x = last.expect("a point with a value");
+            return Ok(if met(f, data) {
+                Joint::Root(x)
+            } else {
+                Joint::Above(x, f)
+            });
+        }
+        Outward::Cap => return Ok(Joint::Below(below)),
+        Outward::Inside(mut brent) => {
+            for _ in 0..SCALE_ROUNDS {
+                let Some(s) = brent.next(SCALE_TOL) else {
+                    break;
+                };
+                match at(s)? {
+                    Some(f) => brent.update(f),
+                    None => return Ok(Joint::Below(below)),
                 }
-                return Ok(Joint::Above(x, f));
             }
-            Ok((f, _)) if f > 0.0 => (lo, hi) = (hi, SCALE_MAX),
-            Ok((f, _)) => break f,
-            Err(below) if hi - lo <= SCALE_TOL => return Ok(Joint::Below(below)),
-            Err(_) => hi = 0.5 * (lo + hi),
+            brent.settled(SCALE_TOL, SCALE_ROUNDS, || format!("{what}: s_c"))?
         }
     };
-    let f_lo = if lo == 0.0 {
-        f_lo
-    } else {
-        match at(lo)? {
-            Ok((f, _)) => f,
-            Err(below) => return Ok(Joint::Below(below)),
-        }
-    };
-    let mut brent = Brent::new(lo, f_lo, hi, f_hi);
-    for _ in 0..SCALE_ROUNDS {
-        let Some(s) = brent.next(SCALE_TOL) else {
-            break;
-        };
-        match at(s)? {
-            Ok((f, _)) => brent.update(f),
-            Err(below) => return Ok(Joint::Below(below)),
-        }
-    }
-    let root = brent.settled(SCALE_TOL, SCALE_ROUNDS, || format!("{what}: s_c"))?;
     Ok(match at(root)? {
-        Ok((_, x)) => Joint::Root(x),
-        Err(below) => Joint::Below(below),
+        Some(_) => Joint::Root(last.expect("a point with a value")),
+        None => Joint::Below(below),
     })
 }
 
@@ -1123,21 +1300,112 @@ fn nu_newton(
     .into())
 }
 
+/// Class `c`'s s_c in one pass of [`fit_class_scales`], the other classes at `scale` and every
+/// good at the border fit's `nu`, and the nu per good its coefficient root used, where it has an
+/// interior one.
+#[allow(clippy::too_many_arguments)]
+fn class_root(
+    inp: &Inputs,
+    t: &Targets,
+    ln_d0: &[f64],
+    scale: &[f64],
+    epsilon: f64,
+    c: usize,
+    data: f64,
+    fit: &border::Fit,
+    nu: &[f64],
+    limits: Limits,
+    progress: &mut dyn FnMut(&str),
+) -> Result<(f64, Option<Vec<f64>>), CalibrationError> {
+    let groups = border::friction_groups(t.theta_class);
+    let interior = |s: f64| s > 0.0 && s < SCALE_MAX;
+    let own: Vec<usize> = (0..groups.len())
+        .filter(|&k| t.theta_class[groups[k][0]] == c && !fit.target[k].is_nan())
+        .collect();
+    let mut pinned: Vec<usize> = own
+        .iter()
+        .copied()
+        .filter(|&k| fit.clamped[k] || fit.nu[k] <= PIN_NU)
+        .collect();
+    let mut held = None;
+    if pinned.is_empty() {
+        let mut start = vec![scale[c]];
+        start.extend(own.iter().map(|&k| fit.nu[k]));
+        match joint_root(
+            inp, t, ln_d0, scale, epsilon, c, &own, data, nu, start, limits, progress,
+        )? {
+            Joined::Held(below, root) => (pinned, held) = (below, root),
+            Joined::Root((x, id)) => {
+                progress(&format!(
+                    "epsilon {epsilon}: class {c} s_c {} to its distance coefficient {data}, nu {:?}, resting on {}",
+                    x[0],
+                    &x[1..],
+                    resting(&id)
+                ));
+                let mut nu_x = nu.to_vec();
+                for (i, &k) in own.iter().enumerate() {
+                    for &g in &groups[k] {
+                        nu_x[g] = x[1 + i];
+                    }
+                }
+                return Ok((x[0], interior(x[0]).then_some(nu_x)));
+            }
+        }
+    }
+    let mut nu_k = nu.to_vec();
+    for &g in pinned.iter().flat_map(|&k| &groups[k]) {
+        nu_k[g] = 0.0;
+    }
+    let (s, bound) = match held {
+        Some(root) => root,
+        None => held_root(
+            inp, t, ln_d0, scale, epsilon, c, &pinned, data, &nu_k, limits, progress,
+        )?,
+    };
+    let mut sc = scale.to_vec();
+    sc[c] = s;
+    let at = at_epsilon(inp, t.theta_class, t.ln_d, ln_d0, &sc, epsilon)?;
+    let id = model_identification(&at, t, &nu_k, limits, c)?;
+    let what = format!("epsilon {epsilon}: class {c}");
+    if let Bound::Top(f) = bound
+        && !met(f, data)
+    {
+        return Err(above(&what, "", data, f, &id));
+    }
+    if !id.identified {
+        return Err(unidentified(&what, &[s], &id));
+    }
+    let capped = match bound {
+        Bound::Share => ", capped by the ICIO share",
+        _ => "",
+    };
+    progress(&format!(
+        "epsilon {epsilon}: class {c} s_c {s} to its distance coefficient {data}{capped}, resting on {}",
+        resting(&id)
+    ));
+    let root_nu = (bound == Bound::Coefficient && interior(s)).then_some(nu_k);
+    Ok((s, root_nu))
+}
+
 /// The trial `tr` with s_c fitted per theta class to the class's own distance coefficient on
 /// distw (ADR 0415, P179), epsilon held as the common scale. Each pass refits nu to the ICIO
 /// shares, then per class s_c and its groups' nu together ([`joint_root`]): s_c and nu trade off
 /// against each other in both targets, so refitting them in turn settles too slowly. A class whose
-/// joint nu falls below 0, or whose groups the border fit holds at nu 0, takes the share root
-/// below its coefficient root ([`coefficient_root`], [`solve_scale`]): nu cannot go below 0, so
-/// the share caps it. The returned coefficients are read at the border fit's nu, not at the nu a
-/// class's root used: a class fitted at an interior root meets its data there or the fit is a
+/// joint nu falls below 0, or whose groups the border fit holds at nu 0, takes the smaller of its
+/// share root and its coefficient root ([`held_root`]): nu cannot go below 0, so the share caps
+/// it. The returned coefficients are read at the border fit's nu, not at the nu a class's root
+/// used: a class fitted at an interior root meets its data there or the fit is a
 /// [`CalibrationError::ClassMismatch`] ([`check_class_fit`]). With `theta_fit`, the class of
 /// [`THETA_GOOD`] keeps its s_c: theta_2 carries that class's distance elasticity (RFC 0355 D3).
+///
+/// The first pass starts from the trial's own settled nu and theta_2. Each border fit, theta_2 and
+/// s_c is kept in `cache` once found, and a fit started again replays them (RFC 0688).
 pub fn fit_class_scales(
     inp: &Inputs,
     t: &Targets,
     tr: Trial,
     limits: Limits,
+    cache: Option<&TrialCache>,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Trial, CalibrationError> {
     let epsilon = tr.epsilon;
@@ -1180,9 +1448,11 @@ pub fn fit_class_scales(
     } else {
         at_theta(inp, THETA_GOOD, tr.theta2)?
     };
+    let mut steps = cache.map_or_else(Steps::default, |c| c.steps(&tr));
     let ln_d0 = tr.ln_d0;
     let mut scale = tr.scale;
     let mut theta_surrogates = tr.theta_surrogates;
+    let mut trial_fit = Some(tr.fit);
     let mut passes = 0;
     let own = own_nu(&inp, &groups);
     // a pass that moved no class's s_c more than 10 SCALE_TOL settles the fit; one more border
@@ -1193,34 +1463,65 @@ pub fn fit_class_scales(
     let mut rooted: Vec<Option<Vec<f64>>> = vec![None; border::N_CLASSES];
     loop {
         let at = at_epsilon(&inp, t.theta_class, t.ln_d, &ln_d0, &scale, epsilon)?;
-        let (fit, held) = within(
-            border::fit_border_nu_holding(
-                &at,
-                &groups,
-                t.nu_target,
-                t.icio,
-                limits,
-                Some(&own),
-                progress,
-            ),
-            || {
-                format!(
-                    "epsilon {epsilon}: class fit, border fit at scales {scale:?}, pass {passes}"
-                )
-            },
-        )?;
-        let nu = fit.nu_of_goods(&at.border_nu);
-        if t.theta_fit {
-            let refit = fit_theta(
-                &inp,
-                t,
-                epsilon,
-                &ln_d0,
-                &scale,
-                &nu,
-                limits,
-                &mut theta_surrogates,
+        let first = trial_fit.is_some();
+        let (fit, held) = if let Some(fit) = trial_fit.take() {
+            (fit, vec![])
+        } else if let Some(fit) = steps.next().and_then(|v| fit_of(&v, &groups, t.nu_target)) {
+            progress(&format!(
+                "epsilon {epsilon}: class fit, pass {passes}: border fit from the cache, nu {:?}",
+                fit.nu
+            ));
+            (fit, vec![])
+        } else {
+            let (fit, held) = within(
+                border::fit_border_nu_holding(
+                    &at,
+                    &groups,
+                    t.nu_target,
+                    t.icio,
+                    limits,
+                    Some(&own),
+                    progress,
+                ),
+                || {
+                    format!(
+                        "epsilon {epsilon}: class fit, border fit at scales {scale:?}, pass {passes}"
+                    )
+                },
             )?;
+            if held.is_empty() {
+                steps.store(&fit_values(&fit))?;
+            }
+            (fit, held)
+        };
+        let nu = fit.nu_of_goods(&at.border_nu);
+        if t.theta_fit && !first {
+            let refit = match steps.next() {
+                Some(v) => {
+                    theta_surrogates.push(v[1..].to_vec());
+                    at_theta(&inp, THETA_GOOD, v[0])?
+                }
+                None => {
+                    let refit = fit_theta(
+                        &inp,
+                        t,
+                        epsilon,
+                        &ln_d0,
+                        &scale,
+                        &nu,
+                        limits,
+                        &mut theta_surrogates,
+                    )?;
+                    let hits = theta_surrogates.last().into_iter().flatten().copied();
+                    let v: Vec<f64> = [refit.theta[THETA_GOOD]].into_iter().chain(hits).collect();
+                    steps.store(&v)?;
+                    refit
+                }
+            };
+            progress(&format!(
+                "epsilon {epsilon}: class fit, pass {passes}: theta_2 {}",
+                refit.theta[THETA_GOOD]
+            ));
             if (refit.theta[THETA_GOOD] - inp.theta[THETA_GOOD]).abs() > THETA_SETTLE {
                 inp = refit;
                 settled = false;
@@ -1255,81 +1556,27 @@ pub fn fit_class_scales(
             });
         }
         let mut moved = false;
-        rooted = vec![None; border::N_CLASSES];
-        let interior = |s: f64| s > 0.0 && s < SCALE_MAX;
         for c in (0..border::N_CLASSES).filter(|&c| fitted(c)) {
-            let own: Vec<usize> = (0..groups.len())
-                .filter(|&k| t.theta_class[groups[k][0]] == c && !fit.target[k].is_nan())
-                .collect();
-            let mut pinned: Vec<usize> = own
-                .iter()
-                .copied()
-                .filter(|&k| fit.clamped[k] || fit.nu[k] <= PIN_NU)
-                .collect();
-            if pinned.is_empty() {
-                let mut start = vec![scale[c]];
-                start.extend(own.iter().map(|&k| fit.nu[k]));
-                match joint_root(
-                    &inp, t, &ln_d0, &scale, epsilon, c, &own, data[c], &nu, start, limits,
-                )? {
-                    Err(below) => pinned = below,
-                    Ok((x, id)) => {
-                        moved |= (x[0] - scale[c]).abs() > 10.0 * SCALE_TOL;
-                        scale[c] = x[0];
-                        if interior(x[0]) {
-                            let mut nu_x = nu.clone();
-                            for (i, &k) in own.iter().enumerate() {
-                                for &g in &groups[k] {
-                                    nu_x[g] = x[1 + i];
-                                }
-                            }
-                            rooted[c] = Some(nu_x);
-                        }
-                        progress(&format!(
-                            "epsilon {epsilon}: class {c} s_c {} to its distance coefficient {}, nu {:?}, resting on {}",
-                            x[0],
-                            data[c],
-                            &x[1..],
-                            resting(&id)
-                        ));
-                        continue;
-                    }
+            let (s, root_nu) = match steps.next() {
+                Some(v) => {
+                    progress(&format!(
+                        "epsilon {epsilon}: class {c} s_c {} from the cache",
+                        v[0]
+                    ));
+                    (v[0], (v.len() > 1).then(|| v[1..].to_vec()))
                 }
-            }
-            let mut nu_k = nu.clone();
-            for &g in pinned.iter().flat_map(|&k| &groups[k]) {
-                nu_k[g] = 0.0;
-            }
-            let s_coef =
-                coefficient_root(&inp, t, &ln_d0, &scale, epsilon, c, data[c], &nu_k, limits)?;
-            let s = solve_scale(
-                &inp, t, &ln_d0, &scale, epsilon, c, &pinned, &nu_k, s_coef, limits,
-            )?;
+                None => {
+                    let (s, root_nu) = class_root(
+                        &inp, t, &ln_d0, &scale, epsilon, c, data[c], &fit, &nu, limits, progress,
+                    )?;
+                    let tail = root_nu.iter().flatten().copied();
+                    steps.store(&[s].into_iter().chain(tail).collect::<Vec<_>>())?;
+                    (s, root_nu)
+                }
+            };
             moved |= (s - scale[c]).abs() > 10.0 * SCALE_TOL;
             scale[c] = s;
-            // at the coefficient root, not below it at the share's
-            if s == s_coef && interior(s) {
-                rooted[c] = Some(nu_k.clone());
-            }
-            let at = at_epsilon(&inp, t.theta_class, t.ln_d, &ln_d0, &scale, epsilon)?;
-            let id = model_identification(&at, t, &nu_k, limits, c)?;
-            if !id.identified {
-                return Err(unidentified(
-                    &format!("epsilon {epsilon}: class {c}"),
-                    &[s],
-                    &id,
-                ));
-            }
-            let capped = if s < s_coef {
-                format!(", capped by the ICIO share below the coefficient root {s_coef}")
-            } else {
-                String::new()
-            };
-            progress(&format!(
-                "epsilon {epsilon}: class {c} s_c {s} to its distance coefficient {}{capped}, resting on {}",
-                data[c],
-                resting(&id)
-            ));
+            rooted[c] = root_nu;
         }
         if !moved {
             settled = true;
@@ -1915,7 +2162,7 @@ fn fit_epsilon_inner(
         best
     } else {
         let eps = best.epsilon;
-        fit_class_scales(inp, t, best, limits, &mut |l| match live {
+        fit_class_scales(inp, t, best, limits, cache.as_ref(), &mut |l| match live {
             Some(live) => live(&stamp(eps, l)),
             None => progress(l),
         })?
@@ -2422,7 +2669,7 @@ mod tests {
     /// #928: the flagship of 2026-12-02 (run-20261202T004133Z) stopped at epsilon 0.3895 on
     /// class 2: s_c at 5.6e-8, its coefficient 0.0138 below the data's and falling in s_c, its
     /// share met. No halving of the Newton step kept s_c in [0, SCALE_MAX]; the class takes s_c 0
-    /// with its nu at the share, as `coefficient_root` gives a class short at s_c 0.
+    /// with its nu at the share, as `held_root` gives a class short at s_c 0.
     #[test]
     fn a_coefficient_below_the_data_at_s_c_zero_takes_the_floor() {
         let residual = |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
@@ -2444,10 +2691,63 @@ mod tests {
         }
     }
 
+    /// RFC 0688: the search for s_c goes out from where it starts and brackets the root without
+    /// probing the far end of [0, SCALE_MAX]; a root at or below 0 is the floor, one past the top
+    /// the top, and s_c without a value are past the root, or the cap where none has one below 0.
+    #[test]
+    fn the_scale_search_goes_outwards_from_its_start() {
+        let search = |start: f64, f: &dyn Fn(f64) -> Option<f64>| {
+            let mut probed = vec![];
+            let found = outward(start, |s| {
+                probed.push(s);
+                Ok(f(s))
+            })
+            .unwrap();
+            (found, probed)
+        };
+        let to_root = |found: Outward, f: &dyn Fn(f64) -> Option<f64>| {
+            let Outward::Inside(mut brent) = found else {
+                panic!("no bracket");
+            };
+            brent
+                .solve(SCALE_TOL, SCALE_ROUNDS, String::new, |s| {
+                    Ok::<_, CalibrationError>(f(s).unwrap())
+                })
+                .unwrap()
+        };
+        for (start, root) in [
+            (1.0, 1.02),
+            (1.0, 1.3),
+            (1.0, 0.3),
+            (0.0, 0.001),
+            (3.9, 4.0 - 1e-3),
+        ] {
+            let f = |s: f64| Some(root - s);
+            let (found, probed) = search(start, &f);
+            let far = 8.0 * (root - start).abs().max(SCALE_WARM);
+            assert!(
+                probed.iter().all(|s| (s - start).abs() <= far),
+                "{start} {root}: {probed:?}"
+            );
+            assert!(
+                (to_root(found, &f) - root).abs() <= SCALE_TOL,
+                "{start} {root}"
+            );
+        }
+        assert!(matches!(search(0.6, &|s| Some(-s)).0, Outward::Floor));
+        assert!(matches!(search(0.6, &|s| Some(5.0 - s)).0, Outward::Top(f) if f == 1.0));
+        // no value from 1.1 on: the root below it, or none
+        let cut = |root: f64| move |s: f64| (s < 1.1).then_some(root - s);
+        let (found, probed) = search(1.08, &cut(1.05));
+        assert!(probed.len() < 10, "{probed:?}");
+        assert!((to_root(found, &cut(1.05)) - 1.05).abs() <= SCALE_TOL);
+        assert!(matches!(search(1.08, &cut(2.0)).0, Outward::Cap));
+    }
+
     /// #931: a coefficient and a share that answer s_c and nu almost alike (the Jacobian's
     /// determinant 1.6e-4 of its scale, as class 3 on the P2 fixture at epsilon 0.39), with
     /// curvature along the valley: the reduced solve finds the root, the nu at its share, and
-    /// gives P179's floor and the error past SCALE_MAX as `coefficient_root` does; a nu taken
+    /// gives P179's floor and the error past SCALE_MAX as `held_root` does; a nu taken
     /// below 0 above the root caps the search there, and one below 0 throughout is returned.
     #[test]
     fn the_reduced_solve_finds_a_root_in_a_near_singular_valley() {

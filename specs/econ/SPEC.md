@@ -1293,7 +1293,11 @@ PLAN Tasks 18b to 18d). Values are held fixed and prices solved first:
 3. Before the stages, `ceteris calibrate --pack` fits the distance cost of ADR 0272
    (`ceteris_calibrate::epsilon`): the pooled elasticity epsilon (P158) by Brent's method on [0, 2], so that the model's pooled PPML
    distance coefficient equals the data's, then the scale s_c of each theta class (P179, ADR 0415) on its own coefficient,
-   every trial with nu refitted as below. The fit is written to `epsilon.json`. `--epsilon-from FILE` takes
+   every trial with nu refitted as below. A class's s_c is searched outwards from the one it has, and a class
+   at nu 0 takes the root of the smaller of its coefficient's and its import share's residual, which is the smaller of
+   their roots (ADR 1238; `a_class_capped_by_its_share_is_not_searched_past_the_cap`). With `--fit-cache` the finished
+   trials are kept, and of the class stage each border fit, theta_2 and s_c (ADR 1239,
+   `a_stopped_class_fit_goes_on_where_it_was`). The fit is written to `epsilon.json`. `--epsilon-from FILE` takes
    an earlier fit, `--no-epsilon-fit` leaves the distance cost out, and `--no-border-fit` leaves out both fits. Its data-state coefficient is the fit's target; H2
    on the default run stays a diagnostic. It fits the border friction nu of each friction
    group (P05, ADRs 0092, 0276; `ceteris_calibrate::border`): a group is a theta class (ADR 0408: coal and other mining
