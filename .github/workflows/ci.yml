@@ -176,10 +176,11 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny
+          tool: cargo-nextest,cargo-deny
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      # a process for each test: lavapipe crashed with the devices of several tests in one (#1973)
+      - run: cargo nextest run
       - run: cargo deny --config ../deny.toml check licenses
 
   # A page that does not render fails here; missing pages and dead links already fail `rows` (#842).
