@@ -57,6 +57,7 @@ pub use base::*;
 pub use layout::*;
 pub use limits::*;
 use prices::*;
+pub use prices::{FREE_FALL, GAIN_OF_A_FREE_FALL};
 pub use scratch::*;
 use snapshot::*;
 pub(crate) use state::place_in;

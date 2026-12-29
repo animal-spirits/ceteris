@@ -5,6 +5,10 @@
 ### The last stage of the distance fit finishes (RFC 0688, #1529)
 
 - `calibrate` with the distance fit on gives each class of goods its own scale after the search for epsilon. On the full pack of 2000 that stage ran out of time: it looked for scales at the far end of what is allowed, where trade hardly balances, and threw them away. It now searches outwards from the scale a class has, solves world trade once per look, and prints each look. With `--fit-cache` a fit that was stopped goes on where it was. The fit moves within its own tolerance.
+### When a currency falls freely (RFC 0683, #1949, #1962)
+
+- With `section.currencies` and central banks on, a currency falls freely while its prices are more than 40% above those of a year ago. Its people then learn inflation at 17% of the gap a month, as Hungary's did from 1921 to 1925, where it is 1.3% elsewhere. And its expected exchange rate falls as fast as its prices rise. It used to close 1.9% of its gap to purchasing power a month whatever prices did, so in a very high inflation the currency hardly fell. Both sections are off by default.
+
 ### The whole world grows (RFC 0681, #220)
 
 - `section.growth` (off by default) has what a worker can make rise by 1.85% a year in every country, the pace of 113 countries over the last 118 years. Until now no country got richer in the long run. Capital, wages and money grow with it, so prices stay where they are.

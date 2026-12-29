@@ -2,6 +2,12 @@
 
 use super::*;
 
+/// P324, the monthly gain of expected inflation while a currency falls freely: Hungary, 1921 to 1925, fitted with this rule by
+/// Moffatt and Salies (2003), Table 1, with a standard error of 0.02 (ADR 1208).
+pub const GAIN_OF_A_FREE_FALL: f64 = 0.17;
+/// P325, the inflation of a year above which a currency falls freely (Ilzetzki, Reinhart and Rogoff 2019; ADR 1232).
+pub const FREE_FALL: f64 = 0.4;
+
 // Share the tick's exact arithmetic with snapshot validation. The state is
 // `ln p~^-(theta + 1)`, the origin's quantity weight per unit (ADR 0633), which closes `rho` of its gap to the posted price's
 // in logs, as a crossing's weight does (RFC 0645).
@@ -327,11 +333,20 @@ impl<T: Real> EconWorld<T> {
         }
     }
 
+    /// Whether the currency of area `a` falls freely: its prices rose by more than [`FREE_FALL`] over the last twelve months, as
+    /// its central bank reads them. Never without central banks, which keep the year's prices.
+    pub fn falls_freely(&self, a: usize) -> bool {
+        let (Some(policy), Some(cur)) = (&self.monetary, &self.currencies) else {
+            return false;
+        };
+        policy.inflation(cur.bank_country()[a]) > libm::log(1.0 + FREE_FALL)
+    }
+
     /// The adaptive expectation of ADR 0019, after T4: pi^e <- pi^e + g (ln(I_t / I_{t-1}) -
     /// pi^e), I_t the world price index at this tick's buyer prices (refreshed at E3, so the
     /// inflation observed is that of the last repricing). With the currencies layer on, each
     /// area updates its own on its own index ([`EconWorld::area_price_index`]): a floating area
-    /// at the gain g (P45), a pegged or following area to its anchor's pi^e after the anchor's
+    /// at the gain g (P45), at [`GAIN_OF_A_FREE_FALL`] while it falls freely, a pegged or following area to its anchor's pi^e after the anchor's
     /// update (RFC 0398, ADRs 0484, 0485). Every area's I is kept, so a regime change keeps
     /// pi^e and switches only the rule.
     pub fn update_expectation(&mut self) {
@@ -343,22 +358,37 @@ impl<T: Real> EconWorld<T> {
         if self.currencies.is_none() {
             return;
         }
-        let (index, anchor, g) = (
-            self.area_price_index(),
-            self.area_anchors(),
-            self.trade.expectation_gain,
-        );
+        let (index, anchor) = (self.area_price_index(), self.area_anchors());
+        let free: Vec<bool> = (0..index.len()).map(|a| self.falls_freely(a)).collect();
         let cur = self.currencies.as_mut().expect("checked");
         let pi = &mut cur.expected_inflation;
         // an area with no observation keeps its pi^e and its last index (#1300 review); a
         // retired currency has no area (ADR 0674)
         for a in (0..index.len()).filter(|&a| anchor[a] == a && !cur.retired[a]) {
             if index[a].is_finite() {
+                let gain = if free[a] {
+                    GAIN_OF_A_FREE_FALL
+                } else {
+                    self.trade.expectation_gain
+                };
                 let inflation = libm::log(index[a] / cur.price_level[a]);
-                pi[a] += g * (inflation - pi[a]);
+                pi[a] += gain * (inflation - pi[a]);
             }
         }
         let floats = pi.clone();
+        if cur.fx.is_some() && free.contains(&true) {
+            let inflation: Vec<f64> = (index.iter().zip(&cur.price_level))
+                .map(|(now, last)| {
+                    if now.is_finite() {
+                        libm::log(now / last)
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+            crate::fx::follow_prices(cur, &inflation, &free);
+        }
+        let pi = &mut cur.expected_inflation;
         for (a, (p, &r)) in pi.iter_mut().zip(&anchor).enumerate() {
             if !cur.retired[a] {
                 *p = floats[r];

@@ -7393,3 +7393,15 @@ rows = "1230"
 topic = "[In a world that grows, capital opens as that of orders that always grew: the first month works on as much as before, older orders are smaller, and the stock is what is finished over delta + g (#220)](../rfcs/0681-the-world-grows.md)"
 sections = "7.5, 9.2"
 status = "accepted"
+
+[[entry]]
+rows = "1231"
+topic = "[While a currency falls freely, its expected rate moves with prices at home less abroad in the month they move, and what it was too dear by comes back with P272; tried at every inflation, this lets a small country's prices and currency chase each other; amends ADR 1125 (#1962)](../rfcs/0683-when-a-currency-falls-freely.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1232"
+topic = "[A currency falls freely, and people learn its inflation at ADR 1208's speed, while its prices are more than 40% above those of a year ago as its central bank reads them; without central banks never (#1949)](../rfcs/0683-when-a-currency-falls-freely.md)"
+sections = "12.2"
+status = "accepted"
