@@ -6,11 +6,13 @@ name: cross-platform
 on:
   schedule:
     - cron: "47 5 * * 0"
+  pull_request:
+    paths: [".github/workflows/cross-platform.yml"]
   workflow_dispatch:
 
 concurrency:
-  group: cross-platform
-  cancel-in-progress: false
+  group: cross-platform-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -36,3 +38,21 @@ jobs:
       - name: Release goldens
         shell: bash
         run: scripts/check_golden.sh
+
+  # The tables that `calibrate` writes, through the run that starts from them: `pack-ci-state.txt` was
+  # written on Linux, so a table that differs here moves its hashes (#1464).
+  tables:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/pack-ci.sh "$GITHUB_WORKSPACE/pack-ci-logs" "" golden
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-platform-tables-logs
+          path: pack-ci-logs
+          retention-days: 14
