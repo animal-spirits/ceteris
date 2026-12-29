@@ -534,15 +534,11 @@ impl Capital {
         e.u32(SNAPSHOT_TAG);
         e.count(self.classes);
         e.count(self.pipelines.len());
-        for p in &self.pipelines {
-            p.encode(e);
-        }
+        e.each(self.pipelines.len(), |i, e| self.pipelines[i].encode(e));
         e.f64s(&self.order);
         e.f64s(&self.base);
         e.f64s(&self.own);
-        for m in &self.mix {
-            e.f64s(m);
-        }
+        e.each(self.mix.len(), |i, e| e.f64s(&self.mix[i]));
         if let Some(r) = &self.rule {
             r.encode(e);
         }

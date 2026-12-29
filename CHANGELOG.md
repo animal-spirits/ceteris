@@ -38,6 +38,10 @@
 - Delivered prices, worked out in the background while goods arrive, share each good's routes out over the cores. They took one good on one core each, so 7 cores at most worked on them.
 - The payments along the routes are written where they belong at once, not first in each task and then copied one after the other.
 
+### One core does less of a month alone (#1942)
+
+- The yearly snapshot writes investment that is still being built on every core, and the bytes are the same. What capital adds to each maker's output and what each government buys in its provinces are worked out on every core, and handing each core its part of the ledger takes less sorting. On the CI pack with banks, what one core does alone falls by 16%, from 38.8 to 32.4 million instructions a month. No result moves.
+
 ### Makers' hiring plans are worked out once a month (#1942)
 
 - To keep wages from swinging, a month asks how fast hiring falls when the wage rises. It worked out every maker's hiring and every province's local supplies twice more for that, at a slightly higher and a slightly lower wage. A formula now shows when the answer cannot matter, which is every month in every province of the CI pack, and the two extra rounds run only when it could. The labour step takes half the time, and a month with banks 11% less on one thread and 8% less on four. No result moves.
