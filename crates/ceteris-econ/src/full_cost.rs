@@ -96,18 +96,17 @@ fn unfilled<T: Real>(orders: T, made: T, stock: T, target: T, smooth: Option<f64
 }
 
 /// Raises the new price of each market toward its full cost of `costs` by the share of its orders that sellers cannot fill
-/// ([`unfilled`]), by no more than the clip of the price rule over its `last` price.
-pub fn raise<T: Real>(w: &mut EconWorld<T>, costs: &[(usize, T)], last: &[T]) {
-    let most = T::cst(libm::exp(w.trade.c_max));
+/// ([`unfilled`]). The clip of the price rule does not bound it (RFC 0682): makers that need each other's goods and all rise by the
+/// clip keep the relative prices at which they closed.
+pub fn raise<T: Real>(w: &mut EconWorld<T>, costs: &[(usize, T)]) {
     let ng = w.inputs.n_goods();
     let (m, unserved) = (&mut w.markets, &w.scratch.unserved);
     let smooth = m.smooth;
     for &(x, cost) in costs {
         let target = T::cst(w.trade.coverage[x % ng]) * m.demand[x];
-        let ask = least(cost, last[x] * most, smooth);
         if m.active[x]
             && cost.value().is_finite()
-            && (smooth.is_some() || ask.value() > m.price[x].value())
+            && (smooth.is_some() || cost.value() > m.price[x].value())
         {
             let share = unfilled(
                 orders(&m.demand, unserved, x),
@@ -118,8 +117,8 @@ pub fn raise<T: Real>(w: &mut EconWorld<T>, costs: &[(usize, T)], last: &[T]) {
             );
             let price = m.price[x];
             m.price[x] = match smooth {
-                Some(_) => price + price * share * above_zero(ask / price - T::cst(1.0), smooth),
-                None => price + share * (ask - price),
+                Some(_) => price + price * share * above_zero(cost / price - T::cst(1.0), smooth),
+                None => price + share * (cost - price),
             };
         }
     }

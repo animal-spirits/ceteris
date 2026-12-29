@@ -7342,3 +7342,9 @@ rows = "1225"
 topic = "[A month's emissions are read from the world after the tick and written by `ceteris run --history` as `run_history_emissions`; no state, no digest, no system reads them until the emulator (ADR 0207, #221)](../rfcs/0680-emissions-by-country.md)"
 sections = "13.2"
 status = "accepted"
+
+[[entry]]
+rows = "1226"
+topic = "[With section.full_cost on, a market moves toward the whole cost of its last unit by the share of its orders that it cannot fill: the clip of the price rule bounds what orders and stocks move a price by, not the way to its cost; amends ADR 1106 (#1961)](../rfcs/0682-a-seller-short-of-goods-asks-its-whole-cost.md)"
+sections = "8.2"
+status = "accepted"

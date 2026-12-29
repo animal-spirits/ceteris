@@ -347,15 +347,17 @@ a market whose own production has stopped still marks down while months of sales
 step is the same bits as with the rule off.
 Makers stop at that stock: E1 caps the output at a market of a good that keeps a stock at what is ordered and missing up to `M S*` (RFC 0670, ADR 1205; econ SPEC, Output target).
 
-**Full cost (RFCs 0626 and 0641, ADRs 1106, 1107, 1130 and 1195; `section.full_cost`, on by default but with the money anchor, ADR 1196).** After the step the price of a market with D > H, H = Q + max(0, S - s_g D) its output and its stock S
+**Full cost (RFCs 0626, 0641 and 0682, ADRs 1106, 1107, 1130, 1195 and 1226; `section.full_cost`, on by default but with the money anchor, ADR 1196).** After the step the price of a market with D > H, H = Q + max(0, S - s_g D) its output and its stock S
 above target, moves toward its cost by the share of its orders that it cannot fill (ADR 1193):
 
 ```
-p' = p exp(dlnp) + (1 - H / D) max( 0, min( C, p exp(c_max) ) - p exp(dlnp) ),   C = sum_k coef_k P_k + a_VA w / MPL(L),
+p' = p exp(dlnp) + (1 - H / D) max( 0, C - p exp(dlnp) ),   C = sum_k coef_k P_k + a_VA w / MPL(L),
 L = min( L(D q_e / Q), L0 )
 ```
 
 C is the cost of the last unit that the enterprise at the origin makes of its orders, at this tick's buyer prices and wage: its inputs, and the value-added price at which its hiring rule makes them (`full_cost::unit_costs`). L(q) is the labour that makes q and MPL what one more worker adds, both of production's CES, and an enterprise takes the part of the orders D that it has of the market's output Q (q_e / Q). L0 is the enterprise's opening labour times its province's workforce over the opening one (ADR 1195). At L0 with the opening workforce the last term is a_VA w L0 / (s_L A VA0), the full cost with the normal return on capital, and C stays there for more orders. An enterprise that makes nothing asks the full cost. At the calibrated steady state C = p to 5e-16. A market without an enterprise, or whose enterprise cannot get an input, keeps the step. With `section.output_target` on, Q is what the enterprises could sell, as above.
+
+The clip does not bound the way to C (ADR 1226): where makers need each other's goods and all their prices rise by the clip, their relative prices stay where those makers closed, and the shortage does not end.
 
 The clip bounds the gap terms only (ADR 0106): expected inflation passes through unclipped, so a
 sustained inflation or collapse is bounded by the expectation rule, not by the numerical guard.
