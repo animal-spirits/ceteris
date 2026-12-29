@@ -1,0 +1,21 @@
+   Compiling ceteris-pack v0.0.1 (~/Code/Projects/wt-data1529/crates/ceteris-pack)
+    Finished `release` profile [optimized] target(s) in 1m 04s
+     Running `target/release/examples/lost_values ~/Code/Projects/wt-1529b-base/data/packs/2000 ~/ceteris-logs/data-1529/pack`
+econ_goods: no country column, left out
+econ_supply_shocks: no country column, left out
+econ_goods: no country column, left out
+econ_supply_shocks: no country column, left out
+econ_countries.gdp_imputed: measured before, imputed now: ASM GUM MNP TCA VIR (5)
+econ_countries.gini_imputed: measured before, imputed now: AIA AND BEN BHS BIH BTN COD COG COM DMA GAB GRL HTI KOS LBR LBY MDV SLB SOM SUR TCD TGO TLS WSM (24)
+econ_countries.gini_source: source swiid now donor: AIA AND BEN BHS BIH BTN COD COG COM DMA GAB GRL HTI KOS LBR LBY MDV SLB SOM TCD TGO TLS WSM (23)
+econ_countries.gini_source: source swiid now wdi: SUR (1)
+econ_countries.income_source: source pwt now wdi: ANT (1)
+econ_countries.price_level_imputed: measured before, imputed now: ANT (1)
+econ_countries.price_level_source: source pwt now wdi: ANT (1)
+econ_countries.price_level_source: source wdi now donor: VIR (1)
+econ_provinces.va_imputed_3: measured before, imputed now: BEL HUN LTU MEX MYS PER RUS (7)
+econ_provinces.va_imputed_4: measured before, imputed now: BEL HUN LTU MEX MYS PER RUS (7)
+econ_provinces.va_imputed_5: measured before, imputed now: BEL HUN LTU MEX MYS PER RUS (7)
+econ_provinces.va_imputed_6: measured before, imputed now: BEL HUN LTU MEX MYS PER RUS (7)
+econ_tariffs.imputed: measured before, imputed now: AFG AGO ARE ARM AZE BDI BEN BFA BIH BWA COD CPV DJI ERI FJI GMB GNB HRV HTI KAZ KHM KWT LSO MKD MOZ MRT NAM NER PLW QAT SEN SLE SVK SWZ SYR UZB VUT YUG (38)
+71 countries lose a value: AFG AGO AIA AND ANT ARE ARM ASM AZE BDI BEL BEN BFA BHS BIH BTN BWA COD COG COM CPV DJI DMA ERI FJI GAB GMB GNB GRL GUM HRV HTI HUN KAZ KHM KOS KWT LBR LBY LSO LTU MDV MEX MKD MNP MOZ MRT MYS NAM NER PER PLW QAT RUS SEN SLB SLE SOM SUR SVK SWZ SYR TCA TCD TGO TLS UZB VIR VUT WSM YUG
