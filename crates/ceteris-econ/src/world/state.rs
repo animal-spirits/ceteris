@@ -146,6 +146,7 @@ fn segments_next(d: &Decoder) -> bool {
 
 impl State for EconWorld {
     fn begin_tick(&mut self) {
+        self.drop_zeros();
         self.open_tick();
     }
 

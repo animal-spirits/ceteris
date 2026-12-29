@@ -239,18 +239,18 @@ pub(super) fn settle_banks<T: Real>(w: &mut EconWorld<T>, months: &mut [Month]) 
             w.scratch.lost_loans[e] = on_loan;
             lost += i128::from(on_loan);
         }
-        write_down(&mut book.loans, lost, &losses);
-        write_down(&mut book.mortgages, lost_homes, &losses);
+        take_from(&mut book.loans, lost, &losses);
+        take_from(&mut book.mortgages, lost_homes, &losses);
         let pool = lay.accounts.dividend[c];
         pay(&mut w.ledger, DIVIDEND, account, pool, to_payment(dividend));
     }
 }
 
-/// Takes `lost` off what each archetype holds of one kind of loan, in proportion to its `losses` as far as it holds that much. The
-/// rest comes off the others in proportion to what they still hold, since losses follow all of an archetype's loans.
-fn write_down(held: &mut [i128; N_ARCHETYPE], lost: i128, losses: &[i128; N_ARCHETYPE]) {
+/// Takes `total` off what each archetype holds of one kind of loan, in proportion to `by` as far as it holds that much. The rest
+/// comes off the others in proportion to what they still hold, since losses follow all of an archetype's loans.
+pub(crate) fn take_from(held: &mut [i128; N_ARCHETYPE], total: i128, by: &[i128; N_ARCHETYPE]) {
     let mut parts = Vec::new();
-    split(lost, losses.iter().map(|&x| x as f64), &mut parts);
+    split(total, by.iter().map(|&x| x as f64), &mut parts);
     let mut left = 0;
     for (held, &part) in held.iter_mut().zip(&parts) {
         let part = i128::from(part);
@@ -390,7 +390,7 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
                 let (ent, loan) = (acc.enterprise[e], &mut loans[e - first_of]);
                 uncovered[e - first_of] += to_minor((-profit[e]).clamp(0.0, spent[e]));
                 if !first {
-                    let target = kept[c] * leverage[e] * worth[e];
+                    let target = most(kept[c] * leverage[e] * worth[e]);
                     let step = to_minor(gain * (target - to_numeraire(*loan)))
                         - kept_back.map_or(0, |k| k[e]);
                     let step = step.max(-*loan);
@@ -469,6 +469,13 @@ pub(super) fn lend_for_investment(w: &mut EconWorld, worth: &[f64], spent: &[f64
     withhold(banks, &owed, &worth, gain);
 }
 
+/// The debt `target`, at most a quarter of what the ledger holds in one payment. It is no payment, and its price can be that of goods
+/// nobody can get: what is lent is at most what the country's savers hold ([`crate::banks::Book::lend`]).
+fn most(target: f64) -> f64 {
+    let most = to_numeraire(i64::MAX / 4);
+    if target > most { most } else { target }
+}
+
 /// What each enterprise's credit fell short by in a month in which its loans went from `owed` to today's, at the end of
 /// [`lend_for_investment`] (RFC 0615): the loan it would have had at its banks' usual rates closes `gain` of the gap to the debt
 /// it aims for at them.
@@ -476,7 +483,7 @@ fn withhold(banks: &mut Banks, owed: &[i64], worth: &[f64], gain: f64) {
     let (leverage, loans) = (&banks.leverage, &banks.loans);
     let terms = (banks.withheld.par_iter_mut()).zip(&mut banks.squeeze);
     (terms.zip(owed).enumerate()).for_each(|(e, ((held, squeeze), &was))| {
-        let target = leverage[e] * worth[e];
+        let target = most(leverage[e] * worth[e]);
         let free = was + *held;
         let step = to_minor(gain * (target - to_numeraire(free))).max(-free);
         let withheld = (free + step - loans[e]).max(0);
@@ -696,12 +703,12 @@ mod tests {
         let mut held = [1_000i128; N_ARCHETYPE];
         held[0] = 10;
         let before: i128 = held.iter().sum();
-        write_down(&mut held, 500, &losses);
+        take_from(&mut held, 500, &losses);
         assert_eq!(held[0], 0);
         assert!(held.iter().all(|&x| x >= 0));
         assert_eq!(before - held.iter().sum::<i128>(), 500);
         let mut rich = [1_000_000i128; N_ARCHETYPE];
-        write_down(&mut rich, 1_000, &losses);
+        take_from(&mut rich, 1_000, &losses);
         assert_eq!(rich[0], 1_000_000 - 900);
         assert_eq!(rich[1], 1_000_000 - 25);
     }

@@ -1825,3 +1825,42 @@ fn the_tangent_of_the_idle_share_keeps_everyone_in_work() {
         0.0
     );
 }
+
+/// RFC 0684: the work that an enterprise's stocks do not reach for costs nothing this month, whatever its goods are priced at.
+#[test]
+fn work_without_materials_is_no_spending() {
+    let mut w = EconWorld::new(
+        Arc::new(crate::fixture::invest_world()),
+        EconParams::default(),
+        ceteris_trade::TradeParams::default(),
+    );
+    crate::sections::switch(&mut w, "section.capital", 1.0).unwrap();
+    let mut sim = ceteris_core::sim::Sim::new(w, schedule(), SEED);
+    sim.run_until(6).unwrap();
+    let w = sim.world_mut();
+    let n = w.output.len();
+    let ng = w.inputs.n_goods();
+    let mut need = vec![0.0; ng];
+    let e = (0..n)
+        .find(|&e| {
+            w.capital.as_ref().unwrap().need(e, &mut need);
+            need.iter().any(|&x| x > 0.0)
+        })
+        .expect("an enterprise with work due");
+    let g = need.iter().position(|&x| x > 0.0).unwrap();
+    let account = w.layout.accounts.enterprise[e];
+    let done = |w: &mut EconWorld| {
+        w.scratch.work_due = vec![1000.0; n];
+        super::e4_distribute::work_done(w)[e]
+    };
+    for (k, x) in need.iter().enumerate() {
+        w.ledger.create(account, k, 2.0 * x);
+    }
+    assert_eq!(done(w), 1000.0);
+    let held = w.ledger.goods(account, g);
+    w.ledger.destroy(account, g, held - 0.25 * need[g]);
+    assert!((done(w) - 250.0).abs() < 1e-6);
+    let held = w.ledger.goods(account, g);
+    w.ledger.destroy(account, g, held);
+    assert_eq!(done(w), 0.0);
+}

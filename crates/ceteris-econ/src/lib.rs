@@ -56,7 +56,7 @@ pub mod payout;
 pub mod people;
 pub mod pop;
 pub mod production;
-mod redenominate;
+pub mod redenominate;
 pub mod regime_hazard;
 pub mod risk;
 pub mod rounding;

@@ -41,7 +41,7 @@ pub fn distribute<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32) {
     // the markets' payments, and what a pop receives and pays
     w.ledger
         .reserve(2 * w.profit.len() + inp.n_provinces() + 4 * acc.pop.len());
-    let mut work = std::mem::take(&mut w.scratch.work_due);
+    let mut work = work_done(w);
     let external = external_work(w, &work);
     let mut months = banking::charge_interest(w);
     let mut parts_t = Vec::new();
@@ -467,6 +467,26 @@ fn pay_out<T: Real + Send + Sync>(
     });
     let (paid, posts): (Vec<_>, Vec<_>) = done.into_iter().unzip();
     (paid.concat(), posts.into_iter().flatten().collect())
+}
+
+/// What the work on each enterprise's pipelines costs this month: what is due of it (`Scratch::work_due`), as far as the enterprise's
+/// stocks reach for it. System 234 does the same part of the work, and draws the goods. Empty with capital off.
+pub(super) fn work_done<T: Real>(w: &mut EconWorld<T>) -> Vec<f64> {
+    let mut work = std::mem::take(&mut w.scratch.work_due);
+    let Some(capital) = &w.capital else {
+        return work;
+    };
+    let (ng, ledger, acc) = (w.inputs.n_goods(), &w.ledger, &w.layout.accounts);
+    (work.par_iter_mut().enumerate())
+        .filter(|(_, cost)| **cost > 0.0)
+        .for_each_init(
+            || vec![0.0; ng],
+            |need, (e, cost)| {
+                capital.need(e, need);
+                *cost *= crate::investment::fill(need, |g| ledger.goods(acc.enterprise[e], g));
+            },
+        );
+    work
 }
 
 /// The enterprises whose investment the surplus of the base did not cover, with what their owners pay them for `work`, minor

@@ -680,16 +680,28 @@ fn expected_inflation(w: &EconWorld) -> Vec<f64> {
     inflation
 }
 
-/// Each country's policy rate less the inflation it expects, annual; 0 without monetary policy.
-pub(super) fn real_policy_rate(w: &EconWorld) -> Vec<f64> {
-    (expected_inflation(w).iter().enumerate())
+/// The part of [`expected_inflation`] that makes loans cheap: at most [`crate::banks::DEAR_INFLATION`], or the trend where that is higher
+/// (RFC 0684). What a lower real rate does to credit was measured on changes of a few points; at minus hundreds of percent the same
+/// figures have everyone borrow all there is.
+fn inflation_off_loans(w: &EconWorld) -> Vec<f64> {
+    (expected_inflation(w).into_iter().enumerate())
+        .map(|(c, pi)| {
+            let trend = w.monetary.as_ref().map_or(0.0, |m| m.trend(c));
+            pi.min(trend.max(crate::banks::DEAR_INFLATION))
+        })
+        .collect()
+}
+
+/// Each country's policy rate less the inflation that its borrowers count ([`inflation_off_loans`]), annual; 0 without monetary policy.
+pub(crate) fn real_policy_rate(w: &EconWorld) -> Vec<f64> {
+    (inflation_off_loans(w).iter().enumerate())
         .map(|(c, pi)| w.monetary.as_ref().map_or(0.0, |m| m.rates[c]) - pi)
         .collect()
 }
 
-/// Each country's mortgage rate less the inflation it expects, annual: the policy rate with its banks' premium.
-pub(super) fn real_mortgage_rate(w: &EconWorld) -> Vec<f64> {
-    (expected_inflation(w).iter().enumerate())
+/// Each country's mortgage rate less the inflation that its borrowers count, annual: the policy rate with its banks' premium.
+pub(crate) fn real_mortgage_rate(w: &EconWorld) -> Vec<f64> {
+    (inflation_off_loans(w).iter().enumerate())
         .map(|(k, pi)| {
             let i = w.monetary.as_ref().map_or(0.0, |m| m.rates[k]);
             i + loan_premium(w, k) - pi

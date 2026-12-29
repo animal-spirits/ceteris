@@ -203,6 +203,12 @@ impl Quarters {
         }
     }
 
+    /// Its price levels times `r`, in a new unit.
+    pub(crate) fn restate(&mut self, r: f64) {
+        self.price *= r;
+        self.last_price *= r;
+    }
+
     /// Adds month `month` of the year (0 to 11); the third of a quarter closes it, its output
     /// against `base` and its inflation on top of `trend`.
     fn record(&mut self, month: usize, [output, price, rate]: [f64; 3], base: f64, trend: f64) {

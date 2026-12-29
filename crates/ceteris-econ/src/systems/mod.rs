@@ -61,6 +61,7 @@ use crate::world::{
 
 mod banking;
 mod chokepoints;
+mod drop_zeros;
 mod e1_labour;
 mod e2_produce;
 mod e3_demand;
@@ -78,6 +79,7 @@ mod trade;
 #[allow(clippy::disallowed_methods)]
 mod tests;
 
+pub(crate) use banking::take_from;
 pub use chokepoints::*;
 pub use e1_labour::*;
 pub use e2_produce::*;
@@ -190,6 +192,7 @@ pub fn schedule() -> Schedule<EconWorld> {
         }),
         def(244, "firms", |w, ctx| firms(w, ctx.tick)),
         def(245, "chokepoints", chokepoints),
+        def(246, "drop_zeros", drop_zeros::log),
         def(210, "assert", |w, ctx| assert_invariants(w, ctx.tick)),
     ]);
     Schedule::new(systems)

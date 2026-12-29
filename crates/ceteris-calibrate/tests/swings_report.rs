@@ -94,6 +94,12 @@ fn run(inputs: &Arc<EconInputs>, member: Option<u64>, years: usize, banks: bool)
             break;
         }
         let w = sim.world();
+        if let Some((currency, _)) = w.first_to_drop_zeros() {
+            println!(
+                "member {member} stops in month {month}: prices ran away, currency {currency} drops zeros"
+            );
+            break;
+        }
         let rates = &w.monetary.as_ref().expect("a gate section").rates;
         for (c, (sum, level)) in sum.iter_mut().zip(price_levels(w)).enumerate() {
             sum[0] += level;

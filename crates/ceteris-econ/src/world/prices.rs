@@ -290,7 +290,7 @@ impl<T: Real> EconWorld<T> {
     /// its bank floats, the anchor's when its bank pegs to or follows a country of another area,
     /// followed through chains of pegs. A peg on its own area or a cycle of pegs has no anchor in
     /// the model and floats.
-    fn area_anchors(&self) -> Vec<usize> {
+    pub(crate) fn area_anchors(&self) -> Vec<usize> {
         let cur = self.currencies.as_ref().expect("areas need currencies");
         let n = cur.e.len();
         let bank = cur.bank_country();

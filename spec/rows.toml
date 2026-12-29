@@ -7350,27 +7350,6 @@ sections = "8.2"
 status = "accepted"
 
 [[entry]]
-rows = "1233"
-topic = "[Owners abroad get their share of a surplus after the wear of capital, PWT's depreciation of the origin year over what labour leaves, and the rest stays with the host (BPM6 11.45); amends ADR 0309 (#1860)](../rfcs/0685-earnings-abroad-after-the-wear-of-capital.md)"
-sections = "9.1, 16"
-status = "accepted"
-
-[[entry]]
-rows = "1237"
-topic = "[The persistence of the business-cycle processes is a region's: the median of its economies' least-squares estimates, drawn toward the world's as if it counted for 30, corrected for the short series and at most 0.92 a year; each economy keeps its own size; amends ADR 0463 (#848)](../rfcs/0687-how-long-booms-last.md)"
-sections = "13.1"
-status = "accepted"
-
-[[entry]]
-rows = "1238"
-topic = "[The class stage of the distance fit searches each s_c outwards from the one the class has; a class at nu 0 follows the smaller of its distance coefficient's and its import share's residual, so the larger root is never looked for and is no error where the share sets s_c (amends ADR 0415, #1529)](../rfcs/0688-the-class-stage-searches-near-its-answer.md)"
-sections = "15.3"
-status = "accepted"
-
-[[entry]]
-rows = "1239"
-topic = "[The fit cache keeps each finished border fit, theta_2 and s_c of the class stage under the trial it starts from, and a fit started again replays them bit for bit (amends ADR 0373, #1529)](../rfcs/0688-the-class-stage-searches-near-its-answer.md)"
-sections = "15.3"
 rows = "1227"
 topic = "[What a person makes rises by P323, 1.85% a year, in every country and all through a run, with section.growth on (default off); growth that follows research stays the lane of ADR 0108 (#220)](../rfcs/0681-the-world-grows.md)"
 sections = "7.5"
@@ -7404,4 +7383,46 @@ status = "accepted"
 rows = "1232"
 topic = "[A currency falls freely, and people learn its inflation at ADR 1208's speed, while its prices are more than 40% above those of a year ago as its central bank reads them; without central banks never (#1949)](../rfcs/0683-when-a-currency-falls-freely.md)"
 sections = "12.2"
+status = "accepted"
+
+[[entry]]
+rows = "1233"
+topic = "[Owners abroad get their share of a surplus after the wear of capital, PWT's depreciation of the origin year over what labour leaves, and the rest stays with the host (BPM6 11.45); amends ADR 0309 (#1860)](../rfcs/0685-earnings-abroad-after-the-wear-of-capital.md)"
+sections = "9.1, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1234"
+topic = "[A currency whose prices pass a hundred times the opening's drops three zeros between two months, with those pegged to it, so money keeps fitting the ledger in a hyperinflation; it is logged, and a calm run in which one does so counts as stopped (#1904)](../rfcs/0686-a-currency-drops-zeros.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1235"
+topic = "[Inflation lowers the real rate that borrowers see up to P327 = 15% a year, or the trend of a country whose central bank aims for more; amends ADRs 1113 and 1126 (#1904)](../rfcs/0684-credit-while-prices-run-away.md)"
+sections = "9.10"
+status = "accepted"
+
+[[entry]]
+rows = "1236"
+topic = "[What an enterprise spends on investment in a month, in national income and in its owners' accounts, is the cost of the work it does: what is due as far as its stocks reach; amends ADRs 1115, 1116 and 1155 (#1904)](../rfcs/0684-credit-while-prices-run-away.md)"
+sections = "7.4, 9.5"
+status = "accepted"
+
+[[entry]]
+rows = "1237"
+topic = "[The persistence of the business-cycle processes is a region's: the median of its economies' least-squares estimates, drawn toward the world's as if it counted for 30, corrected for the short series and at most 0.92 a year; each economy keeps its own size; amends ADR 0463 (#848)](../rfcs/0687-how-long-booms-last.md)"
+sections = "13.1"
+status = "accepted"
+
+[[entry]]
+rows = "1238"
+topic = "[The class stage of the distance fit searches each s_c outwards from the one the class has; a class at nu 0 follows the smaller of its distance coefficient's and its import share's residual, so the larger root is never looked for and is no error where the share sets s_c (amends ADR 0415, #1529)](../rfcs/0688-the-class-stage-searches-near-its-answer.md)"
+sections = "15.3"
+status = "accepted"
+
+[[entry]]
+rows = "1239"
+topic = "[The fit cache keeps each finished border fit, theta_2 and s_c of the class stage under the trial it starts from, and a fit started again replays them bit for bit (amends ADR 0373, #1529)](../rfcs/0688-the-class-stage-searches-near-its-answer.md)"
+sections = "15.3"
 status = "accepted"

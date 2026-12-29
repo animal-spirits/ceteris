@@ -3,12 +3,14 @@
 
 use std::sync::Arc;
 
+use ceteris_core::ledger::AccountId;
 use ceteris_core::sim::State;
 use ceteris_core::snapshot::{canonical, decode_canonical_with};
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::fx;
 use ceteris_econ::monetary::{CentralBank, Policy, Regime, Rule};
-use ceteris_econ::world::{GAIN_OF_A_FREE_FALL, MINT};
+use ceteris_econ::redenominate::ZEROS;
+use ceteris_econ::world::{GAIN_OF_A_FREE_FALL, MINT, MONEY_SCALE};
 use ceteris_econ::{EconParams, EconWorld};
 use ceteris_trade::TradeParams;
 
@@ -617,4 +619,55 @@ fn rates_and_expectations_survive_a_snapshot() {
     assert_eq!(back.currencies, w.currencies);
     assert!(back.currencies.as_ref().expect("on").fx.is_some());
     assert_eq!(canonical(7, &back), bytes);
+}
+
+/// RFC 0686: a currency drops three zeros in the month after its prices pass a hundred times the opening's: its prices and its
+/// balances are a thousandth, its rate a thousand times the old one, and the month's journal has the change. The numeraire never does.
+#[test]
+fn a_currency_drops_zeros_when_its_prices_run_away() {
+    let mut w = with_rates(world(1.0), [0.02; 4]);
+    w.rebase_price_level();
+    let mut level = 1.0;
+    a_month_of_rises(&mut w, &mut level, 99.9);
+    let before = w.clone();
+    w.begin_tick();
+    assert_eq!(w.currencies, before.currencies);
+    a_month_of_rises(&mut w, &mut level, 1.01);
+    assert_eq!(w.due_to_drop_zeros(), [2]);
+    let before = w.clone();
+    w.begin_tick();
+    let (old, new) = (
+        before.currencies.as_ref().unwrap(),
+        w.currencies.as_ref().unwrap(),
+    );
+    assert_eq!(new.price_level[2], old.price_level[2] / ZEROS);
+    assert_eq!((new.e[2], new.m[2]), (old.e[2] * ZEROS, old.m[2] * ZEROS));
+    assert_eq!(
+        (&new.e[..2], &new.price_level[..2]),
+        (&old.e[..2], &old.price_level[..2])
+    );
+    assert!(balanced(&w));
+    let mut moved = 0;
+    for k in 0..w.ledger.n_accounts() {
+        let (was, is) = (
+            before.ledger.money_wide(AccountId(k as u32)),
+            w.ledger.money_wide(AccountId(k as u32)),
+        );
+        if old.of_account[k] != 2 {
+            assert_eq!(was, is);
+        } else if AccountId(k as u32) != old.mint[2] {
+            assert!((was as f64 / ZEROS - is as f64).abs() <= 0.5, "{was} {is}");
+            moved += usize::from(was != is);
+        }
+    }
+    let entries = w
+        .ledger
+        .journal()
+        .iter()
+        .filter(|e| e.flow == MONEY_SCALE)
+        .count();
+    assert!(moved > 0 && entries >= moved, "{moved} {entries}");
+    assert!(w.due_to_drop_zeros().is_empty());
+    w.currencies.as_mut().unwrap().price_level[0] *= 2.0 * ZEROS;
+    assert!(w.due_to_drop_zeros().is_empty());
 }

@@ -28,6 +28,16 @@ pub struct ExportPrices {
 }
 
 impl ExportPrices {
+    /// The posted prices in currency `currency` times `r`, in a new unit.
+    pub(crate) fn restate(&mut self, currency: u32, r: f64) {
+        let nt = self.posted.len() / self.invoice.len();
+        for (k, x) in self.posted.iter_mut().enumerate() {
+            if self.invoice[k / nt] == currency {
+                *x *= r;
+            }
+        }
+    }
+
     /// A month: [`RESET`] of the posted prices move to `home`, the prices at home in the numeraire, at the rates `e` of the
     /// currencies. Returns the posted prices over those at home, 1 where a country makes none of a good.
     pub fn step(&mut self, home: &[f64], e: &[f64]) -> Vec<f64> {
