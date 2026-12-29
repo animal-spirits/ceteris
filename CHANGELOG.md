@@ -6,6 +6,10 @@
 
 - `calibrate` with the distance fit on gives each class of goods its own scale after the search for epsilon. On the full pack of 2000 that stage ran out of time: it looked for scales at the far end of what is allowed, where trade hardly balances, and threw them away. It now searches outwards from the scale a class has, solves world trade once per look, and prints each look. With `--fit-cache` a fit that was stopped goes on where it was. The fit moves within its own tolerance.
 
+### Measured price limits can be kept between runs (#1884)
+
+- With `CETERIS_LIMITS=folder` in the environment, the gains at which a run's prices, wages and stocks are stable are written to that folder and read back bit for bit by the next run with the same map, parameters and measuring code. Each member of an ensemble measures its own, minutes of processor time on the CI pack, and used to do so again in every process.
+
 ### A seller short of goods asks its whole cost (RFC 0682, #1961)
 
 - A market with more orders than goods moves its price toward what the goods cost to make. A month's move was held to a factor of e^0.3, so where makers needed each other's goods and one price had run ahead, all of them rose by that factor and those that sold below cost never opened again. One calm run in 32 on the full map stopped that way after 19 years, with prices in Burundi millions of times higher. The limit no longer bounds the way to the cost; it still bounds what orders and stocks do to a price.
@@ -26,6 +30,14 @@
 - The months of `ceteris run` run among the worker threads. They used to run beside them, so each of a month's hundreds of parallel steps woke the workers and put the month itself to sleep. The yearly snapshot is compressed while the next month runs.
 - `flatness` uses the memory allocator of the `ceteris` program, as section 19 asks (ADR 0297). It used the system's, which made a month 6% longer than in the program. Earlier figures of the full pack were taken that way.
 - `ceteris run` ends with a line that says how many months it ran and that money and goods add up in each, and with the population on how many people there are at the start and at the end.
+
+### Earnings abroad come after the wear of capital (RFC 0685, #1860)
+
+- The pack gave the owners of foreign firms their share of the whole operating surplus. The part of it that only replaces worn capital now stays with the host, as the balance of payments counts it. So income from abroad is smaller, and with it what each country's trade has to balance. It comes with the next build of each pack, so no result moves yet.
+
+### Ships do not sail over Honshu, Java and three other necks of land (#1958)
+
+- Ships from Nagoya and Osaka reached the Sea of Japan over land, 560 km from Nagoya to Niigata where the sea way through the Kanmon Strait has 1,810. So did ships between the two coasts of Java, Sulawesi, New Zealand's North Island and Nova Scotia. Five more lines in `chokepoints.toml` stop them, as RFC 0678 did at Panama. It comes with the next build of each pack, so no result moves yet.
 
 ### Ships do not sail over land (RFC 0678, #222)
 
@@ -825,6 +837,7 @@
 - An ensemble member's systems draw from its own seed (`EconWorld::try_sim_seeded`, `ensemble::member_sim`) in place of `systems::SEED`; a run that names no seed keeps `SEED`. With the regime hazards on, two members now draw different switches. The P2 tick draws nothing otherwise, so no state hash or golden moves.
 - The app's workbench builds a branch as the CLI's member of the scenario's first seed: the register-prior draws, the replay events on every branch, and each tick's edits through `edit::apply_due` (`Workbench::with_replay`, `edit::workbench_apply`). `Workbench::new` takes a per-tick apply. `EconInputs::scenario_log` and `with_replay` build every log, and the app's effects, why and comparison jobs add replay's events as the CLI does. The branch view therefore shows that member's parameters, not the defaults.
 - `SystemId::OFF_TICK` (id 0) names the fixed-seed draws made outside a run; `Schedule::new` refuses it. Draws are unchanged.
+
 ### Changed: the GP emulator's kernel is Matern 5/2 (RFC 0516, ADRs 0805, 0806, #1511)
 
 - `ceteris_calibrate::inference::gp` uses a Matern 5/2 kernel in place of the squared exponential; box, starts and nugget unchanged. After the data state's start moved (#1506), the squared-exponential emulator covered 5 of 10 held-out toy-world runs within 2 sd, failing `emulator_variance_covers_held_out_toy_world_outputs` on main; with Matern 5/2, 10 of 10. The check's criterion is unchanged. The unit test `predicts_a_smooth_function_off_the_design` bounds each error by 0.04 (was 0.02); its coverage criterion is unchanged.
@@ -1172,6 +1185,7 @@
 ### Decided: S12 stays off, and the short-run level is filed against theta (RFC 0460, ADR 0637, ADR 0638, ADR 0639, #1140)
 
 - The register now says what the code runs: 17.2 lists S12 (sourcing inertia), off by default, and P53's value is rho = 1 while it is off. The model's one-year trade elasticity on the full pack, 7.835 at instant adjustment against 15.7's band of [0.5, 1.5], is recorded against P01, which keeps its sources. No behaviour changes.
+
 ### Changed: under S12, sourcing inertia holds quantity weights and the buyer pays the target index (ADR 0633, ADR 0634, #1209)
 
 - Under S12 a duty or transport change keeps each crossing's units and rescales its spending weight at once; the smoothed origin price is held at power -(theta + 1), and the delivered price index and buyer price read the long-run kernel at posted prices (`ceteris_trade::Sticky`). With S12 off, goldens and hashes are unchanged.

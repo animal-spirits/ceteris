@@ -1004,7 +1004,8 @@ calibration stores each block's coefficients that do not depend on those paramet
 set in a process (`block::BlockMap::measured`): the price limit always, the anchored one under the
 money-anchored rule, the stock limit of the run's rule where kappa2 > 0. At the calibration's
 parameters the run reads the stored limits, which its measurement reproduces bit for bit
-(`run_limits.rs`). A run outside every stable gain scale of a block stops with that block named.
+(`run_limits.rs`). With `CETERIS_LIMITS` naming a folder, a measured limit is kept there and read back bit for bit by the
+next process with the same inputs, block map, parameters and measuring code (`kept_limits`, #1884). A run outside every stable gain scale of a block stops with that block named.
 (Before ADR 0596 a run off the defaults kept the default limit, so a block within its margin at
 kappa1 0.05 had no cap at the prior's larger kappa1 and lower eta: two of the eight C4 members on
 the CI pack ran at block radius 1.031 and 1.025, one of them in a 34-month wage cycle, #1039.) The

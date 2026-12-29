@@ -1,6 +1,7 @@
 //! Digests and block limits: elasticity runs, gains, caps and active cells.
 
 use super::*;
+use crate::kept_limits::{self, Kept};
 use ceteris_trade::params::EXPECTATION_GAIN;
 
 /// BLAKE3 over the inputs digest and both parameter sets except the write-off threshold P148
@@ -261,6 +262,23 @@ pub fn try_run_elasticity<'a>(
     trade: &TradeParams,
     re: Option<&[Option<CellPolicy>]>,
 ) -> Result<Option<Cow<'a, MarketElasticity>>, BlockError> {
+    let folder = std::env::var_os(kept_limits::FOLDER);
+    let folder = folder.as_ref().map(std::path::Path::new);
+    run_elasticity_kept_in(folder, inp, params, trade, re)
+}
+
+/// [`try_run_elasticity`] with the limits kept in `folder` ([`kept_limits`]), if any, whatever the environment names.
+///
+/// # Errors
+///
+/// As [`try_run_elasticity`].
+pub fn run_elasticity_kept_in<'a>(
+    folder: Option<&std::path::Path>,
+    inp: &'a EconInputs,
+    params: &EconParams,
+    trade: &TradeParams,
+    re: Option<&[Option<CellPolicy>]>,
+) -> Result<Option<Cow<'a, MarketElasticity>>, BlockError> {
     use block::{Limit, Point};
     let Some(m) = inp.market_elasticity.as_ref() else {
         return Ok(None);
@@ -286,6 +304,30 @@ pub fn try_run_elasticity<'a>(
     let mode = usize::from(params.frictionless);
     let terms = block_terms(inp, m, params, trade, re);
     let fail = |block: &'static str| move |detail: String| BlockError { block, detail };
+    let kept = folder.map(|folder| {
+        let s = inp.steady.as_ref();
+        let values = s.map(|s| [&s.price[..], &s.supply, &s.demand]);
+        let world = static_digest(inp, params, trade);
+        Kept::new(
+            folder.into(),
+            world,
+            map,
+            values.as_ref().map_or(&[], |v| v),
+        )
+    });
+    type Measure<'m> = &'m dyn Fn(&[block::Map]) -> Result<Vec<f64>, BlockError>;
+    let measured = |component: Limit, point: Point, measure: Measure| {
+        map.try_measured(component, point, |maps| {
+            if let Some(v) = kept.as_ref().and_then(|k| k.read(component, &point)) {
+                return Ok(v);
+            }
+            let v = measure(maps)?;
+            if let Some(kept) = &kept {
+                kept.write(component, &point, &v);
+            }
+            Ok(v)
+        })
+    };
     // the anchor's gains do not reach the stock-flow rule's limits
     let price_point = Point {
         anchor: None,
@@ -317,7 +359,7 @@ pub fn try_run_elasticity<'a>(
         let mut own = if point.is_calibrated(Limit::Anchored) {
             [m.anchored_limit[mode].clone(), m.good_limit[mode].clone()].concat()
         } else {
-            map.try_measured(Limit::Anchored, point, anchored_limit)?
+            measured(Limit::Anchored, point, &anchored_limit)?
         };
         let good = own.split_off(own.len() / 2);
         Ok((own, good))
@@ -336,7 +378,7 @@ pub fn try_run_elasticity<'a>(
         let limit = if point.is_calibrated(Limit::Nominal) {
             m.nominal_limit[mode].clone()
         } else {
-            map.try_measured(Limit::Nominal, point, nominal_limit)?
+            measured(Limit::Nominal, point, &nominal_limit)?
         };
         Ok(ceteris_trade::PriceAnchor {
             kappa_m: block::nominal_gain(&limit, trade.gain_share, a.kappa_m),
@@ -346,9 +388,9 @@ pub fn try_run_elasticity<'a>(
     let mut out = m.clone();
     for &component in &needed {
         match component {
-            Limit::Price => out.limit[mode] = map.try_measured(component, price_point, price)?,
+            Limit::Price => out.limit[mode] = measured(component, price_point, &price)?,
             Limit::Nominal => {
-                out.nominal_limit[mode] = map.try_measured(component, point, nominal_limit)?;
+                out.nominal_limit[mode] = measured(component, point, &nominal_limit)?;
             }
             Limit::Anchored => {
                 (out.anchored_limit[mode], out.good_limit[mode]) = joint()?;
@@ -357,19 +399,24 @@ pub fn try_run_elasticity<'a>(
                 let limit = if price_point.is_calibrated(Limit::Price) {
                     m.limit[mode].clone()
                 } else {
-                    map.try_measured(Limit::Price, price_point, price)?
+                    measured(Limit::Price, price_point, &price)?
                 };
-                out.stock[0][mode] = map.measured(component, price_point, |maps| {
-                    block::stock_limits(maps, &terms, params, trade, &limit, None)
-                });
+                out.stock[0][mode] = measured(component, price_point, &|maps| {
+                    Ok(block::stock_limits(
+                        maps, &terms, params, trade, &limit, None,
+                    ))
+                })?;
             }
             Limit::Stock(true) => {
                 let (limit, good) = joint()?;
                 let a = run_anchor()?;
-                out.stock[1][mode] = map.measured(component, point, |maps| {
+                out.stock[1][mode] = measured(component, point, &|maps| {
                     let gains = run_good(&good);
-                    block::stock_limits(maps, &terms, params, trade, &limit, Some((&a, &gains)))
-                });
+                    let anchored = Some((&a, &gains[..]));
+                    Ok(block::stock_limits(
+                        maps, &terms, params, trade, &limit, anchored,
+                    ))
+                })?;
             }
         }
     }
