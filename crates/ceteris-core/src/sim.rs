@@ -127,6 +127,8 @@ impl<W: State> Sim<W> {
         self.store.insert_later(self.tick, parts);
     }
 
+    /// Runs one tick. A caller with many of them runs them on a thread of the pool (`rayon::scope`), so that no parallel step has to
+    /// wake it.
     pub fn step(&mut self) -> Result<(), Violation> {
         let t = self.tick;
         timing::set_tick(t);
