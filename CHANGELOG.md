@@ -5,6 +5,7 @@
 ### The last stage of the distance fit finishes (RFC 0688, #1529)
 
 - `calibrate` with the distance fit on gives each class of goods its own scale after the search for epsilon. On the full pack of 2000 that stage ran out of time: it looked for scales at the far end of what is allowed, where trade hardly balances, and threw them away. It now searches outwards from the scale a class has, solves world trade once per look, and prints each look. With `--fit-cache` a fit that was stopped goes on where it was. The fit moves within its own tolerance.
+
 ### Measured price limits can be kept between runs (#1884)
 
 - With `CETERIS_LIMITS=folder` in the environment, the gains at which a run's prices, wages and stocks are stable are written to that folder and read back bit for bit by the next run with the same map, parameters and measuring code. Each member of an ensemble measures its own, minutes of processor time on the CI pack, and used to do so again in every process.
@@ -836,6 +837,7 @@
 - An ensemble member's systems draw from its own seed (`EconWorld::try_sim_seeded`, `ensemble::member_sim`) in place of `systems::SEED`; a run that names no seed keeps `SEED`. With the regime hazards on, two members now draw different switches. The P2 tick draws nothing otherwise, so no state hash or golden moves.
 - The app's workbench builds a branch as the CLI's member of the scenario's first seed: the register-prior draws, the replay events on every branch, and each tick's edits through `edit::apply_due` (`Workbench::with_replay`, `edit::workbench_apply`). `Workbench::new` takes a per-tick apply. `EconInputs::scenario_log` and `with_replay` build every log, and the app's effects, why and comparison jobs add replay's events as the CLI does. The branch view therefore shows that member's parameters, not the defaults.
 - `SystemId::OFF_TICK` (id 0) names the fixed-seed draws made outside a run; `Schedule::new` refuses it. Draws are unchanged.
+
 ### Changed: the GP emulator's kernel is Matern 5/2 (RFC 0516, ADRs 0805, 0806, #1511)
 
 - `ceteris_calibrate::inference::gp` uses a Matern 5/2 kernel in place of the squared exponential; box, starts and nugget unchanged. After the data state's start moved (#1506), the squared-exponential emulator covered 5 of 10 held-out toy-world runs within 2 sd, failing `emulator_variance_covers_held_out_toy_world_outputs` on main; with Matern 5/2, 10 of 10. The check's criterion is unchanged. The unit test `predicts_a_smooth_function_off_the_design` bounds each error by 0.04 (was 0.02); its coverage criterion is unchanged.
@@ -1183,6 +1185,7 @@
 ### Decided: S12 stays off, and the short-run level is filed against theta (RFC 0460, ADR 0637, ADR 0638, ADR 0639, #1140)
 
 - The register now says what the code runs: 17.2 lists S12 (sourcing inertia), off by default, and P53's value is rho = 1 while it is off. The model's one-year trade elasticity on the full pack, 7.835 at instant adjustment against 15.7's band of [0.5, 1.5], is recorded against P01, which keeps its sources. No behaviour changes.
+
 ### Changed: under S12, sourcing inertia holds quantity weights and the buyer pays the target index (ADR 0633, ADR 0634, #1209)
 
 - Under S12 a duty or transport change keeps each crossing's units and rescales its spending weight at once; the smoothed origin price is held at power -(theta + 1), and the delivered price index and buyer price read the long-run kernel at posted prices (`ceteris_trade::Sticky`). With S12 off, goldens and hashes are unchanged.

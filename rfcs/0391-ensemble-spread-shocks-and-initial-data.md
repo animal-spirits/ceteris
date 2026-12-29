@@ -53,7 +53,7 @@ the shocks hit only quantities the model takes as exogenous.
 
 Decision: A, recommended, under Antonio's standing instruction of 2026-11-30 (decide by evidence,
 accepted now); Antonio may override.
-Row: ADR 0463
+Row: ADR 0463, amended by RFC 0687 (ADR 1237): the persistence is a region's
 
 ### D2. How do draws keep common random numbers?
 
