@@ -5,7 +5,8 @@
 ### Changed: a gap in a series fills from the five years before the origin only (RFC 0518, ADR 0812, #226)
 
 - `read::latest`, `latest_year` and `latest_entry` take a series' value from the latest year in [origin - 5, origin], never a later year; `read::nearest` is gone. The WDI tables, the WDI tariff rates, the EIA energy balances and motor fuel use, ICIO's industry accounts, DOSE's manufacturing GVA, the Penn World Table and inequality series and the price levels read this way. `nearest_year` stays for validation data only (WID). Headship census years (ADR 0721) and ICIO's income years are unchanged (#1530).
-- The pack format goes from 3 to 4 (RFC 0519, ADR 0814), so a build from before the origin year refuses the new packs. The full 2000 pack, the CI pack and their goldens are taken again owner-side before this lands (#1555).
+- The pack format goes from 3 to 4 (RFC 0519, ADR 0814), so a build from before the origin year refuses the new packs. The full 2000 pack and the CI pack were built again on 29 December, and every digest of their tables moves with the format. GDP, people, tariffs and output by province change where a 2000 value had come from a later year; 71 countries lose a measured value to an estimate, none is left without one.
+- The trade fit was made again on that pack: `GOOD2_THETA_FITTED` goes from 8.9075 to 8.7511 and epsilon from 0.39019 to 0.39030 (`fits/epsilon-4c06b61.json`; the fit of 19 December, which nothing reads any more, is gone). Only runs on a pack take it, so the fixture's hashes stay (#1555, #1552).
 
 ### Runs with sections on have stored hashes (#1455)
 
