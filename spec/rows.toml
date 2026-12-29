@@ -7360,3 +7360,9 @@ rows = "1239"
 topic = "[The fit cache keeps each finished border fit, theta_2 and s_c of the class stage under the trial it starts from, and a fit started again replays them bit for bit (amends ADR 0373, #1529)](../rfcs/0688-the-class-stage-searches-near-its-answer.md)"
 sections = "15.3"
 status = "accepted"
+
+[[entry]]
+rows = "1233"
+topic = "[Owners abroad get their share of a surplus after the wear of capital, PWT's depreciation of the origin year over what labour leaves, and the rest stays with the host (BPM6 11.45); amends ADR 0309 (#1860)](../rfcs/0685-earnings-abroad-after-the-wear-of-capital.md)"
+sections = "9.1, 16"
+status = "accepted"

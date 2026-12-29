@@ -552,6 +552,13 @@ pub fn build_at(
             &aamne::read_owned(aamne_va, year)?,
             &aamne::read_parents(aamne_output, year)?,
         )?;
+        let f = f.after_wear(foreign::wear(
+            &codes,
+            &|c| parts(c, &iso),
+            &|c| labour.get(c).map(|l| l.labour_share),
+            &obs.drift_pwt,
+            year,
+        )?);
         countries_columns.extend(foreign::columns(&f));
         Some(f)
     } else {

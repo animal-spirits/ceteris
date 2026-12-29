@@ -30,6 +30,10 @@
 - `flatness` uses the memory allocator of the `ceteris` program, as section 19 asks (ADR 0297). It used the system's, which made a month 6% longer than in the program. Earlier figures of the full pack were taken that way.
 - `ceteris run` ends with a line that says how many months it ran and that money and goods add up in each, and with the population on how many people there are at the start and at the end.
 
+### Earnings abroad come after the wear of capital (RFC 0685, #1860)
+
+- The pack gave the owners of foreign firms their share of the whole operating surplus. The part of it that only replaces worn capital now stays with the host, as the balance of payments counts it. So income from abroad is smaller, and with it what each country's trade has to balance. It comes with the next build of each pack, so no result moves yet.
+
 ### Ships do not sail over Honshu, Java and three other necks of land (#1958)
 
 - Ships from Nagoya and Osaka reached the Sea of Japan over land, 560 km from Nagoya to Niigata where the sea way through the Kanmon Strait has 1,810. So did ships between the two coasts of Java, Sulawesi, New Zealand's North Island and Nova Scotia. Five more lines in `chokepoints.toml` stop them, as RFC 0678 did at Panama. It comes with the next build of each pack, so no result moves yet.
