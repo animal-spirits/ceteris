@@ -593,72 +593,70 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     }
     let (inventory, goods_t) = (&markets.inventory, w.goods_t.as_ref());
     let goods_span = timing::span("t2b.goods", NONE);
-    (
-        &mut sc.sourced,
-        &mut sc.columns,
-        &mut sc.payments,
-        sc.flows.current(),
-        &mut sc.stock,
-    )
-        .into_par_iter()
-        .enumerate()
-        .for_each(|(g, (r, col, legs, flows, stock))| {
-            let gi = g as u32;
-            let _good = timing::span("t2b.good", gi);
-            let r = &*r;
-            let record = || {
-                let _span = timing::span("t2b.record", gi);
-                let (pc, gc) = (&net.province_country, &net.gateway_country);
-                flows.record(kernel, pc, gc, g, &col.price, r);
-            };
-            if detail {
-                // the buyers' entries come before the legs' in one list
-                rayon::join(record, || {
-                    let _span = timing::span("t2b.legs", gi);
-                    buyer_orders(lay, spending, g, r, legs, (detail, e_prov));
-                    trade_legs(inp, acc, kernel, g, r, legs, (detail, g == 0, border));
-                });
-            } else {
-                // netted: the buyers' and the legs' amounts are separate vectors, so the legs
-                // run on their own `Payments` holding those vectors meanwhile
-                let mut apart = Payments {
-                    edge_amt: std::mem::take(&mut legs.edge_amt),
-                    topo: std::mem::take(&mut legs.topo),
-                    at_gateway: std::mem::take(&mut legs.at_gateway),
-                    from_gateway: std::mem::take(&mut legs.from_gateway),
-                    parts: std::mem::take(&mut legs.parts),
-                    ..Payments::default()
+    let named = &mut sc.legs;
+    let each_good = || {
+        (
+            &mut sc.sourced,
+            &mut sc.columns,
+            &mut sc.payments,
+            sc.flows.current(),
+            &mut sc.stock,
+        )
+            .into_par_iter()
+            .enumerate()
+            .for_each(|(g, (r, col, legs, flows, stock))| {
+                let gi = g as u32;
+                let _good = timing::span("t2b.good", gi);
+                let r = &*r;
+                let record = || {
+                    let _span = timing::span("t2b.record", gi);
+                    let (pc, gc) = (&net.province_country, &net.gateway_country);
+                    flows.record(kernel, pc, gc, g, &col.price, r);
                 };
-                rayon::join(record, || {
-                    rayon::join(
-                        || {
-                            let _span = timing::span("t2b.buyers", gi);
-                            buyer_orders(lay, spending, g, r, legs, (detail, e_prov));
-                        },
-                        || {
-                            let _span = timing::span("t2b.legs", gi);
-                            trade_legs(
-                                inp,
-                                acc,
-                                kernel,
-                                g,
-                                r,
-                                &mut apart,
-                                (detail, g == 0, border),
-                            );
-                        },
-                    )
-                });
-                legs.edge_amt = apart.edge_amt;
-                legs.topo = apart.topo;
-                legs.at_gateway = apart.at_gateway;
-                legs.from_gateway = apart.from_gateway;
-                legs.parts = apart.parts;
-                legs.posts.append(&mut apart.posts);
-            }
-            let _span = timing::span("t2b.moves", gi);
-            goods_moves(acc, np, ng, inventory, goods_t, legs, stock);
-        });
+                if detail {
+                    // the buyers' entries come before the legs' in one list
+                    rayon::join(record, || {
+                        let _span = timing::span("t2b.legs", gi);
+                        buyer_orders(lay, spending, g, r, legs, (detail, e_prov));
+                        trade_legs(inp, acc, kernel, g, r, legs, (detail, border));
+                    });
+                } else {
+                    // netted: the buyers' and the legs' amounts are separate vectors, so the legs
+                    // run on their own `Payments` holding those vectors meanwhile
+                    let mut apart = Payments {
+                        edge_amt: std::mem::take(&mut legs.edge_amt),
+                        at_gateway: std::mem::take(&mut legs.at_gateway),
+                        from_gateway: std::mem::take(&mut legs.from_gateway),
+                        parts: std::mem::take(&mut legs.parts),
+                        ..Payments::default()
+                    };
+                    rayon::join(record, || {
+                        rayon::join(
+                            || {
+                                let _span = timing::span("t2b.buyers", gi);
+                                buyer_orders(lay, spending, g, r, legs, (detail, e_prov));
+                            },
+                            || {
+                                let _span = timing::span("t2b.legs", gi);
+                                trade_legs(inp, acc, kernel, g, r, &mut apart, (detail, border));
+                            },
+                        )
+                    });
+                    legs.edge_amt = apart.edge_amt;
+                    legs.at_gateway = apart.at_gateway;
+                    legs.from_gateway = apart.from_gateway;
+                    legs.parts = apart.parts;
+                    legs.posts.append(&mut apart.posts);
+                }
+                let _span = timing::span("t2b.moves", gi);
+                goods_moves(acc, np, ng, inventory, goods_t, legs, stock);
+            });
+    };
+    rayon::join(each_good, || {
+        if !detail && nt > 0 {
+            name_legs(inp, acc, kernel, border, named);
+        }
+    });
     drop(goods_span);
     // each good's sea zones are those of the legs its kernel was built on (ADR 0655)
     let on_bulk: Vec<bool> = (0..nt)
@@ -747,6 +745,7 @@ fn post_dispatch<T: Real + Send + Sync>(
                 &mut sc.buyer_tot,
                 &mut sc.edge_tot,
                 &mut sc.netted,
+                &sc.legs,
             );
             let mut blocks: Vec<&mut Vec<Entry>> = sc.netted.iter_mut().collect();
             w.ledger.post_blocks(&mut blocks, &mut sc.post);
@@ -762,9 +761,14 @@ const NET_CHUNK: usize = 1 << 12;
 fn sum_columns(out: &mut [i64], lo: usize, columns: &[&[i64]]) {
     out.fill(0);
     for col in columns {
+        // the sign bit of `over` is set once a sum has left the range
+        let mut over = 0;
         for (t, &x) in out.iter_mut().zip(&col[lo..]) {
-            *t = t.checked_add(x).expect("netted leg overflows i64");
+            let sum = t.wrapping_add(x);
+            over |= (*t ^ sum) & (x ^ sum);
+            *t = sum;
         }
+        assert!(over >= 0, "netted leg overflows i64");
     }
 }
 
@@ -784,21 +788,22 @@ fn net_legs<T: Real + Sync>(
     buyer_tot: &mut Vec<i64>,
     edge_tot: &mut Vec<i64>,
     out: &mut Vec<Vec<Entry>>,
+    legs: &[crate::world::NetworkLeg],
 ) {
     out.iter_mut().for_each(Vec::clear);
-    let Some(first) = payments.first() else {
+    if payments.is_empty() {
         return;
-    };
+    }
     let acc = &lay.accounts;
     let n_pops = acc.pop.len();
     let buyers: Vec<&[i64]> = payments.iter().map(|p| &p.buyer_amt[..]).collect();
     let edges: Vec<&[i64]> = payments.iter().map(|p| &p.edge_amt[..]).collect();
     assert!(
-        edges.iter().all(|e| e.len() == first.topo.len()),
+        edges.iter().all(|e| e.len() == legs.len()),
         "goods differ in network legs"
     );
     buyer_tot.resize(buyers[0].len(), 0);
-    edge_tot.resize(first.topo.len(), 0);
+    edge_tot.resize(legs.len(), 0);
     for (total, goods) in [(&mut *buyer_tot, &buyers), (&mut *edge_tot, &edges)] {
         (total.par_chunks_mut(NET_CHUNK).enumerate())
             .for_each(|(k, t)| sum_columns(t, k * NET_CHUNK, goods));
@@ -844,7 +849,7 @@ fn net_legs<T: Real + Sync>(
         }
         let lo = (k - n_buyers) * NET_LEGS;
         let hi = edge_tot.len().min(lo + NET_LEGS);
-        for (&(flow, from, to), &amount) in first.topo[lo..hi].iter().zip(&edge_tot[lo..hi]) {
+        for (&(flow, from, to), &amount) in legs[lo..hi].iter().zip(&edge_tot[lo..hi]) {
             if amount != 0 {
                 out.push(Entry {
                     flow,
@@ -972,9 +977,7 @@ struct Paid<'a, T> {
     posts: &'a mut Vec<Post<T>>,
     entries: &'a mut Vec<Entry>,
     edge_amt: &'a mut Vec<i64>,
-    legs_of: &'a mut Vec<(Flow, AccountId, AccountId)>,
     detail: bool,
-    topo: bool,
 }
 
 impl<T: Real> Paid<'_, T> {
@@ -994,9 +997,6 @@ impl<T: Real> Paid<'_, T> {
             }
         } else {
             self.edge_amt.push(amount);
-            if self.topo {
-                self.legs_of.push((flow, from, to));
-            }
         }
     }
 }
@@ -1083,13 +1083,59 @@ fn part_of<T: Real>(total: T, w: T, sum: T) -> T {
     }
 }
 
+/// The legs of the amounts that [`trade_legs`] nets, in their order. The network fixes it, so it is the same for every good.
+fn name_legs(
+    inp: &EconInputs,
+    acc: &Accounts,
+    kernel: &Kernel,
+    border: Option<&Border>,
+    legs: &mut Vec<crate::world::NetworkLeg>,
+) {
+    legs.clear();
+    let gk = kernel.good(0);
+    for (o, &market) in acc.market.iter().enumerate() {
+        let from = |e: &ceteris_trade::kernel::Entry| acc.market[e.col as usize];
+        legs.extend((gk.domestic.row(o).iter()).map(|e| (TRADE, from(e), market)));
+    }
+    for (d, &market) in acc.market.iter().enumerate() {
+        let to = |e: &ceteris_trade::kernel::Entry| acc.gateway[e.col as usize];
+        legs.extend((gk.access.row(d).iter()).map(|e| (TRADE, market, to(e))));
+    }
+    for (b, &to) in acc.gateway.iter().enumerate() {
+        for &(a, _) in kernel.crossings_by_target().column(b) {
+            let from = acc.gateway[a as usize];
+            match border {
+                Some(bd) if bd.gate_cur[b] != bd.gate_cur[a as usize] => {
+                    let financier = |g: usize| bd.cur.financier[bd.gate_cur[g] as usize];
+                    legs.push((TRADE, to, financier(b)));
+                    legs.push((TRADE, financier(a as usize), from));
+                }
+                _ => legs.push((TRADE, to, from)),
+            }
+        }
+    }
+    let taxed = !inp.wedges.export_tax.is_empty();
+    for (a, &gateway) in acc.gateway.iter().enumerate() {
+        let rebate = acc.rebate[usize::from(inp.network.gateway_country[a])];
+        if taxed {
+            legs.push((EXPORT_TAX, rebate, gateway));
+        }
+        let origins = kernel.access_by_gateway().column(a).iter();
+        legs.extend(origins.map(|&(o, _)| (TRADE, gateway, acc.market[o as usize])));
+        if taxed {
+            legs.push((EXPORT_TAX, gateway, rebate));
+        }
+    }
+    let tariff = |(d, &market)| (TARIFF, market, acc.rebate[inp.country_of(d)]);
+    legs.extend(acc.market.iter().enumerate().map(tariff));
+}
+
 /// The money legs of good `g`'s dispatch `r` in minor units, rounded half to even per leg,
 /// as ledger entries in payment order, after the buyers' ([`buyer_orders`]): destinations
 /// pay origins and their gateways, each gateway splits what it takes in over the legs that
 /// fed it ([`split`]), so it pays out exactly that, and destinations pay tariffs to their
 /// country's rebate account. In detail mode zero amounts are left out, as `pay` leaves them;
-/// otherwise every leg's amount goes to `edge_amt` in the order the network fixes, the same
-/// for every good, and `topo` (when `topo` is set) names the legs.
+/// otherwise every leg's amount goes to `edge_amt` in the order of [`name_legs`].
 #[allow(clippy::too_many_arguments)]
 fn trade_legs<T: Real + Sync>(
     inp: &EconInputs,
@@ -1098,14 +1144,13 @@ fn trade_legs<T: Real + Sync>(
     g: usize,
     r: &Sourced<T>,
     p: &mut Payments<T>,
-    (detail, topo, border): (bool, bool, Option<&Border>),
+    (detail, border): (bool, Option<&Border>),
 ) {
     let (np, ng) = (kernel.n_provinces(), kernel.n_gateways());
     let e_prov = |d: usize| border.map_or(1.0, |b| b.prov[d]);
     let gk = kernel.good(g);
-    let (entries, edge_amt, legs_of) = (&mut p.entries, &mut p.edge_amt, &mut p.topo);
+    let (entries, edge_amt) = (&mut p.entries, &mut p.edge_amt);
     let posts = &mut p.posts;
-    legs_of.clear();
     let domestic = &gk.domestic;
     let netted = !detail && !T::TANGENTS;
     // what is left of the last month's is written over
@@ -1122,21 +1167,12 @@ fn trade_legs<T: Real + Sync>(
                 *amount = to_minor(r.domestic_value[j].value() / e_prov(o));
             }
         });
-        if topo {
-            for (o, &market) in acc.market.iter().enumerate() {
-                let to_market =
-                    |e: &ceteris_trade::kernel::Entry| (TRADE, acc.market[e.col as usize], market);
-                legs_of.extend(domestic.row(o).iter().map(to_market));
-            }
-        }
     }
     let mut paid = Paid {
         posts,
         entries,
         edge_amt,
-        legs_of,
         detail,
-        topo,
     };
     for o in 0..if netted { 0 } else { np } {
         let lo = gk.domestic.offsets[o] as usize;
@@ -1177,29 +1213,23 @@ fn trade_legs<T: Real + Sync>(
         at_t: &at_t,
     };
     if netted {
-        // each task its own amounts, legs and sums by origin gateway, joined in the order of the gateways
+        // each task its own amounts and sums by origin gateway, joined in the order of the gateways
         let blocks: Vec<_> = (0..ng).step_by(CROSSED).collect();
         let done: Vec<_> = (blocks.par_iter())
             .map(|&lo| {
-                let (mut amounts, mut named) = (Vec::new(), Vec::new());
+                let mut amounts = Vec::new();
                 let mut from = vec![0; ng];
                 crossings.pay(
                     lo..ng.min(lo + CROSSED),
                     &mut Vec::new(),
                     (&mut from, &mut []),
-                    |flow, from, to, amount, _| {
-                        amounts.push(amount);
-                        if topo {
-                            named.push((flow, from, to));
-                        }
-                    },
+                    |_, _, _, amount, _| amounts.push(amount),
                 );
-                (amounts, named, from)
+                (amounts, from)
             })
             .collect();
-        for (amounts, named, from) in done {
+        for (amounts, from) in done {
             paid.edge_amt.extend_from_slice(&amounts);
-            paid.legs_of.extend_from_slice(&named);
             for (total, x) in p.from_gateway.iter_mut().zip(from) {
                 *total += x;
             }

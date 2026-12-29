@@ -305,6 +305,10 @@ const POST_LANES: usize = 32;
 /// Accounts per parallel task when [`Ledger::post`] applies its sums.
 const ACCOUNT_CHUNK: usize = 1 << 12;
 
+/// Accounts per mark of a lane that it moved the money of one of them. Most lanes of a tick hold the payments of few accounts,
+/// so only marked runs are added up and cleared. Divides [`ACCOUNT_CHUNK`].
+const MARK: usize = 1 << 8;
+
 /// Whether `flow` is in the tracked set `mask` ([`Ledger::track`]).
 fn tracks(mask: u64, flow: Flow) -> bool {
     flow.0 < 64 && mask >> flow.0 & 1 == 1
@@ -355,6 +359,8 @@ fn moved(balance: i128, wide: bool, delta: i128) -> i128 {
 #[derive(Clone, Debug, Default)]
 pub struct PostScratch {
     deltas: Vec<Vec<i128>>,
+    /// Per lane, whether a sum of each run of [`MARK`] accounts moved.
+    marks: Vec<Vec<bool>>,
     dirty: bool,
     /// Per lane, its entries of tallied flows.
     tallied: Vec<Vec<Entry>>,
@@ -675,9 +681,11 @@ impl Ledger {
         let lanes = POST_LANES.min(all.len());
         if scratch.dirty {
             scratch.deltas.iter_mut().for_each(|d| d.fill(0));
+            scratch.marks.iter_mut().for_each(|m| m.fill(false));
         }
         if scratch.deltas.len() < lanes {
             scratch.deltas.resize_with(lanes, Vec::new);
+            scratch.marks.resize_with(lanes, Vec::new);
         }
         if scratch.tallied.len() < lanes {
             scratch.tallied.resize_with(lanes, Vec::new);
@@ -685,14 +693,17 @@ impl Ledger {
         let deltas = &mut scratch.deltas[..lanes];
         // every delta is zero between calls, so this only sizes them
         deltas.iter_mut().for_each(|d| d.resize(n, 0));
+        let marks = &mut scratch.marks[..lanes];
+        (marks.iter_mut()).for_each(|m| m.resize(n.div_ceil(MARK), false));
         let (open, tracked) = (&self.open, self.tracked);
         scratch.dirty = true;
         let all = &all;
         deltas
             .par_iter_mut()
+            .zip(marks.par_iter_mut())
             .zip(scratch.tallied[..lanes].par_iter_mut())
             .enumerate()
-            .for_each(|(lane, (delta, tallied))| {
+            .for_each(|(lane, ((delta, marks), tallied))| {
                 tallied.clear();
                 for chunk in all.iter().skip(lane).step_by(POST_LANES) {
                     for e in *chunk {
@@ -700,6 +711,8 @@ impl Ledger {
                         let (f, t) = (e.from.0 as usize, e.to.0 as usize);
                         delta[f] -= i128::from(e.amount);
                         delta[t] += i128::from(e.amount);
+                        marks[f / MARK] = true;
+                        marks[t / MARK] = true;
                         if tracks(tracked, e.flow) {
                             tallied.push(*e);
                         }
@@ -712,25 +725,32 @@ impl Ledger {
         }
         // each account adds its lane sums in lane order; accounts are independent, so they
         // run in parallel
-        let (deltas, wide) = (&*deltas, &self.wide);
+        let (lanes_of, wide) = (|| deltas.iter().zip(&*marks), &self.wide);
         self.money
             .par_chunks_mut(ACCOUNT_CHUNK)
             .zip(wide.par_chunks(ACCOUNT_CHUNK))
             .enumerate()
             .for_each(|(k, (money, wide))| {
-                let lo = k * ACCOUNT_CHUNK;
-                for (j, (m, &wide)) in money.iter_mut().zip(wide).enumerate() {
-                    for delta in deltas {
-                        let d = delta[lo + j];
-                        if d != 0 {
-                            *m = moved(*m, wide, d);
+                let runs = money.chunks_mut(MARK).zip(wide.chunks(MARK));
+                for (r, (money, wide)) in runs.enumerate() {
+                    let run = k * (ACCOUNT_CHUNK / MARK) + r;
+                    for (delta, _) in lanes_of().filter(|(_, marks)| marks[run]) {
+                        let delta = &delta[run * MARK..];
+                        for ((m, &wide), &d) in money.iter_mut().zip(wide).zip(delta) {
+                            if d != 0 {
+                                *m = moved(*m, wide, d);
+                            }
                         }
                     }
                 }
             });
-        scratch.deltas[..lanes]
-            .par_iter_mut()
-            .for_each(|d| d.fill(0));
+        (deltas.par_iter_mut().zip(marks)).for_each(|(delta, marks)| {
+            for (run, marked) in delta.chunks_mut(MARK).zip(marks) {
+                if std::mem::take(marked) {
+                    run.fill(0);
+                }
+            }
+        });
         scratch.dirty = false;
     }
 

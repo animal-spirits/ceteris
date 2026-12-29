@@ -86,5 +86,10 @@ What else is faster since 9ce8e48d, on the same machine, with every result the s
 | hiring | 7.4 | 6.6 |
 | schooling (P4) | 0.87 | 0.27 |
 
-Tried without gain: payments of taxes, loans and mortgages as blocks of the journal by country, and a budget check that looks up fewer
+On top of these, a month with banks is shorter by 6% on 4 threads and by 11% on one (CI pack, the best of four and of two runs), since it now
+runs on a thread of the pool and no longer wakes the pool at each parallel step, the snapshot is compressed beside the next month, and naming
+the trade's payments no longer waits in the first good's task.
+
+Tried without gain: the loop over a country's legs in `dispatch` written so that the compiler works on several legs at once (22.0 and 22.5 ms on one
+thread), and payments of taxes, loans and mortgages as blocks of the journal by country, and a budget check that looks up fewer
 accounts. What is left of that check is reading the month's payments once.

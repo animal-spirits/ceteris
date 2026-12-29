@@ -44,7 +44,7 @@ fn world(params: EconParams) -> EconWorld {
 }
 
 /// RFC 0316: the netted T2b journal is the per-leg journal summed per (flow, from, to), and
-/// the state is the same.
+/// the state is the same, with one currency and with one per country.
 #[test]
 fn netted_journal_is_the_detail_journal_summed() {
     use std::collections::BTreeMap;
@@ -56,15 +56,22 @@ fn netted_journal_is_the_detail_journal_summed() {
         m.retain(|_, v| *v != 0);
         m
     };
-    let mut detail = sim_of(world(EconParams::default()));
-    let mut netted = sim_of(world(EconParams::default()));
-    netted.world_mut().scratch.detail = false;
-    for tick in 0..6 {
-        detail.step().unwrap();
-        netted.step().unwrap();
-        assert_eq!(detail.state_hash(), netted.state_hash(), "tick {tick}");
-        assert_eq!(net(&detail), net(&netted), "tick {tick}: journal");
-        assert!(netted.world().ledger.journal().len() <= detail.world().ledger.journal().len());
+    for currencies in [false, true] {
+        let world = || {
+            let w = world(EconParams::default());
+            let countries = (0..w.inputs().n_countries() as u32).collect();
+            let own = |w: EconWorld| w.with_currencies(countries);
+            sim_of(if currencies { own(w) } else { w })
+        };
+        let (mut detail, mut netted) = (world(), world());
+        netted.world_mut().scratch.detail = false;
+        for tick in 0..6 {
+            detail.step().unwrap();
+            netted.step().unwrap();
+            assert_eq!(detail.state_hash(), netted.state_hash(), "tick {tick}");
+            assert_eq!(net(&detail), net(&netted), "tick {tick}: journal");
+            assert!(netted.world().ledger.journal().len() <= detail.world().ledger.journal().len());
+        }
     }
 }
 

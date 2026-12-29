@@ -25,6 +25,7 @@ use std::ops::Range;
 use rayon::prelude::*;
 
 use ceteris_core::real::Real;
+use ceteris_core::timing;
 
 use crate::kernel::{Access, Crossings, Kernel};
 
@@ -797,6 +798,7 @@ pub fn dispatch<T: Real + Send + Sync>(
             .collect();
         let (z, net_ratio, up) = (&s.z, &s.net_ratio, s.up);
         let of_block = |own: Origins<T>| {
+            let _span = timing::span("t2b.home", g as u32);
             let Origins {
                 provinces,
                 gateways,
@@ -957,6 +959,7 @@ pub fn dispatch<T: Real + Send + Sync>(
         }
         let s_ = (&s.gross_a, &s.units_a, &s.origin_units_a, &s.z, &s.cross_w);
         let of_block = |(r, at_b, legs): (&Range<usize>, &mut [Inflow<T>], Vec<_>)| {
+            let _span = timing::span("t2b.into", g as u32);
             let mut lost = zero;
             for (a, (row, (values, origin_units))) in legs.into_iter().enumerate() {
                 let row: Range<usize> = row;
@@ -1018,6 +1021,7 @@ pub fn dispatch<T: Real + Send + Sync>(
             .collect();
         let (y, inv_y, at_b) = (&s.y, &s.inv_y, &s.at_b);
         let of_block = |(r, landed, access_in): (&Range<usize>, &mut [Landed<T>], &mut [T])| {
+            let _span = timing::span("t2b.dest", g as u32);
             let (mut lost, mut selected) = (zero, zero);
             let access = gk.access.offsets[r.start] as usize;
             if first_class {

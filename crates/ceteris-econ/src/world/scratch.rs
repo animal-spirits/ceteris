@@ -109,6 +109,8 @@ pub struct Scratch<T: Real = f64> {
     pub netted: Vec<Vec<Entry>>,
     pub buyer_tot: Vec<i64>,
     pub edge_tot: Vec<i64>,
+    /// The network legs of `edge_tot`: what pays, from which account and to which.
+    pub legs: Vec<NetworkLeg>,
     /// The price refresh of E3 when [`EconWorld::start_refresh`] began it early.
     pub refresh: Refresh<T>,
     /// What each enterprise makes now and at its natural-rate employment, from system 230 to 236
@@ -231,6 +233,7 @@ impl Scratch {
             netted: Vec::new(),
             buyer_tot: Vec::new(),
             edge_tot: Vec::new(),
+            legs: Vec::new(),
             stock: Vec::new(),
             refresh: Refresh::default(),
             lead: vec![0.0; np * ng],
@@ -308,6 +311,7 @@ impl Scratch<f64> {
             netted: self.netted.clone(),
             buyer_tot: self.buyer_tot.clone(),
             edge_tot: self.edge_tot.clone(),
+            legs: self.legs.clone(),
             refresh: Refresh::default(),
             stock: self.stock.clone(),
             lead: c(&self.lead),
@@ -452,6 +456,9 @@ impl<T: Real> Post<T> {
     }
 }
 
+/// A leg that money takes over the trade network: its flow, from which account and to which.
+pub type NetworkLeg = (Flow, AccountId, AccountId);
+
 /// One traded good's dispatch to its buyers and its money legs at T2b, computed in the
 /// good's task and applied afterwards (`systems::buyer_orders`, `systems::trade_legs`): each
 /// buyer's order in province and buyer order, with the end of each province's orders, and the
@@ -463,11 +470,10 @@ pub struct Payments<T: Real = f64> {
     pub order_ends: Vec<u32>,
     pub entries: Vec<Entry>,
     /// Netted mode: the good's rounded payment per buyer index (pops, then enterprises) and per
-    /// network leg in the fixed leg order, zero where none; `topo` names the legs of the first
-    /// good ([`Payments::entries`] holds the same amounts one by one in detail mode).
+    /// network leg in the order of [`Scratch::legs`], zero where none
+    /// ([`Payments::entries`] holds the same amounts one by one in detail mode).
     pub buyer_amt: Vec<i64>,
     pub edge_amt: Vec<i64>,
-    pub topo: Vec<(Flow, AccountId, AccountId)>,
     pub buyers: Vec<Buyer<T>>,
     pub at_gateway: Vec<i64>,
     pub from_gateway: Vec<i64>,

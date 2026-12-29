@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 )]
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::{Arc, Mutex};
 
 const MAGIC: &[u8; 4] = b"CETS";
 /// 2: ledger accounts carry their kind and wide balances are `i128` (ADR 0106). 3: worlds
@@ -271,49 +272,112 @@ pub struct SnapshotStore {
         reason = "keyed lookup only, never iterated (ADR 0097)"
     )]
     blobs: HashMap<Hash, Vec<u8>>,
+    /// The last snapshot of [`SnapshotStore::insert_later`], until the store is changed again.
+    pending: Option<Pending>,
+}
+
+/// A snapshot that the pool hashes and compresses while its caller goes on.
+struct Pending {
+    tick: u32,
+    slot: Arc<Mutex<Option<std::thread::Result<(Hash, Vec<u8>)>>>>,
+}
+
+impl Pending {
+    fn start(tick: u32, parts: Vec<Vec<u8>>) -> Self {
+        let slot = Arc::new(Mutex::new(None));
+        let done = Arc::clone(&slot);
+        rayon::spawn(move || {
+            // a panic in a detached task would abort the process, so it is passed on by `read`
+            let packed = std::panic::catch_unwind(|| pack(&parts));
+            *done.lock().expect("snapshot lock") = Some(packed);
+        });
+        Self { tick, slot }
+    }
+
+    /// `of` the snapshot's hash and blob once they are there.
+    fn read<R>(&self, of: impl FnOnce(&mut (Hash, Vec<u8>)) -> R) -> R {
+        loop {
+            if let Some(packed) = self.slot.lock().expect("snapshot lock").as_mut() {
+                return of(packed.as_mut().expect("a snapshot failed"));
+            }
+            // a thread of the pool runs pending jobs here, this one among them
+            if rayon::yield_now().is_none() {
+                std::thread::yield_now();
+            }
+        }
+    }
+}
+
+/// The hash of `parts` joined, and their blob: concatenated zstd frames of [`ZSTD_FRAME`] bytes, compressed in parallel and
+/// read back whole by `decode_all`.
+fn pack<P: AsRef<[u8]> + Sync>(parts: &[P]) -> (Hash, Vec<u8>) {
+    rayon::join(
+        || hash_parts(parts),
+        || {
+            let frames: Vec<Vec<u8>> = (parts.par_iter())
+                .flat_map(|p| p.as_ref().par_chunks(ZSTD_FRAME))
+                .map(|c| zstd::bulk::compress(c, ZSTD_LEVEL).expect("zstd compression failed"))
+                .collect();
+            frames.concat()
+        },
+    )
 }
 
 impl SnapshotStore {
     /// Stores the canonical bytes for `tick` and returns their hash.
     pub fn insert(&mut self, tick: u32, canonical: &[u8]) -> Hash {
-        self.insert_parts(tick, &[canonical])
+        self.settle();
+        // compressing ahead of the dedup check costs only on a repeat
+        let (hash, blob) = pack(&[canonical]);
+        self.put(tick, hash, blob);
+        hash
     }
 
-    /// [`SnapshotStore::insert`] of `parts` joined.
-    pub(crate) fn insert_parts<P: AsRef<[u8]> + Sync>(&mut self, tick: u32, parts: &[P]) -> Hash {
-        // the blob is concatenated zstd frames of `ZSTD_FRAME` bytes, compressed in parallel and
-        // read back whole by `decode_all`; compressing ahead of the dedup check costs only on a repeat
-        let (hash, blob) = rayon::join(
-            || hash_parts(parts),
-            || {
-                let frames: Vec<Vec<u8>> = (parts.par_iter())
-                    .flat_map(|p| p.as_ref().par_chunks(ZSTD_FRAME))
-                    .map(|c| zstd::bulk::compress(c, ZSTD_LEVEL).expect("zstd compression failed"))
-                    .collect();
-                frames.concat()
-            },
-        );
+    /// [`SnapshotStore::insert`] of `parts` joined, while the caller goes on. What reads the store waits for it.
+    pub(crate) fn insert_later(&mut self, tick: u32, parts: Vec<Vec<u8>>) {
+        self.settle();
+        self.pending = Some(Pending::start(tick, parts));
+    }
+
+    fn put(&mut self, tick: u32, hash: Hash, blob: Vec<u8>) {
         self.blobs.entry(hash).or_insert(blob);
         self.by_tick.insert(tick, hash);
-        hash
+    }
+
+    /// Takes in the pending snapshot.
+    fn settle(&mut self) {
+        if let Some(pending) = self.pending.take() {
+            let (hash, blob) = pending.read(std::mem::take);
+            self.put(pending.tick, hash, blob);
+        }
     }
 
     /// The latest snapshot at or before `tick`, as (tick, canonical bytes).
     pub fn at_or_before(&self, tick: u32) -> Option<(u32, Vec<u8>)> {
-        let (&t, hash) = self.by_tick.range(..=tick).next_back()?;
-        let bytes = zstd::stream::decode_all(&self.blobs[hash][..]).expect("corrupt snapshot blob");
-        Some((t, bytes))
+        let unpack = |blob: &[u8]| zstd::stream::decode_all(blob).expect("corrupt snapshot blob");
+        let stored = self.by_tick.range(..=tick).next_back();
+        if let Some(p) = self.pending.as_ref().filter(|p| p.tick <= tick)
+            && stored.is_none_or(|(&t, _)| t <= p.tick)
+        {
+            return Some((p.tick, p.read(|(_, blob)| unpack(blob))));
+        }
+        let (&t, hash) = stored?;
+        Some((t, unpack(&self.blobs[hash])))
     }
 
     /// Drops the snapshots after `tick`, which belong to a timeline left by an intervention.
     pub fn truncate_after(&mut self, tick: u32) {
+        self.settle();
         self.by_tick.split_off(&(tick + 1));
         let kept: std::collections::BTreeSet<Hash> = self.by_tick.values().copied().collect();
         self.blobs.retain(|h, _| kept.contains(h));
     }
 
     pub fn hashes(&self) -> impl Iterator<Item = (u32, Hash)> + '_ {
-        self.by_tick.iter().map(|(&t, &h)| (t, h))
+        let mut all = self.by_tick.clone();
+        let pending = self.pending.as_ref();
+        all.extend(pending.map(|p| (p.tick, p.read(|(hash, _)| *hash))));
+        all.into_iter()
     }
 }
 
@@ -412,7 +476,12 @@ mod tests {
         assert!(parts.len() > 1);
         assert_eq!(hash_parts(&parts), state_hash(&plain));
         let mut store = SnapshotStore::default();
-        assert_eq!(store.insert_parts(4, &parts), store.insert(5, &plain));
+        store.insert_later(4, parts);
+        assert_eq!(store.at_or_before(4), Some((4, plain.clone())));
+        let hash = state_hash(&plain);
+        assert_eq!(store.hashes().collect::<Vec<_>>(), [(4, hash)]);
+        assert_eq!(store.insert(5, &plain), hash);
+        assert_eq!(store.hashes().collect::<Vec<_>>(), [(4, hash), (5, hash)]);
         assert_eq!(store.at_or_before(4), Some((4, plain)));
     }
 
