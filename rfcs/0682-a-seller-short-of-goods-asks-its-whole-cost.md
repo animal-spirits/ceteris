@@ -71,8 +71,8 @@ CI pack, 32 countries. To compare, a run counts how often a market moves toward 
 
 World output after 20 years is 6.17, 5.67 and 5.67 trillion.
 
-3. Running. Of the 32 members 19 are done, and none stops. In 18 the count is zero. In member 3 it is 16 in 240 months: the highest inflation of a year is the same to four digits (5.2%, Bulgaria), and world output after 20 years differs by 3 parts in 100 million.
-4. Running. In the 9 members done the count is zero, without and with banks.
+3. Met. None of the 32 stops. In 31 the count is zero. In member 3, the one that stops on the full map, it is 16 in 240 months: the highest inflation of a year is the same to four digits (5.2%, Bulgaria), and world output after 20 years differs by 3 parts in 100 million.
+4. Met. In all 32 members, without and with banks, the count is zero from the first month to the last that the score reads. So every figure of the score is the same.
 5. Met: 32 of 32 on both figures, every line the same as with the clip.
 6. Waits for the owner's machine (#1961).
 
@@ -80,7 +80,7 @@ Where the money of a runaway comes from (Slovenia, borders 1.8, with the clip): 
 
 ## What this leaves open
 
-- Slovenia's and Germany's prices still rise by half to four times in 20 years where borders cost twice as much (#1904).
+- Where borders cost 1.8 to 2.5 times as much, the country with the highest prices still ends 20 years at 2 to 5 times the opening's (#1904).
 - A currency does not follow prices in a very high inflation (#1962). Slovenia's stood at 1.08 of the opening's with prices at 16 million times.
 
 ## Spec changes
