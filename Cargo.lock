@@ -407,6 +407,7 @@ dependencies = [
  "ceteris-score",
  "ceteris-trade",
  "mimalloc",
+ "rayon",
  "serde_json",
  "sha2",
  "tempfile",

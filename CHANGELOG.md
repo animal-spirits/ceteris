@@ -9,7 +9,7 @@
 ### A month takes less time, and is timed as the program runs it (#1939, #1942)
 
 - Taxes, transfers, dividends, loans and mortgages are paid country by country on several cores, schooling runs on every core, and banks look only at their own country's firms when they call in loans. The yearly snapshot is written on every core, the checks at a month's end run side by side, and hiring asks for each province's shortages once less. No result moves. On the CI pack with 4 threads a month takes 9% less time with money and 5% less with banks.
-- A month runs among the worker threads. It used to run beside them, so each of its hundreds of parallel steps woke the workers and put the month itself to sleep. The yearly snapshot is compressed while the next month runs.
+- The months of `ceteris run` run among the worker threads. They used to run beside them, so each of a month's hundreds of parallel steps woke the workers and put the month itself to sleep. The yearly snapshot is compressed while the next month runs.
 - `flatness` uses the memory allocator of the `ceteris` program, as section 19 asks (ADR 0297). It used the system's, which made a month 6% longer than in the program. Earlier figures of the full pack were taken that way.
 - `ceteris run` ends with a line that says how many months it ran and that money and goods add up in each, and with the population on how many people there are at the start and at the end.
 

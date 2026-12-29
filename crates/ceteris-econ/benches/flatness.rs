@@ -148,7 +148,8 @@ fn main() {
         let wall0 = Instant::now();
         for _ in 0..TICKS_PER_YEAR {
             let t = Instant::now();
-            sim.step().expect("invariants hold");
+            // on a thread of the pool, as `ceteris run` does: from outside, every parallel step wakes the pool anew
+            rayon::scope(|_| sim.step()).expect("invariants hold");
             secs.push(t.elapsed().as_secs_f64());
             let mut spans = BTreeMap::<&str, Vec<f64>>::new();
             for sp in timing::take() {

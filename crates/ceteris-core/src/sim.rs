@@ -9,7 +9,7 @@ use crate::timing;
 
 pub const SNAPSHOT_EVERY: u32 = 12;
 
-pub trait State: Encode + Send + Sized {
+pub trait State: Encode + Sized {
     /// Resets per-tick scratch (ledger journal and tallies).
     fn begin_tick(&mut self);
     /// Asserts invariants after all systems ran.
@@ -127,13 +127,7 @@ impl<W: State> Sim<W> {
         self.store.insert_later(self.tick, parts);
     }
 
-    /// Runs one tick on a thread of the pool, where each parallel step starts at once. From a thread outside, every one of them
-    /// would wake the pool and put the caller to sleep.
     pub fn step(&mut self) -> Result<(), Violation> {
-        rayon::scope(|_| self.tick_once())
-    }
-
-    fn tick_once(&mut self) -> Result<(), Violation> {
         let t = self.tick;
         timing::set_tick(t);
         let _tick = timing::span("tick", timing::NONE);

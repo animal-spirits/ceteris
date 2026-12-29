@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 )]
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, OnceLock};
 
 const MAGIC: &[u8; 4] = b"CETS";
 /// 2: ledger accounts carry their kind and wide balances are `i128` (ADR 0106). 3: worlds
@@ -282,32 +282,27 @@ type Packed = (Hash, Vec<u8>);
 /// A snapshot that the pool hashes and compresses while its caller goes on.
 struct Pending {
     tick: u32,
-    slot: Arc<Mutex<Option<std::thread::Result<Packed>>>>,
+    parts: Arc<Vec<Vec<u8>>>,
+    packed: Arc<OnceLock<Packed>>,
 }
 
 impl Pending {
     fn start(tick: u32, parts: Vec<Vec<u8>>) -> Self {
-        let slot = Arc::new(Mutex::new(None));
-        let done = Arc::clone(&slot);
-        rayon::spawn(move || {
-            // a panic in a detached task would abort the process, so it is passed on by `read`
-            let packed = std::panic::catch_unwind(|| pack(&parts));
-            *done.lock().expect("snapshot lock") = Some(packed);
-        });
-        Self { tick, slot }
+        let (parts, packed) = (Arc::new(parts), Arc::new(OnceLock::new()));
+        let (own, done) = (Arc::clone(&parts), Arc::clone(&packed));
+        // the thread that packs may take up the caller's next tick meanwhile, so nobody waits for it: see `read`
+        rayon::spawn(move || drop(done.set(pack(&own))));
+        Self {
+            tick,
+            parts,
+            packed,
+        }
     }
 
-    /// `of` the snapshot's hash and blob once they are there.
-    fn read<R>(&self, of: impl FnOnce(&mut Packed) -> R) -> R {
-        loop {
-            if let Some(packed) = self.slot.lock().expect("snapshot lock").as_mut() {
-                return of(packed.as_mut().expect("a snapshot failed"));
-            }
-            // a thread of the pool runs pending jobs here, this one among them
-            if rayon::yield_now().is_none() {
-                std::thread::yield_now();
-            }
-        }
+    /// The snapshot's hash and blob, packed here if the pool has not finished.
+    fn read(&self) -> Packed {
+        let packed = self.packed.get().cloned();
+        packed.unwrap_or_else(|| pack(&self.parts))
     }
 }
 
@@ -336,7 +331,7 @@ impl SnapshotStore {
         hash
     }
 
-    /// [`SnapshotStore::insert`] of `parts` joined, while the caller goes on. What reads the store waits for it.
+    /// [`SnapshotStore::insert`] of `parts` joined, while the caller goes on. What reads the store before the pool is done packs it again.
     pub(crate) fn insert_later(&mut self, tick: u32, parts: Vec<Vec<u8>>) {
         self.settle();
         self.pending = Some(Pending::start(tick, parts));
@@ -350,7 +345,7 @@ impl SnapshotStore {
     /// Takes in the pending snapshot.
     fn settle(&mut self) {
         if let Some(pending) = self.pending.take() {
-            let (hash, blob) = pending.read(std::mem::take);
+            let (hash, blob) = pending.read();
             self.put(pending.tick, hash, blob);
         }
     }
@@ -362,7 +357,7 @@ impl SnapshotStore {
         if let Some(p) = self.pending.as_ref().filter(|p| p.tick <= tick)
             && stored.is_none_or(|(&t, _)| t <= p.tick)
         {
-            return Some((p.tick, p.read(|(_, blob)| unpack(blob))));
+            return Some((p.tick, unpack(&p.read().1)));
         }
         let (&t, hash) = stored?;
         Some((t, unpack(&self.blobs[hash])))
@@ -379,7 +374,7 @@ impl SnapshotStore {
     pub fn hashes(&self) -> impl Iterator<Item = (u32, Hash)> + '_ {
         let mut all = self.by_tick.clone();
         let pending = self.pending.as_ref();
-        all.extend(pending.map(|p| (p.tick, p.read(|(hash, _)| *hash))));
+        all.extend(pending.map(|p| (p.tick, p.read().0)));
         all.into_iter()
     }
 }
