@@ -1105,13 +1105,13 @@ fn trade_legs<T: Real + Sync>(
     let gk = kernel.good(g);
     let (entries, edge_amt, legs_of) = (&mut p.entries, &mut p.edge_amt, &mut p.topo);
     let posts = &mut p.posts;
-    edge_amt.clear();
     legs_of.clear();
     let domestic = &gk.domestic;
     let netted = !detail && !T::TANGENTS;
+    // what is left of the last month's is written over
+    edge_amt.resize(if netted { domestic.entries.len() } else { 0 }, 0);
     if netted {
         // half of a good's legs, and each amount stands alone
-        edge_amt.resize(domestic.entries.len(), 0);
         (edge_amt.par_chunks_mut(NET_CHUNK).enumerate()).for_each(|(k, amounts)| {
             let first = k * NET_CHUNK;
             let mut o = domestic.offsets.partition_point(|&x| x as usize <= first) - 1;

@@ -795,9 +795,6 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 }
                 cleared
             } else {
-                let free = sold(&sellable, wants(w0));
-                let t = chained(capped(&free));
-                let excess = (T::fixed_sum(&t) - c(supply)) / c(supply);
                 // wage gain cap (econ SPEC, Wage rule): at most the share P03d of the
                 // province's limit 2 / Lambda_i, Lambda_i = -dx_i / d ln w of the targets,
                 // held at its primal
@@ -806,6 +803,10 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 };
                 let slope = (at(-GAIN_CAP_SLOPE_STEP) - at(GAIN_CAP_SLOPE_STEP))
                     / (2.0 * GAIN_CAP_SLOPE_STEP * supply);
+                // after the two of the slope, so that the chain still holds these targets where `unserved` asks for them
+                let free = sold(&sellable, wants(w0));
+                let t = chained(capped(&free));
+                let excess = (T::fixed_sum(&t) - c(supply)) / c(supply);
                 let kappa_w = if params.kappa_w * slope > 2.0 * gain_share {
                     c(2.0 * gain_share / slope)
                 } else {

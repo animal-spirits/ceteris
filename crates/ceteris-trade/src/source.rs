@@ -221,6 +221,12 @@ fn zeroed<T: Real>(v: &mut Vec<T>, n: usize) {
     v.resize(n, T::cst(0.0));
 }
 
+/// `v` at length `n` with whatever it holds, for a writer that sets every entry, or clears those of each task next to its own
+/// writes: a clear of a long column ahead of them reads and writes its memory once more.
+fn sized<T: Real>(v: &mut Vec<T>, n: usize) {
+    v.resize(n, T::cst(0.0));
+}
+
 fn zeroed2<T: Real>(v: &mut Vec<[T; 2]>, n: usize) {
     v.clear();
     v.resize(n, [T::cst(0.0); 2]);
@@ -690,12 +696,14 @@ pub fn dispatch<T: Real + Send + Sync>(
     zeroed(shipped_rounding, np);
     zeroed2(home, np);
     zeroed(received, np);
-    zeroed(domestic_value, gk.domestic.entries.len());
-    zeroed(access_in_value, gk.access.entries.len());
-    zeroed(crossing_value, gk.crossings.len());
     zeroed(export_tax, ng);
-    zeroed(crossing_units, gk.crossings.len());
-    zeroed(access_out_value, gk.access.entries.len());
+    sized(domestic_value, gk.domestic.entries.len());
+    sized(access_in_value, gk.access.entries.len());
+    sized(crossing_value, gk.crossings.len());
+    sized(crossing_units, gk.crossings.len());
+    sized(access_out_value, gk.access.entries.len());
+    // the legs' columns are cleared by the tasks of the first class that ships
+    let mut cleared = false;
     let zero = T::cst(0.0);
     *lost = zero;
     *selected = zero;
@@ -717,6 +725,7 @@ pub fn dispatch<T: Real + Send + Sync>(
         {
             continue;
         }
+        let first_class = !std::mem::replace(&mut cleared, true);
         // destination-side access sums on the spending weights of this class
         zeroed(&mut s.y, ng);
         for d in (0..np).filter(|&d| reach_abroad[d][c].value() > 0.0) {
@@ -728,7 +737,7 @@ pub fn dispatch<T: Real + Send + Sync>(
         s.inv_y.extend(s.y.iter().map(|&y| T::cst(1.0) / y));
         zeroed(&mut s.z, ng);
         zeroed(&mut s.net_ratio, ng);
-        zeroed(&mut s.cross_w, gk.crossings.len());
+        sized(&mut s.cross_w, gk.crossings.len());
         let mut left = (&mut s.z[..], &mut s.net_ratio[..], &mut s.cross_w[..]);
         let tasks: Vec<_> = (blocks.from.iter())
             .map(|r| {
@@ -809,6 +818,15 @@ pub fn dispatch<T: Real + Send + Sync>(
             for o in provinces {
                 let i = o - first;
                 let f = fill[o][c];
+                let row = gk.domestic.offsets[o] as usize..gk.domestic.offsets[o + 1] as usize;
+                let domestic_value = &mut domestic_value[row.start - domestic..row.end - domestic];
+                let row_out = gk.access.offsets[o] as usize..gk.access.offsets[o + 1] as usize;
+                let access_out_value =
+                    &mut access_out_value[row_out.start - access..row_out.end - access];
+                if first_class {
+                    domestic_value.fill(zero);
+                    access_out_value.fill(zero);
+                }
                 if w[o].value() == 0.0 || f.value() == 0.0 {
                     continue;
                 }
@@ -839,9 +857,7 @@ pub fn dispatch<T: Real + Send + Sync>(
                     at.paid_by_class[c] += x;
                     received[i] += x;
                 }
-                let row = gk.domestic.offsets[o] as usize..gk.domestic.offsets[o + 1] as usize;
-                let to = row.start - domestic..row.end - domestic;
-                for (e, value) in gk.domestic.entries[row].iter().zip(&mut domestic_value[to]) {
+                for (e, value) in gk.domestic.entries[row].iter().zip(domestic_value) {
                     let d = e.col as usize;
                     let sent = m * e.k;
                     let x = sent * reach[d][c];
@@ -871,9 +887,7 @@ pub fn dispatch<T: Real + Send + Sync>(
                     Some(&x) => inv_p / x,
                     None => inv_p,
                 };
-                let row = gk.access.offsets[o] as usize..gk.access.offsets[o + 1] as usize;
-                let to = row.start - access..row.end - access;
-                for (e, value) in gk.access.entries[row].iter().zip(&mut access_out_value[to]) {
+                for (e, value) in gk.access.entries[row_out].iter().zip(access_out_value) {
                     let a = e.col as usize;
                     let (z, net_ratio) = (z[a], net_ratio[a]);
                     let sent = m * e.k;
@@ -949,6 +963,10 @@ pub fn dispatch<T: Real + Send + Sync>(
                 let (values, origin_units): (&mut [T], &mut [T]) = (values, origin_units);
                 let (gross_a, units_a, origin_units_a) = (s_.0[a], s_.1[a], s_.2[a]);
                 let shipping = gross_a.value() > 0.0;
+                if first_class {
+                    values.fill(zero);
+                    origin_units.fill(zero);
+                }
                 if row.is_empty() || !shipping {
                     continue;
                 }
@@ -1002,6 +1020,9 @@ pub fn dispatch<T: Real + Send + Sync>(
         let of_block = |(r, landed, access_in): (&Range<usize>, &mut [Landed<T>], &mut [T])| {
             let (mut lost, mut selected) = (zero, zero);
             let access = gk.access.offsets[r.start] as usize;
+            if first_class {
+                access_in.fill(zero);
+            }
             for d in r.clone().filter(|&d| reach_abroad[d][c].value() > 0.0) {
                 let row = gk.access.offsets[d] as usize..gk.access.offsets[d + 1] as usize;
                 let to_row = row.start - access..row.end - access;
@@ -1038,6 +1059,17 @@ pub fn dispatch<T: Real + Send + Sync>(
         for (l, x) in ends {
             *lost += l;
             *selected += x;
+        }
+    }
+    if !cleared {
+        for v in [
+            domestic_value,
+            access_in_value,
+            crossing_value,
+            crossing_units,
+            access_out_value,
+        ] {
+            v.fill(zero);
         }
     }
     for (slot, out) in arrive.iter_mut().enumerate() {
@@ -1108,7 +1140,7 @@ pub fn arrivals<T: Real>(k: &Kernel, g: usize, out: &mut Sourced<T>) {
         s.inv_y.clear();
         s.inv_y.extend(s.y.iter().map(|&y| T::cst(1.0) / y));
         zeroed(&mut s.z, ng);
-        zeroed(&mut s.cross_w, gk.crossings.len());
+        sized(&mut s.cross_w, gk.crossings.len());
         for a in 0..ng {
             let carry_a = &carry[usize::from(gc[a]) * nc..][..nc];
             s.z[a] = onward(cr, a, carry_a, &s.y, &mut s.cross_w[cr.row(a)]).0;

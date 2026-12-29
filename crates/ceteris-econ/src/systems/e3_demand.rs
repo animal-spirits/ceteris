@@ -157,11 +157,10 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let employment = &w.employment;
     let capital = w.capital.as_ref();
     let gradual = w.gradual_refill;
-    sc.ent_order
-        .par_chunks_mut(ng)
+    let work_due: Vec<f64> = (sc.ent_order.par_chunks_mut(ng))
         .zip(sc.ent_spend.par_chunks_mut(ng))
         .enumerate()
-        .for_each(|(e, (orders, spend))| {
+        .map_init(Vec::new, |need: &mut Vec<f64>, (e, (orders, spend))| {
             let ent = &inp.enterprises;
             let i = ent.province[e] as usize;
             let (prices, s_l, (a, l0)) = (row(i), inp.ent_s_l(e), tech(inp, drift, kfac, e));
@@ -174,11 +173,15 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             } else {
                 capacity
             };
-            let mut need = Vec::new();
-            if let Some(c) = capital {
+            let due = capital.map_or(0.0, |c| {
                 need.resize(ng, 0.0);
-                c.need(e, &mut need);
-            }
+                c.need(e, need);
+                (need.iter().zip(prices))
+                    .map(|(n, p)| (n, p.value()))
+                    .filter(|(_, p)| p.is_finite())
+                    .map(|(n, p)| n * p)
+                    .sum()
+            });
             for k in 0..ng {
                 let a = lay.coef[e][k];
                 let n = need.get(k).copied().unwrap_or(0.0);
@@ -215,7 +218,14 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     zero
                 };
             }
-        });
+            due
+        })
+        .collect();
+    sc.work_due = if capital.is_some() {
+        work_due
+    } else {
+        Vec::new()
+    };
     // local goods: demand at the province market, in pop then enterprise order, then the
     // government's purchase in units at the posted price (ADR 0910)
     w.markets.demand.copy_from_slice(&sc.drawn);
@@ -327,8 +337,8 @@ fn government_purchases<T: Real>(w: &EconWorld<T>) -> Vec<T> {
     let (ng, np) = (inp.n_goods(), inp.n_provinces());
     let mut out = vec![T::cst(0.0); np * ng];
     let mut parts = Vec::new();
-    for c in 0..inp.n_countries() {
-        let provinces: Vec<usize> = (0..np).filter(|&i| inp.country_of(i) == c).collect();
+    for (c, provinces) in w.layout.country_provinces.iter().enumerate() {
+        let provinces: Vec<usize> = provinces.iter().map(|&i| i as usize).collect();
         for good in 0..ng {
             let total = g.final_demand.get(c * ng + good).copied().unwrap_or(0);
             if total == 0 {

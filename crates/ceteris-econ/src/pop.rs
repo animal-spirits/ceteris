@@ -1371,7 +1371,8 @@ impl Cohorts {
             self.n_provinces(),
             "one country per province"
         );
-        for (n, &c) in self.n.as_chunks_mut::<CELLS>().0.iter_mut().zip(country) {
+        let provinces = self.n.as_chunks_mut::<CELLS>().0.par_iter_mut();
+        provinces.zip(country).for_each(|(n, &c)| {
             let shares = prog.shares(c);
             for a in PROGRESS_BANDS {
                 for (s, rows) in shares.iter().enumerate() {
@@ -1386,7 +1387,7 @@ impl Cohorts {
                     }
                 }
             }
-        }
+        });
     }
 }
 

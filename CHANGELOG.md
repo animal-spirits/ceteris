@@ -6,6 +6,12 @@
 
 - A market with more orders than goods moves its price toward what the goods cost to make. A month's move was held to a factor of e^0.3, so where makers needed each other's goods and one price had run ahead, all of them rose by that factor and those that sold below cost never opened again. One calm run in 32 on the full map stopped that way after 19 years, with prices in Burundi millions of times higher. The limit no longer bounds the way to the cost; it still bounds what orders and stocks do to a price.
 
+### A month takes less time, and is timed as the program runs it (#1939, #1942)
+
+- Taxes, transfers, dividends, loans and mortgages are paid country by country on several cores, schooling runs on every core, and banks look only at their own country's firms when they call in loans. The yearly snapshot is written on every core, the checks at a month's end run side by side, and hiring asks for each province's shortages once less. No result moves. On the CI pack with 4 threads a month takes 9% less time with money and 5% less with banks.
+- `flatness` uses the memory allocator of the `ceteris` program, as section 19 asks (ADR 0297). It used the system's, which made a month 6% longer than in the program. Earlier figures of the full pack were taken that way.
+- `ceteris run` ends with a line that says how many months it ran and that money and goods add up in each, and with the population on how many people there are at the start and at the end.
+
 ### Ships do not sail over land (RFC 0678, #222)
 
 - The sea lanes of the pack crossed Panama and the Kra isthmus of Thailand, where land is narrower than the sea grid's cells, so ships between Europe and East Asia took a way 800 km too short, no ship paid the Panama Canal, and closing Panama, Malacca, Singapore or Dover changed nothing. Two lines along the land now stop them, and a line across each strait closes it. It comes with the next build of each pack, so no result moves yet.

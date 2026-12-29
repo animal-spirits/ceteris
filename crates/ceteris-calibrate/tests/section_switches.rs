@@ -1000,7 +1000,7 @@ fn chokepoints_switch_on() {
         let net = &w.inputs().network;
         let sea = &net.sea_paths.as_ref().unwrap().base.crossings;
         let mut of = vec![0.0; net.crossings.len()];
-        for (&l, &k) in sea.leg.iter().zip(&sea.km) {
+        for (l, k) in (0..sea.zones()).flat_map(|z| sea.of(z)) {
             of[l as usize] += k;
         }
         let mut best = vec![(f64::INFINITY, 0.0); nc * nc];

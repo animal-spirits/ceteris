@@ -652,6 +652,21 @@ impl Ledger {
         }
     }
 
+    /// [`Ledger::transfer`] of each entry in turn, for entries worked out elsewhere: `block` becomes the journal's.
+    pub fn post_block(&mut self, block: Vec<Entry>) {
+        for e in &block {
+            debug_assert!(self.is_open(e.from) && self.is_open(e.to));
+            let (f, t) = (e.from.0 as usize, e.to.0 as usize);
+            let amount = i128::from(e.amount);
+            self.money[f] = self.moved(f, -amount);
+            self.money[t] = self.moved(t, amount);
+            if tracks(self.tracked, e.flow) {
+                tally_payment(&mut self.tally, f, t, e.amount);
+            }
+        }
+        self.journal.seal(block);
+    }
+
     /// Moves the money of `blocks`: each account by the integer sum of its entries, summed in
     /// `i128` over `POST_LANES` lanes in parallel and added in lane order.
     fn apply(&mut self, blocks: &[&[Entry]], scratch: &mut PostScratch) {
@@ -812,11 +827,12 @@ impl Ledger {
                 tally: t,
             });
         }
-        parts
-            .into_iter()
-            .map(|[a, b, c]| ProvinceLedger {
+        let tracked = self.tracked;
+        let journals: Vec<Vec<Entry>> = parts.iter().map(|_| self.journal.buffer()).collect();
+        (parts.into_par_iter().zip(journals).with_min_len(64))
+            .map(|([a, b, c], journal)| ProvinceLedger {
                 n_goods: ng,
-                tracked: self.tracked,
+                tracked,
                 parts: [a, b, c].map(|x| {
                     x.unwrap_or(Part {
                         base: 0,
@@ -826,7 +842,7 @@ impl Ledger {
                         tally: &mut [],
                     })
                 }),
-                journal: self.journal.buffer(),
+                journal,
                 outside: Vec::new(),
                 created: vec![0.0; ng],
                 destroyed: vec![0.0; ng],

@@ -23,3 +23,7 @@ What is left, by share of the world's people in 2010 and run minus United Nation
   Indonesia, 3.5%, misses by less than 0.005 births.
 - Lives: Bangladesh 2.2% (-2.9 years), Mexico 1.6% (+1.9), the Philippines 1.4% (+1.8), Ethiopia 1.3% (-4.9), and countries
   with much AIDS around 2000, South Africa (+4.1), Tanzania (-3.8) and Uganda (-5.9), whose epidemic the model does not have.
+
+The tick, on 29 December at 9ce8e48d (full pack of 2000, calibrated on the machine, 14 threads, three runs of 20 years): 37.9 ms a
+month with the population on against 35 asked, 31.05 without it. Demography takes 4.0 and schooling 1.9. 100 years with it on ended
+without a person lost or gained, the check of every month.

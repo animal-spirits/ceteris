@@ -114,6 +114,9 @@ pub struct Scratch<T: Real = f64> {
     /// What each enterprise makes now and at its natural-rate employment, from system 230 to 236
     /// (`systems::output_and_potential`).
     pub made: Option<Vec<[f64; 2]>>,
+    /// What the work due this month on each enterprise's pipelines costs at its province's buyer prices, numeraire
+    /// ([`crate::investment::Capital::need`]), from E3 to E4; empty with capital off.
+    pub work_due: Vec<f64>,
     /// Per traded good, its ledger column while T1 and T2b move its goods.
     pub stock: Vec<GoodColumn>,
     /// Expected months in transit of each traded good to each destination, the arrival
@@ -198,6 +201,7 @@ impl Scratch {
             energy_drawn_ends: Vec::new(),
             energy_bought: Vec::new(),
             made: None,
+            work_due: Vec::new(),
             energy_bought_ends: Vec::new(),
             chain_iterations: vec![0; np],
             chain_stalled: vec![false; np],
@@ -272,6 +276,7 @@ impl Scratch<f64> {
             energy_drawn_ends: self.energy_drawn_ends.clone(),
             energy_bought: self.energy_bought.clone(),
             made: self.made.clone(),
+            work_due: self.work_due.clone(),
             energy_bought_ends: self.energy_bought_ends.clone(),
             chain_iterations: self.chain_iterations.clone(),
             chain_stalled: self.chain_stalled.clone(),

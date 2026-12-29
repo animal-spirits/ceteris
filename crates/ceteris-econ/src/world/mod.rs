@@ -59,6 +59,7 @@ pub use limits::*;
 use prices::*;
 pub use scratch::*;
 use snapshot::*;
+pub(crate) use state::place_in;
 
 /// Buyers per block of the good-major spending arrays (`Scratch::pop_spend_t`).
 pub(crate) const SPEND_BLOCK: usize = 512;

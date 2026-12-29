@@ -14,6 +14,7 @@
 //! `(K/K0)^(1-s_L)` (`Capital::factor`), K0 the stock at switch-on.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use ceteris_core::ledger::Draw;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
@@ -29,7 +30,7 @@ pub(crate) const BLOCK: usize = 256;
 pub struct Order {
     pub size: f64,
     /// Goods per unit of capital, fixed when the order is placed.
-    pub mix: Vec<f64>,
+    pub mix: Arc<[f64]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -39,7 +40,8 @@ pub struct Pipeline {
     delta: f64,
     capital: f64,
     stages: Vec<f64>,
-    stage_mix: Vec<Vec<f64>>,
+    /// Each stage's goods per unit of its work, one stage after another.
+    stage_mix: Vec<f64>,
     permit: VecDeque<Option<Order>>,
 }
 
@@ -58,7 +60,7 @@ impl Pipeline {
             delta,
             capital,
             stages: vec![0.0; k],
-            stage_mix: vec![vec![0.0; goods]; k],
+            stage_mix: vec![0.0; goods * k],
             permit: (0..permit_lag).map(|_| None).collect(),
         }
     }
@@ -72,7 +74,7 @@ impl Pipeline {
         delta: f64,
         permit_lag: usize,
         investment: f64,
-        mix: &[f64],
+        mix: &Arc<[f64]>,
     ) -> Self {
         let mut p = Self::new(
             k,
@@ -85,12 +87,12 @@ impl Pipeline {
         let r = k as f64 / mean_time;
         p.stages.fill(investment / r);
         p.stages[0] *= 1.0 - r;
-        p.stage_mix.fill(mix.to_vec());
+        p.stage_mix = mix.repeat(k);
         p.permit = (0..permit_lag)
             .map(|_| {
                 Some(Order {
                     size: investment,
-                    mix: mix.to_vec(),
+                    mix: Arc::clone(mix),
                 })
             })
             .collect();
@@ -103,7 +105,7 @@ impl Pipeline {
         e.f64(self.delta);
         e.f64(self.capital);
         e.f64s(&self.stages);
-        for m in &self.stage_mix {
+        for m in self.mixes() {
             e.f64s(m);
         }
         e.count(self.permit.len());
@@ -126,14 +128,18 @@ impl Pipeline {
         if stages.len() != k || k == 0 {
             return Err(DecodeError("capital stages".into()));
         }
-        let stage_mix = (0..k).map(|_| d.f64s()).collect::<Result<_, _>>()?;
+        let mixes = (0..k).map(|_| d.f64s()).collect::<Result<Vec<_>, _>>()?;
+        if mixes.iter().any(|m| m.len() != mixes[0].len()) {
+            return Err(DecodeError("capital stage mixes".into()));
+        }
+        let stage_mix = mixes.concat();
         let lag = d.count()?;
         let permit = (0..lag)
             .map(|_| match d.u8()? {
                 0 => Ok(None),
                 1 => Ok(Some(Order {
                     size: d.f64()?,
-                    mix: d.f64s()?,
+                    mix: d.f64s()?.into(),
                 })),
                 _ => Err(DecodeError("capital permit flag".into())),
             })
@@ -147,6 +153,15 @@ impl Pipeline {
             stage_mix,
             permit,
         })
+    }
+
+    fn goods(&self) -> usize {
+        self.stage_mix.len() / self.k
+    }
+
+    fn mixes(&self) -> impl Iterator<Item = &[f64]> {
+        let goods = self.goods();
+        (0..self.k).map(move |s| &self.stage_mix[s * goods..(s + 1) * goods])
     }
 
     /// Depreciation a month.
@@ -180,7 +195,7 @@ impl Pipeline {
     /// Goods wanted this tick, per good, if every stage progressed in full.
     pub fn goods_demand(&self, out: &mut [f64]) {
         out.fill(0.0);
-        for (w, mix) in self.stages.iter().zip(&self.stage_mix) {
+        for (w, mix) in self.stages.iter().zip(self.mixes()) {
             for (o, m) in out.iter_mut().zip(mix) {
                 *o += m * w / self.mean_time;
             }
@@ -211,7 +226,7 @@ impl Pipeline {
     /// An order of `size` units at `mix` joins stage 0.
     fn join(&mut self, size: f64, mix: &[f64]) {
         let w = &mut self.stages[0];
-        for (m, n) in self.stage_mix[0].iter_mut().zip(mix) {
+        for (m, n) in self.stage_mix.iter_mut().zip(mix) {
             *m = if *w + size > 0.0 {
                 (*m * *w + n * size) / (*w + size)
             } else {
@@ -226,21 +241,26 @@ impl Pipeline {
     /// [`Pipeline::goods_demand`] of goods.
     pub fn advance(&mut self, fill: f64) -> f64 {
         let rate = self.k as f64 / self.mean_time * fill;
-        let flows: Vec<f64> = self.stages.iter().map(|w| rate * w).collect();
-        let paid = flows.iter().sum::<f64>() / self.k as f64;
+        let goods = self.goods();
+        let paid = self.stages.iter().map(|w| rate * w).sum::<f64>() / self.k as f64;
+        let mut done = 0.0;
+        // the last stage first, so each passes on what it held at the start of the period
         for s in (0..self.k).rev() {
-            self.stages[s] -= flows[s];
-            if s + 1 < self.k && flows[s] > 0.0 {
+            let flow = rate * self.stages[s];
+            self.stages[s] -= flow;
+            if s + 1 == self.k {
+                done = flow;
+            } else if flow > 0.0 {
                 let w = self.stages[s + 1];
-                let total = w + flows[s];
-                for g in 0..self.stage_mix[s].len() {
-                    self.stage_mix[s + 1][g] =
-                        (self.stage_mix[s + 1][g] * w + self.stage_mix[s][g] * flows[s]) / total;
+                let total = w + flow;
+                let (from, to) = self.stage_mix[s * goods..].split_at_mut(goods);
+                for (to, from) in to.iter_mut().zip(from) {
+                    *to = (*to * w + *from * flow) / total;
                 }
-                self.stages[s + 1] += flows[s];
+                self.stages[s + 1] += flow;
             }
         }
-        self.capital = (1.0 - self.delta) * self.capital + flows[self.k - 1];
+        self.capital = (1.0 - self.delta) * self.capital + done;
         paid
     }
 }
@@ -268,7 +288,7 @@ pub struct Capital {
     pub order: Vec<f64>,
     /// Goods per unit of capital of each pipeline's orders, locked when capital is switched
     /// on (ADR 0204: coefficients lock at order).
-    pub mix: Vec<Vec<f64>>,
+    pub mix: Vec<Arc<[f64]>>,
     /// Each pipeline's capital at switch-on, the reference of [`Capital::factor`].
     base: Vec<f64>,
     /// Per enterprise, the part of its orders at switch-on that its base surplus covers, above 1 where it covers them
@@ -300,7 +320,7 @@ impl Capital {
         pipelines: Vec<Pipeline>,
         classes: usize,
         order: Vec<f64>,
-        mix: Vec<Vec<f64>>,
+        mix: Vec<Arc<[f64]>>,
     ) -> Self {
         assert_eq!(pipelines.len(), order.len());
         assert_eq!(pipelines.len(), mix.len());
@@ -322,6 +342,7 @@ impl Capital {
     /// ADR 0204 that order sustains (`K0 = I / delta`, work in progress per
     /// [`Pipeline::steady_state`]), on the schedule of its class, `schedules[j % classes]`.
     pub fn steady_state(order: Vec<f64>, mix: Vec<Vec<f64>>, schedules: &[Schedule]) -> Self {
+        let mix: Vec<Arc<[f64]>> = mix.into_iter().map(Arc::from).collect();
         let n = schedules.len();
         let pipelines = order
             .iter()
@@ -394,16 +415,6 @@ impl Capital {
             out.iter_mut().zip(&one).for_each(|(o, x)| *o += x);
         }
     }
-    /// What [`Capital::need`] costs enterprise `e` at the buyer prices `price` of its province, goods without a
-    /// finite price left out; `need` is scratch.
-    pub fn need_cost(&self, e: usize, price: &[f64], need: &mut [f64]) -> f64 {
-        self.need(e, need);
-        (need.iter().zip(price))
-            .filter(|(_, p)| p.is_finite())
-            .map(|(n, p)| n * p)
-            .sum()
-    }
-
     fn pipeline_need(&self, e: usize, out: &mut [f64]) {
         let p = &self.pipelines[e];
         p.goods_demand(out);
@@ -450,7 +461,7 @@ impl Capital {
                     } else {
                         p.admit((order[j] > 0.0).then(|| Order {
                             size: order[j],
-                            mix: mix[j].clone(),
+                            mix: Arc::clone(&mix[j]),
                         }));
                     }
                     p.goods_demand(&mut need);
@@ -512,7 +523,9 @@ impl Capital {
         if own.len() * classes != n {
             return Err(DecodeError("capital's own cover".into()));
         }
-        let mix = (0..n).map(|_| d.f64s()).collect::<Result<_, _>>()?;
+        let mix = (0..n)
+            .map(|_| d.f64s().map(Arc::from))
+            .collect::<Result<_, _>>()?;
         let rule = if crate::investment_rule::OrderRule::next(d) {
             let r = crate::investment_rule::OrderRule::decode(d)?;
             if r.reference.len() != n || r.delta.len() != classes {
@@ -541,7 +554,7 @@ mod tests {
     fn order(size: f64, price_shift: f64) -> Order {
         Order {
             size,
-            mix: vec![0.6 + price_shift, 0.4 - price_shift],
+            mix: Arc::from([0.6 + price_shift, 0.4 - price_shift]),
         }
     }
 
@@ -575,7 +588,7 @@ mod tests {
 
     #[test]
     fn steady_state_2000_pipeline_holds_for_100_years() {
-        let mix = [0.6, 0.4];
+        let mix: Arc<[f64]> = Arc::from([0.6, 0.4]);
         let mut p = Pipeline::steady_state(3, 8.0, 0.02, 2, 10.0, &mix);
         let (k0, w0) = (p.capital(), p.stage_wip().to_vec());
         for _ in 0..400 {
@@ -583,7 +596,7 @@ mod tests {
                 1.0,
                 Some(Order {
                     size: 10.0,
-                    mix: mix.to_vec(),
+                    mix: Arc::clone(&mix),
                 }),
             );
         }
@@ -600,16 +613,16 @@ mod tests {
         p.step(1.0, None);
         // Shock: the next order is chosen at new prices; units already beyond stage 1 are untouched.
         p.step(1.0, Some(order(10.0, 0.2)));
-        assert_eq!(p.stage_mix[2], vec![0.6, 0.4]);
-        assert!(p.stage_mix[0][0] > 0.6);
+        assert_eq!(p.stage_mix[4..], [0.6, 0.4]);
+        assert!(p.stage_mix[0] > 0.6);
     }
 
     #[test]
     fn need_is_the_goods_demand_once_the_order_is_placed() {
         for lag in [0, 2] {
-            let mut p = Pipeline::steady_state(3, 6.0, 0.02, lag, 4.0, &[0.7, 0.3]);
+            let mut p = Pipeline::steady_state(3, 6.0, 0.02, lag, 4.0, &Arc::from([0.7, 0.3]));
             p.step(1.0, Some(order(9.0, 0.1)));
-            let c = Capital::new(vec![p.clone()], 1, vec![5.0], vec![vec![0.2, 0.8]]);
+            let c = Capital::new(vec![p.clone()], 1, vec![5.0], vec![Arc::from([0.2, 0.8])]);
             let mut need = [0.0; 2];
             c.need(0, &mut need);
             p.admit(Some(order(5.0, -0.4)));

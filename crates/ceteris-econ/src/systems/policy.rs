@@ -390,26 +390,24 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
             [income, payroll, vat, excises, transfers, interest]
         })
         .collect();
-    for (c, (b, pops)) in budgets.iter().zip(&lay.country_pops).enumerate() {
-        let gov = acc.government[c];
-        let [taxes @ .., transfers, interest] = &shares[c];
-        for parts in taxes {
-            for (&k, &part) in pops.iter().zip(parts) {
-                pay(&mut w.ledger, TAX, acc.pop[k as usize], gov, part);
-            }
+    in_countries(&mut w.ledger, lay, &shares, |c, shares, ledger| {
+        let (gov, pops) = (acc.government[c], &lay.country_pops[c]);
+        let [taxes @ .., transfers, interest] = shares;
+        for (&k, &part) in taxes.iter().flat_map(|parts| pops.iter().zip(parts)) {
+            ledger.settle(TAX, acc.pop[k as usize], gov, part);
         }
         for (&k, &part) in pops.iter().zip(transfers) {
-            pay(&mut w.ledger, GOV_TRANSFER, gov, acc.pop[k as usize], part);
+            ledger.settle(GOV_TRANSFER, gov, acc.pop[k as usize], part);
         }
         for (&k, &part) in pops.iter().zip(interest) {
             let pop = acc.pop[k as usize];
-            if b.interest >= 0 {
-                pay(&mut w.ledger, GOV_INTEREST, gov, pop, part);
+            if budgets[c].interest >= 0 {
+                ledger.settle(GOV_INTEREST, gov, pop, part);
             } else {
-                pay(&mut w.ledger, GOV_INTEREST, pop, gov, part);
+                ledger.settle(GOV_INTEREST, pop, gov, part);
             }
         }
-    }
+    });
     w.scratch.fiscal.budgets = budgets;
     super::population::education_spending(w, &education);
 }
@@ -447,15 +445,23 @@ pub(super) fn save_for_debt(w: &mut EconWorld) {
 
 /// What each account of `government` paid for goods this tick.
 fn paid_for_goods(ledger: &Ledger, government: &[AccountId]) -> Vec<i128> {
+    let (country, none) = (
+        crate::world::place_in(government),
+        vec![0; government.len()],
+    );
     let parts: Vec<&[Entry]> = ledger.journal().parts(1 << 14).collect();
-    let bought: Vec<Vec<&Entry>> = (parts.par_iter())
-        .map(|x| x.iter().filter(|x| x.flow == FINAL_DEMAND).collect())
-        .collect();
-    let mut paid = vec![0; government.len()];
-    for x in bought.into_iter().flatten() {
-        if let Some(c) = government.iter().position(|a| *a == x.from) {
-            paid[c] += i128::from(x.amount);
+    let by_part = parts.par_iter().map(|part| {
+        let mut paid = none.clone();
+        for x in part.iter().filter(|x| x.flow == FINAL_DEMAND) {
+            if let Some(paid) = paid.get_mut(country(x.from)) {
+                *paid += i128::from(x.amount);
+            }
         }
+        paid
+    });
+    let mut paid = none.clone();
+    for part in by_part.collect::<Vec<_>>() {
+        paid.iter_mut().zip(part).for_each(|(a, b)| *a += b);
     }
     paid
 }
@@ -786,7 +792,7 @@ pub fn energy_policy(w: &mut EconWorld) {
                 continue;
             }
             buyers.clear();
-            for i in (0..inp.n_provinces()).filter(|&i| inp.country_of(i) == c) {
+            for i in lay.country_provinces[c].iter().map(|&i| i as usize) {
                 if g < nt {
                     let p = &sc.payments[g];
                     let lo = if i == 0 {

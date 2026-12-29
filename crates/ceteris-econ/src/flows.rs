@@ -190,7 +190,7 @@ impl FlowWindow {
     /// Records this tick's tonne-km per sea zone (ADR 0654, RFC 0524) from every traded good's
     /// dispatch: `on_bulk[g]` says whether traded good g's legs are the bulk ones, whose zones
     /// are `paths.bulk`, `weight[g]` is its tonnes per unit and `price[g]` the province prices
-    /// it was dispatched at. A leg's tonnes are summed over goods in order, then each zone's over
+    /// it was dispatched at. A leg's tonnes are summed over goods in order, those with an edge at sea alone, then each zone's over
     /// its crossings and then its domestic legs in order, one task per leg and per zone. The
     /// legs are the kernel's entries in order, which the kernel checks.
     pub fn record_sea<T: Real + Sync>(
@@ -228,24 +228,25 @@ impl FlowWindow {
             }
             let [crossing_t, domestic_t] = &mut self.tonnes;
             crossing_t.clear();
-            crossing_t.resize(legs.crossings.legs as usize, 0.0);
-            crossing_t.par_iter_mut().enumerate().for_each(|(i, t)| {
-                for &g in &goods {
-                    *t += sourced[g].crossing_units[i].value() * weight[g];
-                }
-            });
+            (crossing_t.par_extend(legs.crossings.at_sea.par_iter().map(|&i| {
+                goods.iter().fold(0.0, |t, &g| {
+                    t + sourced[g].crossing_units[i as usize].value() * weight[g]
+                })
+            })));
             // the goods of one leg set share its domestic legs, so one good's rows give each
             // leg's origin
             let offsets = &kernel.good(first).domestic.offsets;
             domestic_t.clear();
-            domestic_t.resize(legs.domestic.legs as usize, 0.0);
-            (domestic_t.par_chunks_mut(LEGS).enumerate()).for_each(|(k, chunk)| {
-                let lo = k * LEGS;
-                let mut o = offsets.partition_point(|&at| at as usize <= lo) - 1;
-                for (j, t) in (lo..).zip(chunk) {
-                    while offsets[o + 1] as usize <= j {
+            domestic_t.resize(legs.domestic.at_sea.len(), 0.0);
+            let chunks =
+                (domestic_t.par_chunks_mut(LEGS)).zip(legs.domestic.at_sea.par_chunks(LEGS));
+            chunks.for_each(|(tonnes, at)| {
+                let mut o = offsets.partition_point(|&first| first <= at[0]) - 1;
+                for (&j, t) in at.iter().zip(tonnes) {
+                    while offsets[o + 1] <= j {
                         o += 1;
                     }
+                    let j = j as usize;
                     for &g in &goods {
                         let value = sourced[g].domestic_value[j].value();
                         if value != 0.0 {
@@ -256,10 +257,10 @@ impl FlowWindow {
             });
             let (crossing_t, domestic_t) = (&*crossing_t, &*domestic_t);
             sea.par_iter_mut().enumerate().for_each(|(z, s)| {
-                for (i, km) in legs.crossings.of(z) {
+                for (i, km) in legs.crossings.places(z) {
                     *s += crossing_t[i as usize] * km;
                 }
-                for (j, km) in legs.domestic.of(z) {
+                for (j, km) in legs.domestic.places(z) {
                     *s += domestic_t[j as usize] * km;
                 }
             });

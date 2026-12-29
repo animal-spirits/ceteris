@@ -42,11 +42,13 @@ fn an_export_carries_the_notice_of_its_pack() {
 #[test]
 fn a_fixture_run_credits_no_source() {
     let out = tempfile::tempdir().unwrap();
-    let status = Command::new(env!("CARGO_BIN_EXE_ceteris"))
+    let run = Command::new(env!("CARGO_BIN_EXE_ceteris"))
         .args(["run", "--fixture", "--ticks", "2", "--out"])
         .arg(out.path())
-        .status()
+        .output()
         .unwrap();
-    assert!(status.success());
+    assert!(run.status.success());
+    let said = String::from_utf8_lossy(&run.stdout);
+    assert!(said.contains("2 months run;"), "{said}");
     assert!(!out.path().join("NOTICE.txt").exists());
 }

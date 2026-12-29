@@ -1063,7 +1063,7 @@ fn validate(net: &Network, np: usize, ng: usize, goods: &Goods) {
                         assert_eq!(zk.legs as usize, n, "{name} sea paths: {kind}");
                         assert_eq!(zk.zones(), sp.base.zones(), "{name} sea paths: zones");
                         assert!(
-                            zk.leg.iter().all(|&i| (i as usize) < n),
+                            zk.at_sea.iter().all(|&i| (i as usize) < n),
                             "{name} sea paths: one of the {kind} beyond {n}"
                         );
                     }
