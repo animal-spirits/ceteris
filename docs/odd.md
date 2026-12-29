@@ -111,7 +111,9 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
     rule's refresh of the next quarter's orders.
 24. `firms` (244): firms' return and failures each month, and each quarter the entry and exit of
     firms in every enterprise.
-25. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
+25. `chokepoints` (245): canals and straits that close by chance or open again; the trade network follows from the next
+    month on (RFC 0679; off by default).
+26. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
     where it arose.
 
 Interventions and replay tapes are applied before the systems of their tick (spec 4.4, step 1;

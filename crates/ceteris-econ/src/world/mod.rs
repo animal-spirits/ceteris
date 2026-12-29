@@ -370,6 +370,8 @@ pub struct EconWorld<T: Real = f64> {
     pub outside_option: bool,
     /// The epidemics of new diseases, while `section.epidemics` is on (RFC 0669).
     pub epidemics: Option<crate::epidemic::Epidemics>,
+    /// The canals and straits that are closed, while `section.chokepoints` is on (RFC 0679).
+    pub chokepoints: Option<crate::chokepoint::Closures>,
     /// Whether scarce local goods are shared by what each enterprise used at the opening (RFC 0667, `section.contract_shares`).
     pub contract_shares: bool,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds

@@ -60,6 +60,7 @@ use crate::world::{
 };
 
 mod banking;
+mod chokepoints;
 mod e1_labour;
 mod e2_produce;
 mod e3_demand;
@@ -77,6 +78,7 @@ mod trade;
 #[allow(clippy::disallowed_methods)]
 mod tests;
 
+pub use chokepoints::*;
 pub use e1_labour::*;
 pub use e2_produce::*;
 pub use e3_demand::*;
@@ -110,7 +112,8 @@ pub const NON_EMPLOYMENT_VALUE: f64 = 0.47;
 /// RFC 0608); risk appetite (238), once on, two normals for the world (`risk::KIND`, RFC 0620); and migration (227), with migration on, the steps of its
 /// controlled rounding on a stream per (tick, origin) (`migration::KIND`, ADR 0930); and housing (236), with
 /// lending limits on, one per country and tick (`lending_limits::KIND`, RFC 0660); and epidemics (226), once on, one per
-/// province and tick and two more for an outbreak (`epidemic::KIND`, RFC 0669); the seed
+/// province and tick and two more for an outbreak (`epidemic::KIND`, RFC 0669); and chokepoints (245), once on, one per chokepoint and tick
+/// (`chokepoint::KIND`, RFC 0679); the seed
 /// changes a state only through these.
 pub const SEED: Seed = Seed(42);
 
@@ -186,6 +189,7 @@ pub fn schedule() -> Schedule<EconWorld> {
             investment_order(w)
         }),
         def(244, "firms", |w, ctx| firms(w, ctx.tick)),
+        def(245, "chokepoints", chokepoints),
         def(210, "assert", |w, ctx| assert_invariants(w, ctx.tick)),
     ]);
     Schedule::new(systems)

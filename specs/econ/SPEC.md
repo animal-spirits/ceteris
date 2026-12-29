@@ -325,7 +325,10 @@ paths' cost per tonne and hours), which the class's goods use; the export's `leg
 them as `bulk_cost_per_t` and `bulk_hours` (NaN without bulk legs; since export format 12).
 `network_from_graph` is that step alone, and `EconWorld::set_network` installs a rebuilt
 network (system T0 of the trade SPEC; the caller triggers it in P2, through `Sim::intervene` so a
-seek replays it, and shocks arrive in P3).
+seek replays it, and shocks arrive in P3). With `section.chokepoints` on (RFC 0679), system 245, the last before the assertions,
+draws one uniform per chokepoint and month: an open one closes below `1 - (1 - P320)^(1/12)` and a closed one opens below
+`1 / P321`. If any did, `EconWorld::close_chokepoints` installs the network of the passages that are left, built from the graph
+that the inputs keep (`EconInputs::chokepoints`), or the first one if all are open. The snapshot says which are closed.
 
 **Calibration tables** (not built by the pack pipeline; written by
 `ceteris calibrate --pack DIR`, Calibration below), keyed by pack province:

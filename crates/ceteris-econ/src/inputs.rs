@@ -401,6 +401,9 @@ pub struct EconInputs {
     /// The calibration's elasticities of each market's price loop (ADR 0263), which cap its
     /// price gain; `None` uncalibrated, where every market runs kappa1.
     pub market_elasticity: Option<MarketElasticity>,
+    /// The chokepoints of the pack's transport graph and the network without some of them, which `section.chokepoints` closes by
+    /// chance (RFC 0679); `None` without a graph. Out of the digest: the network that a world runs on is in it.
+    pub chokepoints: Option<crate::chokepoint::Chokepoints>,
 }
 
 impl EconInputs {
@@ -1131,6 +1134,7 @@ impl EconInputs {
             // world's state
             population: _,
             fitted: _,
+            chokepoints: _,
             border_nu,
             market_elasticity,
         } = self;

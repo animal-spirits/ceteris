@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ceteris_calibrate::{benchmark, shock};
+use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
 use ceteris_econ::banks::MINIMUM;
 use ceteris_econ::edit::{EditError, apply_edit};
@@ -962,4 +963,104 @@ fn state_cells_switches_on() {
         );
     }
     assert_ne!(markets_after(on), markets_after(fiscal));
+}
+
+/// Canals and straits that close (RFC 0679), on the pack's own graph. With all of them closed every leg is still there, and the world
+/// starts and ends on the network that it was loaded with. With Suez closed for three years, trade falls where the way by sea gets
+/// longer, as it did from 1967 (Feyrer 2021: 0.3 to 0.56% for every percent of distance; the results are in the RFC).
+#[test]
+fn chokepoints_switch_on() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let off = benchmark::world(&pack, &[], None).unwrap();
+    let mut on = off.clone();
+    apply_edit(&mut on, &switch("section.chokepoints")).unwrap();
+    let all = on.inputs().chokepoints.clone().unwrap();
+    let suez = all.names.iter().position(|n| n == "Suez Canal").unwrap();
+    let legs = |w: &EconWorld| {
+        let n = &w.inputs().network;
+        (n.domestic.len(), n.access.len(), n.crossings.len())
+    };
+    let first = on.digest();
+    let mut shut = on.clone();
+    shut.close_chokepoints(vec![true; all.names.len()]);
+    assert_eq!(legs(&shut), legs(&on));
+    shut.close_chokepoints(vec![false; all.names.len()]);
+    assert_eq!(shut.digest(), first);
+
+    let mut closed = vec![false; all.names.len()];
+    closed[suez] = true;
+    // with the section off, so that nothing opens by chance
+    let mut shut = off.clone();
+    shut.set_network(all.network(off.inputs(), &closed));
+    let nc = on.inputs().n_countries();
+    // the sea kilometres of the cheapest crossing of each pair
+    let km = |w: &EconWorld| {
+        let net = &w.inputs().network;
+        let sea = &net.sea_paths.as_ref().unwrap().base.crossings;
+        let mut of = vec![0.0; net.crossings.len()];
+        for (&l, &k) in sea.leg.iter().zip(&sea.km) {
+            of[l as usize] += k;
+        }
+        let mut best = vec![(f64::INFINITY, 0.0); nc * nc];
+        for (l, &k) in net.crossings.iter().zip(&of) {
+            let at = |g: u32| usize::from(net.gateway_country[g as usize]);
+            let cell = &mut best[at(l.from) * nc + at(l.to)];
+            if l.cost_per_t < cell.0 {
+                *cell = (l.cost_per_t, k);
+            }
+        }
+        best.into_iter().map(|x| x.1).collect::<Vec<_>>()
+    };
+    let (before, longer) = (km(&on), km(&shut));
+    let trade = |w: &EconWorld| {
+        let mut sim = Sim::new(w.clone(), schedule(), SEED);
+        for _ in 0..36 {
+            sim.step().expect("invariants hold");
+        }
+        let w = sim.world();
+        let made: f64 = output_and_potential(w).0.iter().sum();
+        (w.scratch.flows.mean().pair_value, made)
+    };
+    let ((open, made), (less, made_less)) = (trade(&off), trade(&shut));
+    let ng = open.len() / (nc * nc);
+    let sum = |x: &[f64], pair: usize| x[pair * ng..(pair + 1) * ng].iter().sum::<f64>();
+    // how much longer the way of each pair gets, how much its trade changes, both in logs, and its trade before
+    let pairs: Vec<[f64; 3]> = (0..nc * nc)
+        .filter(|&p| p / nc != p % nc && before[p] > 0.0 && sum(&open, p) > 0.0)
+        .map(|p| {
+            let trade = sum(&open, p);
+            [
+                libm::log(longer[p] / before[p]),
+                libm::log(sum(&less, p) / trade),
+                trade,
+            ]
+        })
+        .collect();
+    let slope = |weight: &dyn Fn(&[f64; 3]) -> f64| {
+        let total = |x: &dyn Fn(&[f64; 3]) -> f64| -> f64 {
+            pairs.iter().map(|p| weight(p) * x(p)).sum::<f64>()
+                / pairs.iter().map(weight).sum::<f64>()
+        };
+        let mean = [total(&|p| p[0]), total(&|p| p[1])];
+        total(&|p| (p[0] - mean[0]) * (p[1] - mean[1])) / total(&|p| (p[0] - mean[0]).powi(2))
+    };
+    let (by_trade, by_pair) = (-slope(&|p| p[2]), -slope(&|_| 1.0));
+    eprintln!(
+        "Suez closed for three years: {} of {} country pairs go a longer way; for each percent of it trade falls {by_trade:.3}% \
+         weighing pairs by their trade and {by_pair:.3}% weighing them alike; world output {:+.3}%",
+        pairs.iter().filter(|p| p[0] > 0.01).count(),
+        pairs.len(),
+        100.0 * (made_less / made - 1.0)
+    );
+    assert!((0.2..1.0).contains(&by_trade), "{by_trade}");
+    // while every passage is open the switch changes nothing
+    let quiet = |w: EconWorld| {
+        let mut sim = Sim::new(w, schedule(), Seed(1));
+        sim.run_until(TICKS).expect("invariants hold");
+        assert!(sim.world().events().events().is_empty());
+        sim.world().markets.price.clone()
+    };
+    assert_eq!(quiet(on), quiet(off));
 }

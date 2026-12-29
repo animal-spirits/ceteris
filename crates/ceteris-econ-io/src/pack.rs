@@ -23,6 +23,7 @@ use ceteris_trade::{
 use rayon::prelude::*;
 
 use crate::calibration::CalibrationFiles;
+use ceteris_econ::chokepoint::Chokepoints;
 use ceteris_econ::inputs::{
     BankStart, Countries, CurrencyMap, EconInputs, EntData, N_EDU, PopData, ProvinceData,
     TRANSFER_FIRST_YEAR, TRANSFER_YEARS,
@@ -690,9 +691,19 @@ impl PackInputs for EconInputs {
             population,
             fitted: false,
             market_elasticity: None,
+            chokepoints: None,
         };
-        inputs.network =
-            inputs.network_on(pack, &Gateways::read(dir)?, &TradeParams::default(), paths);
+        let gateways = Gateways::read(dir)?;
+        inputs.network = inputs.network_on(pack, &gateways, &TradeParams::default(), paths);
+        let open = pack.clone();
+        inputs.chokepoints = Some(Chokepoints::new(
+            pack.chokepoints.clone(),
+            move |inputs, closed| {
+                let mut pack = open.clone();
+                pack.graph.set_blocked(closed);
+                inputs.network_on(&pack, &gateways, &TradeParams::default(), paths)
+            },
+        ));
         let levels = inputs.countries.price_level.clone();
         inputs.set_price_levels(levels, &TradeParams::default());
         inputs.set_base_point(&EconParams::default().edu_eff);

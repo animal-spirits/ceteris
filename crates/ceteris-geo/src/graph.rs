@@ -128,6 +128,10 @@ const RAIL: usize = 1;
 const SEA: usize = 2;
 const AIR: usize = 3;
 
+/// P322, what a tonne pays on top to pass a strait where ships are attacked, in dollars of 2000 (ADR 1221): 37 dollars a barrel from
+/// the Gulf to Asia in October 2026 against less than 7.4 before, 7.33 barrels a tonne, prices 1.9 times those of 2000.
+pub const STRAIT_RISK: f64 = 114.0;
+
 /// Multiplier on road and rail costs from mean terrain ruggedness (TRI, metres) along an edge.
 pub fn terrain_factor(tri_m: f64, p: &TransportParams) -> f64 {
     // TODO(owner): the default is linear in TRI and capped; see specs/geo/SPEC.md, open questions.
@@ -184,6 +188,8 @@ pub struct TransportGraph {
     arc_to: Vec<u32>,
     arc_edge: Vec<u32>,
     closed: Vec<u8>,
+    /// Chokepoints that take [`STRAIT_RISK`] a tonne to pass.
+    dear: Vec<u8>,
     version: u64,
     params: TransportParams,
 }
@@ -283,6 +289,7 @@ impl TransportGraph {
             arc_to,
             arc_edge,
             closed: Vec::new(),
+            dear: Vec::new(),
             version: 0,
             params: params.clone(),
         };
@@ -325,7 +332,13 @@ impl TransportGraph {
             let (c, h) = if self.closed.contains(&self.chokepoint[e]) {
                 (f64::INFINITY, f64::INFINITY)
             } else {
-                price(self.mode[e], self.length_km[e], self.tri_m[e], params)
+                let (c, h) = price(self.mode[e], self.length_km[e], self.tri_m[e], params);
+                let risk = if self.dear.contains(&self.chokepoint[e]) {
+                    STRAIT_RISK
+                } else {
+                    0.0
+                };
+                (c + risk, h)
             };
             assert!(
                 c >= 0.0 && h >= 0.0,
@@ -346,6 +359,18 @@ impl TransportGraph {
             self.closed.push(id);
         }
         self.reprice(params);
+    }
+
+    /// Blocks the chokepoints that `blocked` names, by id less 1, and opens every other (ADR 1221): a canal shuts, a strait takes
+    /// [`STRAIT_RISK`] a tonne on every edge through it.
+    pub fn set_blocked(&mut self, blocked: &[bool]) {
+        let ids = (1u8..).zip(blocked).filter_map(|(id, &b)| b.then_some(id));
+        let canal = |id: u8| {
+            (self.chokepoint.iter().zip(&self.mode)).any(|(&k, &m)| k == id && m == Mode::Canal)
+        };
+        (self.closed, self.dear) = ids.partition(|&id| canal(id));
+        let params = self.params.clone();
+        self.reprice(&params);
     }
 }
 

@@ -41,6 +41,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || outside_option_next(d)
         || contract_shares_next(d)
         || epidemics_next(d)
+        || chokepoints_next(d)
         || demand_next(d)
         || crate::money_scale::pending_next(d)
         || crate::events::next(d)
@@ -92,6 +93,10 @@ fn full_cost_next(d: &Decoder) -> bool {
 
 fn outside_option_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(OUTSIDE_OPTION_TAG as usize)
+}
+
+fn chokepoints_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::chokepoint::SNAPSHOT_TAG as usize)
 }
 
 fn epidemics_next(d: &Decoder) -> bool {
@@ -698,6 +703,12 @@ impl State for EconWorld {
         } else {
             None
         };
+        let chokepoints = if chokepoints_next(d) {
+            let n = (self.inputs.chokepoints.as_ref()).map_or(0, |c| c.names.len());
+            Some(crate::chokepoint::Closures::decode(d, n)?)
+        } else {
+            None
+        };
         let within = if demand_next(d) {
             d.u32()?;
             let within = (0..self.inputs.n_countries())
@@ -893,6 +904,7 @@ impl State for EconWorld {
             full_cost,
             outside_option,
             epidemics,
+            chokepoints,
             contract_shares,
             disease,
             demand_base: None,
@@ -931,14 +943,16 @@ impl State for EconWorld {
         {
             let mut inputs = (*self.inputs).clone();
             if network != self.network_digest {
-                let (_, net) = self
-                    .networks
-                    .iter()
-                    .find(|(d, _)| *d == network)
+                let had = self.networks.iter().find(|(d, _)| *d == network);
+                let closed = (restored.chokepoints.as_ref()).zip(self.inputs.chokepoints.as_ref());
+                inputs.network = (had.map(|(_, net)| (**net).clone()))
+                    .or_else(|| {
+                        let net = closed.map(|(x, all)| all.network(&self.inputs, &x.closed))?;
+                        (crate::inputs::network_digest(&net) == network).then_some(net)
+                    })
                     .ok_or_else(|| {
                         DecodeError("snapshot names a network this run has not had".into())
                     })?;
-                inputs.network = (**net).clone();
             }
             inputs.wedges.tariff = tariff;
             inputs.wedges.ntb = ntb;

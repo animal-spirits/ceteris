@@ -424,6 +424,7 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
         population: None,
         fitted: false,
         market_elasticity: None,
+        chokepoints: None,
     };
     inputs.set_base_prices(&TradeParams::default());
     inputs.set_coefficients();

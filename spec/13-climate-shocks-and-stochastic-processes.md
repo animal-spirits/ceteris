@@ -32,6 +32,8 @@ Pandemics start from a per-province zoonotic spillover hazard on livestock, fore
 
 As built, with `section.epidemics` on, a new disease breaks out at P305 a year in a province drawn by its people, its toll is drawn from the record since 1600 (P306 to P309), and its speed and ages of death are those of one of the five pandemics from 1918 on. Every country is one SEIR population, joined to the others by the days that people spend abroad (P314). People keep apart and lose hours of work while many die, at home and abroad (P310 to P313, P315), and tire of it. A vaccine comes after a year. The pathogen's traits by family, governments' own rules and spread by province wait for their tables in the pack (RFC 0669).
 
+**Canals and straits.** As built, with `section.chokepoints` on, each of the ten passages of the transport graph closes at P320 a year and opens again at 1 / P321 a month, the same for all, as often and as long as those that closed since 1900 for more than a month (ADRs 1219 and 1220). A canal shuts and goods go round; a strait costs P322 a tonne more to pass, so that goods with a shorter way round take it and the others pay (ADR 1221). The trade network is built again from the month after (ADR 1222). What war does to them is 2.0 (ADR 0242), and piracy waits for its table (RFC 0679).
+
 ### 13.4 Disasters and resources
 
 Earthquakes, tropical cyclones and floods are drawn from hazard maps (with climate-scaled frequencies for weather extremes) and destroy capital and housing in affected provinces. Resource discoveries and extraction-technology gains (for example the shale boom) come from exploration on simulated prices (ADR 0178) and appear as productivity and reserve shocks in the energy-mining sectors.
