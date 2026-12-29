@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Runs with sections on have stored hashes (#1455)
+
+- `tests/golden/p2-sections.txt` holds the state hashes of the fixture over 20 years with money, banks, people and the remaining sections switched on. Until now only the default run was held to its hashes, so a section could change what it does unseen. No existing hash moves. `p2-as-built-rule.txt`, which nothing read any more, is gone.
+
 ### The last stage of the distance fit finishes (RFC 0688, #1529)
 
 - `calibrate` with the distance fit on gives each class of goods its own scale after the search for epsilon. On the full pack of 2000 that stage ran out of time: it looked for scales at the far end of what is allowed, where trade hardly balances, and threw them away. It now searches outwards from the scale a class has, solves world trade once per look, and prints each look. With `--fit-cache` a fit that was stopped goes on where it was. The fit moves within its own tolerance.
