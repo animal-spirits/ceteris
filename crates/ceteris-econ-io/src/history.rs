@@ -7,6 +7,7 @@
 //! | `run_history_world` | tick u32, world_price_index f64 (V1 index, [`EconWorld::world_price_index`]), expected_inflation f64, output_value f64 (sum over enterprises of output x price at the origin market), employment f64, labour_supply f64, unemployment f64 (1 - employment / labour_supply), pop_money f64, pops_negative_money u32 |
 //! | `run_history_provinces` | tick u32, province u32, wage f64, employment f64, labour_supply f64, unemployment f64, pop_money f64, income f64 (the pops' income of the last tick) |
 //! | `run_history_markets` | tick u32, province u32, good u8, price f64, price_index f64 (q_d, as in `run_prices`), supply f64 (Q), demand f64 (D), inventory f64 (S), sales f64, active bool |
+//! | `run_history_emissions`, from a pack with `econ_emissions` (RFC 0680) | tick u32, country u32, source u8 ([`ceteris_econ::emissions`]), co2 f64, ch4 f64, n2o f64 (gigagrams in the month) |
 //!
 //! Effective labour units, numeraire values; pop money is the ledger balance of the pops in
 //! numeraire (minor units summed exactly, then converted). Tick 0 has no sales, supply or
@@ -28,6 +29,7 @@ use ceteris_core::invariant::Violation;
 use ceteris_core::sim::Sim;
 
 use crate::export::{Column, ExportError, write_table_zstd};
+use ceteris_econ::emissions::{N_GASES, N_SOURCES};
 use ceteris_econ::world::{EconWorld, to_numeraire_wide};
 
 /// File format of [`History::write`].
@@ -91,6 +93,8 @@ pub struct History {
     provinces: F64Cols<6>,
     markets: F64Cols<6>,
     active: Vec<bool>,
+    /// Empty without the pack's emissions.
+    emissions: F64Cols<N_GASES>,
 }
 
 impl Default for History {
@@ -133,6 +137,7 @@ impl History {
                 "sales",
             ]),
             active: Vec::new(),
+            emissions: F64Cols::new(["co2", "ch4", "n2o"]),
         }
     }
 
@@ -212,6 +217,9 @@ impl History {
             to_numeraire_wide(money),
         ]);
         self.pops_negative_money.push(negative);
+        for row in world.emissions().into_iter().flatten().flatten() {
+            self.emissions.push(row);
+        }
         self.sampled.push(tick);
     }
 
@@ -230,10 +238,26 @@ impl History {
             .collect()
     }
 
-    fn tables(self) -> [(&'static str, Vec<(&'static str, Col)>); 3] {
+    fn tables(self) -> Vec<(&'static str, Vec<(&'static str, Col)>)> {
         let (np, ng) = (self.n_provinces, self.n_goods);
         let (province_ticks, market_ticks) = (self.tick_keys(np), self.tick_keys(np * ng));
         let (province_ids, market_ids) = (self.province_keys(1), self.province_keys(ng));
+        let gas_rows = self.emissions.data[0].len();
+        let (per_tick, n) = (gas_rows / self.sampled.len().max(1), N_SOURCES);
+        let gas_keys = (gas_rows > 0).then(|| {
+            let row = |r: usize| r % per_tick;
+            vec![
+                ("tick", Col::U32(self.tick_keys(per_tick))),
+                (
+                    "country",
+                    Col::U32((0..gas_rows).map(|r| (row(r) / n) as u32).collect()),
+                ),
+                (
+                    "source",
+                    Col::U8((0..gas_rows).map(|r| (r % n) as u8).collect()),
+                ),
+            ]
+        });
         let mut world = vec![("tick", Col::U32(self.sampled))];
         world.extend(self.world.into_cols());
         world.push(("pops_negative_money", Col::U32(self.pops_negative_money)));
@@ -255,14 +279,19 @@ impl History {
         markets.extend(self.markets.into_cols());
         markets.push(("active", Col::Bool(self.active)));
 
-        [
+        let mut out = vec![
             ("run_history_world", world),
             ("run_history_provinces", provinces),
             ("run_history_markets", markets),
-        ]
+        ];
+        if let Some(mut emissions) = gas_keys {
+            emissions.extend(self.emissions.into_cols());
+            out.push(("run_history_emissions", emissions));
+        }
+        out
     }
 
-    /// Writes the three history files into `dir`.
+    /// Writes the history files into `dir`.
     pub fn write(self, dir: &Path, format: Format) -> Result<(), ExportError> {
         std::fs::create_dir_all(dir)?;
         for (name, cols) in self.tables() {
@@ -392,6 +421,33 @@ mod tests {
         assert_eq!(history.ticks(), [0, 5, 10, 15, 20, 24]);
         let history = run_recorded(&mut sim(), 0, 3).unwrap();
         assert_eq!(history.ticks(), [0]);
+    }
+
+    /// A world with the pack's emissions writes a row for each month, country and source; one without writes no file.
+    #[test]
+    fn emissions_are_written_by_country_and_source() {
+        let mut inputs = small_world();
+        let n = inputs.n_countries() * N_SOURCES;
+        inputs.emissions = Some(Arc::new(vec![Default::default(); inputs.n_countries()]));
+        let world = (EconParams::default(), TradeParams::default());
+        let mut with = EconWorld::sim(Arc::new(inputs), world.0, world.1);
+        let dir = scratch_dir("emissions");
+        let history = run_recorded(&mut with, 4, 2).unwrap();
+        history.write(&dir, Format::Arrow).unwrap();
+        let t = read_table(&dir.join("run_history_emissions.arrow")).unwrap();
+        let ints = |c: &str| {
+            let c = t.column_by_name(c).unwrap().as_any();
+            let c = c.downcast_ref::<UInt32Array>().unwrap();
+            c.values().iter().map(|&x| x as usize).collect::<Vec<_>>()
+        };
+        let each = |f: &dyn Fn(usize) -> usize| (0..3 * n).map(f).collect::<Vec<_>>();
+        assert_eq!(ints("tick"), each(&|r| r / n * 2));
+        assert_eq!(ints("country"), each(&|r| r % n / N_SOURCES));
+        fs::remove_dir_all(&dir).unwrap();
+        let plain = run_recorded(&mut sim(), 4, 2).unwrap();
+        plain.write(&dir, Format::Arrow).unwrap();
+        assert!(!dir.join("run_history_emissions.arrow").exists());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

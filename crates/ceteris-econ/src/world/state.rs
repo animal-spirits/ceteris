@@ -905,6 +905,7 @@ impl State for EconWorld {
             outside_option,
             epidemics,
             chokepoints,
+            emissions_base: self.emissions_base.clone(),
             contract_shares,
             disease,
             demand_base: None,

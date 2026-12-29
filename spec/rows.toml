@@ -7324,3 +7324,21 @@ rows = "1222"
 topic = "[section.chokepoints, off by default, builds the trade network again from the pack's graph the month after a passage closes or opens; a snapshot says which are closed (#222)](../rfcs/0679-canals-and-straits-close-by-chance.md)"
 sections = "5.3, 13.3"
 status = "accepted"
+
+[[entry]]
+rows = "1223"
+topic = "[Each country's emissions of CO2, methane and nitrous oxide at the origin come from PRIMAP-hist v2.6 as reported by the countries first, in eight sources; coal's part of fuel combustion is its part of the carbon in the coal, oil and gas the country burns by the EIA; `econ_emissions` (#221)](../rfcs/0680-emissions-by-country.md)"
+sections = "7.7, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1224"
+topic = "[Each source emits per unit of its activity what it does in the state the run opens in: fuel burnt by firms other than those that pass it on and by households and the state, output of mines, wells, metals and chemicals, and farms, and people; land use stays (#221)](../rfcs/0680-emissions-by-country.md)"
+sections = "7.7, 13.2"
+status = "accepted"
+
+[[entry]]
+rows = "1225"
+topic = "[A month's emissions are read from the world after the tick and written by `ceteris run --history` as `run_history_emissions`; no state, no digest, no system reads them until the emulator (ADR 0207, #221)](../rfcs/0680-emissions-by-country.md)"
+sections = "13.2"
+status = "accepted"

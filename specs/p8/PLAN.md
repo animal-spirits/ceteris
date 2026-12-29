@@ -71,7 +71,8 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ## Branch E: `p8/emissions-and-structure` (#221)
 
-- [ ] Emissions accounting from fuel use, process and land channels; learning curves in energy feed back into costs; structural change reads the P4 sector-class factors. Tests: `emissions_2000_2010_match_within_tolerance`; `run_to_2150_stays_numerically_stable_with_ensembles` (gate item 2; Mac).
+- [x] **E1** Emissions accounting from fuel use, processes, farms and waste, land use held (RFC 0680). Tests: `the_count_changes_nothing`, `emissions_follow_what_is_used_and_made`, `the_first_year_emits_what_the_origin_did`.
+- [ ] **E2** Emissions against the record; learning curves in energy feed back into costs; structural change reads the P4 sector-class factors. Tests: `emissions_2000_2010_match_within_tolerance`; `run_to_2150_stays_numerically_stable_with_ensembles` (gate item 2; Mac).
 
 ## Branch F: `p8/hazards` (ADRs 0051, 0242; #222)
 

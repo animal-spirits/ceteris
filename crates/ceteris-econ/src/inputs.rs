@@ -383,6 +383,10 @@ pub struct EconInputs {
     /// from the pack's `econ_state_share` (ADR 1215), which `section.state_cells` starts from; `None` without it. Out of the
     /// digest, as `fiscal`.
     pub state_share: Option<Arc<Vec<[f64; 2]>>>,
+    /// Each country's greenhouse gas emissions a year at the origin, from the pack's `econ_emissions` (RFC 0680), which
+    /// [`EconWorld::emissions`](crate::world::EconWorld::emissions) moves with the run; `None` without it. Out of the digest,
+    /// which no system's reading depends on.
+    pub emissions: Option<Arc<Vec<crate::emissions::BySource>>>,
     /// Migrants and movers by country pair from the pack's `econ_migrants` (ADR 0988), which
     /// `section.migration` starts from; `None` without it. Out of the digest: the migration they
     /// build is in the world's state.
@@ -1127,6 +1131,8 @@ impl EconInputs {
             banks: _,
             energy: _,
             state_share: _,
+            // read by no system, only by the emissions of a month
+            emissions: _,
             migrants: _,
             settlement: _,
             skills: _,

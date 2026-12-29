@@ -2152,7 +2152,7 @@ texture fed from core columns.
 
 ## Outputs
 
-`ceteris run` writes `run_prices`, `run_wages`, `run_enterprises`, `run_flows`, `run_home` and `run.json` (the state at the final tick; flows and home purchases are means over the last 12 ticks, `ticks_averaged` in `run.json`, and fewer after a snapshot restore or `seek`, since the window is scratch and not state). `--data-state` needs a calibrated pack. With `--history [--history-every N]` it also writes `run_history_world`, `run_history_provinces` and `run_history_markets`, one row per sampled tick (tick 0, every N-th, the final tick) for charting the dynamics; recording only reads the state, so state hashes and the default output are unchanged. Columns: `crates/ceteris-econ-io/src/history.rs`.
+`ceteris run` writes `run_prices`, `run_wages`, `run_enterprises`, `run_flows`, `run_home` and `run.json` (the state at the final tick; flows and home purchases are means over the last 12 ticks, `ticks_averaged` in `run.json`, and fewer after a snapshot restore or `seek`, since the window is scratch and not state). `--data-state` needs a calibrated pack. With `--history [--history-every N]` it also writes `run_history_world`, `run_history_provinces` and `run_history_markets`, and from a pack with `econ_emissions` `run_history_emissions` (each country's CO2, methane and nitrous oxide of the month by source, `EconWorld::emissions`, ADRs 1223 to 1225), one row per sampled tick (tick 0, every N-th, the final tick) for charting the dynamics; recording only reads the state, so state hashes and the default output are unchanged. Columns: `crates/ceteris-econ-io/src/history.rs`.
 
 ## Test plan
 

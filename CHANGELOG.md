@@ -6,6 +6,10 @@
 
 - The sea lanes of the pack crossed Panama and the Kra isthmus of Thailand, where land is narrower than the sea grid's cells, so ships between Europe and East Asia took a way 800 km too short, no ship paid the Panama Canal, and closing Panama, Malacca, Singapore or Dover changed nothing. Two lines along the land now stop them, and a line across each strait closes it. It comes with the next build of each pack, so no result moves yet.
 
+### Greenhouse gas emissions by country (RFC 0680, #221)
+
+- `ceteris run --history` also writes `run_history_emissions`: what each country emits of CO2, methane and nitrous oxide a month, by source, from the fuel its firms and households burn and from what its mines, factories and farms make. It starts from the new pack table `econ_emissions`, what each country emitted at the origin by PRIMAP-hist. No pack has the table yet, so nothing is written until the next build. No result moves.
+
 ### Canals and straits close by chance (RFC 0679, #222)
 
 - `section.chokepoints` (off by default) closes each of the ten canals and straits of the map as often and for as long as those that closed since 1900: once in 25 years somewhere, for four years on average. Goods go round a closed canal, and pay 114 dollars a tonne more to pass a strait or take another way. No result moves.

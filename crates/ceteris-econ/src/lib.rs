@@ -17,6 +17,7 @@ pub mod demand;
 pub mod disease;
 pub mod distance;
 pub mod edit;
+pub mod emissions;
 pub mod energy_policy;
 pub mod ensemble;
 pub mod entry_exit;

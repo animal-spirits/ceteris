@@ -43,6 +43,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | UNAIDS estimates (AIDSinfo) | HIV prevalence and treatment coverage | Endemic disease, research packs only (ADR 0743) | Non-commercial; written permission for other use | User fetches; never bundled |
 | World Bank Comparable Returns to Education | Returns to schooling by level, surveys 1970 to 2014 | 2000 skill premium (ADR 0521) | CC BY 4.0 (Data Catalog dataset 0059847, read 2026-12-14) | Bundle (ADR 0745) |
 | WDI pump prices (EP.PMP.SGAS.CD, EP.PMP.DESL.CD), from GIZ International Fuel Prices | Retail gasoline and diesel prices, survey years to 2016 | 2000 fuel excise or subsidy, with the EIA's use of gasoline and distillate: `econ_energy_wedges` (ADRs 0278, 0999) | CC BY 4.0 in the series metadata (read 2026-12-14); GIZ itself non-commercial | Bundle from the WDI Database Archives, source 57; GIZ fetch (ADR 0746) |
+| PRIMAP-hist v2.6 | Yearly CO2, methane and nitrous oxide by country and IPCC 2006 category, 1750 to 2023, without international ships and planes | Emissions at the origin by source, fuel combustion split by the EIA's use of coal, oil and gas: `econ_emissions` (ADR 1223); validation of emissions paths | CC BY 4.0 on the Zenodo record | Zenodo 13752654, pinned |
 | Disaster databases (e.g. EM-DAT) | Disaster events | Validation only | Restricted | User fetches; never bundled |
 
 ### 16.1 Pipeline
