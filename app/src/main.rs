@@ -1507,8 +1507,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let build = Build {
         engine: ceteris_run::engine_id(),
         pack_hash: ceteris_pack::manifest::pack_hash(&pack)?,
-        year: u32::try_from(year)
-            .map_err(|_| format!("{}: year {year} out of range", pack.display()))?,
+        year: u32::try_from(year).map_err(|_| {
+            tr(
+                "pack-year-out-of-range",
+                &[
+                    ("pack", &pack.display().to_string()),
+                    ("year", &year.to_string()),
+                ],
+            )
+        })?,
         pack: pack.clone(),
     };
     let autosave = match Autosave::default_dir().map(|d| Autosave::open(&d)) {
