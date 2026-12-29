@@ -13,7 +13,7 @@ After the search for epsilon, the distance fit gives each theta class its own sc
 Four things made it slow:
 
 1. A class whose groups sit at nu 0 looked for the s_c that meets the data's distance coefficient on [0, 4], and only then for the smaller s_c that its import share allows. The far end is probed first. Trade hardly balances there, and one Sinkhorn scaling can take up to 1,000,000 sweeps. The far root was then thrown away.
-2. A class whose nu falls to 0 during its joint solve was bisected on [0, 4] for the s_c where that happens, with a full solve for nu at each of about 22 steps.
+2. A class whose nu falls to 0 during its joint solve was bisected on [0, 4] for the s_c where that happens, with a full solve for nu at each step. Each time the lower end of the bracket rose, the upper end went back to 4, so the search began again about every 15 steps.
 3. Each probe of the joint solve computed the data state twice: once for the distance coefficient, once for the import share.
 4. The first pass fitted the borders and theta_2 again, which the trial had just done.
 
@@ -62,7 +62,7 @@ The stage also prints a line for each probe, so a log shows what it does.
 ## Results
 
 1. Met: the 36 tests that were there pass as they were, and two new ones hold the search below the cap and the replay of a stopped stage.
-2. Being measured.
+2. Met as far as the old stage came. On the CI pack at epsilon 0.3903, with class 4 capped by its imports at s_c 0.42, the first three classes end on the same s_c within 1e-12 (1.4399841607885, 0.8001205971959, 0.1029877675676), in 13 data states each instead of 26. In class 3 the old stage was stopped in the search of point 2, unfinished after 354 data states; the new one needed 8, and 101 for all five classes in every pass. With theta_2 fitted too, as on the full pack, the stage finished in 91 data states for the classes and four border fits.
 3. Met on the P2 fixture (`a_stopped_class_fit_goes_on_where_it_was`): the last line of the kept steps cut in the middle, the same bits at the end.
 4. Open until the owner's machine has run it.
 
