@@ -709,20 +709,39 @@ impl Kernel {
         let carry = &out.carry;
 
         // each gateway b adds v'_a K_ab carry(A, B) over the gateways a in their order, row by
-        // row of the crossings, so the crossings are read in place; an a without access adds 0
+        // row of the crossings, so the crossings are read in place; an a without access adds 0.
+        // Each task has the crossings into its own gateways
         let supplies = |v: T| T::TANGENTS || v.value() > 0.0;
         let u = &mut out.u;
         u.clear();
         u.resize(self.n_gateways, zero);
-        for (a, &ca) in gc.iter().enumerate().filter(|&(a, _)| supplies(v[a])) {
-            let (row, carry) = (gk.crossings.row(a), &carry[usize::from(ca) * nc..][..nc]);
-            let legs = gk.crossings.col()[row.clone()]
+        let (blocks, crossings) = (&self.blocks, &gk.crossings);
+        let mut left = &mut u[..];
+        let tasks: Vec<_> = (blocks.into.iter())
+            .map(|r| {
+                let (own, others) = std::mem::take(&mut left).split_at_mut(r.len());
+                left = others;
+                (r, own)
+            })
+            .collect();
+        (tasks.into_par_iter().enumerate()).for_each(|(i, (r, u))| {
+            let cuts = blocks.cuts.chunks_exact(blocks.into.len() + 1);
+            for ((a, &ca), cuts) in gc
                 .iter()
-                .zip(&gk.crossings.country()[row.clone()]);
-            for ((&b, &cb), &k) in legs.zip(&gk.crossings.k()[row]) {
-                u[b as usize] += v[a] * k * carry[usize::from(cb)];
+                .enumerate()
+                .zip(cuts)
+                .filter(|((a, _), _)| supplies(v[*a]))
+            {
+                let row = cuts[i] as usize..cuts[i + 1] as usize;
+                let carry = &carry[usize::from(ca) * nc..][..nc];
+                let legs = crossings.col()[row.clone()]
+                    .iter()
+                    .zip(&crossings.country()[row.clone()]);
+                for ((&b, &cb), &k) in legs.zip(&crossings.k()[row]) {
+                    u[b as usize - r.start] += v[a] * k * carry[usize::from(cb)];
+                }
             }
-        }
+        });
         let u = &out.u;
         // Phi gathers what flows into each province, in the order of the rows feeding it, in
         // parallel

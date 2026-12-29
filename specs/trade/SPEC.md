@@ -268,8 +268,11 @@ each origin's fill; iceberg losses apply per leg, the border loss on the crossin
 O(sum_A n_A^2 + P k + G^2 + C^2), with k gateways per country, G about 600 and C countries (the
 scale factors).
 
-**Dispatch (ADR 0097).** Each good's dispatch is one pass per buyer class that adds every leg's
-terms to its targets in a fixed order, so its bits do not depend on the thread count. The tick runs
+**Dispatch (ADR 0097).** Each good's dispatch is one pass that ships both buyer classes side by side and adds every
+leg's terms to its targets in a fixed order, so its bits do not depend on the thread count. What the tick reads
+adds one class after the other in the order of the legs, as a pass per class would (#1942); `survived`, `paid` and
+`received`, which only checks and reports read, add up the two classes' sums. `arrivals` and the access
+sums of the destination gateways are shared out in the same blocks. The tick runs
 the goods in parallel, and a good shares its pass out in blocks: domestic and access legs by
 origin country, crossings and the last leg to buyers by destination country, each block with about
 as many legs (`Blocks`, fixed when the kernel is built and not by the thread count, #1939). No

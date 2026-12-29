@@ -6,6 +6,12 @@
 
 - A market with more orders than goods moves its price toward what the goods cost to make. A month's move was held to a factor of e^0.3, so where makers needed each other's goods and one price had run ahead, all of them rose by that factor and those that sold below cost never opened again. One calm run in 32 on the full map stopped that way after 19 years, with prices in Burundi millions of times higher. The limit no longer bounds the way to the cost; it still bounds what orders and stocks do to a price.
 
+### Goods ship for both kinds of buyers at once (#1942)
+
+- A month works out where each good ships for firms and for households in one pass over the routes, side by side, instead of one pass each. That step takes a third less time on the CI pack, and a month with banks 5% less on one thread and on four. No result moves.
+- Delivered prices, worked out in the background while goods arrive, share each good's routes out over the cores. They took one good on one core each, so 7 cores at most worked on them.
+- The payments along the routes are written where they belong at once, not first in each task and then copied one after the other.
+
 ### A month takes less time, and is timed as the program runs it (#1939, #1942)
 
 - Taxes, transfers, dividends, loans and mortgages are paid country by country on several cores, schooling runs on every core, and banks look only at their own country's firms when they call in loans. The yearly snapshot is written on every core, the checks at a month's end run side by side, and hiring asks for each province's shortages once less. No result moves. On the CI pack with 4 threads a month takes 9% less time with money and 5% less with banks.
