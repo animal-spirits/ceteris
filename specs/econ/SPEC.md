@@ -2158,6 +2158,9 @@ fixture cell past 2 / J and checks that it alone is left out and reported.
       (`benches/econ.rs`, `benches/trade.rs`), M4 Pro on AC power.
 - Golden: `tests/golden/p2-econ.txt`, hashes of a generated 4-country, 25-province world over
   1,200 ticks (runs in CI); `tests/golden/p2-pack.txt` for the pack tables and calibration.
+- Golden: `tests/golden/p2-sections.txt`, the same for 240 ticks of the fixture with sections on, in four sets: the P5a
+  gate's, the P5b gate's, the P4 gate's, and those that no gate has on. `energy_policy` and `state_cells` start from tables of
+  a real pack and are tested on the CI pack alone.
 - UI: below.
 
 ## App (after the native app reaches parity, ADRs 0011 and 0088)
