@@ -93,6 +93,11 @@ pub const HOME_BORROWING: f64 = 0.066;
 /// P246, the share of the loans that is made anew in a year. They fit the charge-off rate on home mortgages of United
 /// States commercial banks from 2000 to 2013 best (Federal Reserve; S&P Case-Shiller index).
 pub const HOME_LOSSES: f64 = 0.178;
+/// P327, the yearly inflation up to which it lowers the real rate that borrowers see. In 100 countries over 36 years banks lend much less
+/// to firms and households where prices rise by more than 15% a year, and no more the faster they rise (Boyd, Levine and Smith 2001;
+/// RFC 0684).
+pub const DEAR_INFLATION: f64 = 0.15;
+
 /// P246, see [`HOME_LOSSES`].
 pub const HOME_RENEWAL: f64 = 0.35;
 
@@ -365,14 +370,12 @@ impl Book {
         total
     }
 
-    /// Takes back `repaid` of the country's mortgages, from each archetype by what it holds. Deposits fall as much.
+    /// Takes back `repaid` of the country's mortgages, from each archetype by what it holds and never more than that. Deposits fall as much.
     pub fn repay_homes(&mut self, repaid: i128) {
-        let mut parts = Vec::new();
-        let held = self.mortgages.map(|x| x as f64);
-        crate::systems::split(repaid, held.into_iter(), &mut parts);
-        for (a, &part) in parts.iter().enumerate() {
-            self.mortgages[a] -= i128::from(part);
-            self.pay_back(a, i128::from(part));
+        let held = self.mortgages;
+        crate::systems::take_from(&mut self.mortgages, repaid, &held);
+        for (a, had) in held.into_iter().enumerate() {
+            self.pay_back(a, had - self.mortgages[a]);
         }
     }
 
@@ -437,7 +440,7 @@ impl Book {
     /// Every amount through `scale`, where the country's enterprises then owe `loans`, its households `mortgages` and its ledger
     /// account holds `account`; `None` where one does not fit. The rounding goes to the loans, the mortgages and
     /// the deposits of the largest archetype.
-    fn scaled(
+    pub(crate) fn scaled(
         &self,
         scale: impl Fn(i128) -> Option<i128>,
         [loans, mortgages]: [i128; 2],
@@ -458,8 +461,16 @@ impl Book {
         let largest = (0..N_ARCHETYPE)
             .max_by_key(|&a| (book.loans[a], N_ARCHETYPE - a))
             .expect("five archetypes");
-        book.loans[largest] += loans - book.loans.iter().sum::<i128>();
-        book.mortgages[largest] += mortgages - book.mortgages.iter().sum::<i128>();
+        for (held, owed) in [(&mut book.loans, loans), (&mut book.mortgages, mortgages)] {
+            let rounding = owed - held.iter().sum::<i128>();
+            if held[largest] + rounding >= 0 {
+                held[largest] += rounding;
+            } else {
+                // many small loans, each rounded down to none, can take more than the largest archetype holds
+                let by = *held;
+                crate::systems::take_from(held, -rounding, &by);
+            }
+        }
         book.deposits[largest] += account - book.account();
         Some(book)
     }

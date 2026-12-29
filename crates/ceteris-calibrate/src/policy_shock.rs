@@ -269,6 +269,8 @@ struct Obs {
     credit: Option<f64>,
     /// What households paid for goods over the price level.
     purchases: f64,
+    /// The first currency of the run that dropped zeros, and the month (RFC 0686).
+    dropped_zeros: Option<(u32, u32)>,
 }
 
 fn observe(w: &EconWorld, country: usize) -> Obs {
@@ -311,6 +313,7 @@ fn observe(w: &EconWorld, country: usize) -> Obs {
         .map(|x| x.amount)
         .sum();
     Obs {
+        dropped_zeros: w.first_to_drop_zeros(),
         va,
         purchases: paid as f64 / level,
         level,
@@ -346,7 +349,7 @@ fn neer(o: &Obs, weights: &[f64], country: usize) -> f64 {
 ///
 /// # Errors
 ///
-/// Every member whose edits do not apply or whose run breaks an invariant, after all have run, or a country with no
+/// Every member whose edits do not apply, whose run breaks an invariant or in which a currency drops zeros, after all have run, or a country with no
 /// trade before the shock.
 pub fn measure(
     inputs: &Arc<EconInputs>,
@@ -379,6 +382,13 @@ pub fn measure(
             }
         };
         let (b, s) = (&pair.baseline[0].outcome, &pair.branch[0].outcome);
+        let last = [b, s].map(|path| path.last().and_then(|(_, o)| o.dropped_zeros));
+        if let Some((currency, month)) = last.into_iter().flatten().next() {
+            stopped.push(format!(
+                "member {seed}: prices ran away, currency {currency} drops zeros in month {month}"
+            ));
+            continue;
+        }
         let at = |path: &[(u32, Obs)], tick: u32| -> Result<Obs, String> {
             path.iter()
                 .find(|(t, _)| *t == tick)
@@ -604,6 +614,7 @@ mod tests {
         let weights = [0.0, 0.5, 0.3, 0.2];
         let log_e = vec![0.0, -0.4, 0.7, 1.9];
         let at = |log_e: Vec<f64>| Obs {
+            dropped_zeros: None,
             purchases: 1.0,
             va: 1.0,
             level: 1.0,

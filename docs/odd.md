@@ -113,7 +113,9 @@ accounting invariants of spec 4.6; a violation halts the run with a repro bundle
     firms in every enterprise.
 25. `chokepoints` (245): canals and straits that close by chance or open again; the trade network follows from the next
     month on (RFC 0679; off by default).
-26. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
+26. `drop_zeros` (246): logs each currency whose prices ran away and that drops three zeros before the next month (RFC
+    0686).
+27. `assert` (210): in debug builds, checks the invariants inside the tick, so a violation stops
     where it arose.
 
 Interventions and replay tapes are applied before the systems of their tick (spec 4.4, step 1;

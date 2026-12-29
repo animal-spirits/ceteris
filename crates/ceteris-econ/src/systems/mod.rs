@@ -61,6 +61,7 @@ use crate::world::{
 
 mod banking;
 mod chokepoints;
+mod drop_zeros;
 mod e1_labour;
 mod e2_produce;
 mod e3_demand;
@@ -78,6 +79,7 @@ mod trade;
 #[allow(clippy::disallowed_methods)]
 mod tests;
 
+pub(crate) use banking::take_from;
 pub use chokepoints::*;
 pub use e1_labour::*;
 pub use e2_produce::*;
@@ -190,6 +192,7 @@ pub fn schedule() -> Schedule<EconWorld> {
         }),
         def(244, "firms", |w, ctx| firms(w, ctx.tick)),
         def(245, "chokepoints", chokepoints),
+        def(246, "drop_zeros", drop_zeros::log),
         def(210, "assert", |w, ctx| assert_invariants(w, ctx.tick)),
     ]);
     Schedule::new(systems)
@@ -221,10 +224,21 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
             if let Some((_, cohorts)) = &w.pop {
                 let before = w.people.supply.clone();
                 w.people.read(&w.inputs, &w.params.edu_eff, cohorts);
-                let growth = labour_growth(w, &before);
-                w.grow_money(&growth);
-                w.scratch.workforce_growth = growth;
+                w.scratch.output_growth = labour_growth(w, &before);
             }
+            if let Some(g) = &mut w.growth {
+                let by = g.step();
+                if let Some(c) = &mut w.capital {
+                    c.keep_pace(by);
+                }
+                if w.pop.is_none() {
+                    w.scratch.output_growth = vec![1.0; w.inputs.n_countries()];
+                }
+                w.scratch.output_growth.iter_mut().for_each(|x| *x *= by);
+            }
+            let growth = std::mem::take(&mut w.scratch.output_growth);
+            w.grow_money(&growth);
+            w.scratch.output_growth = growth;
             drift(w, ctx.tick);
             deliver(w)
         }),
@@ -278,7 +292,8 @@ pub fn drift_factors(inp: &EconInputs, params: &EconParams, tick: u32) -> Vec<[f
 }
 
 /// E0: this tick's multipliers of A and L0 into `Scratch::drift`: the initial drift's, and on A
-/// public capital's with the fiscal system on (ADR 0977).
+/// public capital's with the fiscal system on (ADR 0977) and the world's growth (RFC 0681). With capital on, which grows
+/// alike, an enterprise's A takes the labour share of that growth: the rest is taken off its factor from capital.
 pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
     w.scratch.drift = drift_factors(&w.inputs, &w.params, tick);
     if let Some(g) = &w.fiscal {
@@ -297,6 +312,15 @@ pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             })
             .collect()
     };
+    if let Some(g) = &w.growth {
+        let all = g.productivity(1.0, false);
+        w.scratch.drift.iter_mut().for_each(|d| d[0] *= all);
+        if w.capital.is_some() {
+            for (e, k) in w.scratch.cap.iter_mut().enumerate() {
+                *k *= g.productivity(w.inputs.ent_s_l(e), true) / all;
+            }
+        }
+    }
 }
 
 /// Each country's output over last month's as its labour supply moves from `before` (ADR 1011):

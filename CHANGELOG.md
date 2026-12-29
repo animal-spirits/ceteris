@@ -6,6 +6,24 @@
 
 - `calibrate` with the distance fit on gives each class of goods its own scale after the search for epsilon. On the full pack of 2000 that stage ran out of time: it looked for scales at the far end of what is allowed, where trade hardly balances, and threw them away. It now searches outwards from the scale a class has, solves world trade once per look, and prints each look. With `--fit-cache` a fit that was stopped goes on where it was. The fit moves within its own tolerance.
 
+### Credit while prices run away (RFC 0684, #1904)
+
+- With `section.banks` on, inflation above 15% a year no longer makes loans cheaper for firms and households. Until now a hyperinflation had households want e to the 18 times their mortgages for each 100% that prices rose faster than the interest rate, and borrow all that savers had, which fed it. Banks lend less, not more, where inflation passes 15%.
+- With `section.capital` on, building work that a firm plans but can't do for want of goods no longer counts as money spent, nor as national income.
+
+### A currency drops zeros (RFC 0686, #1904)
+
+- With `section.fx` on, a currency drops three zeros at the start of the month after its prices pass a hundred times the opening's, as Brazil's did five times. Nothing real changes, and money keeps fitting the ledger in a hyperinflation, where it stopped the run. The event log says when it happens (system 246), and a calm run of the gate's tests in which it does counts as one that stopped.
+
+### When a currency falls freely (RFC 0683, #1949, #1962)
+
+- With `section.currencies` and central banks on, a currency falls freely while its prices are more than 40% above those of a year ago. Its people then learn inflation at 17% of the gap a month, as Hungary's did from 1921 to 1925, where it is 1.3% elsewhere. And its expected exchange rate falls as fast as its prices rise. It used to close 1.9% of its gap to purchasing power a month whatever prices did, so in a very high inflation the currency hardly fell. Both sections are off by default.
+
+### The whole world grows (RFC 0681, #220)
+
+- `section.growth` (off by default) has what a worker can make rise by 1.85% a year in every country, the pace of 113 countries over the last 118 years. Until now no country got richer in the long run. Capital, wages and money grow with it, so prices stay where they are.
+- `cargo test -p ceteris-pack --test catch_up_backtest` holds rules for how fast poorer countries catch up to the record of 1960 to 2019. Its study is `docs/research/catch-up-backtest-2026-12-29.md`; the rule itself comes later.
+
 ### Measured price limits can be kept between runs (#1884)
 
 - With `CETERIS_LIMITS=folder` in the environment, the gains at which a run's prices, wages and stocks are stable are written to that folder and read back bit for bit by the next run with the same map, parameters and measuring code. Each member of an ensemble measures its own, minutes of processor time on the CI pack, and used to do so again in every process.

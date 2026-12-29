@@ -38,6 +38,10 @@ pub const OUTBREAK: EventKind = EventKind(1);
 /// System 245: a chokepoint closed or opened again (RFC 0679). The subject is its place in the graph's order; the value is 1 where it closed.
 pub const CHOKEPOINT: EventKind = EventKind(1);
 
+/// System 246: a currency drops zeros before the next month (RFC 0686). The subject is the currency; the value is the old units that make
+/// a new one.
+pub const ZEROS_DROPPED: EventKind = EventKind(1);
+
 /// Writes the tagged section.
 pub fn encode(log: &EventLog, e: &mut Encoder) {
     e.u32(SNAPSHOT_TAG);

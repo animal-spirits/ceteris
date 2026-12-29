@@ -76,6 +76,8 @@
 //! `section.contract_shares` shares a scarce local good by what each enterprise used at the opening ([`crate::contract_shares`], RFC 0667).
 //! `section.chokepoints` has canals and straits of the pack's transport graph close by chance ([`crate::chokepoint`], RFC 0679).
 //!
+//! `section.growth` has what a worker can make, and money, grow everywhere at the same rate ([`crate::growth`], RFC 0681).
+//!
 //! `section.epidemics` has new diseases break out by chance and spread over the world ([`crate::epidemic`], RFC 0669).
 //!
 //! `section.outside_option` moves the floor of the wage with what work pays in the country ([`crate::outside_option`], RFC 0661).
@@ -540,6 +542,12 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                 w.chokepoints = Some(crate::chokepoint::Closures {
                     closed: vec![false; all.names.len()],
                 });
+            }
+            Ok(())
+        }
+        "growth" => {
+            if on && w.growth.is_none() {
+                w.open_growth(crate::growth::YEARLY);
             }
             Ok(())
         }

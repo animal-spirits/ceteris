@@ -156,6 +156,7 @@ impl EconWorld {
             outside_option: false,
             epidemics: None,
             chokepoints: None,
+            growth: None,
             emissions_base: None,
             contract_shares: true,
             disease: None,
@@ -447,6 +448,10 @@ impl EconWorld {
             }],
         ));
         self.capital.as_mut().expect("switched on above").own = own;
+        if let Some(g) = &self.growth {
+            let rate = g.rate;
+            self.grow_capital(rate);
+        }
         self.stock_investment_goods();
     }
 
@@ -518,7 +523,24 @@ impl EconWorld {
             orders, mixes, &schedules,
         ));
         self.capital.as_mut().expect("switched on above").own = own;
+        if let Some(g) = &self.growth {
+            let rate = g.rate;
+            self.grow_capital(rate);
+        }
         self.stock_investment_goods();
+    }
+
+    /// Switches growth of `rate` a year on (RFC 0681).
+    pub fn open_growth(&mut self, rate: f64) {
+        self.growth = Some(crate::growth::Growth::new(rate));
+        if self.capital.is_some() {
+            self.grow_capital(rate);
+        }
+    }
+
+    fn grow_capital(&mut self, rate: f64) {
+        let capital = self.capital.as_mut().expect("capital on");
+        capital.sustain_growth(rate / 12.0);
     }
 
     /// Switches the 7.4 order rule on over capital switched on (RFC 0477): the orders now are
@@ -1683,6 +1705,7 @@ impl EconWorld<f64> {
             ("disease", self.disease.is_some()),
             ("epidemics", self.epidemics.is_some()),
             ("chokepoints", self.chokepoints.is_some()),
+            ("growth", self.growth.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
         ]
@@ -1754,6 +1777,7 @@ impl EconWorld<f64> {
             outside_option: false,
             epidemics: None,
             chokepoints: None,
+            growth: None,
             emissions_base: None,
             contract_shares: self.contract_shares,
             disease: None,

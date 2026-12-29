@@ -7350,9 +7350,63 @@ sections = "8.2"
 status = "accepted"
 
 [[entry]]
+rows = "1227"
+topic = "[What a person makes rises by P323, 1.85% a year, in every country and all through a run, with section.growth on (default off); growth that follows research stays the lane of ADR 0108 (#220)](../rfcs/0681-the-world-grows.md)"
+sections = "7.5"
+status = "accepted"
+
+[[entry]]
+rows = "1228"
+topic = "[With capital on, an enterprise's productivity takes the labour share of the world's growth and capital the rest, orders for capital grow with it, and the floor of the wage rises with it; without capital productivity takes all of it (#220)](../rfcs/0681-the-world-grows.md)"
+sections = "7.5, 9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1229"
+topic = "[Each country's mint supplies the money that the world's growth needs, in proportion to the money its pops hold, as ADR 1011 does for the workforce; the treasury's debt leaves out as much less (#220)](../rfcs/0681-the-world-grows.md)"
+sections = "8.7"
+status = "accepted"
+
+[[entry]]
+rows = "1230"
+topic = "[In a world that grows, capital opens as that of orders that always grew: the first month works on as much as before, older orders are smaller, and the stock is what is finished over delta + g (#220)](../rfcs/0681-the-world-grows.md)"
+sections = "7.5, 9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1231"
+topic = "[While a currency falls freely, its expected rate moves with prices at home less abroad in the month they move, and what it was too dear by comes back with P272; tried at every inflation, this lets a small country's prices and currency chase each other; amends ADR 1125 (#1962)](../rfcs/0683-when-a-currency-falls-freely.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1232"
+topic = "[A currency falls freely, and people learn its inflation at ADR 1208's speed, while its prices are more than 40% above those of a year ago as its central bank reads them; without central banks never (#1949)](../rfcs/0683-when-a-currency-falls-freely.md)"
+sections = "12.2"
+status = "accepted"
+
+[[entry]]
 rows = "1233"
 topic = "[Owners abroad get their share of a surplus after the wear of capital, PWT's depreciation of the origin year over what labour leaves, and the rest stays with the host (BPM6 11.45); amends ADR 0309 (#1860)](../rfcs/0685-earnings-abroad-after-the-wear-of-capital.md)"
 sections = "9.1, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1234"
+topic = "[A currency whose prices pass a hundred times the opening's drops three zeros between two months, with those pegged to it, so money keeps fitting the ledger in a hyperinflation; it is logged, and a calm run in which one does so counts as stopped (#1904)](../rfcs/0686-a-currency-drops-zeros.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1235"
+topic = "[Inflation lowers the real rate that borrowers see up to P327 = 15% a year, or the trend of a country whose central bank aims for more; amends ADRs 1113 and 1126 (#1904)](../rfcs/0684-credit-while-prices-run-away.md)"
+sections = "9.10"
+status = "accepted"
+
+[[entry]]
+rows = "1236"
+topic = "[What an enterprise spends on investment in a month, in national income and in its owners' accounts, is the cost of the work it does: what is due as far as its stocks reach; amends ADRs 1115, 1116 and 1155 (#1904)](../rfcs/0684-credit-while-prices-run-away.md)"
+sections = "7.4, 9.5"
 status = "accepted"
 
 [[entry]]

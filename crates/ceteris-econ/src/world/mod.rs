@@ -57,6 +57,7 @@ pub use base::*;
 pub use layout::*;
 pub use limits::*;
 use prices::*;
+pub use prices::{FREE_FALL, GAIN_OF_A_FREE_FALL};
 pub use scratch::*;
 use snapshot::*;
 pub(crate) use state::place_in;
@@ -373,6 +374,8 @@ pub struct EconWorld<T: Real = f64> {
     pub epidemics: Option<crate::epidemic::Epidemics>,
     /// The canals and straits that are closed, while `section.chokepoints` is on (RFC 0679).
     pub chokepoints: Option<crate::chokepoint::Closures>,
+    /// The growth that all countries share, while `section.growth` is on (RFC 0681).
+    pub growth: Option<crate::growth::Growth>,
     /// What drives each source of emissions in a month of the state the world opens in (RFC 0680), with the pack's
     /// emissions: configuration, not state.
     pub(crate) emissions_base: Option<Arc<crate::emissions::Activity>>,

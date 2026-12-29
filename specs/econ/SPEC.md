@@ -994,7 +994,7 @@ income_k = w_i * e_k * employed_k                  (wages, local)
 pool_c = sum_(e in c) (1 - f_e) profit_e + sum_h o_h,c sum_(e in h) f_e profit_e, f_e the
 foreign-owned share of e's country and good and o_h,c country c's share of host h's foreign-owned
 profits (ADR 0310; f = 0 and pool_c the national sum without foreign owners). Foreign dividends
-are income of the owners' pops, so they enter Y, the transfer base. With capital on, enterprise e pays its owners abroad `f_e (profit_e + I_e)`, at most what it pays out, and the rest at home, `I_e` the cost of the month's work on its pipelines at its buyer prices (ADR 1116). What the owners at home then lack, `K_c`, with what they pay enterprises whose base surplus doesn't cover their orders (ADR 1155), every pop gives up by its income of the month: pop k gets `d_k (P_c + K_c) - K_c y_k / sum_c y`, `P_c` the pool and `y_k` what it was paid before plus `d_k (P_c + K_c)`, at least 0; the plain split where `K_c` is more than the sum (ADR 1156, `invest_by_income`; tests `world/tests/rfc0650.rs`). Y_c adds `sum_(e in c) I_e` to the pops' income of the same month (ADR 1115). With a government or state-owned enterprises on, Y_c is also of the same month and adds what the state received before the pops were paid: royalties, duties, the tax on profits and its dividends (ADR 1127).
+are income of the owners' pops, so they enter Y, the transfer base. With capital on, enterprise e pays its owners abroad `f_e (profit_e + I_e)`, at most what it pays out, and the rest at home, `I_e` the cost of the month's work on its pipelines at its buyer prices (ADR 1116), as far as its stocks reach for the work, which is the part that system 234 does (ADR 1236; test `work_without_materials_is_no_spending`). What the owners at home then lack, `K_c`, with what they pay enterprises whose base surplus doesn't cover their orders (ADR 1155), every pop gives up by its income of the month: pop k gets `d_k (P_c + K_c) - K_c y_k / sum_c y`, `P_c` the pool and `y_k` what it was paid before plus `d_k (P_c + K_c)`, at least 0; the plain split where `K_c` is more than the sum (ADR 1156, `invest_by_income`; tests `world/tests/rfc0650.rs`). Y_c adds `sum_(e in c) I_e` to the pops' income of the same month (ADR 1115). With a government or state-owned enterprises on, Y_c is also of the same month and adds what the state received before the pops were paid: royalties, duties, the tax on profits and its dividends (ADR 1127).
 
 *Dividend shares (ADR 0308; `wealth::dividend_shares`, `EconInputs::set_dividend_shares`).*
 Fixed at load from the country's wealth shares W_b of the bottom 50%, middle 40% and top 10%,
@@ -1070,6 +1070,14 @@ is solved so that output Y = A VA0 / a_VA matches it; on an uncalibrated world (
 calibration tables, `--fixture` runs) base sales are A VA0 / a_VA, so the cap is a factor 1 / A off,
 which is harmless while A is near 1 and is not corrected. An enterprise that loses money every month becomes a perpetual levy on its
 country's pops once its cap is full.
+
+**The world's growth (RFC 0681; ADRs 1227 to 1230; `econ::growth`, `section.growth`, off by default).** From the second
+month on what a worker can make rises by P323 = 1.85% a year in every country. E0 multiplies productivity by exp(s_L x) with
+capital on and by exp(x) without, x the log of the growth so far and s_L the enterprise's labour share, and the floor of the
+wage by exp(x). Orders for capital grow by the same factor each month, and the order rule reads output over it; orders for
+homes answer incomes through the price of homes and take none. The pipelines
+open as those of orders that always grew: this month's work is what it was without growth, older orders are smaller, and the
+stock is what is finished over delta + g. The level and the rate are state, with a snapshot section of their own.
 
 **Initial drift (ADR 0103; S23 `EconParams::drift`, P153 `drift_half_life`).** At E0 each
 country's multipliers are set from the tick (`systems::drift_factors`): with fade(t) = 1 -

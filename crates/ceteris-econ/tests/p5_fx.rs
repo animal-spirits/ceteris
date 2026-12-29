@@ -3,12 +3,14 @@
 
 use std::sync::Arc;
 
+use ceteris_core::ledger::AccountId;
 use ceteris_core::sim::State;
 use ceteris_core::snapshot::{canonical, decode_canonical_with};
 use ceteris_econ::fixture::small_world;
 use ceteris_econ::fx;
 use ceteris_econ::monetary::{CentralBank, Policy, Regime, Rule};
-use ceteris_econ::world::MINT;
+use ceteris_econ::redenominate::ZEROS;
+use ceteris_econ::world::{GAIN_OF_A_FREE_FALL, MINT, MONEY_SCALE};
 use ceteris_econ::{EconParams, EconWorld};
 use ceteris_trade::TradeParams;
 
@@ -296,6 +298,84 @@ fn a_dear_currency_is_expected_back_in_line_with_prices() {
     assert!(close(e(&w)[2], libm::exp(0.4) / 1.1), "{:?}", e(&w));
 }
 
+/// A month in which every price of currency 2 rises by `k`, to `level`, as its bank and the expectations see it.
+fn a_month_of_rises(w: &mut EconWorld, level: &mut f64, k: f64) {
+    *level *= k;
+    inflate(w, 2, k);
+    let of_country = &w.currencies.as_ref().expect("on").of_country;
+    let rises: Vec<bool> = of_country.iter().map(|&c| c == 2).collect();
+    let ng = w.inputs().n_goods();
+    for i in 0..w.inputs().n_provinces() {
+        if rises[w.inputs().country_of(i)] {
+            let paid = &mut w.price_index[i * ng..(i + 1) * ng];
+            paid.iter_mut().for_each(|p| *p *= k);
+        }
+    }
+    if let Some(policy) = &mut w.monetary {
+        let levels: Vec<f64> = (rises.iter())
+            .map(|&r| if r { *level } else { 1.0 })
+            .collect();
+        policy.step(&levels, &[1.0; 4], &[1.0; 4]);
+    }
+    w.update_expectation();
+}
+
+/// RFC 0683: once prices have risen by 40% in a year the currency falls as they rise, so what it is too dear by is less than that
+/// year and comes back with P272. Without central banks it doesn't read prices.
+#[test]
+fn a_currency_falls_with_its_prices_once_they_rise_fast() {
+    for k in [1.05, 1.1, 1.5] {
+        let too_dear = |mut w: EconWorld| {
+            w.rebase_price_level();
+            let mut level = 1.0;
+            a_month_of_rises(&mut w, &mut level, 1.0);
+            let mut gaps = Vec::new();
+            for _ in 0..60 {
+                a_month_of_rises(&mut w, &mut level, k);
+                fx::step(&mut w);
+                // the expected rate, which the bank's stance does not move
+                gaps.push(libm::log(w.currencies.as_ref().expect("on").m[2] * level));
+            }
+            gaps
+        };
+        let gaps = too_dear(with_rates(world(1.0), [0.02; 4]));
+        let most = gaps.iter().copied().fold(0.0, f64::max);
+        assert!(most < libm::log(1.4) + 2.0 * libm::log(k), "{k}: {most}");
+        // at 50% a month the first month is past the line, and nothing is left out of line
+        assert!(gaps[59] < 0.6 * gaps[23] + 1e-9, "{k}: {}", gaps[59]);
+        let alone = too_dear(world(1.0));
+        assert!((alone[59] - 60.0 * libm::log(k)).abs() < 1e-6);
+    }
+}
+
+/// RFC 0683: once a country's prices have risen by more than 40% in a year, people learn its inflation at P324, and at P45 again
+/// a year after its prices stop. The other countries stay at P45.
+#[test]
+fn people_learn_faster_while_a_currency_falls_freely() {
+    let mut w = with_rates(world(1.0), [0.02; 4]);
+    w.rebase_price_level();
+    let mut level = 1.0;
+    let expected = |w: &EconWorld| {
+        let cur = w.currencies.as_ref().expect("on");
+        cur.expected_inflation.clone()
+    };
+    let slow = TradeParams::default().expectation_gain;
+    a_month_of_rises(&mut w, &mut level, 1.0);
+    for t in 1..=60 {
+        // 5% a month passes 40% in the seventh month
+        let k = if t <= 24 { 1.05 } else { 1.0 };
+        let before = expected(&w);
+        a_month_of_rises(&mut w, &mut level, k);
+        let after = expected(&w);
+        assert_eq!(before[..2], after[..2]);
+        let gain = (after[2] - before[2]) / (libm::log(k) - before[2]);
+        // the year still holds more than 40% five months after prices stop
+        let free = (7..=24 + 5).contains(&t);
+        let want = if free { GAIN_OF_A_FREE_FALL } else { slow };
+        assert!((gain - want).abs() < 1e-9, "month {t}: {gain}");
+    }
+}
+
 /// RFC 0636: trade that takes 30.6 months to go half the way brings a currency back after a shock to its position. With an
 /// expectation that follows the rate over 12 months the same loop swings ever wider.
 #[test]
@@ -539,4 +619,55 @@ fn rates_and_expectations_survive_a_snapshot() {
     assert_eq!(back.currencies, w.currencies);
     assert!(back.currencies.as_ref().expect("on").fx.is_some());
     assert_eq!(canonical(7, &back), bytes);
+}
+
+/// RFC 0686: a currency drops three zeros in the month after its prices pass a hundred times the opening's: its prices and its
+/// balances are a thousandth, its rate a thousand times the old one, and the month's journal has the change. The numeraire never does.
+#[test]
+fn a_currency_drops_zeros_when_its_prices_run_away() {
+    let mut w = with_rates(world(1.0), [0.02; 4]);
+    w.rebase_price_level();
+    let mut level = 1.0;
+    a_month_of_rises(&mut w, &mut level, 99.9);
+    let before = w.clone();
+    w.begin_tick();
+    assert_eq!(w.currencies, before.currencies);
+    a_month_of_rises(&mut w, &mut level, 1.01);
+    assert_eq!(w.due_to_drop_zeros(), [2]);
+    let before = w.clone();
+    w.begin_tick();
+    let (old, new) = (
+        before.currencies.as_ref().unwrap(),
+        w.currencies.as_ref().unwrap(),
+    );
+    assert_eq!(new.price_level[2], old.price_level[2] / ZEROS);
+    assert_eq!((new.e[2], new.m[2]), (old.e[2] * ZEROS, old.m[2] * ZEROS));
+    assert_eq!(
+        (&new.e[..2], &new.price_level[..2]),
+        (&old.e[..2], &old.price_level[..2])
+    );
+    assert!(balanced(&w));
+    let mut moved = 0;
+    for k in 0..w.ledger.n_accounts() {
+        let (was, is) = (
+            before.ledger.money_wide(AccountId(k as u32)),
+            w.ledger.money_wide(AccountId(k as u32)),
+        );
+        if old.of_account[k] != 2 {
+            assert_eq!(was, is);
+        } else if AccountId(k as u32) != old.mint[2] {
+            assert!((was as f64 / ZEROS - is as f64).abs() <= 0.5, "{was} {is}");
+            moved += usize::from(was != is);
+        }
+    }
+    let entries = w
+        .ledger
+        .journal()
+        .iter()
+        .filter(|e| e.flow == MONEY_SCALE)
+        .count();
+    assert!(moved > 0 && entries >= moved, "{moved} {entries}");
+    assert!(w.due_to_drop_zeros().is_empty());
+    w.currencies.as_mut().unwrap().price_level[0] *= 2.0 * ZEROS;
+    assert!(w.due_to_drop_zeros().is_empty());
 }
