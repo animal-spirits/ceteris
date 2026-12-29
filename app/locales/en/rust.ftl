@@ -172,6 +172,7 @@ freight-mismatch = freight cost unavailable: the pack's provinces.arrow and web/
 ## Window: status, errors and dialogs
 
 economy-not-loaded = the economy did not load: { $error }
+pack-year-out-of-range = { $pack }: year { $year } out of range
 economy-loading = loading the economy
 scenario-no-seed = the scenario has no seed
 scenario-no-branch = the scenario has no branch
