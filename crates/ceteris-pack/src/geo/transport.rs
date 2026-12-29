@@ -797,10 +797,10 @@ mod graph {
                 }
             }
         }
-        let point = |i: usize| [slon[i], slat[i]];
+        let centre = |i: usize| [slon[i], slat[i]];
         let sea_pairs: Vec<(usize, usize)> = sea_pairs
             .into_iter()
-            .filter(|&(a, b)| !isthmuses.iter().any(|l| crosses(point(a), point(b), l)))
+            .filter(|&(a, b)| !isthmuses.iter().any(|l| crosses(centre(a), centre(b), l)))
             .collect();
         let mut gates = Vec::new();
         let mut links = Vec::new();
@@ -938,7 +938,7 @@ mod graph {
         for &(a, b) in &sea_pairs {
             if keep[a] && keep[b] {
                 let length = haversine_km(slon[a], slat[a], slon[b], slat[b]);
-                let through = gates.iter().find(|g| crosses(point(a), point(b), g.1));
+                let through = gates.iter().find(|g| crosses(centre(a), centre(b), g.1));
                 let cp = through.map_or(0, |g| g.0);
                 g.edge(sea_node[a], sea_node[b], Mode::Sea, length, 0.0, cp);
             }
