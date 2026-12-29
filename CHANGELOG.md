@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### A seller short of goods asks its whole cost (RFC 0682, #1961)
+
+- A market with more orders than goods moves its price toward what the goods cost to make. A month's move was held to a factor of e^0.3, so where makers needed each other's goods and one price had run ahead, all of them rose by that factor and those that sold below cost never opened again. One calm run in 32 on the full map stopped that way after 19 years, with prices in Burundi millions of times higher. The limit no longer bounds the way to the cost; it still bounds what orders and stocks do to a price.
+
 ### Ships do not sail over land (RFC 0678, #222)
 
 - The sea lanes of the pack crossed Panama and the Kra isthmus of Thailand, where land is narrower than the sea grid's cells, so ships between Europe and East Asia took a way 800 km too short, no ship paid the Panama Canal, and closing Panama, Malacca, Singapore or Dover changed nothing. Two lines along the land now stop them, and a line across each strait closes it. It comes with the next build of each pack, so no result moves yet.

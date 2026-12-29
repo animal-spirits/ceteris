@@ -6,7 +6,7 @@ use crate::sections::switch;
 
 /// Last month's trade done, then every wage and price of an input `dearer` times what it was; orders `over` times what was made and
 /// stocks at their targets (RFC 0664).
-fn repriced(on: bool, dearer: f64, over: f64) -> (EconWorld, Vec<(usize, f64)>, Vec<f64>) {
+fn repriced(on: bool, dearer: f64, over: f64) -> (EconWorld, Vec<(usize, f64)>) {
     let mut w = invest_world();
     switch(&mut w, "section.full_cost", f64::from(u8::from(on))).unwrap();
     let mut s = Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
@@ -22,41 +22,67 @@ fn repriced(on: bool, dearer: f64, over: f64) -> (EconWorld, Vec<(usize, f64)>, 
     for x in 0..w.markets.price.len() {
         w.markets.inventory[x] = w.trade.coverage[x % ng] * w.markets.demand[x];
     }
-    let (costs, last) = (unit_costs(&w), w.markets.price.clone());
+    let costs = unit_costs(&w);
     crate::systems::reprice(&mut w);
-    (w, costs, last)
+    (w, costs)
 }
 
-/// The price of a market that cannot fill a share of its orders moves by that share of the way to its new cost, up to the clip of
-/// the price rule (RFC 0664); one that fills them all follows its orders.
+/// The price of a market that cannot fill a share of its orders moves by that share of the way to its new cost, however far
+/// that is (RFCs 0664 and 0682); one that fills them all follows its orders.
 #[test]
 fn a_seller_short_of_goods_asks_its_cost() {
     let mut raised = 0;
     for (dearer, over) in [(1.1, 1.01), (10.0, 1.01), (10.0, 1e6)] {
-        let (on, costs, last) = repriced(true, dearer, over);
-        let (off, ..) = repriced(false, dearer, over);
-        let clip = libm::exp(on.trade.c_max);
+        let (on, costs) = repriced(true, dearer, over);
+        let (off, _) = repriced(false, dearer, over);
         for &(x, cost) in &costs {
             if !(on.markets.active[x] && on.markets.supply[x] > 0.0) {
                 continue;
             }
-            let (ruled, ask) = (off.markets.price[x], cost.min(last[x] * clip));
-            let want = ruled + (1.0 - 1.0 / over) * (ask - ruled).max(0.0);
+            let ruled = off.markets.price[x];
+            let want = ruled + (1.0 - 1.0 / over) * (cost - ruled).max(0.0);
             let got = on.markets.price[x];
             assert!((got / want - 1.0).abs() < 1e-12, "market {x}: {got} {want}");
             raised += usize::from(want > ruled);
         }
-        let (on, ..) = repriced(true, dearer, 0.99);
-        let (off, ..) = repriced(false, dearer, 0.99);
+        let (on, _) = repriced(true, dearer, 0.99);
+        let (off, _) = repriced(false, dearer, 0.99);
         assert_eq!(on.markets.price, off.markets.price);
     }
     assert!(raised > 0);
 }
 
+/// RFC 0682: where the makers of a province's local goods need each other's goods and one good's price has run far ahead, the
+/// prices of the others are back at their costs in months, though the first goes on rising by the clip. Held to the clip they rise
+/// beside it and stay below cost for good, so nobody makes them.
+#[test]
+fn makers_that_need_each_other_catch_up() {
+    let mut w = repriced(true, 1.0, 1.0).0;
+    let (inp, ng) = (w.inputs.clone(), w.inputs.n_goods());
+    let ahead = inp.goods.traded;
+    w.markets.price[ahead] *= libm::exp(8.0);
+    let behind = |w: &EconWorld| -> f64 {
+        (unit_costs(w).iter())
+            .filter(|(x, _)| x / ng == 0 && *x > ahead)
+            .map(|&(x, cost)| libm::log(cost / w.markets.price[x]))
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    w.refresh_price_index();
+    assert!(behind(&w) > 4.0, "{}", behind(&w));
+    for _ in 0..12 {
+        w.refresh_price_index();
+        for (d, q) in w.markets.demand.iter_mut().zip(&w.markets.supply) {
+            *d = 1e6 * q;
+        }
+        crate::systems::reprice(&mut w);
+    }
+    assert!(behind(&w) < 0.1, "{}", behind(&w));
+}
+
 /// The full cost moves one for one with wages and input prices, so inflation leaves it where it is relative to them.
 #[test]
 fn costs_scale_with_what_they_are_made_of() {
-    let (w, ..) = repriced(true, 1.0, 1.0);
+    let (w, _) = repriced(true, 1.0, 1.0);
     let mut twice = w.clone();
     twice.wage.iter_mut().for_each(|x| *x *= 2.0);
     twice.price_index.iter_mut().for_each(|x| *x *= 2.0);
@@ -68,7 +94,7 @@ fn costs_scale_with_what_they_are_made_of() {
 #[test]
 fn the_switch_survives_a_snapshot() {
     for on in [false, true] {
-        let (w, ..) = repriced(on, 1.0, 1.0);
+        let (w, _) = repriced(on, 1.0, 1.0);
         let (_, back) = round_trip(&w);
         assert_eq!(back.full_cost, on);
     }
