@@ -39,6 +39,7 @@ pub mod housing;
 pub mod inputs;
 pub mod investment;
 pub mod investment_rule;
+pub mod kept_limits;
 pub mod krylov;
 pub mod labour;
 pub mod lending_limits;

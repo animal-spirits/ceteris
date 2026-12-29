@@ -5,6 +5,9 @@
 ### The last stage of the distance fit finishes (RFC 0688, #1529)
 
 - `calibrate` with the distance fit on gives each class of goods its own scale after the search for epsilon. On the full pack of 2000 that stage ran out of time: it looked for scales at the far end of what is allowed, where trade hardly balances, and threw them away. It now searches outwards from the scale a class has, solves world trade once per look, and prints each look. With `--fit-cache` a fit that was stopped goes on where it was. The fit moves within its own tolerance.
+### Measured price limits can be kept between runs (#1884)
+
+- With `CETERIS_LIMITS=folder` in the environment, the gains at which a run's prices, wages and stocks are stable are written to that folder and read back bit for bit by the next run with the same map, parameters and measuring code. Each member of an ensemble measures its own, minutes of processor time on the CI pack, and used to do so again in every process.
 
 ### A seller short of goods asks its whole cost (RFC 0682, #1961)
 
