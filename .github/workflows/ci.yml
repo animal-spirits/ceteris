@@ -108,3 +108,33 @@ jobs:
       - name: Data-source licence manifest and research pack profile (ADRs 0005, 0050)
         if: github.event_name != 'pull_request'
         run: cargo run --profile test --bin ceteris -- pack check-sources --profile research
+
+  # The map build of the owner's machine links GEOS, which no other job has, so code behind the
+  # `geos` feature could stop compiling unseen (#1447, #1955). conda-forge has the version the build
+  # needs; conda comes with the runner and checks the package's digest.
+  geos:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+      GEOS_VERSION: 3.15.1
+      GEOS_BUILD: hee9eb32_1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: GEOS
+        run: |
+          prefix="$RUNNER_TEMP/geos"
+          "$CONDA/bin/conda" create --yes --quiet --prefix "$prefix" --override-channels \
+            --channel conda-forge "geos=$GEOS_VERSION=$GEOS_BUILD"
+          echo "GEOS_LIB_DIR=$prefix/lib" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$prefix/lib" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy -p ceteris-geos-coverage -p ceteris-pack -p ceteris-cli --features ceteris-cli/geos --all-targets -- -D warnings
+      - run: cargo test -p ceteris-geos-coverage -p ceteris-pack --features ceteris-pack/geos
