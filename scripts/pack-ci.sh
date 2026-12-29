@@ -104,6 +104,9 @@ if runs reference; then
   # packs calibrated under their switches (scripts/pack-ci-re.sh, scripts/pack-ci-iceberg.sh)
   report section-switches cargo test --release -p ceteris-calibrate --test section_switches -- \
     --skip re_storage --skip iceberg_paths --nocapture
+  # the least-iceberg legs' own calibration and switch-on test; the pack above, on freight legs, is
+  # the one that has to refuse the switch (#1559)
+  report iceberg-paths "$root/scripts/pack-ci-iceberg.sh" "$logs" "$cache"
 fi
 if [ ${#failed[@]} -gt 0 ]; then
   echo "failed: ${failed[*]}" >&2
