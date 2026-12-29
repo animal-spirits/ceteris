@@ -60,7 +60,7 @@ Fixed after four runs of member 3 on the CI pack with dearer borders had shown t
 
 CI pack, 32 countries. To compare, a run counts how often a market moves toward a cost that lies beyond the clip. Where the count is zero the clip never acts, and the run is the same to the bit with it and without it.
 
-1. Met: the stored results of the engine, of the acceptance tests and of the CI pack do not move.
+1. Not met by one of the four sets: the stored results of the engine, of the acceptance tests and of the CI pack do not move, but two of the eight lines of `tests/golden/p3-workbench.txt` do. They are the fourth member of each branch, whose draw of the parameters has a market of a small province short of 40 to 60% of what is ordered at a price of 70% of the cost, for months, without any shock. The clip held its way back to the cost, and now it does not. After 24 months that market's price is 3.6% higher and it makes 5% more; prices of the others differ by 0.2 to 0.3% in the median and 4% at most. The other six lines are the same to the bit. The new lines wait for the owner's approval.
 2. Met. Highest price level of a country after 20 years, times the opening's:
 
 | Borders | With the clip | Without |
