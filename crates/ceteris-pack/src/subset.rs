@@ -1154,6 +1154,11 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
     if pack.join(name).exists() {
         tables.push((name, agg(name, &t(name)?, &["country"])?));
     }
+    // the emissions, in a pack that has them (RFC 0680)
+    let name = crate::econ::emissions::TABLE;
+    if pack.join(name).exists() {
+        tables.push((name, agg(name, &t(name)?, &["country"])?));
+    }
     // migrants, those from one member of the rest of world to another no longer abroad, nor its
     // members' own moves between one pseudo-province (ADRs 0988 and 0991)
     let name = crate::econ::migrants::TABLE;

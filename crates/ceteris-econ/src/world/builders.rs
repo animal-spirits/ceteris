@@ -156,6 +156,7 @@ impl EconWorld {
             outside_option: false,
             epidemics: None,
             chokepoints: None,
+            emissions_base: None,
             contract_shares: true,
             disease: None,
             demand_base: None,
@@ -213,6 +214,9 @@ impl EconWorld {
         }
         if let Some(cells) = &w.layout.re_cells {
             w.markets.enable_re_storage(cells.clone());
+        }
+        if w.inputs.emissions.is_some() {
+            w.emissions_base = Some(Arc::new(w.opening_activity()));
         }
         w
     }
@@ -1750,6 +1754,7 @@ impl EconWorld<f64> {
             outside_option: false,
             epidemics: None,
             chokepoints: None,
+            emissions_base: None,
             contract_shares: self.contract_shares,
             disease: None,
             demand_base: self.demand_base.clone(),

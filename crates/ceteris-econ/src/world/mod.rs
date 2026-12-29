@@ -372,6 +372,9 @@ pub struct EconWorld<T: Real = f64> {
     pub epidemics: Option<crate::epidemic::Epidemics>,
     /// The canals and straits that are closed, while `section.chokepoints` is on (RFC 0679).
     pub chokepoints: Option<crate::chokepoint::Closures>,
+    /// What drives each source of emissions in a month of the state the world opens in (RFC 0680), with the pack's
+    /// emissions: configuration, not state.
+    pub(crate) emissions_base: Option<Arc<crate::emissions::Activity>>,
     /// Whether scarce local goods are shared by what each enterprise used at the opening (RFC 0667, `section.contract_shares`).
     pub contract_shares: bool,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds

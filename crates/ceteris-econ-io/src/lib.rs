@@ -8,6 +8,7 @@ pub mod banks;
 pub mod block_tables;
 pub mod calibration;
 pub mod distance;
+pub mod emissions;
 pub mod equilibrium;
 pub mod export;
 pub mod fiscal;
