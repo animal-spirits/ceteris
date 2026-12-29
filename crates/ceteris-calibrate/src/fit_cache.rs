@@ -6,7 +6,9 @@
 //! The key covers the data, not the code: the caller keeps one cache directory per code revision
 //! (`scripts/cloud/fit.sh` names it by the git tree hash).
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -84,6 +86,98 @@ impl TrialCache {
         std::fs::write(&part, encode(trial)).map_err(|e| format!("{}: {e}", part.display()))?;
         std::fs::rename(&part, &file).map_err(|e| format!("{}: {e}", file.display()))
     }
+
+    /// The steps an earlier run stored of the class fit from `trial`.
+    pub(crate) fn steps(&self, trial: &Trial) -> Steps {
+        let hash = Sha256::digest(encode(&Some(trial.clone())));
+        let of_trial: String = hash.iter().take(8).map(|b| format!("{b:02x}")).collect();
+        let file = self
+            .file(trial.epsilon)
+            .with_extension(format!("{of_trial}.steps"));
+        Steps {
+            done: std::fs::read_to_string(&file)
+                .map(|t| read_steps(&t))
+                .unwrap_or_default(),
+            file: Some(file),
+            taken: 0,
+        }
+    }
+}
+
+/// The finished steps of the class fit from one trial (`epsilon::fit_class_scales`), in the order
+/// it takes them (RFC 0688). The class fit is a deterministic function of the trial and of what the
+/// cache's key covers, so a fit started again takes the same steps and replays the stored ones.
+/// One line per step: its number, its values, and a full stop that a line cut short lacks.
+#[derive(Default)]
+pub struct Steps {
+    file: Option<PathBuf>,
+    done: BTreeMap<usize, Vec<f64>>,
+    taken: usize,
+}
+
+impl Steps {
+    /// The next step's values, if an earlier run stored them.
+    pub(crate) fn next(&mut self) -> Option<Vec<f64>> {
+        self.taken += 1;
+        self.done.remove(&self.taken)
+    }
+
+    /// Stores the values of the step last asked for.
+    pub(crate) fn store(&self, values: &[f64]) -> Result<(), String> {
+        let Some(file) = &self.file else {
+            return Ok(());
+        };
+        let failed = |e: std::io::Error| format!("{}: {e}", file.display());
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(failed)?;
+        }
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(file)
+            .map_err(failed)?;
+        // a line cut short must not take this one with it
+        writeln!(f, "\n{} {} .", self.taken, floats(values)).map_err(failed)
+    }
+}
+
+/// The steps in `text`, an incomplete line left out.
+fn read_steps(text: &str) -> BTreeMap<usize, Vec<f64>> {
+    text.lines()
+        .filter_map(|l| {
+            let (n, values) = l.strip_suffix(" .")?.split_once(' ')?;
+            let values = values
+                .split_whitespace()
+                .map(|h| u64::from_str_radix(h, 16).ok().map(f64::from_bits))
+                .collect::<Option<Vec<_>>>()?;
+            (!values.is_empty()).then_some((n.parse().ok()?, values))
+        })
+        .collect()
+}
+
+/// A border fit as the values of one step.
+pub(crate) fn fit_values(fit: &Fit) -> Vec<f64> {
+    let clamped = fit.clamped.iter().map(|&c| f64::from(u8::from(c)));
+    [fit.evaluations as f64]
+        .into_iter()
+        .chain(fit.nu.iter().copied())
+        .chain(fit.share.iter().copied())
+        .chain(clamped)
+        .collect()
+}
+
+/// The border fit of `groups` to `target` that [`fit_values`] gave.
+pub(crate) fn fit_of(values: &[f64], groups: &[Vec<usize>], target: &[f64]) -> Option<Fit> {
+    let (&evaluations, rest) = values.split_first()?;
+    let n = groups.len();
+    (rest.len() == 3 * n).then(|| Fit {
+        groups: groups.to_vec(),
+        nu: rest[..n].to_vec(),
+        target: target.to_vec(),
+        share: rest[n..2 * n].to_vec(),
+        evaluations: evaluations as usize,
+        clamped: rest[2 * n..].iter().map(|&c| c != 0.0).collect(),
+    })
 }
 
 fn floats(values: &[f64]) -> String {
@@ -184,4 +278,41 @@ fn decode(text: &str, epsilon: f64) -> Option<Option<Trial>> {
         classes,
         theta_surrogates,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BTreeMap, Steps, read_steps};
+
+    /// Steps come back in the order they were taken, one that was not stored is missing, and a
+    /// line cut short is left out without harm to the next.
+    #[test]
+    fn stored_steps_are_replayed_and_a_cut_line_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a").join("x.steps");
+        let steps = |done| Steps {
+            file: Some(file.clone()),
+            done,
+            taken: 0,
+        };
+        let mut s = steps(BTreeMap::new());
+        assert_eq!(s.next(), None);
+        s.store(&[0.1, f64::NAN]).unwrap();
+        assert_eq!(s.next(), None); // not stored
+        assert_eq!(s.next(), None);
+        s.store(&[-3.0]).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let mut s = steps(read_steps(&text));
+        let first = s.next().unwrap();
+        assert!(first[0] == 0.1 && first[1].is_nan(), "{first:?}");
+        assert_eq!((s.next(), s.next()), (None, Some(vec![-3.0])));
+
+        std::fs::write(&file, &text[..text.len() - 6]).unwrap();
+        let mut s = steps(read_steps(&std::fs::read_to_string(&file).unwrap()));
+        assert!(s.next().is_some() && s.next().is_none() && s.next().is_none());
+        s.store(&[-3.0]).unwrap();
+        let mut s = steps(read_steps(&std::fs::read_to_string(&file).unwrap()));
+        assert!(s.next().is_some() && s.next().is_none());
+        assert_eq!(s.next(), Some(vec![-3.0]));
+    }
 }

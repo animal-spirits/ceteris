@@ -243,7 +243,7 @@ fn cached_fit_is_bit_identical() {
             lines.push(l.to_owned())
         })
         .unwrap();
-        // the class fit after the epsilon search is not cached: only the trials' lines are read
+        // the class fit's lines follow the trials' (RFC 0688 tests them)
         lines.truncate(fit.evaluations);
         (
             format!("{:?}", fit.json().compact()),
@@ -1371,4 +1371,89 @@ fn a_settled_class_fit_is_read_at_the_scales_it_returns() {
         tr.classes
     );
     assert_eq!(pooled.to_bits(), tr.pooled.to_bits());
+}
+
+/// Class 0's share target is the model's at s_c 1.2 and nu 0, below a data coefficient made at
+/// s_c 3: the share sets its s_c, and the fit neither looks for the coefficient's own root nor
+/// goes near the top of the bracket, where trade hardly balances (RFC 0688).
+#[test]
+fn a_class_capped_by_its_share_is_not_searched_past_the_cap() {
+    let w = world();
+    let e = 0.4;
+    let nu = [0.0, 0.6, 0.35, 0.2, 0.5];
+    let (nu_target, _) = known_scaled(&w, e, &[1.2, 0.8, 1.0, 1.0, 1.0], &nu);
+    let (_, data_flows) = known_scaled(&w, e, &[3.0, 0.8, 1.0, 1.0, 1.0], &nu);
+    let t = targets_of(&w, &nu_target, &w.ln_d, &data_flows);
+    let mut lines = vec![];
+    let fit = epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), None, &mut |l: &str| {
+        lines.push(l.to_string())
+    })
+    .unwrap()
+    .trial;
+    assert!((fit.scale[0] - 1.2).abs() < 1e-5, "{:?}", fit.scale);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("class 0 s_c") && l.contains("capped by the ICIO share")),
+        "{lines:?}"
+    );
+    let probed: Vec<f64> = lines
+        .iter()
+        .filter_map(|l| {
+            let at = l
+                .split_once("class 0 at nu 0, s_c ")
+                .or_else(|| l.split_once("class 0 at s_c "))?
+                .1;
+            at.split([':', ' ']).next()?.parse().ok()
+        })
+        .collect();
+    assert!(
+        probed.len() > 3 && probed.iter().all(|&s| s < 2.0),
+        "{probed:?}"
+    );
+}
+
+/// A class fit stopped part way and started again with its cache replays the steps it had
+/// finished, computes the rest and ends on the same bits as one that never stopped (RFC 0688).
+#[test]
+fn a_stopped_class_fit_goes_on_where_it_was() {
+    let w = world();
+    let e = 0.4;
+    let (nu_target, data_flows) = known_scaled(
+        &w,
+        e,
+        &[1.2, 0.8, 1.0, 0.0, 0.9],
+        &[0.15, 0.6, 0.35, 0.0, 0.5],
+    );
+    let t = Targets {
+        theta_fit: true,
+        ..targets_of(&w, &nu_target, &w.ln_d, &data_flows)
+    };
+    let run = |cache: Option<&std::path::Path>| {
+        let mut lines = vec![];
+        let fit = epsilon::fit_epsilon_at(&w.inp, &t, e, Limits::default(), cache, &mut |l| {
+            lines.push(l.to_string())
+        })
+        .unwrap();
+        let probes = lines
+            .iter()
+            .filter(|l| l.contains(": residuals [") || l.contains(" at nu 0, s_c "))
+            .count();
+        (fit.json().compact(), probes)
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (plain, all) = run(None);
+    assert_eq!(run(Some(dir.path())), (plain.clone(), all));
+    let file = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .find(|f| f.extension().is_some_and(|x| x == "steps"))
+        .expect("the class fit's steps");
+    // killed in the middle of writing a line
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, &text[..text.len() / 2]).unwrap();
+    let (again, some) = run(Some(dir.path()));
+    assert_eq!(again, plain);
+    assert!(0 < some && some < all, "{some} probes of {all}");
+    assert_eq!(run(Some(dir.path())), (plain, 0));
 }

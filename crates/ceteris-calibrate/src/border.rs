@@ -182,8 +182,8 @@ pub fn cross_border_shares(
     icio: &[bool],
     groups: &[Vec<usize>],
 ) -> Result<Vec<f64>, String> {
-    let (abroad, total) = cross_border_parts(inp, price, spend, icio, groups)?;
-    Ok(ratio(&abroad, &total))
+    let b = bought(inp, price, spend, icio, groups)?;
+    Ok(ratio(&b.abroad, &b.total))
 }
 
 /// The value bought from abroad and the total value of each group, as [`cross_border_shares`]
@@ -195,6 +195,24 @@ pub fn cross_border_parts(
     icio: &[bool],
     groups: &[Vec<usize>],
 ) -> Result<(Vec<f64>, Vec<f64>), String> {
+    let b = bought(inp, price, spend, icio, groups)?;
+    Ok((b.abroad, b.total))
+}
+
+/// [`cross_border_parts`] and the country-pair values they are summed from.
+struct Bought {
+    abroad: Vec<f64>,
+    total: Vec<f64>,
+    pairs: Vec<f64>,
+}
+
+fn bought(
+    inp: &Inputs,
+    price: &Mat,
+    spend: &Mat,
+    icio: &[bool],
+    groups: &[Vec<usize>],
+) -> Result<Bought, String> {
     let m = Model::new(inp)?;
     let (n_p, n_g, n_c) = (inp.n_provinces(), inp.n_goods(), inp.n_countries());
     if icio.len() != n_c {
@@ -223,7 +241,11 @@ pub fn cross_border_parts(
             }
         }
     }
-    Ok((abroad, total))
+    Ok(Bought {
+        abroad,
+        total,
+        pairs: flows.pair_value,
+    })
 }
 
 /// ICIO 2000 cross-border share of each group of `groups` (`econ_home_shares.arrow` of `pack`):
@@ -379,6 +401,8 @@ pub struct Reference {
 pub struct Parts {
     pub abroad: Vec<f64>,
     pub total: Vec<f64>,
+    /// Country-pair value by good, as [`data_state_pair_values`].
+    pub pairs: Vec<f64>,
     pub reference: Reference,
 }
 
@@ -405,10 +429,11 @@ pub fn data_state_parts_from(
         start.map(|r| &r.final_log_weight),
         limits,
     )?;
-    let (abroad, total) = cross_border_parts(&at, &price, &d.spend, icio, groups)?;
+    let b = bought(&at, &price, &d.spend, icio, groups)?;
     Ok(Parts {
-        abroad,
-        total,
+        abroad: b.abroad,
+        total: b.total,
+        pairs: b.pairs,
         reference: Reference {
             data_log_weight: d.log_weight,
             final_log_weight: scaling.log_weight,
