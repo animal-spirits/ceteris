@@ -169,6 +169,7 @@ pub fn schedule() -> Schedule<EconWorld> {
         def(230, "monetary", |w, ctx| {
             let read = w.monetary.is_some() || w.fiscal.is_some() || w.capital.is_some();
             w.scratch.made = read.then(|| policy::made_by_enterprise(w));
+            policy::pay_growth(w);
             monetary(w, ctx)
         }),
         def(238, "risk_appetite", risk_appetite),

@@ -54,6 +54,7 @@ mod money_scale;
 pub mod output_target;
 pub mod outside_option;
 pub mod params;
+pub mod pay_growth;
 pub mod payout;
 pub mod people;
 pub mod pop;

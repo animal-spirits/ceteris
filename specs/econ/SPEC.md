@@ -864,8 +864,14 @@ the anchored price level through pi^e and the labour gap.
 rate u*_i (below), expected inflation pi^e (trade SPEC, Origin market; ADR 0019):
 
 ```
-dlnw = pi^e + clip( kappa_w (x_i + u*_i), -c_max, c_max ),  times (1 - delta_w) when negative    (P39, P40)
+dlnw = pi^e + g + clip( kappa_w (x_i + u*_i), -c_max, c_max ),  times (1 - delta_w) when negative    (P39, P40)
 ```
+
+`g` is 0 unless `section.pay_growth` is on (RFC 0703, ADR 1275, off by default): then it is `P345 m + (1 - P345) a`, with `m` last
+month's growth of what a worker of the country can make at its natural rate of employment, capital counted, and `a` the average of past
+gains of its pay on its prices, which moves by `1 - P346^(1/12)` a month and opens at the growth that the country then has (test
+`a_growing_world_needs_no_shortage_of_workers`). With central banks on, prices and pay are measured less the bank's target, so the step
+counts as a cut only below minus a twelfth of it, and only what lies below is damped (ADR 1276).
 
 Unit pass-through of pi^e is a homogeneity restriction, not a parameter; downward rigidity
 applies to nominal cuts, so a real cut that is a nominal rise is not damped. pi^e tracks

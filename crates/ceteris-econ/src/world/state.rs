@@ -47,6 +47,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || sector_growth_next(d)
         || moving_parity_next(d)
         || slow_farms_next(d)
+        || pay_growth_next(d)
         || transfer_fade_next(d)
         || fuel_saving_next(d)
         || demand_next(d)
@@ -128,6 +129,10 @@ fn moving_parity_next(d: &Decoder) -> bool {
 
 fn slow_farms_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(SLOW_FARMS_TAG as usize)
+}
+
+fn pay_growth_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::pay_growth::SNAPSHOT_TAG as usize)
 }
 
 fn transfer_fade_next(d: &Decoder) -> bool {
@@ -525,6 +530,12 @@ impl State for EconWorld {
         if slow_farms {
             d.u32()?;
         }
+        let pay_growth = if pay_growth_next(d) {
+            let n = self.inputs.n_countries();
+            Some(crate::pay_growth::PayGrowth::decode(d, n)?)
+        } else {
+            None
+        };
         let transfer_fade = if transfer_fade_next(d) {
             d.u32()?;
             let left = d.f64()?;
@@ -744,6 +755,7 @@ impl State for EconWorld {
             contract_shares,
             moving_parity,
             slow_farms,
+            pay_growth,
             transfer_fade,
             fuel_saving,
             disease,

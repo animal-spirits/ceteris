@@ -588,6 +588,9 @@ impl Encode for EconWorld {
         if self.slow_farms {
             e.u32(SLOW_FARMS_TAG);
         }
+        if let Some(x) = &self.pay_growth {
+            x.encode(e);
+        }
         if let Some(left) = self.transfer_fade {
             e.u32(TRANSFER_FADE_TAG);
             e.f64(left);

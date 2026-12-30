@@ -163,6 +163,7 @@ impl EconWorld {
             contract_shares: true,
             moving_parity: false,
             slow_farms: false,
+            pay_growth: None,
             transfer_fade: None,
             fuel_saving: None,
             disease: None,
@@ -573,7 +574,7 @@ impl EconWorld {
     }
 
     /// The growth a year of what a worker makes in each country at the opening.
-    fn paces(&self) -> Vec<f64> {
+    pub(crate) fn paces(&self) -> Vec<f64> {
         let world = self.growth.map_or(0.0, |g| g.rate);
         let mut paces = vec![world; self.inputs.n_countries()];
         if let Some(c) = &self.catch_up {
@@ -1775,6 +1776,7 @@ impl EconWorld<f64> {
             ("chokepoints", self.chokepoints.is_some()),
             ("growth", self.growth.is_some()),
             ("catch-up", self.catch_up.is_some()),
+            ("pay that grows", self.pay_growth.is_some()),
             ("sector growth", self.sector_growth.is_some()),
             ("fuel saving", self.fuel_saving.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
@@ -1855,6 +1857,7 @@ impl EconWorld<f64> {
             contract_shares: self.contract_shares,
             moving_parity: self.moving_parity,
             slow_farms: self.slow_farms,
+            pay_growth: None,
             transfer_fade: self.transfer_fade,
             fuel_saving: None,
             disease: None,

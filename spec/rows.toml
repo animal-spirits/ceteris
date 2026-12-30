@@ -7612,3 +7612,15 @@ rows = "1274"
 topic = "[Under `section.slow_farms` farms close P343 = 2.32% of the gap to the jobs that pay best in a month, the speed at which land goes in and out of rice (Haile and others 2015), in place of P41; off by default (#2003)](../rfcs/0702-farms-change-their-hiring-slowly.md)"
 sections = "7.3, 8.7, 17"
 status = "accepted"
+
+[[entry]]
+rows = "1275"
+topic = "[Under `section.pay_growth` pay rises by P345 = 0.4 of the growth of what a worker can make and for the rest by the gains on prices that people are used to, an average of the past of which P346 = 0.515 is left after a year (Ball and Moffitt 2001), beside expected inflation and the shortage of workers; off by default; amends ADR 0019 (#2008)](../rfcs/0703-pay-grows-with-what-workers-make.md)"
+sections = "8.7, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1276"
+topic = "[The rule against cuts of nominal pay (P40) damps only what falls below the trend that prices and pay are measured against, the target of the country's bank, as ADR 0019 means it (#2008)](../rfcs/0703-pay-grows-with-what-workers-make.md)"
+sections = "8.7"
+status = "accepted"

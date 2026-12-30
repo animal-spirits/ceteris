@@ -95,6 +95,8 @@ pub(crate) struct Market<'a> {
     pub expected_inflation: f64,
     pub kappa_w: f64,
     pub delta_w: f64,
+    /// The trend a month that prices and pay are measured against, a log.
+    pub trend: f64,
     pub c_max: f64,
     pub smooth: Option<f64>,
     pub gain_share: f64,
@@ -503,7 +505,7 @@ impl Segments {
                 clipped |= (kappa * (excess + m.u_star)).abs() > m.c_max;
                 let pi = m.expected_inflation;
                 wage_step_at(
-                    wage[s], excess, m.u_star, pi, kappa, m.delta_w, m.c_max, m.smooth,
+                    wage[s], excess, m.u_star, pi, kappa, m.delta_w, m.c_max, m.smooth, m.trend,
                 )
                 .max(m.floor * self.base_wage[m.province * ns + s % ns])
             })
