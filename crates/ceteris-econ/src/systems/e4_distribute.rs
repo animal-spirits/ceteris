@@ -33,9 +33,9 @@ pub fn distribute<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32) {
     let acc = &lay.accounts;
     // the pops' purchases have settled: what they receive from here to the next E3 is receipts
     if let Some(c) = &mut w.consumption {
-        for (k, after) in c.after.iter_mut().enumerate() {
-            *after = w.ledger.money(acc.pop[k]);
-        }
+        (c.after.par_iter_mut().zip(&acc.pop))
+            .with_min_len(1024)
+            .for_each(|(after, &pop)| *after = w.ledger.money(pop));
     }
     // room for a payment to each of the pool, the owners abroad and the state per enterprise,
     // the markets' payments, and what a pop receives and pays
@@ -131,9 +131,9 @@ pub fn distribute<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32) {
     if let Some(p) = &mut w.payouts {
         p.months += 1;
         // what an enterprise repays its banks with is earned as much as what it invests
-        for (cost, &kept) in work.iter_mut().zip(&p.kept) {
-            *cost += to_numeraire(kept);
-        }
+        (work.par_iter_mut().zip(&p.kept))
+            .with_min_len(1024)
+            .for_each(|(cost, &kept)| *cost += to_numeraire(kept));
     }
     if let Some(government) = &mut w.fiscal {
         assert!(
@@ -161,10 +161,18 @@ pub fn distribute<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32) {
     pay_for_external(w, &external, &mut invested);
     pay_pools(w, lay, &invested);
     transfer(w, tick, &work, &state);
-    let income: Vec<T> = (0..w.income.len()).map(|k| w.income_paid(k)).collect();
-    w.income = income;
+    w.income = incomes_paid(w);
     banking::pay_mortgages(w);
     write_off(w);
+}
+
+/// What each pop was paid this tick, with its tangents.
+fn incomes_paid<T: Real + Send + Sync>(w: &EconWorld<T>) -> Vec<T> {
+    (0..w.scratch.income_paid.len())
+        .into_par_iter()
+        .with_min_len(1024)
+        .map(|k| w.income_paid(k))
+        .collect()
 }
 
 /// Pays each country's profit pool to its pops by dividend share (by wealth, ADR 0104), less what they save of it for the
@@ -500,28 +508,39 @@ fn external_work<T: Real>(w: &EconWorld<T>, work: &[f64]) -> Vec<(usize, i64)> {
         .collect()
 }
 
-/// Each country's owners pay its enterprises `external` out of its pool, as far as that goes; added to `invested`.
+/// Each country's owners pay its enterprises `external`, in their order, out of its pool, as far as that goes; added to `invested`.
 fn pay_for_external<T: Real>(
     w: &mut EconWorld<T>,
     external: &[(usize, i64)],
     invested: &mut [i128],
 ) {
-    let acc = &w.layout.accounts;
-    for &(e, due) in external {
-        let c = w
-            .inputs
-            .country_of(w.inputs.enterprises.province[e] as usize);
-        let pool = w.ledger.money_wide(acc.dividend[c]).max(0);
-        let part = pool.min(i128::from(due));
-        pay(
-            &mut w.ledger,
-            DIVIDEND,
-            acc.dividend[c],
-            acc.enterprise[e],
-            narrow(part),
-        );
-        invested[c] += part;
+    if external.is_empty() {
+        return;
     }
+    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let acc = &lay.accounts;
+    let country = |e: usize| inp.country_of(inp.enterprises.province[e] as usize);
+    let mut pools: Vec<i128> = (acc.dividend.iter())
+        .map(|&a| w.ledger.money_wide(a).max(0))
+        .collect();
+    let parts: Vec<i64> = (external.iter())
+        .map(|&(e, due)| {
+            let pool = &mut pools[country(e)];
+            let part = (*pool).min(i128::from(due));
+            *pool -= part;
+            invested[country(e)] += part;
+            narrow(part)
+        })
+        .collect();
+    let none = blocks(inp.n_provinces()).map(|_| ());
+    in_blocks(&mut w.ledger, lay, none, |provinces, (), ledger| {
+        let own = enterprises_in(lay, &provinces);
+        let at = |e: usize| external.partition_point(|x| x.0 < e);
+        let run = at(own.start)..at(own.end);
+        for (&(e, _), &part) in external[run.clone()].iter().zip(&parts[run]) {
+            ledger.settle(DIVIDEND, acc.dividend[country(e)], acc.enterprise[e], part);
+        }
+    });
 }
 
 /// The parts of a pool of `total` that a country's pops get when its enterprises keep `invested` of their profits: each its
@@ -641,7 +660,7 @@ pub fn check_calendar_blind(
 /// their total out over the receiving countries in proportion to s_c, and each over its pops the
 /// same way ([`split`]), so it ends at zero. Nothing without the account
 /// (`world::transfers_on`).
-fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32, work: &[f64], state: &[i128]) {
+fn transfer<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32, work: &[f64], state: &[i128]) {
     let Some(account) = w.layout.accounts.transfer else {
         return;
     };
@@ -655,9 +674,7 @@ fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32, work: &[f64], state: &[i12
     {
         w.income.clone()
     } else {
-        (0..w.scratch.income_paid.len())
-            .map(|k| w.income_paid(k))
-            .collect()
+        incomes_paid(w)
     };
     // the tangents of the weights by income paid: a pop's income where positive
     let weight_t: Vec<T> = if T::TANGENTS {
@@ -682,15 +699,18 @@ fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32, work: &[f64], state: &[i12
             .as_ref()
             .map_or(1.0, |cur| cur.e[cur.of_country[c] as usize])
     };
-    let mut kept: Vec<f64> = state.iter().map(|&x| to_numeraire_wide(x)).collect();
-    for (&x, &i) in work.iter().zip(&inp.enterprises.province) {
-        kept[inp.country_of(i as usize)] += x;
-    }
+    let kept: Vec<f64> = (state.par_iter().zip(&lay.country_provinces))
+        .map(|(&x, own)| {
+            let own = own.iter().flat_map(|&i| lay.enterprises(i as usize));
+            own.filter_map(|e| work.get(e))
+                .fold(to_numeraire_wide(x), |sum, x| sum + x)
+        })
+        .collect();
     // in the numeraire: the incomes are in each country's currency; the tangents beside the
     // values, which a sum's order does not change
     let national: Vec<f64> = lay
         .country_pops
-        .iter()
+        .par_iter()
         .enumerate()
         .map(|(c, pops)| {
             rate(c)
@@ -759,67 +779,70 @@ fn transfer<T: Real>(w: &mut EconWorld<T>, tick: u32, work: &[f64], state: &[i12
     let income = |k: u32| w.scratch.income_paid[k as usize].max(0) as f64;
     let income_t =
         |pops: &[u32]| -> Vec<T> { pops.iter().map(|&k| weight_t[k as usize]).collect() };
-    let (mut parts, mut parts_t) = (Vec::new(), Vec::new());
-    let mut paid: i128 = 0;
-    let mut paid_t = T::cst(0.0);
-    for (c, pops) in lay.country_pops.iter().enumerate() {
+    let currencies = w.currencies.as_ref();
+    let givers = (0..inp.n_countries()).filter(|&c| share[c] < 0.0);
+    let gives: Vec<i64> = (0..inp.n_countries())
+        .map(|c| to_minor((-share[c] * world).max(0.0)))
+        .collect();
+    let paid = in_countries(&mut w.ledger, lay, gives, |c, amount, ledger| {
+        let pops = &lay.country_pops[c];
         if share[c] >= 0.0 || pops.is_empty() {
-            continue;
+            return 0;
         }
-        let amount = to_minor(-share[c] * world);
+        let mut parts = Vec::new();
         split(amount, pops.iter().map(|&k| income(k)), &mut parts);
-        if T::TANGENTS {
-            split_t(-share_t[c] * world_t, &income_t(pops), &mut parts_t);
-        }
         let e_c = rate(c);
-        for (j, (&k, &part)) in pops.iter().zip(parts.iter()).enumerate() {
+        let mut paid: i128 = 0;
+        for (&k, &part) in pops.iter().zip(&parts) {
             // the parts are numeraire; the pop pays its own currency
             let local = if e_c == 1.0 {
                 part
             } else {
                 (part as f64 / e_c).round_ties_even() as i64
             };
-            paid += i128::from(pay_across(
-                &mut w.ledger,
-                w.currencies.as_ref(),
-                TRANSFER,
-                acc.pop[k as usize],
-                account,
-                local,
-            ));
-            if T::TANGENTS {
-                post_t(bt, acc.pop[k as usize], account, parts_t[j]);
-                paid_t += parts_t[j];
-            }
+            let pop = acc.pop[k as usize];
+            let settle = |from, to, x| ledger.settle(TRANSFER, from, to, x);
+            paid += i128::from(entries_across(currencies, pop, account, local, settle));
         }
-    }
+        paid
+    });
+    let paid: i128 = paid.into_iter().sum();
     let receivers: Vec<usize> = (0..inp.n_countries())
         .filter(|&c| share[c] > 0.0 && !lay.country_pops[c].is_empty())
         .collect();
-    let mut amounts = Vec::new();
-    split(paid, receivers.iter().map(|&c| share[c]), &mut amounts);
-    let mut amounts_t = Vec::new();
-    if T::TANGENTS {
-        let weights: Vec<T> = receivers.iter().map(|&c| share_t[c]).collect();
-        split_t(paid_t, &weights, &mut amounts_t);
-    }
-    for (r, (&c, &amount)) in receivers.iter().zip(&amounts).enumerate() {
-        let pops = &lay.country_pops[c];
-        split(amount, pops.iter().map(|&k| income(k)), &mut parts);
-        if T::TANGENTS {
-            split_t(amounts_t[r], &income_t(pops), &mut parts_t);
+    let mut parts = Vec::new();
+    split(paid, receivers.iter().map(|&c| share[c]), &mut parts);
+    let mut amounts = vec![0; inp.n_countries()];
+    (receivers.iter().zip(&parts)).for_each(|(&c, &part)| amounts[c] = part);
+    in_countries(&mut w.ledger, lay, &amounts, |c, &amount, ledger| {
+        if amount == 0 {
+            return;
         }
-        for (j, (&k, &part)) in pops.iter().zip(parts.iter()).enumerate() {
-            pay_across(
-                &mut w.ledger,
-                w.currencies.as_ref(),
-                TRANSFER,
-                account,
-                acc.pop[k as usize],
-                part,
-            );
-            if T::TANGENTS {
-                post_t(bt, account, acc.pop[k as usize], parts_t[j]);
+        let (pops, mut parts) = (&lay.country_pops[c], Vec::new());
+        split(amount, pops.iter().map(|&k| income(k)), &mut parts);
+        for (&k, &part) in pops.iter().zip(&parts) {
+            let pop = acc.pop[k as usize];
+            let settle = |from, to, x| ledger.settle(TRANSFER, from, to, x);
+            entries_across(currencies, account, pop, part, settle);
+        }
+    });
+    if T::TANGENTS {
+        let (mut parts_t, mut paid_t) = (Vec::new(), T::cst(0.0));
+        for (c, pops) in givers.map(|c| (c, &lay.country_pops[c])) {
+            split_t(-share_t[c] * world_t, &income_t(pops), &mut parts_t);
+            for (&k, &part) in pops.iter().zip(&parts_t) {
+                post_t(bt, acc.pop[k as usize], account, part);
+                paid_t += part;
+            }
+        }
+        let weights: Vec<T> = receivers.iter().map(|&c| share_t[c]).collect();
+        let mut amounts_t = Vec::new();
+        split_t(paid_t, &weights, &mut amounts_t);
+        for (&c, &amount) in receivers.iter().zip(&amounts_t) {
+            let pops = &lay.country_pops[c];
+            split_t(amount, &income_t(pops), &mut parts_t);
+            for (&k, &part) in pops.iter().zip(&parts_t) {
+                post_t(bt, account, acc.pop[k as usize], part);
             }
         }
     }

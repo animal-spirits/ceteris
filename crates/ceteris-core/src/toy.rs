@@ -543,6 +543,9 @@ mod tests {
             assert_eq!(read, outside.snapshot_hashes()[..read.len()]);
         }
         assert_eq!(outside.snapshot_hashes().len(), 21);
+        let mut kept = planted(10_000, demand);
+        crate::awake::awake(|| kept.run_until(240)).unwrap();
+        assert_eq!(kept.snapshot_hashes(), outside.snapshot_hashes());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # P4 gate report (specs/p4/PLAN.md, Branch H)
 
-**Open: the first item is missed on births and on lives, met on people, with the mends of RFCs 0674 and 0676 in.** The tick is over its budget. The other items have not run.
+**Open: the first item is missed on births and on lives, met on people, with the mends of RFCs 0674 and 0676 in.** The other items have not run.
 
 | Item | Asked | Measured | Commit | Met |
 |---|---|---|---|---|
@@ -9,7 +9,7 @@
 | 1, people | The world's people within 3% | The same run: 0.54% too few | dea811a6 | yes |
 | 1, cities | The share of people in cities | needs a table of settlement classes | | |
 | 21.2 | People conserved over 100 years on the full pack | 1,200 months end without a person lost or gained, checked every month | 9ce8e48d | yes |
-| 19.2 | The tick within its budgets with the population on | Full pack, 14 threads: 37.9 ms where 35 is asked, below | 9ce8e48d | no |
+| 19.2 | The tick within its budgets with the population on | Full pack, 14 threads: 31.3 ms where 35 is asked, below | 5da9bcfe | yes |
 | ADR 0257 | The literature benchmark on the P4 pack | not measured | | |
 
 The runs took the full pack of 2000 built at 6b9f23fe, which was not calibrated, on a Mac on 28 December 2026
@@ -27,3 +27,5 @@ What is left, by share of the world's people in 2010 and run minus United Nation
 The tick, on 29 December at 9ce8e48d (full pack of 2000, calibrated on the machine, 14 threads, three runs of 20 years): 37.9 ms a
 month with the population on against 35 asked, 31.05 without it. Demography takes 4.0 and schooling 1.9. 100 years with it on ended
 without a person lost or gained, the check of every month.
+
+At 5da9bcfe, later that day, a month with the population on takes 31.3 ms, 25.5 without it.

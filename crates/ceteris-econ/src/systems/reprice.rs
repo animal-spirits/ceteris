@@ -247,7 +247,7 @@ fn reprice_by_rule(w: &mut EconWorld) {
 
 /// T4 without the money anchor, which a gradient run has off ([`EconWorld::lift`]); nothing
 /// under fixed prices (ADR 0911).
-pub fn reprice_rule<T: Real>(w: &mut EconWorld<T>) {
+pub fn reprice_rule<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     if w.params.fixed_prices {
         return;
     }

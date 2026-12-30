@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
+use ceteris_core::awake::awake;
 use ceteris_core::flatness::{self, Decade};
 use ceteris_core::sim::SNAPSHOT_EVERY;
 use ceteris_core::timing;
@@ -96,13 +97,18 @@ fn count(name: &str, default: usize) -> usize {
 }
 
 fn main() {
-    let years = count("FLATNESS_YEARS", 100);
     let threads = count("FLATNESS_THREADS", 1);
-    let sections = std::env::var("FLATNESS_SECTIONS").unwrap_or_default();
     rayon::ThreadPoolBuilder::new()
         .num_threads(threads)
         .build_global()
         .expect("thread pool");
+    // on the pool with its threads awake, as `ceteris run` does
+    awake(|| bench(threads));
+}
+
+fn bench(threads: usize) {
+    let years = count("FLATNESS_YEARS", 100);
+    let sections = std::env::var("FLATNESS_SECTIONS").unwrap_or_default();
     let (mut inputs, source) = inputs();
     // tables that no pack has yet: every country takes the United States' banks and a made-up budget
     let n = inputs.n_countries();
@@ -148,8 +154,7 @@ fn main() {
         let wall0 = Instant::now();
         for _ in 0..TICKS_PER_YEAR {
             let t = Instant::now();
-            // on a thread of the pool, as `ceteris run` does: from outside, every parallel step wakes the pool anew
-            rayon::scope(|_| sim.step()).expect("invariants hold");
+            sim.step().expect("invariants hold");
             secs.push(t.elapsed().as_secs_f64());
             let mut spans = BTreeMap::<&str, Vec<f64>>::new();
             for sp in timing::take() {

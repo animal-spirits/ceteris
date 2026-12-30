@@ -97,29 +97,32 @@ fn unfilled<T: Real>(orders: T, made: T, stock: T, target: T, smooth: Option<f64
 
 /// Raises the new price of each market toward its full cost of `costs` by the share of its orders that sellers cannot fill
 /// ([`unfilled`]). The clip of the price rule does not bound it (RFC 0682): makers that need each other's goods and all rise by the
-/// clip keep the relative prices at which they closed.
-pub fn raise<T: Real>(w: &mut EconWorld<T>, costs: &[(usize, T)]) {
+/// clip keep the relative prices at which they closed. `costs` come province by province.
+pub fn raise<T: Real + Send + Sync>(w: &mut EconWorld<T>, costs: &[(usize, T)]) {
     let ng = w.inputs.n_goods();
     let (m, unserved) = (&mut w.markets, &w.scratch.unserved);
-    let smooth = m.smooth;
-    for &(x, cost) in costs {
-        let target = T::cst(w.trade.coverage[x % ng]) * m.demand[x];
-        if m.active[x]
-            && cost.value().is_finite()
-            && (smooth.is_some() || cost.value() > m.price[x].value())
-        {
-            let share = unfilled(
-                orders(&m.demand, unserved, x),
-                m.supply[x],
-                m.inventory[x],
-                target,
-                smooth,
-            );
-            let price = m.price[x];
-            m.price[x] = match smooth {
-                Some(_) => price + price * share * above_zero(cost / price - T::cst(1.0), smooth),
-                None => price + share * (cost - price),
-            };
+    let (smooth, block) = (m.smooth, 256 * ng);
+    let (demand, supply, inventory, active) = (&m.demand, &m.supply, &m.inventory, &m.active);
+    let by_block = |x: usize| costs.partition_point(|c| c.0 / ng * ng < x);
+    (m.price.par_chunks_mut(block).enumerate()).for_each(|(b, prices)| {
+        let first = b * block;
+        for &(x, cost) in &costs[by_block(first)..by_block(first + block)] {
+            let price = &mut prices[x - first];
+            let target = T::cst(w.trade.coverage[x % ng]) * demand[x];
+            if active[x]
+                && cost.value().is_finite()
+                && (smooth.is_some() || cost.value() > price.value())
+            {
+                let orders = orders(demand, unserved, x);
+                let share = unfilled(orders, supply[x], inventory[x], target, smooth);
+                *price = match smooth {
+                    Some(_) => {
+                        let above = above_zero(cost / *price - T::cst(1.0), smooth);
+                        *price + *price * share * above
+                    }
+                    None => *price + share * (cost - *price),
+                };
+            }
         }
-    }
+    });
 }
