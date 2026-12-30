@@ -1,0 +1,12 @@
+   Compiling ceteris-run v0.0.1 (~/Code/Projects/wt-1974/crates/ceteris-run)
+   Compiling ceteris-pack v0.0.1 (~/Code/Projects/wt-1974/crates/ceteris-pack)
+    Finished `release` profile [optimized] target(s) in 15.34s
+     Running tests/optional_tables.rs (~/Code/Projects/wt-data1529/target/release/deps/optional_tables-bc58eb8683f9b1b3)
+
+running 1 test
+moves of five years, million: 67.2, 34.9 at the least; 35% back to where they were born, 9% between other countries; the most: MEX to USA 2.63, KAZ to RUS 1.44, UKR to RUS 1.29, BGD to IND 1.19, USA to MEX 0.96, RUS to UKR 0.84, COD to RWA 0.73, TZA to RWA 0.69, TUR to DEU 0.56, AFG to PAK 0.51
+Mexico to the United States 2.63 million, back 0.96
+test the_migrants_of_1995_to_2000_read ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 3.05s
+

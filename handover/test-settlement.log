@@ -1,0 +1,12 @@
+   Compiling ceteris-run v0.0.1 (~/Code/Projects/wt-1974/crates/ceteris-run)
+   Compiling ceteris-pack v0.0.1 (~/Code/Projects/wt-1974/crates/ceteris-pack)
+    Finished `release` profile [optimized] target(s) in 17.77s
+     Running tests/optional_tables.rs (~/Code/Projects/wt-data1529/target/release/deps/optional_tables-bc58eb8683f9b1b3)
+
+running 1 test
+1995: 5.743 billion, 36.9% in cities, 35.1% in towns; by code {10: 2693665.5666156756, 11: 402687379.02330685, 12: 794783562.9789838, 13: 405177069.46312267, 21: 1014092867.3576998, 22: 193689204.75163326, 23: 810624627.4602821, 30: 2119471133.7359107}
+2000: 6.149 billion, 39.3% in cities, 34.2% in towns; by code {10: 2764397.7575388183, 11: 405467035.48630905, 12: 806996268.4368477, 13: 412843972.28606534, 21: 1057848846.6342286, 22: 198364245.34883818, 23: 847548337.1268089, 30: 2417065920.864138}
+test the_settlement_grids_read ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 29.91s
+

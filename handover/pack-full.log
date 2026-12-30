@@ -1,0 +1,86 @@
+    Finished `release` profile [optimized] target(s) in 0.32s
+     Running `~/Code/Projects/wt-data1529/target/release/ceteris pack build --out ~/ceteris-logs/pack-1974/full`
+donor tables: ras 89 (passes at most 36, worst residual rows 1.0e-10, columns 4.9e-16), donor's kept: negative domestic use 46, no BACI trade 15; imputed VA 1014205 against ICIO ROW 1019231 million USD (0.9951), by good 0.710 to 1.296
+Proxy coverage (share of world VA by good):
+  Agriculture: crops 99.7%, population 0.3%, largest 0.0%
+  Crude oil, gas and refined fuels: gem 81.1%, eia 14.6%, population 4.3%, largest 0.0%
+  Coal and other mining: mining 95.1%, population 4.9%, largest 0.0%
+  Food: accounts 50.9%, dose 35.8%, gdp_population 9.2%, dose_rest 2.2%, dose_output 1.9%, largest 0.0%
+  Light manufacturing: accounts 56.9%, dose 33.9%, gdp_population 6.3%, dose_rest 1.9%, dose_output 1.1%, largest 0.0%
+  Chemicals and metals: accounts 58.0%, dose 32.1%, gdp_population 6.9%, dose_rest 1.6%, dose_output 1.4%, largest 0.0%
+  Machinery, electronics and vehicles: accounts 58.6%, dose 34.0%, gdp_population 5.3%, dose_rest 1.5%, dose_output 0.6%, largest 0.0%
+  Electricity and utilities: population 100.0%, largest 0.0%
+  Construction: population 100.0%, largest 0.0%
+  Services: population 100.0%, largest 0.0%
+DOSE regions matched: 822 of 947 (86.8%); 96.8% of their manufacturing GVA
+tariffs: 134 of 242 importers with WDI rates, 108 from donors; 1321 country pairs in agreements
+mean rate (primary, manufactured), own importers: 0.0998, 0.0978
+share of 2000 trade with own rates: 0.9527
+gateways: 600 (286 port, 171 airport, 143 land crossing); per country min 1, max 24; most: USA 24, DEU 17, JPN 16, GBR 14, FRA 14, CHN 13, ITA 12, CAN 12
+price levels: pwt 180, wdi 21, donor 41; level fences 0.0255 to 8.5706 times the US; ln p = -2.6607 + 0.2459 ln y over 178 economies, residual fences -1.2128 to 1.2009
+transfers: 2000 current accounts for 148 of 242 countries (missing 0.0401 of world GDP), their sum -0.00544 of world GDP; largest deficits over GDP STP +0.26353, KNA +0.25469, GRD +0.21997; largest surpluses KWT -0.38899, COG -0.20129, GAB -0.19703
+initial drift (ADR 0103): 119 pwt, 94 region, 29 none; g_A -0.0577 (BGR) to 0.1103 (IRQ); f -10.3797 (IRQ) to 2.6147 (KWT)
+supply shocks: good 0 sigma 0.1074 a tick (annual sd 0.0310, first differences 0.0305, 1961 to 1999), good 1 sigma 0.0938 a tick (annual sd 0.0271, first differences 0.0154, 1980 to 1999), good 2 sigma 0.1621 a tick (annual sd 0.0468, first differences 0.0156, 1980 to 1999), good 5 sigma 0.3452 a tick (annual sd 0.0996, first differences 0.0310, 1961 to 1999); agriculture's literature check, Gouel and Legrand's measure on good 0's series 1961 to 2006: 0.0217 against their 0.021
+mortality fallback line (WPP World 2000, ADR 0735): e0 64.01 / 68.92, e15 55.22 / 60.28 (male / female)
+cohorts: 6128015632 persons in 242 countries; 63 by donor structure: AIA from HRV, ALD from RUS, AND from RUS, ASM from FJI, ATC from FJI, ATF from RUS, ATG from ARG, BLM from RUS, BMU from USA, BRB from COL, BRN from SGP, CLP from RUS, COK from FJI, CSI from FJI, CYM from ABW, CYN from UKR, DJI from YEM, DMA from SUR, ERI from GIN, FLK from RUS, FRO from RUS, GGY from RUS, GIB from RUS, GRD from DOM, GRL from RUS, GUM from FJI, HMD from FJI, IMN from RUS, IOA from FJI, IOT from RUS, JEY from RUS, KNA from LCA, KOS from RUS, LBY from IRQ, LIE from RUS, MAF from BLZ, MCO from RUS, MHL from FJI,
+mortality (own WPP 2000 tables, RFC 0547): 242 countries, 227 on their own WPP rows, 6 on another's (ADRs 0734, 0742), 8 on another country's row and 1 on the World line (ADR 0735); band risk within 2.1e-11, e15 gaps within 6.1e-11 years, fixed point in at most 11 rounds; largest rate_gap 0.0001 (MLT)
+fertility (WPP 2000 by education): 242 countries, secondary TFR 0.92 to 7.63, mean age 24.6 to 33.9; 9 without women aged 15 to 49 on another row: ATC, ATF, CLP, CSI, HMD, IOT, PGA, SGS, UMI
+progression (WIC reconstruction 1995 to 2000): 242 countries, 3205 of 5808 ratios clamped to [0, 1], 1065 of 7260 rates and entry shares at a bound short of their target
+headship (DYB table 50 over WPP, 1995 to 2005): 63 economies with a record (63 census, years 1995 to 2005, 4 with age groups wider or open below 65, 2 without rows by sex split in a group's pattern: CYP (level 1), PRI (level 1), 18 with only all-ages households scaled to a group's pattern: AZE (level 1), BEL (level 1), BEN (level 2), BLR (level 1), BTN (level 1), CHL (level 1), COK (level 2), GEO (level 1), IND (level 1), MDA (level 1), MYS (level 1), NCL (level 2), NPL (level 1), PLW (level 2), SGP (level 1), SYC (level 1), UGA (level 1), ZAF (level 1)), 85 bands clamped to 1; 242 pack countr
+monetary: 163 currencies, 91 float
+  pegs (48): XCD>USD AED>USD ARS>USD XOF>EUR BGN>EUR BHD>USD BSD>USD BAM>EUR BZD>USD BOB>BDT BBD>USD BND>SGD BTN>INR XAF>EUR CNY>USD CRC>UYU CYP>EUR DJF>USD DKK>EUR ECS>USD EGP>USD EEK>EUR GRD>EUR HKD>USD HNL>BDT HRK>EUR IQD>USD ISK>LYD JOD>USD KWD>USD LBP>USD LSL>ZAR LTL>EUR LVL>EUR MTL>EUR MMK>LYD NAD>ZAR NIO>ETB OMR>USD QAR>USD SAR>USD SVC>USD SIT>EUR SZL>ZAR SCR>AMD SYP>USD TTD>USD TND>EUR
+  freely falling (2): BYR ROL
+  no wb-gem 1999 rates, floated (22): AWG ANG BMD CUP KYD TRL CZK FKP GIP LAK MOP MDL XPF KPW SHP SOS STD SKK TWD TZS YUM ZWD
+foreign owners (ADR 0309): 80 AAMNE, 162 donor, 0 none, 18 capped at 0.8; 1% to 100% of a surplus stays for wear; top KHM good 6 0.705, KEN good 6 0.656, CIV good 6 0.645, IRL good 5 0.620, IRL good 6 0.620
+moves of five years, million: 67.2, 34.9 at the least; 35% back to where they were born, 9% between other countries; the most: MEX to USA 2.63, KAZ to RUS 1.44, UKR to RUS 1.29, BGD to IND 1.19, USA to MEX 0.96, RUS to UKR 0.84, COD to RWA 0.73, TZA to RWA 0.69, TUR to DEU 0.56, AFG to PAK 0.51
+migrants: 43210 pairs, 158.3 million abroad (15.8 million of unknown origin left out), 13.46 million moving a year; admissions of donors: ALD ATC ATF BLM CLP CSI CYN GGY HMD IOA IOT JEY KOS MAF NFK PCN PGA SGS SOL UMI VAT; codes of no pack country: ; areas without a code: Bonaire, Sint Eustatius and Saba*, Channel Islands*, French Guiana*, Guadeloupe*, Martinique*, Mayotte, Réunion, Tokelau*
+internal moves: 210 countries of two provinces or more, 55.0 million persons a year; own census: ARG AUS BRA CAN CHL CHN COL CRI ECU GHA IDN MEX MYS PHL PRT USA VEN VNM ZAF
+settlement: 26.6% of persons in the country, 34.3% in towns, 39.1% in cities, from 28.1, 35.1 and 36.8 five years before; 70 provinces without persons in the layers, rural
+emissions: 22.51 Gt of CO2 from fuels (37% of it from coal), 260 Mt of methane, 8.5 Mt of nitrous oxide without land use; donors for ALD ANT ASM ATC ATF BLM BMU CLP CSI CYM CYN FLK FRO GGY GIB GRL GUM HMD IMN IOA IOT JEY KOS MAF MNP MSR NCL NFK PCN PGA PRI PSX PYF SAH SGS SOL SPM UMI VIR WLF
+{
+  "land_borders": 10884,
+  "rail_borders": 3913,
+  "ports_dropped": 80,
+  "ports": 1001,
+  "minor_ports": 1233,
+  "airports": 1154,
+  "air_links": 24849,
+  "coastal": 1864,
+  "provinces": 4594,
+  "countries": 242,
+  "cells": 78483,
+  "nodes": 40187,
+  "edges": 133890,
+  "sea_zones": 725,
+  "largest_province_km2": 3053172,
+  "counties": 53084,
+  "counties_unassigned": 357,
+  "county_area_outside_province": 0.0274,
+  "fills": {
+    "provinces": {
+      "vertices": 892505,
+      "triangles": 1128052
+    },
+    "counties": {
+      "vertices": 2712473,
+      "triangles": 2701061
+    },
+    "disputed": {
+      "vertices": 14488,
+      "triangles": 15180
+    }
+  },
+  "econ": {
+    "dose_match_rate": 0.868,
+    "gateway_kinds": {
+      "airport": 171,
+      "land crossing": 143,
+      "port": 286
+    },
+    "gateways": 600,
+    "provinces_with_va": 4370,
+    "tariff_agreement_pairs": 1321,
+    "tariff_importers_own": 134,
+    "va_imputed_share": 0.0518
+  }
+}

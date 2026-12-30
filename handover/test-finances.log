@@ -1,0 +1,18 @@
+    Finished `release` profile [optimized] target(s) in 0.09s
+     Running tests/optional_tables.rs (~/Code/Projects/wt-data1529/target/release/deps/optional_tables-bc58eb8683f9b1b3)
+
+running 1 test
+
+thread 'the_finances_of_2000_read' (35358536) panicked at crates/ceteris-pack/tests/optional_tables.rs:109:10:
+called `Result::unwrap()` on an `Err` value: "WPS5356.txt: stream did not contain valid UTF-8"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test the_finances_of_2000_read ... FAILED
+
+failures:
+
+failures:
+    the_finances_of_2000_read
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p ceteris-pack --test optional_tables`

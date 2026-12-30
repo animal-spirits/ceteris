@@ -1,0 +1,335 @@
+######## 1. the data: 29 December to the new pack at the old fit
+
+thread 'main' (35511167) panicked at crates/ceteris-pack/examples/calib_moves.rs:66:9:
+econ_calib: other rows
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+######## 2. the fit: that one to the new fit
+== econ_calib.price: 38123 rows; size of the change in %: half under 0.015, 90% under 0.202, 99% under 0.675, 99.9% under 1.048, largest 1.374; above 1%: 76, above 5%: 0
+     +1.374  PCN+00? Pitcairn Islands (PCN), Coal and other mining: 3.285587624840981 to 3.330721138804747
+     +1.311  UGA-5589 Zombo (UGA), Coal and other mining: 0.23387499015670507 to 0.23694186727127192
+     +1.298  UGA-3367 Kasese (UGA), Coal and other mining: 0.25847297069381836 to 0.2618279094065014
+     +1.291  UGA-3064 Jinja (UGA), Coal and other mining: 0.2652628732274318 to 0.2686872063978512
+     +1.193  IOA-2652 Christmas Island (IOA), Coal and other mining: 2.7827397856705445 to 2.815947667753063
+     +1.171  LVA-5718 Rucavas (LVA), Coal and other mining: 2.794433313702611 to 2.827163727469161
+     +1.162  GNB-770 Bolama (GNB), Coal and other mining: 2.6608260002126722 to 2.691732278317118
+     +1.158  LVA-5751 Varkavas (LVA), Coal and other mining: 2.4361258722427492 to 2.464330759460419
+     +1.145  LVA-5768 Krimuldas (LVA), Coal and other mining: 2.653523728354762 to 2.683903059316179
+     +1.131  LVA-5790 Lubanas (LVA), Coal and other mining: 2.3725419591372776 to 2.399378163850938
+   good Agriculture: mean +0.072, largest -0.308, above 1%: 0
+   good Chemicals and metals: mean +0.085, largest +0.275, above 1%: 0
+   good Coal and other mining: mean +0.282, largest +1.374, above 1%: 76
+   good Construction: mean +0.000, largest +0.000, above 1%: 0
+   good Crude oil, gas and refined fuels: mean +0.077, largest +0.208, above 1%: 0
+   good Electricity and utilities: mean +0.000, largest +0.000, above 1%: 0
+   good Food: mean +0.014, largest -0.307, above 1%: 0
+   good Light manufacturing: mean +0.102, largest -0.271, above 1%: 0
+   good Machinery, electronics and vehicles: mean +0.003, largest -0.006, above 1%: 0
+   good Services: mean +0.000, largest +0.000, above 1%: 0
+   countries, mean change and rows above 1%: PCN +0.25 (1), IOA +0.23 (1), NFK +0.23 (1), NIU +0.22 (1), VAT +0.21 (1), TUV +0.21 (0), FLK +0.21 (0), NRU +0.21 (0), SHN +0.20 (0), GNB +0.20 (3), PLW +0.19 (0), WSM +0.19 (4), TLS +0.19 (2), FSM +0.19 (0), MHL +0.19 (0)
+== econ_calib.a: 38123 rows; size of the change in %: half under 0.015, 90% under 0.202, 99% under 0.670, 99.9% under 1.037, largest 1.355; above 1%: 61, above 5%: 0
+     -1.355  PCN+00? Pitcairn Islands (PCN), Coal and other mining: 0.304359558831854 to 0.3002352818881911
+     -1.294  UGA-5589 Zombo (UGA), Coal and other mining: 4.275788528435479 to 4.22044449770083
+     -1.281  UGA-3367 Kasese (UGA), Coal and other mining: 3.86887649147879 to 3.819302542142091
+     -1.274  UGA-3064 Jinja (UGA), Coal and other mining: 3.7698453154528613 to 3.7217998333693547
+     -1.179  IOA-2652 Christmas Island (IOA), Coal and other mining: 0.3593580704704786 to 0.35512023588063796
+     -1.158  LVA-5718 Rucavas (LVA), Coal and other mining: 0.35785430809762453 to 0.35371138582595874
+     -1.148  GNB-770 Bolama (GNB), Coal and other mining: 0.37582314661690497 to 0.37150797204289726
+     -1.145  LVA-5751 Varkavas (LVA), Coal and other mining: 0.4104878205982759 to 0.4057896839379453
+     -1.132  LVA-5768 Krimuldas (LVA), Coal and other mining: 0.3768573799865811 to 0.3725916986937621
+     -1.118  LVA-5790 Lubanas (LVA), Coal and other mining: 0.4214888576148208 to 0.41677465231034133
+== econ_calib.output: 38123 rows; size of the change in %: half under 0.037, 90% under 0.202, 99% under 0.670, 99.9% under 1.037, largest 1.355; above 1%: 61, above 5%: 0
+     -1.355  PCN+00? Pitcairn Islands (PCN), Coal and other mining: 73.83715260343435 to 72.83660947202478
+     -1.294  UGA-5589 Zombo (UGA), Coal and other mining: 112953078.32721496 to 111491060.59716555
+     -1.281  UGA-3367 Kasese (UGA), Coal and other mining: 102203723.70478861 to 100894133.63849355
+     -1.274  UGA-3064 Jinja (UGA), Coal and other mining: 99587627.02271396 to 98318414.32312499
+     -1.179  IOA-2652 Christmas Island (IOA), Coal and other mining: 386.59186279013153 to 382.0328657815544
+     -1.158  LVA-5718 Rucavas (LVA), Coal and other mining: 455.7867979813195 to 450.5100995211939
+     -1.148  GNB-770 Bolama (GNB), Coal and other mining: 586.6949225618711 to 579.9585332912042
+     -1.145  LVA-5751 Varkavas (LVA), Coal and other mining: 570.6178622953736 to 564.086996911884
+     -1.132  LVA-5768 Krimuldas (LVA), Coal and other mining: 604.3461845936137 to 597.5055378372749
+     -1.118  LVA-5790 Lubanas (LVA), Coal and other mining: 750.799130958063 to 742.4017055414329
+== econ_calib.sales: 38123 rows; size of the change in %: half under 0.000, 90% under 0.023, 99% under 0.067, 99.9% under 0.116, largest 0.447; above 1%: 0, above 5%: 0
+     +0.447  MWI-5509 Likoma (MWI), Electricity and utilities: 34.583995107586446 to 34.73855288155176
+     +0.360  MWI-5509 Likoma (MWI), Services: 5076.900623743233 to 5095.183861375799
+     +0.275  BDI-2636 Bubanza (BDI), Services: 631813.0325529946 to 633547.8691953046
+     +0.256  COM-4934 Moûhîlî (COM), Services: 1678503.6983119126 to 1682792.903244696
+     +0.253  COM-4934 Moûhîlî (COM), Electricity and utilities: 35449.29505354684 to 35538.98530437915
+     -0.243  TCD-5579 Ennedi (TCD), Electricity and utilities: 345.2801347548361 to 344.44235340715204
+     -0.229  TCD-5578 Tibesti (TCD), Electricity and utilities: 46.55683652556153 to 46.450014519394216
+     +0.226  ERI-1565 Debubawi Keyih Bahri (ERI), Electricity and utilities: 3278.123310469631 to 3285.530097241554
+     +0.226  BDI-2636 Bubanza (BDI), Electricity and utilities: 5050.511588762864 to 5061.919331234796
+     -0.218  TCD-5579 Ennedi (TCD), Services: 147314.41639818443 to 146993.17404359754
+== econ_calib.coef_0: 38114 rows; size of the change in %: half under 0.160, 90% under 0.328, 99% under 0.597, 99.9% under 1.069, largest 1.492; above 1%: 84, above 5%: 0
+     +1.492  PCN+00? Pitcairn Islands (PCN), Coal and other mining: 0.002213787450913552 to 0.0022468117461976484
+     +1.375  VAT+00? Vatican (VAT), Coal and other mining: 0.0005906531824795307 to 0.0005987766827868189
+     +1.296  IOA-2652 Christmas Island (IOA), Coal and other mining: 0.000824357719793381 to 0.0008350408354139135
+     +1.231  NIU-5481 Niue (NIU), Coal and other mining: 0.0001754397005998876 to 0.00017759864567829434
+     +1.208  LVA-5718 Rucavas (LVA), Coal and other mining: 0.004088095919327138 to 0.004137464340473374
+     +1.200  LVA-5768 Krimuldas (LVA), Coal and other mining: 0.003895417013813079 to 0.0039421468600287805
+     +1.199  AND-4877 La Massana (AND), Coal and other mining: 0.0003020037213968931 to 0.0003056254803223281
+     +1.175  AND-4878 Ordino (AND), Coal and other mining: 0.000284753540316495 to 0.0002881007187337094
+     +1.163  NFK+00? Norfolk Island (NFK), Coal and other mining: 0.0003983939850688971 to 0.000403028954135045
+     +1.158  LVA-5721 Dundagas (LVA), Coal and other mining: 0.00379490125511351 to 0.0038388325635173907
+== econ_calib.coef_1: 38123 rows; size of the change in %: half under 0.082, 90% under 0.252, 99% under 0.696, 99.9% under 1.104, largest 1.469; above 1%: 111, above 5%: 0
+     +1.469  PCN+00? Pitcairn Islands (PCN), Coal and other mining: 0.15559109830654178 to 0.15787729039499762
+     +1.303  UGA-5589 Zombo (UGA), Coal and other mining: 0.0007996085327213184 to 0.0008100253286285307
+     +1.289  UGA-3367 Kasese (UGA), Coal and other mining: 0.000940116305280327 to 0.0009522380769961141
+     +1.282  UGA-3064 Jinja (UGA), Coal and other mining: 0.0009801827583667386 to 0.0009927519117339796
+     +1.228  IOA-2652 Christmas Island (IOA), Coal and other mining: 0.23294514093969523 to 0.2358056178636307
+     +1.227  LVA-5718 Rucavas (LVA), Coal and other mining: 0.05847318706243762 to 0.05919043411936816
+     +1.214  LVA-5751 Varkavas (LVA), Coal and other mining: 0.048898667310528936 to 0.049492269260497976
+     +1.200  LVA-5768 Krimuldas (LVA), Coal and other mining: 0.055153175891396435 to 0.055815266915120273
+     +1.187  LVA-5790 Lubanas (LVA), Coal and other mining: 0.04765639431714698 to 0.04822216195673821
+     +1.182  LVA-5721 Dundagas (LVA), Coal and other mining: 0.053790397715431704 to 0.05442646643921256
+== econ_calib.coef_2: 38123 rows; size of the change in %: half under 0.145, 90% under 0.585, 99% under 1.302, 99.9% under 1.355, largest 1.703; above 1%: 1116, above 5%: 0
+     -1.703  SUR-69 Sipaliwini (SUR), Services: 0.000013491310912661715 to 0.000013261537094545793
+     -1.703  SUR-69 Sipaliwini (SUR), Electricity and utilities: 0.017885995274783087 to 0.017581374511708592
+     -1.703  SUR-69 Sipaliwini (SUR), Construction: 0.0027957131608250924 to 0.002748098685739737
+     -1.700  SUR-69 Sipaliwini (SUR), Machinery, electronics and vehicles: 0.004729351901859415 to 0.004648962560749957
+     -1.522  SUR-69 Sipaliwini (SUR), Food: 0.0003690769954180174 to 0.0003634585555866808
+     -1.518  SUR-69 Sipaliwini (SUR), Light manufacturing: 0.0017572662862935936 to 0.001730599388475039
+     -1.512  SUR-69 Sipaliwini (SUR), Chemicals and metals: 0.13253469921965466 to 0.13053075092502456
+     -1.509  SUR-69 Sipaliwini (SUR), Agriculture: 0.002777226248262161 to 0.002735310382700627
+     -1.370  UGA-3102 Masindi (UGA), Construction: 0.3082024961056183 to 0.30397956354984
+     -1.370  UGA-3102 Masindi (UGA), Electricity and utilities: 0.059351911783941114 to 0.05853868306682458
+== econ_calib.coef_3: 38123 rows; size of the change in %: half under 0.156, 90% under 0.403, 99% under 0.864, 99.9% under 1.276, largest 1.707; above 1%: 248, above 5%: 0
+     +1.707  PCN+00? Pitcairn Islands (PCN), Coal and other mining: 0.00007962756170091464 to 0.00008098665250521445
+     +1.578  IOA-2652 Christmas Island (IOA), Coal and other mining: 0.00002240424818885175 to 0.00002275780890393077
+     +1.524  GNB-770 Bolama (GNB), Coal and other mining: 0.0023396169720456203 to 0.0023752787860518497
+     +1.510  TLS-541 Dili (TLS), Coal and other mining: 0.0002158427031001215 to 0.00021910154811228625
+     +1.476  GNB-773 Quinara (GNB), Coal and other mining: 0.0020026914100449845 to 0.002032253926904718
+     +1.444  VAT+00? Vatican (VAT), Coal and other mining: 0.00030225977430019404 to 0.00030662503297463814
+     +1.426  TLS-542 Liquica (TLS), Coal and other mining: 0.00019011827919917585 to 0.00019282895705192873
+     +1.395  NIU-5481 Niue (NIU), Coal and other mining: 5.63758499478672e-6 to 5.716231420636585e-6
+     +1.379  GNB-5500 Biombo (GNB), Coal and other mining: 0.0021480936753095537 to 0.0021777198836539593
+     +1.341  PLW-5245 Airai (PLW), Coal and other mining: 0.00003951166866925414 to 0.00004004142745711384
+== econ_calib.stock_1: 38123 rows; size of the change in %: half under 0.052, 90% under 0.173, 99% under 0.281, 99.9% under 0.327, largest 0.452; above 1%: 0, above 5%: 0
+     +0.452  MWI-5509 Likoma (MWI), Electricity and utilities: 8.167814055861909 to 8.20474914059681
+     -0.367  GAB-2168 Estuaire (GAB), Light manufacturing: 74881.53984842675 to 74606.61728811589
+     -0.367  GAB-2168 Estuaire (GAB), Agriculture: 826905.4793367427 to 823869.5512298355
+     -0.367  GAB-2168 Estuaire (GAB), Machinery, electronics and vehicles: 44885.5807286859 to 44720.786324084336
+     -0.367  GAB-2168 Estuaire (GAB), Chemicals and metals: 632125.1557225117 to 629804.3505334104
+     -0.367  GAB-2168 Estuaire (GAB), Food: 89552.38827316387 to 89223.60267505994
+     +0.365  MWI-5509 Likoma (MWI), Services: 54.4668092841853 to 54.66584119665431
+     -0.350  AGO-1889 Cunene (AGO), Chemicals and metals: 53171.84813411933 to 52985.68979951519
+     -0.350  AGO-1889 Cunene (AGO), Light manufacturing: 10881.578196792467 to 10843.481035492561
+     -0.350  AGO-1889 Cunene (AGO), Food: 12644.26332303212 to 12599.994878636986
+== econ_calib.stock_2: 38123 rows; size of the change in %: half under 0.105, 90% under 0.620, 99% under 1.325, 99.9% under 1.368, largest 1.703; above 1%: 1089, above 5%: 0
+     -1.703  SUR-69 Sipaliwini (SUR), Machinery, electronics and vehicles: 931.0373642064384 to 915.1806389877256
+     -1.703  SUR-69 Sipaliwini (SUR), Chemicals and metals: 28982.70319082812 to 28489.091679345784
+     -1.703  SUR-69 Sipaliwini (SUR), Light manufacturing: 612.8195852870215 to 602.3825049440384
+     -1.703  SUR-69 Sipaliwini (SUR), Food: 58.31760170683069 to 57.3243803590841
+     -1.703  SUR-69 Sipaliwini (SUR), Coal and other mining: 14073.394812193548 to 13833.707380721218
+     -1.703  SUR-69 Sipaliwini (SUR), Agriculture: 4420.3319079554985 to 4345.048153366658
+     -1.686  SUR-69 Sipaliwini (SUR), Electricity and utilities: 29400.56085421745 to 28904.921981799886
+     -1.680  SUR-69 Sipaliwini (SUR), Services: 339.75476960416484 to 334.0455014484427
+     -1.677  SUR-69 Sipaliwini (SUR), Construction: 8366.756343888892 to 8226.48626553706
+     -1.436  UGA-3120 Mayuge (UGA), Electricity and utilities: 385.2283827181926 to 379.69701730623933
+== econ_calib_cells.price: 38123 rows; size of the change in %: half under 0.015, 90% under 0.202, 99% under 0.675, 99.9% under 1.048, largest 1.374; above 1%: 76, above 5%: 0
+     +1.374  PCN+00? Pitcairn Islands (PCN), Coal and other mining: 3.285587624840981 to 3.330721138804747
+     +1.311  UGA-5589 Zombo (UGA), Coal and other mining: 0.23387499015670507 to 0.23694186727127192
+     +1.298  UGA-3367 Kasese (UGA), Coal and other mining: 0.25847297069381836 to 0.2618279094065014
+     +1.291  UGA-3064 Jinja (UGA), Coal and other mining: 0.2652628732274318 to 0.2686872063978512
+     +1.193  IOA-2652 Christmas Island (IOA), Coal and other mining: 2.7827397856705445 to 2.815947667753063
+     +1.171  LVA-5718 Rucavas (LVA), Coal and other mining: 2.794433313702611 to 2.827163727469161
+     +1.162  GNB-770 Bolama (GNB), Coal and other mining: 2.6608260002126722 to 2.691732278317118
+     +1.158  LVA-5751 Varkavas (LVA), Coal and other mining: 2.4361258722427492 to 2.464330759460419
+     +1.145  LVA-5768 Krimuldas (LVA), Coal and other mining: 2.653523728354762 to 2.683903059316179
+     +1.131  LVA-5790 Lubanas (LVA), Coal and other mining: 2.3725419591372776 to 2.399378163850938
+   good Agriculture: mean +0.072, largest -0.308, above 1%: 0
+   good Chemicals and metals: mean +0.085, largest +0.275, above 1%: 0
+   good Coal and other mining: mean +0.282, largest +1.374, above 1%: 76
+   good Construction: mean +0.000, largest +0.000, above 1%: 0
+   good Crude oil, gas and refined fuels: mean +0.077, largest +0.208, above 1%: 0
+   good Electricity and utilities: mean +0.000, largest +0.000, above 1%: 0
+   good Food: mean +0.014, largest -0.307, above 1%: 0
+   good Light manufacturing: mean +0.102, largest -0.271, above 1%: 0
+   good Machinery, electronics and vehicles: mean +0.003, largest -0.006, above 1%: 0
+   good Services: mean +0.000, largest +0.000, above 1%: 0
+   countries, mean change and rows above 1%: PCN +0.25 (1), IOA +0.23 (1), NFK +0.23 (1), NIU +0.22 (1), VAT +0.21 (1), TUV +0.21 (0), FLK +0.21 (0), NRU +0.21 (0), SHN +0.20 (0), GNB +0.20 (3), PLW +0.19 (0), WSM +0.19 (4), TLS +0.19 (2), FSM +0.19 (0), MHL +0.19 (0)
+== econ_calib_cells.consumer_price: 43700 rows; size of the change in %: half under 0.024, 90% under 0.291, 99% under 0.639, 99.9% under 1.346, largest 1.733; above 1%: 137, above 5%: 0
+     +1.733  SUR-69 Sipaliwini (SUR), Coal and other mining: 1.259004616544804 to 1.2808185507597185
+     +1.389  UGA-3102 Masindi (UGA), Coal and other mining: 0.334392798897323 to 0.33903823696687857
+     +1.387  UGA-3085 Moyo (UGA), Coal and other mining: 0.34669162169249756 to 0.351500950791809
+     +1.387  UGA-5625 Nwoya (UGA), Coal and other mining: 0.3116304494058018 to 0.31595230860582946
+     +1.387  UGA-3079 Adjumani (UGA), Coal and other mining: 0.3268857114056862 to 0.33141907917106744
+     +1.381  UGA-5609 Kiryandongo (UGA), Coal and other mining: 0.3504724294207172 to 0.35531372641820536
+     +1.378  UGA-5601 Amuru (UGA), Coal and other mining: 0.33159016659894247 to 0.336158655921859
+     +1.376  UGA-3082 Buliisa (UGA), Coal and other mining: 0.301242377827346 to 0.3053887550880882
+     +1.373  UGA-3086 Yumbe (UGA), Coal and other mining: 0.3130535022204588 to 0.31735305937885233
+     +1.372  UGA-3376 Kisoro (UGA), Coal and other mining: 0.3967712566827828 to 0.4022152768934573
+   good Agriculture: mean +0.141, largest +0.662, above 1%: 0
+   good Chemicals and metals: mean -0.017, largest +0.467, above 1%: 0
+   good Coal and other mining: mean +0.194, largest +1.733, above 1%: 137
+   good Construction: mean +0.000, largest +0.000, above 1%: 0
+   good Crude oil, gas and refined fuels: mean +0.027, largest +0.368, above 1%: 0
+   good Electricity and utilities: mean +0.000, largest +0.000, above 1%: 0
+   good Food: mean +0.014, largest +0.627, above 1%: 0
+   good Light manufacturing: mean +0.026, largest +0.593, above 1%: 0
+   good Machinery, electronics and vehicles: mean -0.003, largest -0.009, above 1%: 0
+   good Services: mean +0.000, largest +0.000, above 1%: 0
+   countries, mean change and rows above 1%: ZWE +0.18 (0), TGO +0.17 (4), PAN +0.17 (0), JOR +0.16 (0), LBN +0.16 (0), ISR +0.15 (0), PYF +0.15 (0), GRC +0.15 (0), KEN +0.14 (0), BOL +0.14 (0), AUT +0.14 (0), URY +0.14 (0), CRI +0.14 (0), TZA +0.14 (0), DNK +0.14 (0)
+== econ_calib_cells.lead: 30590 rows; size of the change in %: half under 0.062, 90% under 0.268, 99% under 2.628, 99.9% under 9.290, largest 29.929; above 1%: 745, above 5%: 117
+    +29.929  NER-800 Agadez (NER), Coal and other mining: 6.002143426727858e-10 to 7.798519216380187e-10
+    +27.534  ABW-5150 Aruba (ABW), Coal and other mining: 4.934667419526912e-8 to 6.293358047980574e-8
+    +20.933  MLI-4860 Koulikoro (MLI), Coal and other mining: 0.000021054354665969498 to 0.000025461718348440528
+    +20.107  LBY-2968 Ghat (LBY), Coal and other mining: 2.711309504165361e-6 to 3.2564775247001056e-6
+    +19.089  CAN-634 Nunavut (CAN), Coal and other mining: 4.786093937125058e-7 to 5.699722861621683e-7
+    +14.851  BRA-670 Roraima (BRA), Coal and other mining: 0.00001203667300174058 to 0.0000138241802484617
+    +14.089  MMR-2473 Kayah (MMR), Coal and other mining: 0.024869966241069377 to 0.028373950078648662
+    +12.609  IND-20012 Ladakh (IND), Coal and other mining: 0.0014075329726013618 to 0.001585006381514327
+    +12.584  USA-3563 Alaska (USA), Coal and other mining: 0.0000956622363220186 to 0.00010769999127087689
+    +12.153  SDN-5858 Western Darfur (SDN), Coal and other mining: 0.00004291378916422535 to 0.00004812895729714685
+    +12.030  RUS-2605 Tuva (RUS), Coal and other mining: 0.00016507645873852322 to 0.00018493551568649037
+    +11.076  VNM-450 Điện Biên (VNM), Coal and other mining: 0.005846576676870737 to 0.006494152992792392
+    +11.011  TJK-366 Gorno-Badakhshan (TJK), Coal and other mining: 0.00033816184733988534 to 0.00037539568423860186
+    +10.823  RUS-2400 Gorno-Altay (RUS), Coal and other mining: 0.001639611095946947 to 0.0018170590693273303
+    +10.603  BRA-596 Tocantins (BRA), Coal and other mining: 0.0016691089125906895 to 0.001846087632196985
+    +10.590  CHN-1756 Xinjiang (CHN), Coal and other mining: 0.0002561372930362447 to 0.00028326292272282274
+    +10.557  ETH-3131 Oromiya (ETH), Coal and other mining: 3.204483721166014e-7 to 3.542781109356107e-7
+    +10.300  SAU-1096 Najran (SAU), Coal and other mining: 0.00047924947458627236 to 0.0005286124222933467
+    +10.219  TCD-5578 Tibesti (TCD), Coal and other mining: 0.000765959642523571 to 0.0008442351654581833
+    +10.115  IRN-3244 South Khorasan (IRN), Coal and other mining: 0.007746861226899957 to 0.008530427898431095
+    +10.049  BRA-576 Acre (BRA), Coal and other mining: 0.002747942686135845 to 0.0030240819386007107
+     +9.909  CMR-803 Sud (CMR), Coal and other mining: 0.07542277658788012 to 0.0828963223290185
+     +9.899  BRA-595 Rondônia (BRA), Coal and other mining: 0.00004795961474310854 to 0.00005270725295410289
+     +9.658  PNG-1243 Eastern Highlands (PNG), Coal and other mining: 0.10500612573521426 to 0.11514759119238702
+     +9.645  IDN-1185 Kalimantan Timur (IDN), Coal and other mining: 0.0021078777797026637 to 0.0023111818702146758
+     +9.560  BRA-602 Mato Grosso (BRA), Coal and other mining: 0.00009164665331386034 to 0.00010040778113292743
+     +9.519  AGO-1886 Bié (AGO), Coal and other mining: 0.021081215126975566 to 0.02308798692919847
+     +9.448  CHN-1662 Xizang (CHN), Coal and other mining: 0.0027003842746566213 to 0.002955519201299538
+     +9.437  VEN-38 Amazonas (VEN), Coal and other mining: 0.0007657388922750505 to 0.000837999421590009
+     +9.318  ZMB-521 North-Western (ZMB), Coal and other mining: 0.0009464763968441574 to 0.001034668663009101
+     +9.299  AGO-1891 Huíla (AGO), Coal and other mining: 0.02004905543554345 to 0.021913415216809187
+     +9.290  TZA-3389 Ruvuma (TZA), Coal and other mining: 0.0002600398895220489 to 0.00028419779415085204
+     +9.130  MNG-3321 Hövsgöl (MNG), Coal and other mining: 0.00008641147977592214 to 0.00009430049777307841
+     +9.120  GRL-2743 Qaasuitsup Kommunia (GRL), Coal and other mining: 0.26829510662898204 to 0.29276390674102903
+     +9.010  SAU-845 Al Madinah (SAU), Coal and other mining: 0.008398288571142967 to 0.009155013081534161
+     +8.870  KGZ-1118 Naryn (KGZ), Coal and other mining: 0.0006681353144109677 to 0.0007273999103404326
+     +8.698  AGO-1881 Uíge (AGO), Coal and other mining: 0.002339047467954907 to 0.002542493594186088
+     +8.637  BRA-594 Pará (BRA), Coal and other mining: 0.00033203867141070844 to 0.00036071585198213654
+     +8.611  MNG-3298 Ömnögovi (MNG), Coal and other mining: 0.001912882916759786 to 0.0020775989107540407
+     +8.536  ECU-1269 Zamora Chinchipe (ECU), Coal and other mining: 0.03279213947705293 to 0.03559142071125143
+     +8.489  CMR-1482 Adamaoua (CMR), Coal and other mining: 0.039630115222042774 to 0.042994145157347875
+     +8.351  RUS-2616 Sakhalin (RUS), Coal and other mining: 0.003774374636785084 to 0.004089575094073383
+     +8.334  RUS-2321 Chukchi Autonomous Okrug (RUS), Coal and other mining: 0.008722076813002086 to 0.00944895730003388
+     +8.310  AFG-1742 Hirat (AFG), Coal and other mining: 0.0005661630353228771 to 0.0006132105138001999
+     +8.229  IDN-1931 Kalimantan Tengah (IDN), Coal and other mining: 0.00492270355713106 to 0.005327779957678648
+     +8.204  AUS-2651 Western Australia (AUS), Coal and other mining: 0.00021193741700735062 to 0.00022932431269727182
+     +8.107  CAN-636 Yukon (CAN), Coal and other mining: 0.0011522384497975261 to 0.0012456479337775955
+     +7.932  GTM-1943 Huehuetenango (GTM), Coal and other mining: 0.047880482605679224 to 0.05167847350647593
+     +7.758  PAN-1419 Kuna Yala (PAN), Coal and other mining: 0.10210649436038327 to 0.11002832482240225
+     +7.742  TGO-87 Maritime (TGO), Coal and other mining: 0.28299549479161457 to 0.3049058118952416
+     +7.660  RUS-2612 Sakha (Yakutia) (RUS), Coal and other mining: 0.004849980022603969 to 0.005221474726225133
+     +7.606  DZA-2143 Adrar (DZA), Coal and other mining: 0.0030961201423201704 to 0.0033316050197010044
+     +7.468  GIN-5650 Lola (GIN), Coal and other mining: 0.0024324855936909643 to 0.002614139850952094
+     +7.433  USA-3534 South Dakota (USA), Coal and other mining: 0.04076985648548745 to 0.04380024230161091
+     +7.367  OMN-2405 Al Wusta (OMN), Coal and other mining: 0.18804210406473185 to 0.20189509851946497
+     +7.260  FRA-2000 Guyane française (FRA), Coal and other mining: 0.027128553009879982 to 0.029098202471718074
+     +7.222  CAN-635 Northwest Territories (CAN), Coal and other mining: 0.014841294787129566 to 0.015913077981937716
+     +7.152  BRA-681 Amapá (BRA), Coal and other mining: 0.059507193142602235 to 0.06376308336197145
+     +7.119  AUS-2657 Queensland (AUS), Coal and other mining: 0.0028015144868812204 to 0.003000951296514721
+     +7.100  URY-6 Artigas (URY), Coal and other mining: 0.0618062243018001 to 0.06619438833105562
+     +7.057  PER-586 Ayacucho (PER), Coal and other mining: 0.014803079290593992 to 0.015847679911690254
+     +7.045  HND-642 Olancho (HND), Coal and other mining: 0.08053789498047478 to 0.08621214013791652
+     +7.013  CHN-1810 Yunnan (CHN), Coal and other mining: 0.016652433190968905 to 0.01782023666040794
+     +6.964  AUS-2650 Northern Territory (AUS), Coal and other mining: 0.004038682145538676 to 0.004319944196266277
+     +6.868  IDN-1236 Sulawesi Selatan (IDN), Coal and other mining: 0.0736290226529851 to 0.07868561809114791
+     +6.816  EGY-1556 Al Bahr al Ahmar (EGY), Coal and other mining: 0.013393783663971065 to 0.014306699735257535
+     +6.761  MMR-3277 Shan (MMR), Coal and other mining: 0.2865841466323663 to 0.30596033846996135
+     +6.750  SUR-69 Sipaliwini (SUR), Coal and other mining: 0.5993384446539914 to 0.6397913415887561
+     +6.646  MDG-5865 Anosy (MDG), Coal and other mining: 0.004972608717866278 to 0.00530308355602634
+     +6.601  CAF-812 Vakaga (CAF), Coal and other mining: 0.007493478908271843 to 0.007988129115357798
+     +6.585  LBY-2964 Al Jufrah (LBY), Coal and other mining: 0.04947392495164278 to 0.05273196430227669
+     +6.579  SAU-848 Tabuk (SAU), Coal and other mining: 0.14269741008648743 to 0.15208517982623043
+     +6.553  CAF-867 Haut-Mbomou (CAF), Coal and other mining: 0.004421689619882705 to 0.004711432599531712
+     +6.519  CIV-3459 Cavally (CIV), Coal and other mining: 0.2432257164506134 to 0.2590817061892561
+     +6.515  COL-1414 Cesar (COL), Coal and other mining: 0.04742832614728143 to 0.05051836959273889
+     +6.515  MMR-3296 Kachin (MMR), Coal and other mining: 0.32970272929712136 to 0.3511829406470512
+     +6.465  RUS-2603 Krasnoyarsk (RUS), Coal and other mining: 0.0047552954216149015 to 0.00506271504609915
+     +6.420  TJK-369 Leninabad (TJK), Coal and other mining: 0.0004049882640936542 to 0.00043098679180514343
+     +6.419  SOM-1 Bari (SOM), Coal and other mining: 0.02766885040561161 to 0.02944480834919295
+     +6.394  BEN-2181 Atakora (BEN), Coal and other mining: 0.13356629213160745 to 0.14210624558833013
+     +6.384  MAR-1455 Souss - Massa - Draâ (MAR), Coal and other mining: 0.024764775549880734 to 0.026345815532636988
+     +6.276  MNG-3333 Sühbaatar (MNG), Coal and other mining: 0.00576199689650094 to 0.006123642492724839
+     +6.156  WEB+00? West Bank (PSX), Coal and other mining: 0.3876249751728402 to 0.41148644423850345
+     +6.116  KHM-1795 Rôtânôkiri (KHM), Coal and other mining: 0.0069279436375165575 to 0.007351679635638467
+     +6.114  COD-1894 Sud-Kivu (COD), Coal and other mining: 0.01983355727397549 to 0.021046270343871402
+     +6.109  BWA-1191 Ghanzi (BWA), Coal and other mining: 0.003918973344466561 to 0.004158376997555577
+     +6.098  TUR-2278 Mugla (TUR), Coal and other mining: 0.1295866386268843 to 0.13748945945474683
+     +6.048  IRQ-3061 An-Najaf (IRQ), Coal and other mining: 0.02876945620292243 to 0.03050938808933118
+     +6.038  EGY-1558 Shamal Sina' (EGY), Coal and other mining: 0.2908700446012259 to 0.30843153115178173
+     +6.036  GAB-2627 Haut-Ogooué (GAB), Coal and other mining: 0.019700609109548954 to 0.020889694706329235
+     +5.896  AFG-1773 Samangan (AFG), Coal and other mining: 0.005272587850921255 to 0.0055834749427007705
+     +5.874  IDN-538 Maluku Utara (IDN), Coal and other mining: 0.18358901298145375 to 0.19437335647232948
+     +5.862  GIN-5657 Siguiri (GIN), Coal and other mining: 0.02290970909434803 to 0.024252610826716293
+     +5.837  PER-579 Huánuco (PER), Coal and other mining: 0.01619153229087888 to 0.017136610027377746
+     +5.824  LAO-3288 Houaphan (LAO), Coal and other mining: 0.022404902314876136 to 0.023709817246526516
+     +5.776  BFA-2877 Yagha (BFA), Coal and other mining: 0.007644535464624624 to 0.008086051229240627
+     +5.739  ERI-1564 Maekel (ERI), Coal and other mining: 0.28750993302751954 to 0.30401153146526727
+     +5.703  PER-572 Madre de Dios (PER), Coal and other mining: 0.006584545846907531 to 0.006960085363817626
+     +5.678  COL-1318 La Guajira (COL), Coal and other mining: 0.13982818349935736 to 0.14776780821881674
+     +5.638  TGO-89 Centre (TGO), Coal and other mining: 0.49048647356761177 to 0.5181418887423779
+     +5.638  MAR-1453 Tadla - Azilal (MAR), Coal and other mining: 0.024480525397666156 to 0.025860706924275965
+     +5.497  UGA-5589 Zombo (UGA), Coal and other mining: 0.0077171777184251245 to 0.00814140446611682
+     +5.497  RUS-2615 Maga Buryatdan (RUS), Coal and other mining: 0.09102657892816411 to 0.09603040311481854
+     +5.496  MEX-2712 Sonora (MEX), Coal and other mining: 0.01622804958651257 to 0.017119962580377446
+     +5.476  CAN-630 Manitoba (CAN), Coal and other mining: 0.01748175500048874 to 0.01843909559934639
+     +5.450  GRC-2892 Dytiki Makedonia (GRC), Coal and other mining: 0.23673901913415327 to 0.24964225516849486
+     +5.374  SOM-2412 Mudug (SOM), Coal and other mining: 0.04595682190332926 to 0.04842643318511961
+     +5.373  NIC-657 Atlántico Norte (NIC), Coal and other mining: 0.002526368823091241 to 0.0026621104325720854
+     +5.338  ARG-1276 Neuquén (ARG), Coal and other mining: 0.07128425931605543 to 0.0750897644301979
+     +5.329  MNG-3320 Hovd (MNG), Coal and other mining: 0.008336956130607292 to 0.008781263755545506
+     +5.299  SYR-139 Homs (Hims) (SYR), Coal and other mining: 0.014798656793753216 to 0.01558277090181613
+     +5.211  SDN-148 Blue Nile (SDN), Coal and other mining: 0.07688995722107543 to 0.08089659316199369
+     +5.171  JPN-1847 Hokkaidō (JPN), Coal and other mining: 0.1003693226525898 to 0.10555960021078638
+     +5.083  SOM-2408 Galguduud (SOM), Coal and other mining: 0.09869729645337659 to 0.10371362848884332
+     +5.075  SEN-779 Tambacounda (SEN), Coal and other mining: 0.588944317072715 to 0.6188308908892667
+     +5.055  MMR-3302 Sagaing (MMR), Coal and other mining: 0.4637432442573422 to 0.4871873864436647
+     +5.047  IDN-558 Papua (IDN), Coal and other mining: 0.23821947766591614 to 0.2502422420544396
+   good Agriculture: mean +0.085, largest +1.999, above 1%: 7
+   good Chemicals and metals: mean +0.068, largest +0.857, above 1%: 0
+   good Coal and other mining: mean +0.683, largest +29.929, above 1%: 686
+   good Crude oil, gas and refined fuels: mean +0.112, largest +4.554, above 1%: 50
+   good Food: mean +0.080, largest +1.250, above 1%: 1
+   good Light manufacturing: mean +0.130, largest +1.546, above 1%: 1
+   good Machinery, electronics and vehicles: mean +0.001, largest +0.007, above 1%: 0
+   countries, mean change and rows above 1%: ABW +3.98 (1), SAH +0.83 (2), CAN +0.66 (9), TGO +0.65 (4), TJK +0.64 (3), NER +0.63 (1), SOL +0.62 (1), PRI +0.58 (2), MSR +0.57 (1), AUS +0.57 (5), CMR +0.57 (7), SOM +0.55 (12), BRA +0.55 (15), PSX +0.54 (1), WLF +0.50 (3)
+== econ_calib_cells.demand_hh: 25013 rows; size of the change in %: half under 0.103, 90% under 0.363, 99% under 0.885, 99.9% under 2.179, largest 4.076; above 1%: 167, above 5%: 0
+     -4.076  YEM-3497 Hadramawt (YEM), Coal and other mining: 8900.771900601476 to 8537.941581046733
+     -3.022  YEM-150 Sa`dah (YEM), Coal and other mining: 7383.781647875138 to 7160.6736947862655
+     +2.977  ROU-4847 Tulcea (ROU), Coal and other mining: 126454.65622732333 to 130218.90754681536
+     -2.896  YEM-155 Amran (YEM), Coal and other mining: 4575.001238301622 to 4442.520301027737
+     -2.869  YEM-3496 Sana'a (YEM), Coal and other mining: 5327.944489654034 to 5175.089949617765
+     -2.825  YEM-333 Al Bayda' (YEM), Coal and other mining: 3109.9000666910783 to 3022.060858690473
+     -2.804  YEM-3498 Amanat Al Asimah (YEM), Coal and other mining: 17031.19073133808 to 16553.705039550725
+     -2.788  BGD-2475 Barisal (BGD), Coal and other mining: 17929.97344708155 to 17430.006013111808
+     -2.756  BEN-2171 Collines (BEN), Coal and other mining: 65736.06871726902 to 63924.30781403359
+     -2.647  YEM-156 Ibb (YEM), Coal and other mining: 15324.772693120629 to 14919.179004406025
+== econ_calib_cells.gamma: 43700 rows; size of the change in %: half under 0.044, 90% under 0.419, 99% under 0.754, 99.9% under 1.007, largest 1.700; above 1%: 53, above 5%: 0
+     +1.700  SUR-69 Sipaliwini (SUR), Coal and other mining: 1.2598137722053484 to 1.2812341424164249
+     +1.467  SEN-779 Tambacounda (SEN), Coal and other mining: 1.2932202438365763 to 1.312194376970167
+     +1.423  SEN-767 Matam (SEN), Coal and other mining: 1.4340840736898783 to 1.454494998916852
+     +1.417  SEN-5515 Kédougou (SEN), Coal and other mining: 1.4417195477779239 to 1.4621459580008467
+     +1.388  GMB-2152 Upper River (GMB), Coal and other mining: 1.5401277757977423 to 1.5615112872592802
+     +1.325  PRK-3310 Chagang-do (PRK), Coal and other mining: 1.3931896648819142 to 1.4116521279304752
+     +1.304  PNG-1242 Chimbu (PNG), Coal and other mining: 1.3700896128284603 to 1.3879532158222825
+     +1.303  GNQ-1469 Kié-Ntem (GNQ), Coal and other mining: 1.408948052059678 to 1.4273085621265533
+     +1.293  GNQ-1471 Wele-Nzás (GNQ), Coal and other mining: 1.4319515964802927 to 1.4504649845212039
+     +1.276  YEM-156 Ibb (YEM), Coal and other mining: 1.492810883442178 to 1.5118665020748037
+== econ_calib_cells.demand_elasticity: 38123 rows; size of the change in %: half under 0.000, 90% under 0.030, 99% under 0.858, 99.9% under 0.861, largest 3.858; above 1%: 17, above 5%: 0
+     +3.858  GRL-2743 Qaasuitsup Kommunia (GRL), Coal and other mining: 4.234265117783683 to 4.397621570814531
+     +3.367  BOL-1938 Pando (BOL), Coal and other mining: 1.0874419578544767 to 1.1240552623874596
+     +2.524  BEN-2170 Alibori (BEN), Coal and other mining: 2.472556446920252 to 2.534968097028515
+     +2.073  SAH+00? Western Sahara (SAH), Coal and other mining: 6.269645130035786 to 6.399616779568516
+     +2.055  GTM-1944 Petén (GTM), Coal and other mining: 4.213910805295039 to 4.300525443045709
+     +1.591  USA-3534 South Dakota (USA), Coal and other mining: 1.9400335945254161 to 1.970908105519122
+     -1.525  ETH-3131 Oromiya (ETH), Coal and other mining: 0.3925340064541878 to 0.38654792254092385
+     +1.405  STP-4861 São Tomé (STP), Agriculture: 3.737542492015667 to 3.7900638676992244
+     +1.368  MSR-5089 Saint Peter (MSR), Crude oil, gas and refined fuels: 1.3878640050559028 to 1.4068447060277762
+     +1.336  BEN-2181 Atakora (BEN), Coal and other mining: 3.520786889544878 to 3.567825637489471
+######## 3. both: 29 December to now
+
+thread 'main' (35511195) panicked at crates/ceteris-pack/examples/calib_moves.rs:66:9:
+econ_calib: other rows
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
