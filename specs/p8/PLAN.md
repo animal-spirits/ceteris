@@ -75,7 +75,7 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 - [x] **E1** Emissions accounting from fuel use, processes, farms and waste, land use held (RFC 0680). Tests: `the_count_changes_nothing`, `emissions_follow_what_is_used_and_made`, `the_first_year_emits_what_the_origin_did`.
 - [x] Sectors that grow at their own speed (`section.sector_growth`, RFC 0693). Tests: `sectors_part_and_the_world_grows_as_before`, `workers_make_more_by_the_speeds_of_their_sectors`, `half_a_century_of_sectors_apart`.
-- [ ] **E2** Emissions against the record; learning curves in energy feed back into costs; sector shares of 2010 are held against `ggdc-etd`. Tests: `emissions_2000_2010_match_within_tolerance`; `run_to_2150_stays_numerically_stable_with_ensembles` (gate item 2; Mac).
+- [ ] **E2** Emissions against the record; learning curves in energy feed back into costs; sector shares of 2010 are held against `ggdc-etd`. Tests: `emissions_2000_2010_match_within_tolerance`; `the_run_to_2150` in `growth_report.rs` (gate item 2; two members on the CI pack without `section.sector_growth`, which waits for #1987; the full pack on the Mac).
 
 ## Branch F: `p8/hazards` (ADRs 0051, 0242; #222)
 
