@@ -50,7 +50,7 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 - [x] The growth that all countries share, P323, in productivity, capital, wages and money (`section.growth`, RFC 0681). Tests: `a_growing_world_keeps_its_prices`, `a_growing_world_builds_its_capital`, `a_growing_world_keeps_its_targets`.
 - [x] The catch-up term (`section.catch_up`, RFC 0691), which takes the place of ADR 0103's drift. Tests: `each_country_makes_what_it_caught_up`, `capital_keeps_pace_with_a_country_that_catches_up`, `half_a_century_of_catching_up`.
-- [ ] Frontier productivity growth with technology jumps registered as hazards (ADR 0242 D6); the catch-up multiplied by the sector-class factor of ADR 0031 (P4, #536).
+- [ ] Frontier productivity growth with technology jumps registered as hazards (ADR 0242 D6).
 - [ ] Failing test: `growth_2000_2010_and_sector_shares_within_tolerance` (reported at the branch, asserted at the gate).
 
 ## Branch B: `p8/oil-and-gas` (ADRs 0028, 0278)
@@ -74,7 +74,7 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 ## Branch E: `p8/emissions-and-structure` (#221)
 
 - [x] **E1** Emissions accounting from fuel use, processes, farms and waste, land use held (RFC 0680). Tests: `the_count_changes_nothing`, `emissions_follow_what_is_used_and_made`, `the_first_year_emits_what_the_origin_did`.
-- [ ] **E2** Emissions against the record; learning curves in energy feed back into costs; structural change reads the P4 sector-class factors. Tests: `emissions_2000_2010_match_within_tolerance`; `run_to_2150_stays_numerically_stable_with_ensembles` (gate item 2; Mac).
+- [ ] **E2** Emissions against the record; learning curves in energy feed back into costs; productivity grows at its own speed by sector (7.6), and sector shares are held against `ggdc-etd`. Tests: `emissions_2000_2010_match_within_tolerance`; `run_to_2150_stays_numerically_stable_with_ensembles` (gate item 2; Mac).
 
 ## Branch F: `p8/hazards` (ADRs 0051, 0242; #222)
 
@@ -88,4 +88,4 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ## Dependencies
 
-B1 needs the 50-goods pack (#206) and the oil and gas split; A needs the P4 sector-class factor (ADR 0031) or builds the catch-up term with that factor at 1; B before C3 and D3 (fuel prices); C before D1 (power classes); D1 and D2 before E; F is independent after Branch 0 and shares the thinning primitive of P3; G last.
+B1 needs the 50-goods pack (#206) and the oil and gas split; A has one rate for all sectors (ADR 1250); B before C3 and D3 (fuel prices); C before D1 (power classes); D1 and D2 before E; F is independent after Branch 0 and shares the thinning primitive of P3; G last.

@@ -82,7 +82,7 @@ P3's constraints carry over (determinism at 1, 3 and all threads with `fixed_sum
 
 ## Branch E: `p4/structural-change` (ADR 0031)
 
-- [~] (kernels in `structural.rs`, not in the tick; waits on ADR 0108's catch-up term, the pack's enforcement capacity and register codes P162, P163; the 2000-2024 cross-section test compares against the Economic Transformation Database, registered as `ggdc-etd` (#1097; it ends in 2018, so the data side covers 2000-2018), its reader landing with the test) Sector-class catch-up factor and informal-formal transitions scaled by enforcement capacity (register entries as in ADR 0031, provisional P60 and P61; codes from `next-code P`). Tests: `class_factors_one_equal_status_quo`; `manufacturing_converges_while_aggregate_does_not_2000_2024`; `enforcement_raises_formal_employment_in_a_toy_state`. Depends on ADR 0108's catch-up term (#173), so this branch waits for it or builds the factor with catch-up fixed at zero.
+- [x] Closed without a kernel (RFC 0692): every sector catches up at the country's rate (`section.catch_up`), and the formalization kernel, which had no data and no reader, is deleted. The test of sector shares against the Economic Transformation Database (`ggdc-etd`, #1097) goes with P8 Branch E.
 
 ## Branch G: `p4/distance-friction` (ADR 0272, #212)
 

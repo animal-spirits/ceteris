@@ -25,9 +25,9 @@ PR until its row is ruled. The other columns are the review:
 
 Kernels with no run path have no switch yet and are counted under wire-or-park (ADR 0353), 10
 against the cap of three at 2026-12-21 (ADR 0783; population wired by #729) and 6 since the switches of fiscal (#1651),
-migration (#730), settlement (#732) and energy policy (#629), 5 since the labour segments (#733), 4 since firm entry and exit (#535), and 3 since the state cells (#629), the cap: the section whose test in
+migration (#730), settlement (#732) and energy policy (#629), 5 since the labour segments (#733), 4 since firm entry and exit (#535), 3 since the state cells (#629), and 2 since structural change was taken out (RFC 0692, #536): the section whose test in
 `crates/ceteris-calibrate/tests/section_switches.rs` is ignored (disease, #731) and the parked
-kernels (structural change #536, route choice #235). A section gets its row
+kernel (route choice #235). A section gets its row
 here when its switch lands. Run-start and
 diagnostic flags (`--data-state`, `--from-equilibrium`, `--perturb`, `--inject-halt`,
 `--timing`), solver options and free parameters at a start value (P03b `kappa2`) are not
