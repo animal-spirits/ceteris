@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### One catch-up rate for every sector (RFC 0692, #536)
+
+- Two kernels that no run used are deleted: a faster catch-up for factories, which the national accounts of 64 countries do not show, and a rule for workers who move between informal and formal work, which had no data. Five free parameters go with them.
+
 ### Poorer countries catch up (RFC 0691, #220)
 
 - `section.catch_up` (off by default) has a country gain on the United States in productivity by how far it is behind and by how well its people are schooled. The rule is the one of ten that best predicted 1960 to 2000. It takes the place of the drift of the years before 2000, which predicts worse than no change at all.

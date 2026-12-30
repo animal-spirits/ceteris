@@ -7462,3 +7462,15 @@ rows = "1249"
 topic = "[Countries start from PWT 11's ctfp and hc against the United States' in the pack table econ_catch_up; productivity that PWT lacks follows from GDP per person by least squares, human capital from a donor (#220)](../rfcs/0691-poorer-countries-catch-up.md)"
 sections = "7.5, 16"
 status = "accepted"
+
+[[entry]]
+rows = "1250"
+topic = "[Every sector of a country catches up at the country's rate: counted with small and informal firms, factories converge no faster than the whole economy (Herrendorf, Rogerson and Valentinyi 2022); ADR 0031's factor by class and P162 go (#536)](../rfcs/0692-one-catch-up-rate-for-every-sector.md)"
+sections = "7.5, 7.6, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1251"
+topic = "[The formalization kernel of ADR 0031 and P163 are deleted: no data for its numbers, no reader for its result; the informal parts of 2000 stay (#536)](../rfcs/0692-one-catch-up-rate-for-every-sector.md)"
+sections = "6.3, 7.6, 17"
+status = "accepted"

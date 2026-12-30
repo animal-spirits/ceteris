@@ -122,7 +122,7 @@ row, about 64 x 22 x 2 floats. Snapshots add 6.5 MB per frame before compression
 
 ## Equations
 
-Register codes P162 to P170 are those of RFC 0335 (the ADRs wrote them provisionally as P60 to P65, P126 and P127; ADR 0167's labour loss is P169, ADR 0109's z is P170).
+Register codes P164 to P170 are those of RFC 0335 (the ADRs wrote them provisionally as P60 to P65, P126 and P127; ADR 0167's labour loss is P169, ADR 0109's z is P170).
 
 **Carried totals (ADRs 0934 to 0938).** Deaths, exits, births and migration departures are rounded
 as a total over a group of members, never member by member. A group whose members expect `e_i`,
@@ -449,10 +449,6 @@ carries by about the excess times the persons each month, unbounded, and one bel
 finite is no expectation. A share outside [0, 1] or not finite is refused: `Migration::new` and
 the steps of systems 227 and 229 halt naming it, and a decode of either section refuses it.
 
-**Structural change (Branch E, ADR 0031).** The sector-class catch-up factor multiplies the
-catch-up rate of ADR 0108 (P162); informal to formal transitions scale with enforcement
-capacity (P163). Lives in `ceteris-econ`, not here; listed for the test plan.
-
 ## System order
 
 System IDs 220 to 229 are reserved for population (econ holds 201 to 210). Five are built (ADRs
@@ -513,7 +509,6 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P303, P304 | Yearly fall of the TFR at the same schooling; where it ends | 0.049; 1.77 (ADR 1190) | literature |
 | P318 | Part of the distance below P304 left after five years | 0.89 (ADR 1212) | literature |
 | P165 | Fertility tempo response to female education and housing cost | Bongaarts-Feeney range | free |
-| P162, P163 | Sector-class catch-up factor; formalization scaled by enforcement | ADR 0031 priors | literature, free |
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |
 | P167, P168 | Congestion cost; slum share rise | 0.03; 0 (ADR 0998) | literature (Combes et al. 2019); free |
 | m, nu, mu_move of the classes | Moving cost per country; dispersion; share reconsidering | inverted on return shares by region; 1 / 0.76; 1 (ADR 0997) | data; literature (Ortega and Peri 2013) |

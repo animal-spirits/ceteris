@@ -67,7 +67,6 @@ pub mod settlement;
 pub mod settlement_start;
 pub mod sfc;
 pub mod state_cells;
-pub mod structural;
 pub mod synthetic;
 pub mod systems;
 pub mod toy;
