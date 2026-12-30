@@ -3,7 +3,8 @@
 # catch up (RFC 0691), on the full pack.
 #  1. A clone of PACK gets the table econ_catch_up, if it has none. Each other table must stay the same, byte for byte.
 #  2. The back-test on the Penn World Table.
-#  3. One run from 2000 to 2010, and its growth, sectors and emissions beside the record.
+#  3. Two runs from 2000 to 2010, and their growth, sectors and emissions beside the record: the gate reads the first, whose numbers
+#     come from years up to 2000 alone. The second has the model's own.
 #
 #   mkdir -p ~/ceteris-logs/p8-decade; WT=<clean worktree at the commit, with the files of the pack in data/cache> PACK=<full pack, calibrated> \
 #     nohup caffeinate -imsu bash scripts/p8-decade.sh > ~/ceteris-logs/p8-decade/run.log 2>&1 &
@@ -49,6 +50,6 @@ step catch-up cargo test --release -p ceteris-pack --test catch_up_backtest -- -
 step decade cargo test --release -p ceteris-calibrate --test decade_report -- --ignored --nocapture
 for name in catch-up decade; do
   echo "--- $name"
-  grep -vE '^ *(Compiling|Finished|Running|Downloaded|Downloading) ' "$OUT/$name.log" | tail -n 90 | cut -c1-240
+  grep -vE '^ *(Compiling|Finished|Running|Downloaded|Downloading) ' "$OUT/$name.log" | tail -n 160 | cut -c1-240
 done
 say "done, logs in $OUT"

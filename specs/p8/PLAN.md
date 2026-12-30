@@ -4,7 +4,7 @@
 
 **Gate (spec/21 item 9):**
 
-1. 2000-2010 growth, sector shares and emissions within tolerance (emissions: the world's CO2 from burnt fuel within 10%, and a smaller miss by country than no change and the trend of the 1990s, ADR 1260; growth: the world's output within 10%, and a smaller miss by country than if all grew as the world did in the 1990s and than the trend of the 1990s, ADR 1261; sectors: a smaller miss of the changes in the parts of farms, industry and services than no change and the trend of the 1990s, ADR 1262). `scripts/p8-decade.sh` runs them.
+1. 2000-2010 growth, sector shares and emissions within tolerance (emissions: the world's CO2 from burnt fuel within 10%, and a smaller miss by country than no change and the trend of the 1990s, ADR 1260; growth: the world's output within 10%, and a smaller miss by country than if all grew as the world did in the 1990s and than the trend of the 1990s, ADR 1261; sectors: a smaller miss of the changes in the parts of farms, industry and services than no change and the trend of the 1990s, ADR 1262). The run knows nothing of the years after 2000 (ADR 1263). `scripts/p8-decade.sh` runs them.
 2. Open-ended runs to 2150 stay numerically stable.
 3. Pandemic and chokepoint events emerge from hazards (#222), and with every hazard rate at zero the golden hashes equal the hazard-free run.
 4. spec/21 section 21.2 done: invariants over 100 years, budgets (19.2), the 20% regression gate, the coupling register of ADR 0080 for the modules implemented.

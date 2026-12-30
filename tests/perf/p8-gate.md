@@ -2,6 +2,8 @@
 
 **Open.** The record of 2000 to 2010 and the full pack are left. Measured on the CI pack on a 4-core Linux host.
 
+The gate reads a run whose numbers come from years up to 2000 alone (ADR 1263).
+
 | Item | Asked | Measured | Commit | Met |
 |---|---|---|---|---|
 | 1 | Growth from 2000 to 2010: the world within 10% of the record, by country closer than two simple forecasts (ADR 1261) | Not run. `scripts/p8-decade.sh` runs it on the full pack | | open |

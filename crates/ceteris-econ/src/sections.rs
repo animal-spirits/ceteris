@@ -582,7 +582,7 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         "fuel_saving" => {
             if !on {
                 w.close_fuel_saving();
-            } else if w.fuel_saving.is_none() && !w.open_fuel_saving() {
+            } else if w.fuel_saving.is_none() && !w.open_fuel_saving(crate::fuel_saving::SAVED) {
                 return Err(EditError::NoTable {
                     target: target.to_string(),
                     table: "econ_goods with fuels".into(),

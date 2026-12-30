@@ -45,10 +45,39 @@ Recommendation: A. The database of B stays listed for a closer look at factories
 Decision: A, recommended, taken under the same rule, 2026-12-30.
 Row: ADR 1262
 
+### D3. What may the run know?
+
+A number that was estimated on the 2000s has seen part of the answer. These are the numbers of growth and fuel that the run had, and where they come from:
+
+| Number | The model's own | From | For the gate |
+|---|---|---|---|
+| Growth that all countries share, P323 | 1.85% a year | 113 countries, 1900 to 2017 | 1.8%, the United States from 1870 to 1994 (Jones 2005) |
+| Catching up, P328 and P329, and the choice of the rule | 0.0126 and 0.0182 | Penn World Table, 1960 to 2000. The decade after was printed once the rule was chosen | the same |
+| Growth of farms, industry and services, P330 to P332 | 4.1, 3.1 and 1.3% a year | 29 countries, 1956 to 2000 | the same |
+| Fuel saved per log unit of growth, P335 | 0.3 | 99 countries, 1971 to 2010, with the same link in each of the four decades | estimated by the test itself on 1970 to 2000 |
+| Age of a currency's parity, P333 | 10 years | nine currencies, into the 2010s | the section stays off |
+| Half-life of transfers, P334 | 5 years | 32 areas, 2000 to 2024 | the section stays off: transfers stay those of 2000 |
+| The simple forecasts | | the 1990s, from the same two records and the World Bank's tables | the same. A country without a value for 2000 takes the last one before it, no later one |
+
+The estimate for P335: the growth of CO2 from burnt fuel per person on that of output per person from 1970 to 2000, least squares with a constant over all economies that PRIMAP-hist and the Penn World Table both have. What is saved is 1 less the slope, held between 0 and 1.
+
+Options:
+
+- A. The gate reads a run with the numbers of the last column. A second run with the model's own is printed beside it, with its own verdict.
+- B. The model's own numbers alone. The verdict then leans on years that it is meant to test.
+- C. The numbers of the last column for play as well. It throws away 17 to 24 years of data in every other run.
+
+Recommendation: A. Both runs take the central value of every parameter, not a member's draw.
+
+What stays: births per woman fall by a rate from surveys that reach past 2000 (P303, P304), but nobody born after 2000 works by 2010. How firms and households answer prices comes from studies of many periods, none of which was fitted to growth, sectors or emissions of the 2000s. The records themselves are today's editions, not those of 2000 (#785).
+
+Decision: A, recommended, taken under the same rule, 2026-12-30. Asked for in review, before any run on the real record.
+Row: ADR 1263
+
 ## Tests, fixed before the results
 
 1. `growth_2000_2010_and_sector_shares_within_tolerance` in `decade_report.rs`, on the full pack, with the limits of D1 and D2.
-2. It takes its numbers from the same run as `emissions_2000_2010_match_within_tolerance`, which moves there with its limits as they were (ADR 1260). The run has the sections that RFC 0695 names.
+2. It takes its numbers from the same runs as `emissions_2000_2010_match_within_tolerance`, which moves there with its limits as they were (ADR 1260). The runs have the sections that RFC 0695 names, but for those that D3 leaves out of the first.
 
 `scripts/p8-decade.sh` adds `econ_catch_up` to a copy of the pack, checks that no other table changes, and runs the back-test of RFC 0691 and these two.
 
@@ -65,9 +94,10 @@ On the CI pack from 2000 to 2010, the changes of the model alone, in points of v
 
 ## Spec changes
 
-- `spec/21` P8's acceptance, `specs/p8/PLAN.md`.
+- `spec/21` P8's acceptance, `specs/p8/PLAN.md`. `section.fuel_saving` keeps the part that it saves in the snapshot, so that a run can have another.
 
 ## Sources
 
+- Jones, C. (2005). [Growth and Ideas](https://web.stanford.edu/~chadj/JonesHandbook2005.pdf). Handbook of Economic Growth 1B; Figure 1 and footnote 21, from Maddison (1995): 1.75% a year from 1870 to 1929 and 1.95% from 1950 to 1994.
 - Müller, U., Stock, J. and Watson, M. (2022). [An Econometric Model of International Growth Dynamics for Long-Horizon Forecasting](https://www.princeton.edu/~mwatson/papers/Mueller_Stock_Watson_International%20Growth%20Dynamics_ReStat_Sept_2022.pdf). Review of Economics and Statistics 104(5), Table 3.
 - Pritchett, L. and Summers, L. (2013). [Asiaphoria Meets Regression to the Mean](https://www.frbsf.org/wp-content/uploads/Pritchett-Summers-AEPC2013.pdf). Asia Economic Policy Conference, Federal Reserve Bank of San Francisco, Table 1.
