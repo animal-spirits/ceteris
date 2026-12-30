@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::contract_shares;
+use crate::sector_growth::FARMED;
 use crate::segments::{Cleared, Market, Rule, Wants};
 use crate::world::Spare;
 use ceteris_trade::market::MARKDOWN_FROM;
@@ -302,6 +303,10 @@ fn slope_with_room(
         .sum()
 }
 
+/// P343, the part of the gap to the jobs that pay best that a farm closes in a month under `section.slow_farms`: 1 - 0.755^(1/12), from
+/// the land under rice in 32 countries, 1992 to 2010, which changes the fastest of four crops (RFC 0702).
+pub const FARM_SPEED: f64 = 0.0232;
+
 /// Relative distance from a cap within which [`slope_with_room`] counts an enterprise as on its own demand curve, and from a full
 /// local chain within which it may hold one back.
 const NEAR: f64 = 1e-3;
@@ -394,6 +399,11 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     } else {
         vec![1.0; inp.n_countries()]
     };
+    let slow = (world
+        .slow_farms
+        .then(|| inp.goods.name.iter().position(|n| n == FARMED))
+        .flatten())
+    .map(|g| g as u8);
     let results: Vec<PerProvince<T>> = (0..inp.n_provinces())
         .into_par_iter()
         .map(|i| {
@@ -461,6 +471,21 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     None => t,
                     Some(lc) => t.iter().zip(lc).map(|(t, &l)| t.min(c(l))).collect(),
                 }
+            };
+            // the targets with those of farms so near to last month's jobs that the speed eta moves them by FARM_SPEED (RFC 0702)
+            let farmed = |t: Vec<T>| -> Vec<T> {
+                if slow.is_none() {
+                    return t;
+                }
+                (t.into_iter().zip(ents.clone()))
+                    .map(|(t, e)| {
+                        if slow == Some(ent.good[e]) {
+                            prev[e] + c(FARM_SPEED) / eta * (t - prev[e])
+                        } else {
+                            t
+                        }
+                    })
+                    .collect()
             };
             let w0 = wage[i];
             // the floor z w0 P / P0 at the province's consumer prices, grown with its A
@@ -654,6 +679,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     smooth,
                     gain_share,
                     eta: params.eta,
+                    slow,
                     rule: if fixed {
                         Rule::Held
                     } else if params.frictionless {
@@ -891,6 +917,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 ));
                 (w1, t, clipped, free)
             };
+            let (t, free) = (farmed(t), farmed(free));
             let mut l = vec![c(0.0); t.len()];
             allocate(&t, &prev[ents.clone()], eta, c(supply), &mut l);
             let mut short = shortage(&free);
@@ -906,7 +933,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 let mut able = vec![c(0.0); l.len()];
                 let wants =
                     posted.unwrap_or_else(|| wants(if params.frictionless { w1 } else { w0 }));
-                let t = chained(capped(&wants));
+                let t = farmed(chained(capped(&wants)));
                 allocate(&t, &prev[lay.enterprises(i)], eta, c(supply), &mut able);
                 spare(&able, &l)
             } else {

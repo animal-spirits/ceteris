@@ -29,7 +29,7 @@ const LEGS: usize = 1 << 12;
 pub struct GoodFlows {
     n_countries: usize,
     /// `[exporter * n_countries + importer]`.
-    pair_value: Vec<f64>,
+    pub(crate) pair_value: Vec<f64>,
     pair_units: Vec<f64>,
     /// Home purchases, bought in the origin province, per province.
     home_value: Vec<f64>,

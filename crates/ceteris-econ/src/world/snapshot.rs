@@ -585,6 +585,9 @@ impl Encode for EconWorld {
         if self.moving_parity {
             e.u32(MOVING_PARITY_TAG);
         }
+        if self.slow_farms {
+            e.u32(SLOW_FARMS_TAG);
+        }
         if let Some(left) = self.transfer_fade {
             e.u32(TRANSFER_FADE_TAG);
             e.f64(left);
@@ -626,6 +629,8 @@ pub(super) const OUTSIDE_OPTION_TAG: u32 = 0x3A6E_6F4D;
 pub(super) const CONTRACT_SHARES_TAG: u32 = 0x3A6E_6F4E;
 /// Marks a parity that moves (RFC 0694).
 pub(super) const MOVING_PARITY_TAG: u32 = 0x3A6E_6F56;
+/// Marks farms that change their hiring slowly (RFC 0702).
+pub(super) const SLOW_FARMS_TAG: u32 = 0x3A6E_6F5A;
 /// Marks what is left of transfers that fade (RFC 0694).
 pub(super) const TRANSFER_FADE_TAG: u32 = 0x3A6E_6F57;
 

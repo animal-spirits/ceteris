@@ -85,6 +85,11 @@
 //! `section.moving_parity` has each currency go back to the average of its own past real rates, not to that of the opening, and
 //! `section.fading_transfers` has the transfers of 2000 fade (RFC 0694).
 //!
+//! `section.own_rates` has a pegged bank set part of its rate itself ([`crate::monetary::ANCHOR_SHARE`], RFC 0701).
+//!
+//! `section.slow_farms` has farms change their hiring no faster than land goes in and out of crops ([`crate::systems::FARM_SPEED`], RFC
+//! 0702).
+//!
 //! `section.epidemics` has new diseases break out by chance and spread over the world ([`crate::epidemic`], RFC 0669).
 //!
 //! `section.outside_option` moves the floor of the wage with what work pays in the country ([`crate::outside_option`], RFC 0661).
@@ -598,6 +603,24 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                 });
             }
             w.moving_parity = on;
+            Ok(())
+        }
+        "own_rates" => {
+            let Some(policy) = &mut w.monetary else {
+                return if on {
+                    Err(EditError::NeedsSection {
+                        target: target.to_string(),
+                        needs: "section.monetary".into(),
+                    })
+                } else {
+                    Ok(())
+                };
+            };
+            policy.own_rates = on;
+            Ok(())
+        }
+        "slow_farms" => {
+            w.slow_farms = on;
             Ok(())
         }
         "fading_transfers" => {

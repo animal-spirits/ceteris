@@ -853,7 +853,7 @@ was reordered on its own shortage. With the effective-demand order rule (Product
 demand for inputs) the own good caps like any traded input and the default run stays at a world
 price index of 1.19 over 1,200 ticks.
 
-Employment moves toward the target: L_t = L_{t-1} + eta (L* - L_{t-1}) (P41). If sum_g L_t
+Employment moves toward the target: L_t = L_{t-1} + eta (L* - L_{t-1}) (P41). Under `section.slow_farms` farms do so at P343 in place of eta (RFC 0702, ADR 1274, off by default; test `low_prices_do_not_empty_the_farms`). If sum_g L_t
 exceeds L^s_i, all are scaled down pro rata.
 
 **Price rule, P5 (ADR 0338; built as `TradeParams::anchor`, off by default).** The money-anchored
@@ -1147,7 +1147,7 @@ then (`transfers_net_to_zero_every_tick`, `off_switch_reproduces_balanced_trade`
 transfer with their money next tick, through the three final demanders (ADRs 0320, 0303).
 Under `section.fading_transfers` (RFC 0694, ADR 1258, off by default) every rho_c is multiplied by what is left of it, 1 in
 the month the section goes on and `2^(-1/P334)` of itself each month after (`EconWorld::transfer_fade`; test
-`transfers_fade_with_their_half_life`).
+`transfers_fade_with_their_half_life`). With floating currencies parity moves with what each country loses (ADR 1271, money SPEC).
 
 **Final demand (ADRs 0021, 0705 to 0711).** Each pop spends C of its money balance each month
 (when positive), by the consumption rule of 8.6: `C = B - (1 - a1)(y - ye) - (1 - lambda) A -

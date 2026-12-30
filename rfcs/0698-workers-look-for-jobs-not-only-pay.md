@@ -108,10 +108,12 @@ Each world was then run with eight seeds of chance that nobody had seen, 101 to 
 
 | Limit | Runs of 16 that miss it |
 |---|---|
-| The world's workers with work, 90% | 0 (least 91.0%) |
+| The world's workers with work, 90% | 1 (89.7% in year 8 of member 0, seed 108) |
 | Any country's, 72.5% | 0 (least 72.9%, Bulgaria) |
 | Output, 3.1% | 0 (worst year -0.3%) |
 | Prices, 2.3 points a year | 3, all China in member 1: 2.7, 2.5 and 2.3 |
+
+The first row was wrong until 30 December 2026: it gave no run and a least of 91.0%. The run with seed 108 had missed the limit in one year (corrected with RFC 0701, whose rules it passes under).
 
 The limit on output that falls with the hours lost to disease, as in the draft, would have been missed by none either. The limit on prices stays, and China's prices are an issue of their own.
 

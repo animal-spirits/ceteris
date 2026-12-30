@@ -13,8 +13,12 @@ pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F2D;
 /// P269, the part of last quarter's distance between a bank's rate and its rule's that the rate keeps: 0.79 and 0.83 in the
 /// United States (Clarida, Gali and Gertler 2000; Coibion and Gorodnichenko 2012; RFC 0632).
 pub const SMOOTHING: f64 = 0.81;
+/// P342, the part of a pegged bank's rate that is its anchor's: the mean over the pegs of 134 countries, 1973 to 2011, of how much of a
+/// change in the base country's rate they take over (Klein and Shambaugh 2013, table 3; RFC 0701).
+pub const ANCHOR_SHARE: f64 = 0.47;
 const HAZARD_TAG: u32 = 0x3A6E_6D02;
 const SHOCK_TAG: u32 = 0x3A6E_6D03;
+const OWN_RATES_TAG: u32 = 0x3A6E_6D04;
 /// P210: half-life in months of a policy-rate shock (ADR 0619).
 pub const SHOCK_HALF_LIFE: f64 = 3.0;
 const NO_BREAK: u32 = u32::MAX;
@@ -176,6 +180,8 @@ pub struct Policy {
     pub lag: Vec<f64>,
     /// A policy-rate shock in force (ADR 0619), `None` when none was edited in.
     pub shock: Option<RateShock>,
+    /// Whether a pegged bank sets part of its rate itself ([`ANCHOR_SHARE`], `section.own_rates`).
+    pub own_rates: bool,
 }
 
 /// One bank's quarterly aggregates of its monthly series (ADR 0876): the quarter in progress, the
@@ -323,6 +329,7 @@ impl Policy {
             peg_break_month: Vec::new(),
             lag: vec![0.0; n_countries],
             shock: None,
+            own_rates: false,
         }
     }
 
@@ -330,7 +337,27 @@ impl Policy {
     pub fn surprise(&self, country: usize) -> f64 {
         self.shock
             .filter(|s| s.country == root(&self.banks, country) && self.months > s.start)
-            .map_or(0.0, |s| s.term(self.months - 1))
+            .map_or(0.0, |s| {
+                let share = match self.banks[self.setter(country)].regime {
+                    Regime::HardPeg { .. } => ANCHOR_SHARE,
+                    _ => 1.0,
+                };
+                share * s.term(self.months - 1)
+            })
+    }
+
+    /// The bank whose rate country `c` has: with `own_rates` that of the pegged bank whose currency it shares, else the floating
+    /// one that its chain ends at.
+    fn setter(&self, c: usize) -> usize {
+        let mut bank = c;
+        for _ in 0..self.banks.len() {
+            match self.banks[bank].regime {
+                Regime::HardPeg { .. } if self.own_rates => return bank,
+                Regime::Float(_) => return bank,
+                Regime::HardPeg { anchor, .. } | Regime::Follower { anchor } => bank = anchor,
+            }
+        }
+        c
     }
 
     /// Adds a policy-rate shock of `size` to `country`'s rate from the next step on, replacing
@@ -460,10 +487,12 @@ impl Policy {
     /// How far the policy rate that country `c`'s bank is heading for ([`Policy::lag`]), less inflation, stands from its neutral
     /// rate, a year (RFCs 0624 and 0632); 0 where followers only follow each other.
     pub fn stance(&self, c: usize) -> f64 {
-        match self.banks[root(&self.banks, c)].regime {
-            Regime::Float(rule) => self.rates[c] - self.lag[c] - self.inflation(c) - rule.r_star,
-            _ => 0.0,
-        }
+        let rule = match self.banks[self.setter(c)].regime {
+            Regime::Float(rule) => rule,
+            Regime::HardPeg { fallback, .. } if self.own_rates => fallback,
+            _ => return 0.0,
+        };
+        self.rates[c] - self.lag[c] - self.inflation(c) - rule.r_star
     }
 
     /// Whether country `c`'s bank sets the rate it applies: a peg or a follower takes its
@@ -532,6 +561,7 @@ impl Policy {
                 keep * (self.rates[source] - self.surprise(source) - rule[c])
             })
             .collect();
+        let was = std::mem::take(&mut self.rates);
         self.rates = rule.iter().zip(&self.lag).map(|(r, l)| r + l).collect();
         if let Some(shock) = self.shock {
             let term = shock.term(self.months);
@@ -545,6 +575,9 @@ impl Policy {
                     *rate = (*rate + term).max(floor);
                 }
             }
+        }
+        if self.own_rates {
+            self.set_own_rates(&was, &pi, &y_gap, keep);
         }
         self.purchases = (0..n)
             .map(|c| match self.banks[c].regime {
@@ -560,6 +593,29 @@ impl Policy {
                 self.update_neutral_rates();
             }
             self.record_month(price_level, output);
+        }
+    }
+
+    /// Sets the pegs' rates (RFC 0701): [`ANCHOR_SHARE`] of the anchor's, and of the rest the part `keep` as it `was` and the other
+    /// part by the rule that the bank would float on. Those who share a pegged bank's currency take its rate.
+    fn set_own_rates(&mut self, was: &[f64], pi: &[f64], y_gap: &[f64], keep: f64) {
+        for c in 0..self.banks.len() {
+            let Regime::HardPeg { fallback, .. } = self.banks[c].regime else {
+                continue;
+            };
+            let anchor = root(&self.banks, c);
+            let rule = fallback.rate(pi[c], y_gap[c]);
+            let own = (was[c] - ANCHOR_SHARE * was[anchor]) / (1.0 - ANCHOR_SHARE);
+            let own = rule + keep * (own - rule);
+            let of = |anchors: f64, own: f64| {
+                (ANCHOR_SHARE * anchors + (1.0 - ANCHOR_SHARE) * own).max(fallback.lower_bound)
+            };
+            self.rates[c] = of(self.rates[anchor], own);
+            self.lag[c] = self.rates[c] - of(self.rates[anchor] - self.lag[anchor], rule);
+        }
+        for c in 0..self.banks.len() {
+            let bank = self.setter(c);
+            (self.rates[c], self.lag[c]) = (self.rates[bank], self.lag[bank]);
         }
     }
 
@@ -637,6 +693,9 @@ impl Policy {
             e.u32(SHOCK_TAG);
             e.f64s(&[k.country as f64, k.size]);
             e.u32(k.start);
+        }
+        if self.own_rates {
+            e.u32(OWN_RATES_TAG);
         }
     }
 
@@ -728,6 +787,10 @@ impl Policy {
                 start: d.u32()?,
             })
         };
+        let own_rates = d.peek_count() == Ok(OWN_RATES_TAG as usize);
+        if own_rates {
+            d.u32()?;
+        }
         Ok(Self {
             banks,
             rates,
@@ -742,6 +805,7 @@ impl Policy {
             peg_break_month,
             lag,
             shock,
+            own_rates,
         })
     }
 }
@@ -840,6 +904,46 @@ mod tests {
         assert!(i[0] > 0.0);
         assert_eq!(i[1..4], [i[0]; 3]);
         assert_eq!((i[4], i[5]), (0.0, 0.0));
+    }
+
+    /// RFC 0701: where its own rule asks for less than the anchor's, a pegged bank ends at P342 of the one and the rest of the other, and
+    /// takes over P342 of a shock to the anchor. Those who share its currency have its rate.
+    #[test]
+    fn a_pegged_bank_sets_part_of_its_rate_itself() {
+        let own = Rule {
+            r_star: 0.0,
+            ..rule()
+        };
+        let mut p = Policy::floating(4, rule());
+        p.banks[1].regime = Regime::HardPeg {
+            anchor: 0,
+            fallback: own,
+        };
+        p.banks[2].regime = Regime::Follower { anchor: 1 };
+        p.banks[3].regime = Regime::Follower { anchor: 2 };
+        p.own_rates = true;
+        let (level, jobs) = (vec![1.0; 4], vec![1.0; 4]);
+        for _ in 0..240 {
+            p.step(&level, &jobs, &jobs);
+        }
+        let mixed = |p: &Policy| {
+            let own = own.rate(p.inflation(1), 0.0);
+            ANCHOR_SHARE * p.rates[0] + (1.0 - ANCHOR_SHARE) * own
+        };
+        assert!((p.rates[1] - mixed(&p)).abs() < 1e-6 && p.rates[1] < p.rates[0]);
+        assert_eq!(p.rates[2..], [p.rates[1]; 2]);
+        // its stance is measured from its own neutral rate
+        let stance = mixed(&p) - p.inflation(1) - own.r_star;
+        assert!((p.stance(1) - stance).abs() < 1e-6 && p.stance(3) == p.stance(1));
+        let before = p.rates[1];
+        p.shock(0, 0.01);
+        p.step(&level, &jobs, &jobs);
+        assert!((p.rates[1] - before - 0.01 * ANCHOR_SHARE).abs() < 1e-6);
+        assert!((p.surprise(3) / p.surprise(0) - ANCHOR_SHARE).abs() < 1e-12);
+        let mut e = Encoder::default();
+        p.encode(&mut e);
+        let bytes = e.into_bytes();
+        assert_eq!(Policy::decode(&mut Decoder::new(&bytes)).unwrap(), p);
     }
 
     /// A shock to a floating bank reaches every bank on its chains, not only its direct
