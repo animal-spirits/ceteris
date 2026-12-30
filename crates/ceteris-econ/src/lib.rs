@@ -46,6 +46,7 @@ pub mod kept_limits;
 pub mod krylov;
 pub mod labour;
 pub mod lending_limits;
+pub mod lent_deficits;
 pub mod local;
 pub mod migration;
 pub mod migration_start;

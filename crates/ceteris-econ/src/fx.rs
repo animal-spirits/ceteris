@@ -286,6 +286,21 @@ pub fn step(w: &mut EconWorld) {
     let pull_star = pull(&w.monetary, bank_of[numeraire]);
     let y = nominal_output(w);
     let cur = w.currencies.as_mut().expect("checked");
+    let kept = w.lent_deficits.as_mut().map(|x| {
+        if x.kept.is_empty() {
+            let held = |c: usize| to_numeraire_wide(w.ledger.money_wide(cur.reserve[c]));
+            x.kept = (0..y.len())
+                .map(|c| {
+                    if y[c] > 0.0 {
+                        held(c) / (y[c] * cur.e[c])
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+        }
+        &x.kept
+    });
     let prices = cur.price_level.clone();
     let level = |c: usize| prices[c] / fx.base[c];
     let parity_decay = 1.0 - libm::exp2(-1.0 / PARITY_HALF_LIFE);
@@ -303,8 +318,16 @@ pub fn step(w: &mut EconWorld) {
         let mut broke = false;
         let held = match (pegged, &mut w.monetary) {
             (Some(parity), Some(p)) => {
-                let position = w.ledger.money_wide(cur.financier[c]);
+                let mut position = w.ledger.money_wide(cur.financier[c]);
                 let reserves = w.ledger.money_wide(cur.reserve[c]);
+                if let Some(kept) = kept {
+                    let (lent, held) = (to_numeraire_wide(position), to_numeraire_wide(reserves));
+                    let taken =
+                        crate::lent_deficits::taken(lent, held / parity, kept[c] * y[c], y[c]);
+                    if taken != lent {
+                        position = (taken / to_numeraire_wide(1)).round() as i128;
+                    }
+                }
                 let cost = value_at(position, parity);
                 // the f64 test can pass a cost the integer balance does not hold (both round to
                 // one f64), and a cost past the transfer budget cannot be paid at all

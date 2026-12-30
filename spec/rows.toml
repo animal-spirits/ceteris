@@ -7624,3 +7624,9 @@ rows = "1276"
 topic = "[The rule against cuts of nominal pay (P40) damps only what falls below the trend that prices and pay are measured against, the target of the country's bank, as ADR 0019 means it (#2008)](../rfcs/0703-pay-grows-with-what-workers-make.md)"
 sections = "8.7"
 status = "accepted"
+
+[[entry]]
+rows = "1277"
+topic = "[Under `section.lent_deficits` the bank of a pegged currency keeps its reserves at the share of output that they had at the opening, and lenders abroad pay for the rest of a deficit until they hold P347 = 0.5 of a year's output (Catão and Milesi-Ferretti 2014); after that the reserves pay until the peg falls; off by default; amends ADR 0629 (#1981)](../rfcs/0704-lenders-pay-for-a-pegs-deficits.md)"
+sections = "9.5, 17"
+status = "accepted"
