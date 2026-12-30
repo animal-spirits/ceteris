@@ -44,6 +44,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || chokepoints_next(d)
         || growth_next(d)
         || catch_up_next(d)
+        || sector_growth_next(d)
         || demand_next(d)
         || crate::money_scale::pending_next(d)
         || crate::events::next(d)
@@ -107,6 +108,10 @@ fn growth_next(d: &Decoder) -> bool {
 
 fn catch_up_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::catch_up::SNAPSHOT_TAG as usize)
+}
+
+fn sector_growth_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::sector_growth::SNAPSHOT_TAG as usize)
 }
 
 fn epidemics_next(d: &Decoder) -> bool {
@@ -484,6 +489,14 @@ impl State for EconWorld {
         } else {
             None
         };
+        let sector_growth = if sector_growth_next(d) {
+            let recipes = (self.recipes())
+                .ok_or_else(|| DecodeError("sector growth where no good is farmed".into()))?;
+            let n = self.inputs.n_countries();
+            Some(crate::sector_growth::SectorGrowth::decode(d, recipes, n)?)
+        } else {
+            None
+        };
         let within = if demand_next(d) {
             d.u32()?;
             let within = (0..self.inputs.n_countries())
@@ -682,6 +695,7 @@ impl State for EconWorld {
             chokepoints,
             growth,
             catch_up,
+            sector_growth,
             emissions_base: self.emissions_base.clone(),
             contract_shares,
             disease,

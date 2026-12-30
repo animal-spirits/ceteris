@@ -147,10 +147,12 @@ impl<T: Real> EconWorld<T> {
         out
     }
 
-    /// Log of what a worker makes in country `c` over what they made at the opening, by the world's growth and the country's
-    /// catching up.
+    /// Log of what a worker makes in country `c` over what they made at the opening, by the world's growth, the country's
+    /// catching up and the sectors it works in.
     pub(crate) fn grown(&self, c: usize) -> f64 {
-        self.growth.map_or(0.0, |g| g.level) + self.catch_up.as_ref().map_or(0.0, |x| x.level[c])
+        self.growth.map_or(0.0, |g| g.level)
+            + self.catch_up.as_ref().map_or(0.0, |x| x.level[c])
+            + self.sector_growth.as_ref().map_or(0.0, |x| x.mix[c])
     }
 }
 

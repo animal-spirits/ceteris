@@ -1089,6 +1089,16 @@ value added at the origin, and adds to the world's growth: E0, the orders, the m
 they take that (the paragraph above), by country. Where a country shrinks, its capital opens as if it shrank by at most half
 of what wears out. The drift below is off while countries catch up. `ln R_c` and `x_c` are state, with a snapshot section.
 
+**Sectors apart (RFC 0693; ADRs 1252 to 1256; `econ::sector_growth`, `section.sector_growth`, off by default).** Each good is of a sector `s`:
+farms (Agriculture), services (category S) or industry. At the start of a month, but the first, `x_s += (g_s - g) / 12`, g_s one of P330 to P332
+and g their mean by what the world makes, each country's parts by its enterprises' wage bills over their labour shares and the countries weighed
+by output at the opening's prices. A country's own mean `m_c` moves by its parts in the same way and joins what grows with the world's growth:
+A by the labour share where capital is on, wage floors, money, orders for capital. An enterprise's A takes `exp(x_s - m_c)` on top. With capital on,
+each sector's orders and their references are multiplied by the month's change of its part in the country's value added, smoothed at P226. T4 adds
+to expected inflation, by country and good, `t_g = v_g (dm_c - dx_s) + sum_k a_gk t_k`, v_g and a_gk the parts of value added and of input k in
+the good's cost in the input-output table of 2000. Potential output is `sum_e VA_e(L_e N_c / L_c)`, N_c the country's natural-rate employment and
+L_c its employment. Snapshot tag `SectorGrowth`. Tests: `world/tests/rfc0693.rs`, `half_a_century_of_sectors_apart`.
+
 **Initial drift (ADR 0103; S23 `EconParams::drift`, P153 `drift_half_life`).** At E0 each
 country's multipliers are set from the tick (`systems::drift_factors`): with fade(t) = 1 -
 2^(-t / h), t = tick / 12 years, ln alpha_c = g_A,c h / ln 2 fade(t) (TFP growing at g_A,c

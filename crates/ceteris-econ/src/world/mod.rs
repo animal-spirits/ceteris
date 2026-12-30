@@ -378,6 +378,8 @@ pub struct EconWorld<T: Real = f64> {
     pub growth: Option<crate::growth::Growth>,
     /// How far each country has caught up with the United States, while `section.catch_up` is on (RFC 0691).
     pub catch_up: Option<crate::catch_up::CatchUp>,
+    /// How far the sectors have grown apart, while `section.sector_growth` is on (RFC 0693).
+    pub sector_growth: Option<crate::sector_growth::SectorGrowth>,
     /// What drives each source of emissions in a month of the state the world opens in (RFC 0680), with the pack's
     /// emissions: configuration, not state.
     pub(crate) emissions_base: Option<Arc<crate::emissions::Activity>>,

@@ -226,7 +226,7 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
                 w.people.read(&w.inputs, &w.params.edu_eff, cohorts);
                 w.scratch.output_growth = labour_growth(w, &before);
             }
-            if w.growth.is_some() || w.catch_up.is_some() {
+            if w.grows() {
                 let world = w.growth.as_mut().map_or(1.0, |g| g.step());
                 let mut by = vec![world; w.inputs.n_countries()];
                 let people =
@@ -234,6 +234,23 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
                 if let (Some(c), Some(people)) = (&mut w.catch_up, people) {
                     let caught_up = c.step(&people);
                     by.iter_mut().zip(caught_up).for_each(|(b, x)| *b *= x);
+                }
+                if let Some(s) = &w.sector_growth {
+                    let (parts, size) = w.sector_parts(&s.recipes.sector);
+                    let (apart, costs) = (w.sector_growth.as_mut())
+                        .map(|s| s.step(&parts, &size))
+                        .unwrap_or_default();
+                    by.iter_mut().zip(apart).for_each(|(b, x)| *b *= x);
+                    w.scratch.price_trend = costs;
+                    if let (Some(c), Some(s)) = (&mut w.capital, &mut w.sector_growth) {
+                        let (inp, to) = (&*w.inputs, s.orders(&parts));
+                        c.redirect(|e| {
+                            let country = inp.country_of(inp.enterprises.province[e] as usize);
+                            let good = usize::from(inp.enterprises.good[e]);
+                            to[country * crate::sector_growth::N
+                                + usize::from(s.recipes.sector[good])]
+                        });
+                    }
                 }
                 if let Some(c) = &mut w.capital {
                     let (inp, by) = (&*w.inputs, &by);
@@ -328,7 +345,7 @@ pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             })
             .collect()
     };
-    if w.growth.is_some() || w.catch_up.is_some() {
+    if w.grows() {
         // without capital productivity takes all of the growth; with it, which grows alike, the labour share (Uzawa 1961)
         let level: Vec<f64> = (0..w.inputs.n_countries()).map(|c| w.grown(c)).collect();
         for (d, &x) in w.scratch.drift.iter_mut().zip(&level) {
@@ -339,6 +356,16 @@ pub fn drift<T: Real>(w: &mut EconWorld<T>, tick: u32) {
             for (e, k) in w.scratch.cap.iter_mut().enumerate() {
                 let x = level[inp.country_of(inp.enterprises.province[e] as usize)];
                 *k *= libm::exp(x * inp.ent_s_l(e)) / libm::exp(x);
+            }
+        }
+        // a sector's workers have the capital of any other's, so what sets it apart is all productivity
+        if let Some(s) = &w.sector_growth {
+            let inp = &*w.inputs;
+            w.scratch.cap.resize(inp.n_enterprises(), 1.0);
+            for (e, k) in w.scratch.cap.iter_mut().enumerate() {
+                let c = inp.country_of(inp.enterprises.province[e] as usize);
+                let good = usize::from(inp.enterprises.good[e]);
+                *k *= libm::exp(s.level[usize::from(s.recipes.sector[good])] - s.mix[c]);
             }
         }
     }

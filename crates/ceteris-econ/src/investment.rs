@@ -427,6 +427,17 @@ impl Capital {
         }
     }
 
+    /// Moves orders for capital between enterprises for good, each to the part `to` of what it was (RFC 0693).
+    pub(crate) fn redirect(&mut self, to: impl Fn(usize) -> f64) {
+        for j in 0..self.order.len() {
+            let to = to(j / self.classes);
+            self.order[j] *= to;
+            if let Some(rule) = &mut self.rule {
+                rule.reference[j] *= to;
+            }
+        }
+    }
+
     /// Hands the part `taken` of enterprise `e`'s capital, orders and work in progress to its
     /// government (RFC 0588): what is left keeps its ratio to its base, so production does not move.
     pub(crate) fn hand_over(&mut self, e: usize, taken: f64) {

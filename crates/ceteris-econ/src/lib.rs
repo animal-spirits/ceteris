@@ -62,6 +62,7 @@ pub mod regime_hazard;
 pub mod risk;
 pub mod rounding;
 pub mod sections;
+pub mod sector_growth;
 pub mod segments;
 pub mod settlement;
 pub mod settlement_start;

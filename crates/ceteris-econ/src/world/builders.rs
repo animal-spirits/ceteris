@@ -158,6 +158,7 @@ impl EconWorld {
             chokepoints: None,
             growth: None,
             catch_up: None,
+            sector_growth: None,
             emissions_base: None,
             contract_shares: true,
             disease: None,
@@ -541,6 +542,18 @@ impl EconWorld {
         self.grow_capital(was);
     }
 
+    /// Has the sectors grow apart (RFC 0693). Returns whether they do: not where no good is farmed.
+    pub fn open_sector_growth(&mut self) -> bool {
+        let Some(recipes) = self.recipes() else {
+            return false;
+        };
+        let was = self.paces();
+        let countries = self.inputs.n_countries();
+        self.sector_growth = Some(crate::sector_growth::SectorGrowth::new(recipes, countries));
+        self.grow_capital(was);
+        true
+    }
+
     /// The part of labour in what each country makes at the origin.
     fn labour_shares(&self) -> Vec<f64> {
         let inp = &*self.inputs;
@@ -558,15 +571,17 @@ impl EconWorld {
     /// The growth a year of what a worker makes in each country at the opening.
     fn paces(&self) -> Vec<f64> {
         let world = self.growth.map_or(0.0, |g| g.rate);
-        match &self.catch_up {
-            Some(c) => {
-                let people = crate::catch_up::human_capital(&self.schooling());
-                (0..self.inputs.n_countries())
-                    .map(|k| world + c.yearly(k, &people))
-                    .collect()
-            }
-            None => vec![world; self.inputs.n_countries()],
+        let mut paces = vec![world; self.inputs.n_countries()];
+        if let Some(c) = &self.catch_up {
+            let people = crate::catch_up::human_capital(&self.schooling());
+            (paces.iter_mut().enumerate()).for_each(|(k, p)| *p += c.yearly(k, &people));
         }
+        if let Some(s) = &self.sector_growth {
+            let (parts, size) = self.sector_parts(&s.recipes.sector);
+            let (own, _) = crate::sector_growth::SectorGrowth::yearly(&parts, &size);
+            paces.iter_mut().zip(own).for_each(|(p, x)| *p += x);
+        }
+        paces
     }
 
     /// Has capital, sized for countries that grow by `was` a year, be what the countries' growth now needs.
@@ -1750,6 +1765,7 @@ impl EconWorld<f64> {
             ("chokepoints", self.chokepoints.is_some()),
             ("growth", self.growth.is_some()),
             ("catch-up", self.catch_up.is_some()),
+            ("sector growth", self.sector_growth.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
         ]
@@ -1823,6 +1839,7 @@ impl EconWorld<f64> {
             chokepoints: None,
             growth: None,
             catch_up: None,
+            sector_growth: None,
             emissions_base: None,
             contract_shares: self.contract_shares,
             disease: None,

@@ -7474,3 +7474,33 @@ rows = "1251"
 topic = "[The formalization kernel of ADR 0031 and P163 are deleted: no data for its numbers, no reader for its result; the informal parts of 2000 stay (#536)](../rfcs/0692-one-catch-up-rate-for-every-sector.md)"
 sections = "6.3, 7.6, 17"
 status = "accepted"
+
+[[entry]]
+rows = "1252"
+topic = "[Output per worker grows by 4.1% a year on farms, 3.1% in industry and 1.3% in services, the mean of 29 countries from 1956 to 2000 (Duarte and Restuccia 2010, #221)](../rfcs/0693-sectors-that-grow-at-their-own-speed.md)"
+sections = "7.6, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1253"
+topic = "[Only the gaps between the speeds of sectors count: each month a sector gains by its speed less the mean by what the world makes, so the world keeps P323; construction and utilities count as services (#221)](../rfcs/0693-sectors-that-grow-at-their-own-speed.md)"
+sections = "7.6"
+status = "accepted"
+
+[[entry]]
+rows = "1254"
+topic = "[While sectors grow at their own speeds, each sector's part of a country's orders for capital follows its part in value added at P226 (#221)](../rfcs/0693-sectors-that-grow-at-their-own-speed.md)"
+sections = "7.4, 7.6"
+status = "accepted"
+
+[[entry]]
+rows = "1255"
+topic = "[While sectors grow at their own speeds, sellers expect a good's price to move with its cost beside other goods, its own and that of the goods in it (#221)](../rfcs/0693-sectors-that-grow-at-their-own-speed.md)"
+sections = "8.2, 7.6"
+status = "accepted"
+
+[[entry]]
+rows = "1256"
+topic = "[While sectors grow at their own speeds, potential output is what a country makes with its natural-rate employment spread over enterprises as they work this month (amends ADRs 0686 and 1006) (#221)](../rfcs/0693-sectors-that-grow-at-their-own-speed.md)"
+sections = "9.2, 7.6"
+status = "accepted"
