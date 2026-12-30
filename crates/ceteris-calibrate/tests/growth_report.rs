@@ -391,3 +391,67 @@ fn half_a_century_of_sectors_apart() {
     }
     assert!(missed.is_empty(), "{missed:?}");
 }
+
+/// The run to 2150 of P8's gate, with growth and countries that catch up (RFCs 0681 and 0691): every member finishes, and over the
+/// last 50 years what the world makes per worker grows within 0.3 points of P323, the United States' prices stay within 0.3 points a
+/// year of their target, and four in five of the world's workers or more have work. Sectors that grow apart join once #1987 is
+/// solved: with them one member's prices fall from 2105 on.
+#[test]
+#[ignore = "report: two members, 150 years, minutes"]
+fn the_run_to_2150() {
+    let Some((mut inputs, codes)) = with_banks() else {
+        return;
+    };
+    if inputs.catch_up.is_none() {
+        inputs.catch_up = Some(Arc::new(behind(&codes)));
+    }
+    let inputs = Arc::new(inputs);
+    let usa = codes.iter().position(|c| c == "USA").unwrap();
+    let runs = std::thread::scope(|s| {
+        let runs = [0, 1].map(|seed| {
+            let inputs = &inputs;
+            s.spawn(move || {
+                let params = EconParams {
+                    drift: false,
+                    ..EconParams::default()
+                };
+                let mut sim = world_of(inputs, seed, true, params);
+                switch(sim.world_mut(), "section.catch_up", 1.0).unwrap();
+                let made = |w: &EconWorld| {
+                    let of = made_by(w);
+                    let sum = |k: usize| of.iter().map(|x| x[k]).sum::<f64>();
+                    (sum(0) / sum(1)).ln()
+                };
+                let mut then = (0.0, Vec::new());
+                for month in 1..=1800 {
+                    (sim.step()).unwrap_or_else(|e| panic!("member {seed}, month {month}: {e}"));
+                    if month == 1200 {
+                        then = (made(sim.world()), price_levels(sim.world()));
+                    }
+                }
+                let w = sim.world();
+                let a_year = |now: f64, then: f64| 2.0 * (now - then);
+                let now = price_levels(w);
+                let inflation = (now.iter().zip(&then.1))
+                    .map(|(p, q)| a_year(p.ln(), q.ln()))
+                    .collect::<Vec<_>>();
+                let work = w.employment.iter().sum::<f64>() / w.people.supply.iter().sum::<f64>();
+                (a_year(made(w), then.0), work, inflation)
+            })
+        });
+        runs.map(|r| r.join().unwrap())
+    });
+    let mut met = true;
+    for (seed, (pace, work, inflation)) in runs.iter().enumerate() {
+        let of = |code: &str| inflation[codes.iter().position(|c| c == code).unwrap()];
+        eprintln!(
+            "member {seed}, 2100 to 2150: per worker {pace:.2}% a year, {:.1}% in work; prices beside their target, points a year: {}",
+            100.0 * work,
+            ["USA", "DEU", "GBR", "JPN", "CHN", "ROW"]
+                .map(|c| format!("{c} {:+.2}", of(c)))
+                .join(", ")
+        );
+        met &= (pace - 100.0 * YEARLY).abs() < 0.3 && inflation[usa].abs() < 0.3 && *work > 0.8;
+    }
+    assert!(met);
+}
