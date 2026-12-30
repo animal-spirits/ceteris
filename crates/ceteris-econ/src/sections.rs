@@ -81,6 +81,7 @@
 //! `section.sector_growth` has productivity grow fastest on farms and slowest in services ([`crate::sector_growth`], RFC 0693).
 //! `section.catch_up` has poorer countries gain on the United States ([`crate::catch_up`], RFC 0691). It needs the pack's `econ_catch_up`.
 //!
+//! `section.fuel_saving` has firms and households burn less fuel for the same work as their country grows ([`crate::fuel_saving`], RFC 0695).
 //! `section.moving_parity` has each currency go back to the average of its own past real rates, not to that of the opening, and
 //! `section.fading_transfers` has the transfers of 2000 fade (RFC 0694).
 //!
@@ -574,6 +575,17 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                 return Err(EditError::NoTable {
                     target: target.to_string(),
                     table: format!("econ_goods with {}", crate::sector_growth::FARMED),
+                });
+            }
+            Ok(())
+        }
+        "fuel_saving" => {
+            if !on {
+                w.close_fuel_saving();
+            } else if w.fuel_saving.is_none() && !w.open_fuel_saving() {
+                return Err(EditError::NoTable {
+                    target: target.to_string(),
+                    table: "econ_goods with fuels".into(),
                 });
             }
             Ok(())

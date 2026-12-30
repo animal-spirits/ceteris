@@ -589,10 +589,13 @@ impl Encode for EconWorld {
             e.u32(TRANSFER_FADE_TAG);
             e.f64(left);
         }
+        if let Some(x) = &self.fuel_saving {
+            x.encode(e);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
-            for w in &self.layout.pigl {
-                e.f64s(&w.within);
+            for within in self.household_wants() {
+                e.f64s(&within);
             }
         }
         // only between a money scale and the tick that takes its postings over (ADR 0909)

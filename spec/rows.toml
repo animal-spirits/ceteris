@@ -7516,3 +7516,15 @@ rows = "1258"
 topic = "[Transfers fade with a half-life of 60 months (P334), as the current accounts of 32 areas did from 2000 to 2024: those of 2000 under `section.fading_transfers`, off by default, and the observed path after 2024; amends ADR 0100 (#1987)](../rfcs/0694-parity-that-moves-and-transfers-that-fade.md)"
 sections = "9.5, 17"
 status = "accepted"
+
+[[entry]]
+rows = "1259"
+topic = "[Under `section.fuel_saving` a country's firms and households burn 0.3 log units less oil, gas and coal for the same work per log unit that its workers come to make more (P335; Csereklyei, Rubio-Varas and Stern 2016); off by default (#221)](../rfcs/0695-fuel-saved-as-countries-grow.md)"
+sections = "7.7, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1260"
+topic = "[P8's gate on emissions: from what each country burnt in 2000, the world's CO2 from burnt fuel in 2010 is within 10% of PRIMAP-hist's, and the miss by country, a root mean square of logs by what each burnt in 2000, is smaller than that of no change and of the trend of the 1990s (#221)](../rfcs/0695-fuel-saved-as-countries-grow.md)"
+sections = "13.1, 21.1"
+status = "accepted"

@@ -163,6 +163,7 @@ impl EconWorld {
             contract_shares: true,
             moving_parity: false,
             transfer_fade: None,
+            fuel_saving: None,
             disease: None,
             demand_base: None,
             events: EventLog::default(),
@@ -1445,6 +1446,7 @@ impl EconWorld {
         let inputs = Arc::new(inputs);
         let accounts = self.layout.accounts.clone();
         self.layout = Arc::new(Layout::build(&inputs, &self.params, &self.trade, accounts));
+        self.refit_fuel();
         self.configure(
             inputs,
             self.network_digest,
@@ -1658,7 +1660,9 @@ impl EconWorld {
         if accounts.foreign.is_none() && inputs.has_foreign() {
             accounts.foreign = Some(self.ledger.open_wide());
         }
-        if params != self.params || trade != self.trade || accounts != self.layout.accounts {
+        let rebuilt =
+            params != self.params || trade != self.trade || accounts != self.layout.accounts;
+        if rebuilt {
             self.layout = Arc::new(Layout::build(&inputs, &params, &trade, accounts));
         }
         self.digest = static_digest(&inputs, &params, &trade);
@@ -1667,6 +1671,9 @@ impl EconWorld {
         self.params = params;
         self.people.weigh(&self.inputs, &self.params.edu_eff);
         self.trade = trade;
+        if rebuilt {
+            self.refit_fuel();
+        }
     }
 
     /// [`EconWorld::sim`] on [`EconWorld::try_new`].
@@ -1768,6 +1775,7 @@ impl EconWorld<f64> {
             ("growth", self.growth.is_some()),
             ("catch-up", self.catch_up.is_some()),
             ("sector growth", self.sector_growth.is_some()),
+            ("fuel saving", self.fuel_saving.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
         ]
@@ -1846,6 +1854,7 @@ impl EconWorld<f64> {
             contract_shares: self.contract_shares,
             moving_parity: self.moving_parity,
             transfer_fade: self.transfer_fade,
+            fuel_saving: None,
             disease: None,
             demand_base: self.demand_base.clone(),
             events: self.events.clone(),

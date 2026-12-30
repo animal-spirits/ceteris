@@ -260,6 +260,7 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
                     w.scratch.output_growth = vec![1.0; w.inputs.n_countries()];
                 }
                 (w.scratch.output_growth.iter_mut().zip(by)).for_each(|(x, b)| *x *= b);
+                w.save_fuel();
             }
             let growth = std::mem::take(&mut w.scratch.output_growth);
             w.grow_money(&growth);
