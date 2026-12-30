@@ -14,7 +14,7 @@ mod data;
 use std::sync::Arc;
 
 use ceteris_calibrate::benchmark;
-use ceteris_calibrate::policy_shock::{self, BANKS, SECTIONS};
+use ceteris_calibrate::policy_shock::{self, Gate};
 use ceteris_core::schedule::SystemId;
 use ceteris_econ::ensemble::member_sim;
 use ceteris_econ::events::LENDING_LIMIT;
@@ -80,9 +80,9 @@ fn run(inputs: &Arc<EconInputs>, member: Option<u64>, years: usize, banks: bool)
     let member = member.unwrap_or(0);
     let mut sim = member_sim(inputs, &base, &priors, member).unwrap();
     let extra = std::env::var("SWINGS_EXTRA").unwrap_or_default();
-    let extra = extra.split(',').filter(|s| !s.is_empty());
-    let gate = SECTIONS.iter().chain(BANKS.iter().filter(|_| banks));
-    for s in gate.copied().chain(extra) {
+    let extra: Vec<&str> = extra.split(',').filter(|s| !s.is_empty()).collect();
+    let gate = if banks { Gate::P5b } else { Gate::P5a };
+    for s in policy_shock::sections(gate, &extra) {
         switch(sim.world_mut(), s, 1.0).unwrap();
     }
     let n = inputs.n_countries();
@@ -231,12 +231,13 @@ fn a_calm_run_is_calmer_than_the_record() {
     assert_eq!(beyond_the_record(&q, &codes), []);
 }
 
-/// The highest inflation of a year in any country once the run has settled, with its country and quarter.
+/// The highest inflation of a year in any country with prices once the run has settled, with its country and quarter.
 fn highest(q: &Quarters) -> (f64, usize, usize) {
     let years = |(c, path): (usize, &Vec<f64>)| {
         let rises = over_a_year(path).into_iter().enumerate();
         rises
             .map(|(t, x)| (x, c, SETTLE + t + 1))
+            .filter(|(x, ..)| x.is_finite())
             .collect::<Vec<_>>()
     };
     let all = q.prices.iter().enumerate().flat_map(years);
