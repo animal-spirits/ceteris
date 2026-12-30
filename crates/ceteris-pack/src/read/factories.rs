@@ -15,7 +15,7 @@ pub type ByRegion = BTreeMap<String, BTreeMap<i64, f64>>;
 /// Eurostat's regional accounts, value added by NUTS 3 region (`nama_10r_3gva`).
 pub const EUROSTAT: &str = "eurostat_nama_10r_3gva.tsv.gz";
 /// The rows of [`EUROSTAT`] read: section C in million euro.
-pub const EUROSTAT_ROWS: &[(&str, &str)] = &[("currency", "MIO_EUR"), ("nace_r2", "C")];
+pub const EUROSTAT_ROWS: &[(&str, &str)] = &[("unit", "CP_MEUR"), ("nace_r2", "C")];
 /// Eurostat's structural business statistics by NUTS 2 region (`sbs_r_nuts03`).
 pub const SBS: &str = "eurostat_sbs_r_nuts03.tsv.gz";
 /// The rows of [`SBS`] read: wages and salaries in section D of NACE Rev 1.1, the only regional figure for factories that
@@ -248,13 +248,13 @@ mod tests {
             flate2::Compression::fast(),
         );
         gz.write_all(
-            b"freq,currency,nace_r2,geo\\TIME_PERIOD\t1999 \t2000 \t2001 \n\
-              A,MIO_EUR,C,HU110\t1 \t2.5 b\t9 \n\
-              A,MIO_EUR,C,HU120\t3 \t4 \t9 \n\
-              A,MIO_EUR,F,HU110\t7 \t7 \t7 \n\
-              A,MIO_NAC,C,HU110\t8 \t8 \t8 \n\
-              A,MIO_EUR,C,LT011\t5 \t: \t9 \n\
-              A,MIO_EUR,C,BE100\t: \t: \t9 \n",
+            b"freq,unit,nace_r2,geo\\TIME_PERIOD\t1999 \t2000 \t2001 \n\
+              A,CP_MEUR,C,HU110\t1 \t2.5 b\t9 \n\
+              A,CP_MEUR,C,HU120\t3 \t4 \t9 \n\
+              A,CP_MEUR,F,HU110\t7 \t7 \t7 \n\
+              A,CP_MNAC,C,HU110\t8 \t8 \t8 \n\
+              A,CP_MEUR,C,LT011\t5 \t: \t9 \n\
+              A,CP_MEUR,C,BE100\t: \t: \t9 \n",
         )
         .unwrap();
         gz.finish().unwrap();
