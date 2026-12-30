@@ -668,9 +668,8 @@ fn transfer<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32, work: &[f64]
         return;
     }
     let fade = w.transfer_fade.unwrap_or(1.0);
-    w.transfer_fade = w
-        .transfer_fade
-        .map(|f| f * libm::exp2(-1.0 / TRANSFER_HALF_LIFE));
+    let fades = libm::exp2(-1.0 / TRANSFER_HALF_LIFE);
+    w.transfer_fade = w.transfer_fade.map(|f| f * fades);
     let income_k: Vec<T> = if work.is_empty()
         && w.fiscal.is_none()
         && w.state_cells.is_none()
@@ -849,6 +848,10 @@ fn transfer<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32, work: &[f64]
                 post_t(bt, account, acc.pop[k as usize], part);
             }
         }
+    }
+    if w.transfer_fade.is_some() {
+        let lost: Vec<f64> = (share.iter()).map(|s| s * world * (1.0 - fades)).collect();
+        crate::fx::follow_transfers(w, &lost);
     }
 }
 

@@ -387,6 +387,8 @@ pub struct EconWorld<T: Real = f64> {
     pub contract_shares: bool,
     /// Whether the parity that a currency goes back to follows its real rate (RFC 0694, `section.moving_parity`).
     pub moving_parity: bool,
+    /// Whether farms change their hiring at the speed at which land goes in and out of crops (RFC 0702, `section.slow_farms`).
+    pub slow_farms: bool,
     /// What is left of the transfers of 2000, while `section.fading_transfers` is on (RFC 0694).
     pub transfer_fade: Option<f64>,
     /// How much fuel each country has come to save, while `section.fuel_saving` is on (RFC 0695).

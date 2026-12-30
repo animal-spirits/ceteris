@@ -10,7 +10,7 @@ use crate::edit::EditError;
 use crate::inputs::{EconInputs, N_EDU};
 use crate::labour::{allocate, clearing_wage, wage_step_at};
 use crate::people::People;
-use crate::systems::NON_EMPLOYMENT_VALUE;
+use crate::systems::{FARM_SPEED, NON_EMPLOYMENT_VALUE};
 use crate::world::EconWorld;
 
 /// Leading word of the snapshot section; no length prefix of another section reaches it.
@@ -25,6 +25,9 @@ pub const LEAVING_COST: f64 = 3.48;
 pub const DISPERSION: f64 = 0.574;
 /// P188, the monthly weight of the newest wage in the expected one (ADR 0524).
 pub const EXPECTATION_WEIGHT: f64 = 1.0 / 12.0;
+/// P340, the part of a sector's jobless who find work in another sector each month: 16.4% of the jobless find work, the median of
+/// 14 countries (Elsby, Hobijn and Sahin 2013), and 44% of those change trade (Carrillo-Tudela and Visschers 2023; RFC 0699).
+pub const NEW_TRADE: f64 = 0.072;
 /// P339, the part of what moves a sector's wage that is its own: how short it is of workers, against how short its province is over all
 /// sectors (ADR 1268).
 pub const OWN: f64 = 0.05;
@@ -96,6 +99,8 @@ pub(crate) struct Market<'a> {
     pub smooth: Option<f64>,
     pub gain_share: f64,
     pub eta: f64,
+    /// The good whose enterprises close [`FARM_SPEED`] of their gap in place of `eta`.
+    pub slow: Option<u8>,
     pub rule: Rule,
 }
 
@@ -392,6 +397,12 @@ impl Segments {
         let cost = costs(set_at);
         let hired = |wanted: &[f64]| -> Vec<f64> {
             let before = &self.workers[ents.start * ns..ents.end * ns];
+            let mut wanted = wanted.to_vec();
+            for (j, x) in wanted.iter_mut().enumerate() {
+                if m.slow == Some(m.good[ents.start + j / ns]) {
+                    *x = before[j] + FARM_SPEED / m.eta * (*x - before[j]);
+                }
+            }
             let mut out = vec![0.0; wanted.len()];
             for (s, &supply) in supply.iter().enumerate() {
                 let here: Vec<usize> = ents
@@ -402,7 +413,7 @@ impl Segments {
                     .collect();
                 let pick = |v: &[f64]| here.iter().map(|&j| v[j]).collect::<Vec<f64>>();
                 let mut l = vec![0.0; here.len()];
-                allocate(&pick(wanted), &pick(before), m.eta, supply, &mut l);
+                allocate(&pick(&wanted), &pick(before), m.eta, supply, &mut l);
                 for (&j, l) in here.iter().zip(l) {
                     out[j] = l;
                 }
@@ -707,7 +718,8 @@ impl Segments {
     }
 
     /// A month of moves between sectors on the expected wages. A worker who leaves pays
-    /// [`LEAVING_COST`]; at the wages of 2000 as many leave each sector as come.
+    /// [`LEAVING_COST`]; at the wages of 2000 as many leave each sector as come. Then the jobless who find work in another
+    /// sector go there ([`new_trades`]).
     pub(crate) fn switch(&mut self, in_work: &[f64]) {
         let (ns, nk) = (self.n_sectors, self.n_skills);
         if ns == 1 {
@@ -738,8 +750,10 @@ impl Segments {
                     .map(|d| draw[d] * (stay * per[d] + (1.0 - stay) * moving))
                     .collect();
                 let total: f64 = next.iter().sum();
-                for (s, x) in next.into_iter().enumerate() {
-                    self.share[at(s)] = x / total;
+                let next: Vec<f64> = next.into_iter().map(|x| x / total).collect();
+                let hired: Vec<f64> = (0..ns).map(|s| next[s] * in_work[at(s)]).collect();
+                for (s, x) in new_trades(&next, &hired).into_iter().enumerate() {
+                    self.share[at(s)] = x;
                 }
             }
         }
@@ -821,6 +835,20 @@ fn supply_by_skill(
         out[i as usize * 2 + usize::from(e == N_EDU - 1)] += edu_eff[e] * people.labour_force[k];
     }
     out
+}
+
+/// The shares of the workers by sector once [`NEW_TRADE`] of each sector's jobless have found work in another. They find it in
+/// proportion to the jobs there, so that with as many jobless everywhere as many leave each sector as come (RFC 0699).
+fn new_trades(share: &[f64], hired: &[f64]) -> Vec<f64> {
+    let jobs: f64 = hired.iter().sum();
+    if jobs <= 0.0 {
+        return share.to_vec();
+    }
+    let idle = |(share, hired): (&f64, &f64)| NEW_TRADE * (share - hired);
+    let found: f64 = share.iter().zip(hired).map(idle).sum();
+    (share.iter().zip(hired))
+        .map(|(share, hired)| share - idle((share, hired)) + found * hired / jobs)
+        .collect()
 }
 
 /// Each country's tertiary wage over the others', an efficiency unit, at which mean earnings a
@@ -1015,6 +1043,24 @@ mod tests {
         in_work[0] = 0.5;
         (0..60).for_each(|_| s.switch(&in_work));
         assert!(s.share[0] < 0.07, "{}", s.share[0]);
+    }
+
+    /// Jobless workers take the jobs that there are: a sector with half its workers idle loses them within years, and
+    /// sectors with as many jobless each keep their workers (RFC 0699).
+    #[test]
+    fn the_jobless_take_work_in_other_sectors() {
+        let even = [0.3, 0.7];
+        let kept = new_trades(&even, &even.map(|x| x * 0.9));
+        assert!(kept.iter().zip(even).all(|(a, b)| (a - b).abs() < 1e-15));
+        // 15 jobs for 30 workers in one sector, and as many jobs as workers in the other
+        let mut share = vec![0.3, 0.7];
+        let mut months = 0;
+        while share[0] > 0.2 {
+            share = new_trades(&share, &[0.15, share[1]]);
+            assert!((share.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+            months += 1;
+        }
+        assert!((12..36).contains(&months), "{months}");
     }
 
     fn started() -> (EconInputs, Segments) {

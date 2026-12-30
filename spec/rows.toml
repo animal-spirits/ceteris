@@ -7582,3 +7582,33 @@ rows = "1269"
 topic = "[A test in `pack-ci` runs every finished section at once in two worlds for 40 years and holds work, prices and output to limits from the worst years on record; a section that it leaves out is named with the reason](../rfcs/0698-workers-look-for-jobs-not-only-pay.md)"
 sections = "21.2"
 status = "accepted"
+
+[[entry]]
+rows = "1270"
+topic = "[Each month P340, 7.2%, of a sector's jobless find work in another sector of their province, in proportion to the jobs there, on top of the moves on expected wages](../rfcs/0699-the-jobless-take-work-in-other-sectors.md)"
+sections = "8.7, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1271"
+topic = "[While transfers fade, a currency's parity moves each month by what its countries lose of them over P341 = 6.4 times their trade with others, less the same for the numeraire, so that the rate and not prices brings the trade that has to make up for them; amends ADRs 1257 and 1258 (#2001)](../rfcs/0700-a-currency-follows-the-money-from-abroad.md)"
+sections = "9.2, 9.5, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1272"
+topic = "[Under `section.own_rates` a pegged bank's rate is P342 = 0.47 its anchor's and the rest its own rule's, as the pegs of 134 countries from 1973 to 2011 took over a change in the base country's rate (Klein and Shambaugh 2013); off by default; amends ADR 1060 (#2004)](../rfcs/0701-a-peg-follows-its-anchor-in-part.md)"
+sections = "9.2, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1273"
+topic = "[Under `section.moving_parity` the market expects the currency of a bank that ran out of reserves at P344, 15%, below the rate it held, as after 72 devaluations of 1953 to 1983 (Kamin 1988), and that counts as parity from then on; amends ADR 1257 (#2004)](../rfcs/0701-a-peg-follows-its-anchor-in-part.md)"
+sections = "9.2"
+status = "accepted"
+
+[[entry]]
+rows = "1274"
+topic = "[Under `section.slow_farms` farms close P343 = 2.32% of the gap to the jobs that pay best in a month, the speed at which land goes in and out of rice (Haile and others 2015), in place of P41; off by default (#2003)](../rfcs/0702-farms-change-their-hiring-slowly.md)"
+sections = "7.3, 8.7, 17"
+status = "accepted"

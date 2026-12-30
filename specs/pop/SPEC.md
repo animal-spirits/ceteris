@@ -356,7 +356,11 @@ sector's wage times `z + (1 - z) h`, h the share of the sector's workers who are
 n of 2000 stationary at x = 0: detailed balance gives a_o (a_o (1 - k) + k A) = n_o, A = sum a, solved for
 a_o at given A and for A by bisection. A sector without workers in 2000 has no pull and stays empty.
 Shares are fractions of the province's labour supply of the skill, which follows the cohorts (ADR 1004).
-Under fixed prices nobody moves.
+Then the jobless move (ADR 1270): with n_d the shares after that step and `l_d = h_d n_d` the sector's jobs,
+
+    n'_d = n_d - P340 (n_d - l_d) + P340 sum_o (n_o - l_o) l_d / sum_o l_o
+
+With as many jobless in every sector as many leave each as come. Under fixed prices nobody moves.
 
 **Migration (Branch D, ADRs 0109, 0074, spec 6.5).** Monthly share `mu_move`, in [0, 1], of each
 (origin province, education, age band, sex) reconsiders; destination shares by logit:
@@ -523,6 +527,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P187 | Sector-switch share m, leaving cost, dispersion omega_s | 1, 3.48, 0.574 at 10 sectors (ADR 0523) | literature |
 | P188 | Expected segment wage weight | 1/12 a month (ADR 0524) | free |
 | P339 | Part of a sector's own shortage in what moves its wage | 0.05 (ADR 1268) | data |
+| P340 | Part of a sector's jobless who find work in another each month | 0.072 (ADR 1270) | literature |
 | Q_d | Admission cap per country, persons a year | none at the start; set by a scenario (ADR 0993) | scenario |
 | z | Irregular share of rejected applicants | 0 at the start; 0 to 0.2 (P170) | calibrated with the first cap |
 | beta, mu_move | Discount factor a month; share reconsidering a month | 0.99^(1/3); 1 (ADR 0990) | literature (Caliendo et al. 2019) |

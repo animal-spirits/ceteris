@@ -46,6 +46,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || catch_up_next(d)
         || sector_growth_next(d)
         || moving_parity_next(d)
+        || slow_farms_next(d)
         || transfer_fade_next(d)
         || fuel_saving_next(d)
         || demand_next(d)
@@ -123,6 +124,10 @@ fn epidemics_next(d: &Decoder) -> bool {
 
 fn moving_parity_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(MOVING_PARITY_TAG as usize)
+}
+
+fn slow_farms_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(SLOW_FARMS_TAG as usize)
 }
 
 fn transfer_fade_next(d: &Decoder) -> bool {
@@ -516,6 +521,10 @@ impl State for EconWorld {
         if moving_parity {
             d.u32()?;
         }
+        let slow_farms = slow_farms_next(d);
+        if slow_farms {
+            d.u32()?;
+        }
         let transfer_fade = if transfer_fade_next(d) {
             d.u32()?;
             let left = d.f64()?;
@@ -734,6 +743,7 @@ impl State for EconWorld {
             emissions_base: self.emissions_base.clone(),
             contract_shares,
             moving_parity,
+            slow_farms,
             transfer_fade,
             fuel_saving,
             disease,

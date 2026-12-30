@@ -22,6 +22,8 @@ use rayon::prelude::*;
 
 use crate::currency::Currencies;
 use crate::monetary::{Policy, Regime};
+use ceteris_core::real::Real;
+
 use crate::world::{EconWorld, RESERVES, to_numeraire_wide};
 
 /// P264, the months that a surprise by the bank is expected to last: a surprise rise of the policy rate by a point strengthens the
@@ -41,6 +43,15 @@ pub const PARITY_HALF_LIFE: f64 = 36.0;
 /// P333, the mean age in months of the real rates whose average counts as parity under `section.moving_parity`: that of the 20
 /// years with which forecasts beat no change for eight currencies of nine (Ca' Zorzi, Muck and Rubaszek 2016; RFC 0694).
 pub const PARITY_AGE: f64 = 120.0;
+
+/// P344, how far below the rate that it held the market expects the currency of a bank that ran out of reserves, a log: by how much
+/// currencies were cheaper beside those of all countries in the year of 72 devaluations, 1953 to 1983, than in the one before, over
+/// their own prices (Kamin 1988, table 8, means; RFC 0701).
+pub const BROKEN_PEG: f64 = 0.15;
+
+/// P341, by how many percent of a country's trade its balance improves in the end for each percent that its currency gets cheaper in
+/// real terms: what trade in the model comes to 10 to 30 years after the transfers begin to fade (RFC 0700).
+pub const TRADE_ANSWER: f64 = 6.4;
 
 /// P280, a central bank's foreign reserves at the start over a year's output of its currency's countries: total reserves less gold
 /// of 34 middle-income countries, 1975 to 2003 (Jeanne and Ranciere 2006; RFC 0647). A currency whose own are in the pack starts with those (RFC 0651).
@@ -146,6 +157,48 @@ pub(crate) fn follow_prices(cur: &mut Currencies, inflation: &[f64], free: &[boo
     }
 }
 
+/// Moves what counts as parity by what each country's transfers `lost` this month, in the numeraire: trade has to bring in as much more,
+/// which takes a currency that is cheaper by that over P341 times what its countries trade with others, half their exports and imports.
+pub(crate) fn follow_transfers<T: Real>(w: &mut EconWorld<T>, lost: &[f64]) {
+    let Some(cur) = w.currencies.as_ref().filter(|cur| cur.fx.is_some()) else {
+        return;
+    };
+    let of = |c: usize| cur.of_country[c] as usize;
+    let mut trade = vec![0.0; cur.e.len()];
+    for good in w.scratch.flows.current() {
+        for (pair, value) in good.pair_value.iter().enumerate() {
+            let (from, to) = (of(pair / lost.len()), of(pair % lost.len()));
+            if from != to {
+                trade[from] += value / 2.0;
+                trade[to] += value / 2.0;
+            }
+        }
+    }
+    let mut less = vec![0.0; trade.len()];
+    for (c, x) in lost.iter().enumerate() {
+        less[of(c)] += x;
+    }
+    let cheaper = |a: usize| {
+        if trade[a] > 0.0 {
+            less[a] / (TRADE_ANSWER * trade[a])
+        } else {
+            0.0
+        }
+    };
+    let numeraire = cheaper(cur.numeraire as usize);
+    let by: Vec<f64> = (0..trade.len())
+        .map(|a| libm::exp(numeraire - cheaper(a)))
+        .collect();
+    let cur = w.currencies.as_mut().expect("checked");
+    let n = cur.numeraire as usize;
+    let base = &mut cur.fx.as_mut().expect("checked").base;
+    for (a, (base, by)) in base.iter_mut().zip(by).enumerate() {
+        if a != n {
+            *base *= by;
+        }
+    }
+}
+
 /// The most `i64` transfers a peg's [`trade`] makes for one balance: far past any position a run
 /// reaches (one transfer moves about 9.2e14 numeraire units), so a restored balance beyond it is
 /// refused rather than moved step by step.
@@ -247,6 +300,7 @@ pub fn step(w: &mut EconWorld) {
         }
         let regime = w.monetary.as_ref().map(|p| p.banks[bank].regime);
         let pegged = regime.and_then(|r| parity_of(r, &cur.of_country, &cur.e));
+        let mut broke = false;
         let held = match (pegged, &mut w.monetary) {
             (Some(parity), Some(p)) => {
                 let position = w.ledger.money_wide(cur.financier[c]);
@@ -266,6 +320,10 @@ pub fn step(w: &mut EconWorld) {
                     // the bank sells what is left before it floats, within its reserves
                     if let Some((sold, value)) = sellable(reserves, parity) {
                         trade(cur, &mut w.ledger, c, sold, value);
+                    }
+                    if moving {
+                        cur.m[c] = parity * libm::exp(-BROKEN_PEG);
+                        broke = true;
                     }
                     false
                 }
@@ -300,9 +358,13 @@ pub fn step(w: &mut EconWorld) {
             );
             e
         };
-        let parity = level(numeraire) / level(c);
+        let mut parity = level(numeraire) / level(c);
         if moving {
             let fx = cur.fx.as_mut().expect("checked");
+            if broke {
+                fx.base[c] *= cur.m[c] / parity;
+                parity = cur.m[c];
+            }
             fx.base[c] *= libm::pow(e / parity, 1.0 / PARITY_AGE);
         }
         cur.m[c] = if w.monetary.is_some() {
