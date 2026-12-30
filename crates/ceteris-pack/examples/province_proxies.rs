@@ -19,11 +19,17 @@ use ceteris_pack::read::people::load_observed;
 
 fn text(p: &Path, names: &[String]) -> Vec<Vec<String>> {
     let f = File::open(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-    let t: Vec<RecordBatch> = FileReader::try_new(f, None).unwrap().map(|b| b.unwrap()).collect();
+    let t: Vec<RecordBatch> = FileReader::try_new(f, None)
+        .unwrap()
+        .map(|b| b.unwrap())
+        .collect();
     let column = |name: &String| {
         let mut out = Vec::new();
         for b in &t {
-            let mut a: ArrayRef = b.column_by_name(name).unwrap_or_else(|| panic!("no {name}")).clone();
+            let mut a: ArrayRef = b
+                .column_by_name(name)
+                .unwrap_or_else(|| panic!("no {name}"))
+                .clone();
             if let DataType::Dictionary(_, v) = a.data_type().clone() {
                 a = cast(&a, &v).unwrap();
             }
@@ -36,7 +42,9 @@ fn text(p: &Path, names: &[String]) -> Vec<Vec<String>> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [pack, cache, out] = &args[..] else { panic!("PACK CACHE OUT") };
+    let [pack, cache, out] = &args[..] else {
+        panic!("PACK CACHE OUT")
+    };
     let (pack, out, year) = (Path::new(pack), Path::new(out), 2000);
     // the files are the ones the pack was built from; this only measures, so it checks no pins
     let cache = Cache::fixture(cache);
@@ -51,10 +59,26 @@ fn main() {
     let econ = text(&pack.join("econ_provinces.arrow"), &names);
     let name = text(&pack.join("provinces.arrow"), &["name".to_owned()]).remove(0);
     let population: Vec<f64> = econ[0].iter().map(|x| x.parse().unwrap()).collect();
-    let gem = cache.open_together(&GEM).unwrap().map(|p| (p[0].clone(), p[1].clone()));
-    let (p, _) = load_proxies(&cache, &geo, &mut owner, &population, &obs.population, &iso, gem, year).unwrap();
+    let gem = cache
+        .open_together(&GEM)
+        .unwrap()
+        .map(|p| (p[0].clone(), p[1].clone()));
+    let (p, _) = load_proxies(
+        &cache,
+        &geo,
+        &mut owner,
+        &population,
+        &obs.population,
+        &iso,
+        gem,
+        year,
+    )
+    .unwrap();
 
-    let mut t = format!("country\tid\tname\t{}\tgrid\tdose\tdose_rest\n", names.join("\t"));
+    let mut t = format!(
+        "country\tid\tname\t{}\tgrid\tdose\tdose_rest\n",
+        names.join("\t")
+    );
     for i in 0..n {
         let c = &geo.country[i];
         write!(t, "{c}\t{}\t{}", geo.id[i], name[i]).unwrap();
@@ -62,7 +86,14 @@ fn main() {
             write!(t, "\t{}", column[i]).unwrap();
         }
         let of = |v: &Option<Vec<f64>>| v.as_ref().map_or(String::new(), |v| v[i].to_string());
-        writeln!(t, "\t{}\t{}\t{}", of(&p.gdp), of(&p.dose), p.dose_rest.get(c).copied().unwrap_or(0.0)).unwrap();
+        writeln!(
+            t,
+            "\t{}\t{}\t{}",
+            of(&p.gdp),
+            of(&p.dose),
+            p.dose_rest.get(c).copied().unwrap_or(0.0)
+        )
+        .unwrap();
     }
     std::fs::write(out.join("provinces-all.tsv"), t).unwrap();
     let mut t = "country\textraction\tcoal_share\n".to_owned();

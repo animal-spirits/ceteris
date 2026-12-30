@@ -924,7 +924,7 @@ id = "census-cbp"
 name = "US County Business Patterns 2000"
 provider = "US Census Bureau"
 version = "2000 (NAICS 1997), state level"
-role = "Payroll by state and NAICS industry: province seeds for manufacturing goods (ADR 0275)"
+role = "Payroll by state and NAICS industry: province seeds for manufacturing goods (ADR 0275); wages of section D place Belgian manufacturing before 2003 (RFC 0689)"
 licence = "LicenseRef-USGov-PublicDomain"
 licence_url = "https://www.census.gov/programs-surveys/cbp/data/api.html"
 attribution = "US Census Bureau, County Business Patterns 2000 (requested)"
@@ -1032,7 +1032,7 @@ id = "meti-census-manufactures"
 name = "Japan Census of Manufactures (Kogyo Tokei), prefecture by two-digit industry"
 provider = "METI"
 version = "Historical table sa-200 (1985-2001, establishments with 4 or more employees)"
-role = "VA by prefecture and JSIC two-digit industry: province seeds for manufacturing goods (ADR 0275)"
+role = "VA by prefecture and JSIC two-digit industry: province seeds for manufacturing goods (ADR 0275); wages of section D place Belgian manufacturing before 2003 (RFC 0689)"
 licence = "LicenseRef-GJSTU-2.0"
 licence_url = "https://www.e-stat.go.jp/en/terms-of-use"
 attribution = "METI, Census of Manufactures 2000 (edited)"
@@ -1064,11 +1064,83 @@ confidence = "medium"
 notes = "The licence reading is the October check of the copyright notice. Both tables hold EU and EFTA countries."
 
 [[source]]
+id = "eurostat-regional-accounts"
+name = "Eurostat gross value added by NUTS 3 region and industry (nama_10r_3gva)"
+provider = "Eurostat"
+version = "fetched 2026-12-30, NUTS of that day"
+role = "Manufacturing by province (RFC 0689)"
+licence = "CC-BY-4.0"
+licence_url = "https://ec.europa.eu/eurostat/help/copyright-notice"
+attribution = "Eurostat, nama_10r_3gva (accessed 2026-12-30)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "Eurostat data reusable for any purpose with attribution, for EU, EFTA and candidate countries"
+checked = 2026-12-30
+confidence = "high"
+notes = "Section C has every NUTS 3 region in 2000 for AT, BG, CZ, DE, DK, EE, EL, ES, FI, FR, HR, HU, IE, IT, LT, LV, MT, NL, PL, PT, RO, SE, SI, SK, MK and TR; Belgium begins in 2003. Non-EU country data in Eurostat is non-commercial; use EU, EFTA and candidate rows only."
+
+[[source]]
+id = "bea-gdp-by-state"
+name = "BEA gross domestic product by state, table SAGDP2"
+provider = "U.S. Bureau of Economic Analysis"
+version = "fetched 2026-12-30, 1997-2025"
+role = "Manufacturing by province of the United States (RFC 0689)"
+licence = "LicenseRef-USGov-PublicDomain"
+licence_url = "https://www.bea.gov/help/faq/147"
+attribution = "U.S. Bureau of Economic Analysis, GDP by State, SAGDP2 (accessed 2026-12-30)"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "US federal public domain"
+checked = 2026-12-30
+confidence = "high"
+notes = "Line 12 is manufacturing, million current dollars. The pin breaks when BEA republishes the archive."
+
+[[source]]
+id = "ons-gva-local-authority"
+name = "ONS gross value added by industry and local authority"
+provider = "Office for National Statistics"
+version = "version 1 of the time series edition"
+role = "Manufacturing by province of the United Kingdom (RFC 0689)"
+licence = "OGL-UK-3.0"
+licence_url = "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+attribution = "Office for National Statistics, GVA by industry by local authority. Contains public sector information licensed under the Open Government Licence v3.0."
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "Open Government Licence v3.0 allows commercial reuse with attribution"
+checked = 2026-12-30
+confidence = "high"
+notes = "Local authorities as of 2018 to 2020, section C at current prices."
+
+[[source]]
+id = "inegi-textil-vestido-2005"
+name = "INEGI, La industria textil y del vestido en Mexico, edicion 2005, chapter 1"
+provider = "Instituto Nacional de Estadistica y Geografia"
+version = "2005 edition"
+role = "Manufacturing by state of Mexico, cuadro 1.3 (RFC 0689)"
+licence = "LicenseRef-INEGI-libre-uso"
+licence_url = "https://www.inegi.org.mx/inegi/terminos.html"
+attribution = "Fuente: INEGI, La industria textil y del vestido en Mexico, edicion 2005"
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "INEGI's terms of free use allow copying, adapting and commercial use with credit"
+checked = 2026-12-30
+confidence = "high"
+notes = "A scan: the column of 2000 is typed in config/inegi_manufacturing.tsv, and its 32 states add up to the printed total."
+
+[[source]]
 id = "eurostat-sbs-regional"
 name = "Eurostat SBS by NUTS 2 regions and NACE Rev. 1.1 (sbs_r_nuts03)"
 provider = "Eurostat"
 version = "1995-2007, NUTS 2006"
-role = "Wages and employment by NUTS 2 region and NACE division: province seeds for manufacturing goods (ADR 0275)"
+role = "Wages and employment by NUTS 2 region and NACE division: province seeds for manufacturing goods (ADR 0275); wages of section D place Belgian manufacturing before 2003 (RFC 0689)"
 licence = "CC-BY-4.0"
 licence_url = "https://ec.europa.eu/eurostat/help/copyright-notice"
 attribution = "Eurostat, sbs_r_nuts03 (accessed 2026-10-31)"

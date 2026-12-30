@@ -15,6 +15,7 @@ use ceteris_pack::econ::downscale::{
     Provinces, Proxies, allocate, coverage, eia_oil_gas, gridded_gdp, kummu, load_proxies,
     match_dose, mineral_sites, point_sums, report,
 };
+use ceteris_pack::econ::factories::{Accounts, Group};
 use ceteris_pack::econ::icio::{Basis, Economy, IncomeSource, IoBasis, impute_pack};
 use ceteris_pack::econ::people::{country_labour, national_population, scale_to_national};
 use ceteris_pack::raster::geotiff;
@@ -378,7 +379,8 @@ fn level_values_are_the_python_levels_order() {
             "gdp",
             "population",
             "largest",
-            "eia"
+            "eia",
+            "accounts"
         ]
     );
     assert!(LEVELS.iter().enumerate().all(|(k, l)| *l as usize == k));
@@ -433,7 +435,9 @@ fn dose_match_rate_reported() {
     let country = owned(&["AAA", "AAA", "AAA", "AAA", "CCC"]);
     let weight = [1.0, 3.0, 1.0, 1.0, 1.0];
     let iso = BTreeMap::new();
-    let (proxy, rest, matched) = match_dose(&regions, &ids, &country, &names, &weight, &iso);
+    let none = BTreeMap::new();
+    let (proxy, _, rest, matched) =
+        match_dose(&regions, &ids, &country, &names, &weight, &iso, &none);
     assert_close(&proxy[..3], &[7.5, 22.5, 60.0], 1e-12);
     assert!(proxy[3].is_nan() && proxy[4].is_nan());
     assert_eq!(rest.keys().collect::<Vec<_>>(), ["AAA"]);
@@ -450,7 +454,7 @@ fn dose_match_rate_reported() {
     // Regions DOSE does not list count at their population share: 80% coverage leaves
     // 1 - 0.8 x 0.9 unplaced.
     regions.get_mut("AAA").unwrap().coverage = 0.8;
-    let (_, rest, _) = match_dose(&regions, &ids, &country, &names, &weight, &iso);
+    let (_, _, rest, _) = match_dose(&regions, &ids, &country, &names, &weight, &iso, &none);
     assert!(approx(rest["AAA"], 0.28, 1e-12));
 }
 
@@ -458,12 +462,13 @@ fn dose_match_rate_reported() {
 fn dose_names_must_be_unique_within_the_country() {
     let regions = [("AAA".to_owned(), dose(&[("Twin", 1.0)], 1.0))].into();
     let names = names(&[("AAA-1", &["Twin"]), ("AAA-2", &["Twin"])]);
-    let (proxy, rest, matched) = match_dose(
+    let (proxy, _, rest, matched) = match_dose(
         &regions,
         &owned(&["AAA-1", "AAA-2"]),
         &owned(&["AAA", "AAA"]),
         &names,
         &[1.0, 1.0],
+        &BTreeMap::new(),
         &BTreeMap::new(),
     );
     assert!(proxy.iter().all(|x| x.is_nan()));
@@ -481,16 +486,83 @@ fn dose_names_match_after_unicode_normalisation_and_case_folding() {
     )]
     .into();
     let names = names(&[("AAA-1", &["CORÁO"]), ("AAA-2", &["GROSSFELD"])]);
-    let (proxy, _, matched) = match_dose(
+    let (proxy, _, _, matched) = match_dose(
         &regions,
         &owned(&["AAA-1", "AAA-2"]),
         &owned(&["AAA", "AAA"]),
         &names,
         &[1.0, 1.0],
         &BTreeMap::new(),
+        &BTreeMap::new(),
     );
     assert_eq!(matched.matched, 2);
     assert_eq!(proxy, [2.0, 1.0]);
+}
+
+#[test]
+fn a_dose_region_covers_the_provinces_split_from_it_until_they_have_rows() {
+    let ids = owned(&["AAA-1", "AAA-2", "AAA-3"]);
+    let country = owned(&["AAA", "AAA", "AAA"]);
+    let names = names(&[
+        ("AAA-1", &["West"]),
+        ("AAA-2", &["Far West"]),
+        ("AAA-3", &["East"]),
+    ]);
+    let group = |regions: &[&str], provinces: &[&str]| Group {
+        regions: owned(regions),
+        provinces: owned(provinces),
+    };
+    let groups = [(
+        "AAA".to_owned(),
+        vec![
+            group(&["West"], &["AAA-1", "AAA-2"]),
+            group(&["Eastern"], &["AAA-3"]),
+        ],
+    )]
+    .into();
+    let run = |rows: &[(&str, f64)]| {
+        let regions = [("AAA".to_owned(), dose(rows, 1.0))].into();
+        let weight = [1.0, 3.0, 1.0];
+        match_dose(
+            &regions,
+            &ids,
+            &country,
+            &names,
+            &weight,
+            &BTreeMap::new(),
+            &groups,
+        )
+    };
+    let (proxy, shared, rest, matched) = run(&[("West", 8.0), ("Eastern", 5.0)]);
+    assert_eq!(proxy, [2.0, 6.0, 5.0]);
+    assert_eq!(shared, [true, true, false]);
+    assert_eq!((rest["AAA"], matched.matched), (0.0, 2));
+    let (proxy, shared, ..) = run(&[("West", 8.0), ("Far West", 7.0), ("East", 5.0)]);
+    assert_eq!(proxy, [8.0, 7.0, 5.0]);
+    assert_eq!(shared, [false; 3]);
+}
+
+#[test]
+fn regional_accounts_come_before_dose_where_a_country_has_them() {
+    let nan = f64::NAN;
+    let out = place(&Proxies {
+        accounts: Some(Accounts {
+            value: vec![1.0, 9.0, 1.0, 2.0, nan, nan, nan, nan],
+            estimate: vec![false, false, true, false, false, false, false, false],
+            source: BTreeMap::new(),
+        }),
+        ..proxies()
+    });
+    for g in MANUFACTURING {
+        let got = shares(&column(&out, g), &AAA_ELIGIBLE);
+        assert_close(&got, &[0.25, 0.25, 0.5], 1e-12);
+    }
+    assert_eq!(
+        levels(&out, &AAA_ELIGIBLE, 3),
+        BTreeSet::from([Level::Accounts])
+    );
+    assert!(!out.imputed[0][3] && out.imputed[2][3]);
+    assert_eq!(levels(&out, &BBB, 3), BTreeSet::from([Level::Gdp]));
 }
 
 // Points and EIA

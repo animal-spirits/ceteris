@@ -1,0 +1,956 @@
+# Which regions of a source make up which provinces of the pack, for manufacturing by province (RFC 0689).
+# Tab-separated: country, source, region codes joined by |, province ids joined by |, province names (for the reader).
+# Regions are added up; several provinces share their sum by the weight of the build. An empty region field: no source counts factories there.
+# Portugal's districts are not unions of NUTS 3 regions: each region goes to the district that holds most of it.
+country	source	regions	provinces	names
+AUT	eurostat	AT11	AUT-2322	Burgenland
+AUT	eurostat	AT12	AUT-2330	Niederösterreich
+AUT	eurostat	AT13	AUT-2331	Wien
+AUT	eurostat	AT21	AUT-2325	Kärnten
+AUT	eurostat	AT22	AUT-2323	Steiermark
+AUT	eurostat	AT31	AUT-2326	Oberösterreich
+AUT	eurostat	AT32	AUT-2327	Salzburg
+AUT	eurostat	AT33	AUT-2329	Tirol
+AUT	eurostat	AT34	AUT-2320	Vorarlberg
+BEL	eurostat	BE10	BEL-3474	Brussels
+BEL	eurostat	BE21	BEL-3480	Antwerp
+BEL	eurostat	BE22	BEL-3	Limburg
+BEL	eurostat	BE23	BEL-3478	East Flanders
+BEL	eurostat	BE24	BEL-3475	Flemish Brabant
+BEL	eurostat	BE25	BEL-3479	West Flanders
+BEL	eurostat	BE31	BEL-3482	Walloon Brabant
+BEL	eurostat	BE32	BEL-2	Hainaut
+BEL	eurostat	BE33	BEL-3481	Liege
+BEL	eurostat	BE34	BEL-3477	Luxembourg
+BEL	eurostat	BE35	BEL-3476	Namur
+BEL	eurostat-sbs	BE1	BEL-3474	Brussels
+BEL	eurostat-sbs	BE21	BEL-3480	Antwerp
+BEL	eurostat-sbs	BE22	BEL-3	Limburg
+BEL	eurostat-sbs	BE23	BEL-3478	East Flanders
+BEL	eurostat-sbs	BE24	BEL-3475	Flemish Brabant
+BEL	eurostat-sbs	BE25	BEL-3479	West Flanders
+BEL	eurostat-sbs	BE31	BEL-3482	Walloon Brabant
+BEL	eurostat-sbs	BE32	BEL-2	Hainaut
+BEL	eurostat-sbs	BE33	BEL-3481	Liege
+BEL	eurostat-sbs	BE34	BEL-3477	Luxembourg
+BEL	eurostat-sbs	BE35	BEL-3476	Namur
+BGR	eurostat	BG311	BGR-2253	Vidin
+BGR	eurostat	BG312	BGR-2250	Montana
+BGR	eurostat	BG313	BGR-2251	Vratsa
+BGR	eurostat	BG314	BGR-2248	Pleven
+BGR	eurostat	BG315	BGR-2247	Lovech
+BGR	eurostat	BG321	BGR-2249	Veliko Tarnovo
+BGR	eurostat	BG322	BGR-2246	Gabrovo
+BGR	eurostat	BG323	BGR-2262	Ruse
+BGR	eurostat	BG324	BGR-2256	Razgrad
+BGR	eurostat	BG325	BGR-2261	Silistra
+BGR	eurostat	BG331	BGR-2260	Varna
+BGR	eurostat	BG332	BGR-2259	Dobrich
+BGR	eurostat	BG333	BGR-2258	Shumen
+BGR	eurostat	BG334	BGR-2257	Targovishte
+BGR	eurostat	BG341	BGR-2254	Burgas
+BGR	eurostat	BG342	BGR-2231	Sliven
+BGR	eurostat	BG343	BGR-2255	Yambol
+BGR	eurostat	BG344	BGR-2233	Stara Zagora
+BGR	eurostat	BG411	BGR-2243	Grad Sofiya
+BGR	eurostat	BG412	BGR-2244	Sofia
+BGR	eurostat	BG413	BGR-3002	Blagoevgrad
+BGR	eurostat	BG414	BGR-2245	Pernik
+BGR	eurostat	BG415	BGR-2252	Kyustendil
+BGR	eurostat	BG421	BGR-2235	Plovdiv
+BGR	eurostat	BG422	BGR-2232	Haskovo
+BGR	eurostat	BG423	BGR-2234	Pazardzhik
+BGR	eurostat	BG424	BGR-2236	Smolyan
+BGR	eurostat	BG425	BGR-2237	Kardzhali
+CZE	eurostat	CZ010	CZE-1595	Prague
+CZE	eurostat	CZ020	CZE-1596	Středočeský
+CZE	eurostat	CZ031	CZE-1593	Jihočeský
+CZE	eurostat	CZ032	CZE-10369	Plzeňský
+CZE	eurostat	CZ041	CZE-1590	Karlovarský
+CZE	eurostat	CZ042	CZE-10368	Ústecký
+CZE	eurostat	CZ051	CZE-1597	Liberecký
+CZE	eurostat	CZ052	CZE-1598	Královéhradecký
+CZE	eurostat	CZ053	CZE-10373	Pardubický
+CZE	eurostat	CZ063	CZE-1594	Vysočina
+CZE	eurostat	CZ064	CZE-10370	Jihomoravský
+CZE	eurostat	CZ071	CZE-10372	Olomoucký
+CZE	eurostat	CZ072	CZE-10371	Zlínský
+CZE	eurostat	CZ080	CZE-1612	Moravskoslezský
+DEU	eurostat	DE1	DEU-1573	Baden-Württemberg
+DEU	eurostat	DE2	DEU-1591	Bayern
+DEU	eurostat	DE3	DEU-1599	Berlin
+DEU	eurostat	DE4	DEU-3487	Brandenburg
+DEU	eurostat	DE5	DEU-1575	Bremen
+DEU	eurostat	DE6	DEU-1578	Hamburg
+DEU	eurostat	DE7	DEU-1574	Hessen
+DEU	eurostat	DE8	DEU-3488	Mecklenburg-Vorpommern
+DEU	eurostat	DE9	DEU-1576	Niedersachsen
+DEU	eurostat	DEA	DEU-1572	Nordrhein-Westfalen
+DEU	eurostat	DEB	DEU-1580	Rheinland-Pfalz
+DEU	eurostat	DEC	DEU-1581	Saarland
+DEU	eurostat	DED	DEU-1601	Sachsen
+DEU	eurostat	DEE	DEU-1600	Sachsen-Anhalt
+DEU	eurostat	DEF	DEU-1579	Schleswig-Holstein
+DEU	eurostat	DEG	DEU-1577	Thüringen
+DNK	eurostat	DK01	DNK-3419	Hovedstaden
+DNK	eurostat	DK02	DNK-3420	Sjaælland
+DNK	eurostat	DK03	DNK-3417	Syddanmark
+DNK	eurostat	DK04	DNK-3416	Midtjylland
+DNK	eurostat	DK05	DNK-3418	Nordjylland
+ESP	eurostat	ES111	ESP-5827	La Coruña
+ESP	eurostat	ES112	ESP-5832	Lugo
+ESP	eurostat	ES113	ESP-5838	Orense
+ESP	eurostat	ES114	ESP-5840	Pontevedra
+ESP	eurostat	ES120	ESP-5805	Asturias
+ESP	eurostat	ES130	ESP-5813	Cantabria
+ESP	eurostat	ES211	ESP-5801	Álava
+ESP	eurostat	ES212	ESP-5823	Gipuzkoa
+ESP	eurostat	ES213	ESP-5851	Bizkaia
+ESP	eurostat	ES220	ESP-5837	Navarra
+ESP	eurostat	ES230	ESP-5828	La Rioja
+ESP	eurostat	ES241	ESP-5825	Huesca
+ESP	eurostat	ES242	ESP-5847	Teruel
+ESP	eurostat	ES243	ESP-5853	Zaragoza
+ESP	eurostat	ES300	ESP-5833	Madrid
+ESP	eurostat	ES411	ESP-5806	Ávila
+ESP	eurostat	ES412	ESP-5810	Burgos
+ESP	eurostat	ES413	ESP-5830	León
+ESP	eurostat	ES414	ESP-5839	Palencia
+ESP	eurostat	ES415	ESP-5841	Salamanca
+ESP	eurostat	ES416	ESP-5843	Segovia
+ESP	eurostat	ES417	ESP-5845	Soria
+ESP	eurostat	ES418	ESP-5850	Valladolid
+ESP	eurostat	ES419	ESP-5852	Zamora
+ESP	eurostat	ES421	ESP-5802	Albacete
+ESP	eurostat	ES422	ESP-5816	Ciudad Real
+ESP	eurostat	ES423	ESP-5818	Cuenca
+ESP	eurostat	ES424	ESP-5822	Guadalajara
+ESP	eurostat	ES425	ESP-5848	Toledo
+ESP	eurostat	ES431	ESP-5807	Badajoz
+ESP	eurostat	ES432	ESP-5811	Cáceres
+ESP	eurostat	ES511	ESP-5809	Barcelona
+ESP	eurostat	ES512	ESP-5820	Gerona
+ESP	eurostat	ES513	ESP-5831	Lérida
+ESP	eurostat	ES514	ESP-5846	Tarragona
+ESP	eurostat	ES521	ESP-5803	Alicante
+ESP	eurostat	ES522	ESP-5814	Castellón
+ESP	eurostat	ES523	ESP-5849	Valencia
+ESP	eurostat	ES531|ES532|ES533	ESP-5808	Baleares
+ESP	eurostat	ES611	ESP-5804	Almería
+ESP	eurostat	ES612	ESP-5812	Cádiz
+ESP	eurostat	ES613	ESP-5817	Córdoba
+ESP	eurostat	ES614	ESP-5821	Granada
+ESP	eurostat	ES615	ESP-5824	Huelva
+ESP	eurostat	ES616	ESP-5826	Jaén
+ESP	eurostat	ES617	ESP-5834	Málaga
+ESP	eurostat	ES618	ESP-5844	Sevilla
+ESP	eurostat	ES620	ESP-5836	Murcia
+ESP	eurostat	ES630	ESP-5815	Ceuta
+ESP	eurostat	ES640	ESP-5835	Melilla
+ESP	eurostat	ES703|ES706|ES707|ES709	ESP-5842	Santa Cruz de Tenerife
+ESP	eurostat	ES704|ES705|ES708	ESP-5829	Las Palmas
+EST	eurostat	EE001	EST-1654	Harju
+EST	eurostat	EE004	EST-1660|EST-1661|EST-2346|EST-2352	Hiiu, Lääne, Pärnu, Saare
+EST	eurostat	EE008	EST-1657|EST-2347|EST-1659|EST-2349|EST-2350|EST-2351	Jõgeva, Põlva, Tartu, Valga, Viljandi, Võru
+EST	eurostat	EE009	EST-1656|EST-1658|EST-2348	Järva, Lääne-Viru, Rapla
+EST	eurostat	EE00A	EST-1655	Ida-Viru
+FIN	eurostat	FI196	FIN-3192	Satakunta
+FIN	eurostat	FI198	FIN-3177	Central Finland
+FIN	eurostat	FI199	FIN-3183	Southern Ostrobothnia
+FIN	eurostat	FI19A	FIN-3182	Ostrobothnia
+FIN	eurostat	FI19B	FIN-3186	Pirkanmaa
+FIN	eurostat	FI1B1	FIN-3193	Uusimaa
+FIN	eurostat	FI1C1	FIN-3191	Finland Proper
+FIN	eurostat	FI1C2	FIN-3185	Tavastia Proper
+FIN	eurostat	FI1C5	FIN-3188	South Karelia
+FIN	eurostat	FI1C6	FIN-3184	Päijät-Häme
+FIN	eurostat	FI1C7	FIN-3187	Kymenlaakso
+FIN	eurostat	FI1D5	FIN-3181	Central Ostrobothnia
+FIN	eurostat	FI1D7	FIN-3176	Lapland
+FIN	eurostat	FI1D8	FIN-3179	Kainuu
+FIN	eurostat	FI1D9	FIN-3180	Northern Ostrobothnia
+FIN	eurostat	FI1DA	FIN-3189	Southern Savonia
+FIN	eurostat	FI1DB	FIN-3178	Northern Savonia
+FIN	eurostat	FI1DC	FIN-3190	North Karelia
+FRA	eurostat	FR101	FRA-5333	Paris
+FRA	eurostat	FR102	FRA-5342	Seien-et-Marne
+FRA	eurostat	FR103	FRA-5357	Yvelines
+FRA	eurostat	FR104	FRA-5289	Essonne
+FRA	eurostat	FR105	FRA-5306	Hauts-de-Seine
+FRA	eurostat	FR106	FRA-5344	Seine-Saint-Denis
+FRA	eurostat	FR107	FRA-5350	Val-de-Marne
+FRA	eurostat	FR108	FRA-5349	Val-d'Oise
+FRA	eurostat	FRB01	FRA-5279	Cher
+FRA	eurostat	FRB02	FRA-5291	Eure-et-Loir
+FRA	eurostat	FRB03	FRA-5309	Indre
+FRA	eurostat	FRB04	FRA-5310	Indre-et-Loire
+FRA	eurostat	FRB05	FRA-5314	Loir-et-Cher
+FRA	eurostat	FRB06	FRA-5317	Loiret
+FRA	eurostat	FRC11	FRA-5282	Côte-d'Or
+FRA	eurostat	FRC12	FRA-5329	Nièvre
+FRA	eurostat	FRC13	FRA-5339	Saône-et-Loire
+FRA	eurostat	FRC14	FRA-5356	Yonne
+FRA	eurostat	FRC21	FRA-5287	Doubs
+FRA	eurostat	FRC22	FRA-5312	Jura
+FRA	eurostat	FRC23	FRA-5301	Haute-Saône
+FRA	eurostat	FRC24	FRA-5348	Territoire de Belfort
+FRA	eurostat	FRD11	FRA-5275	Calvados
+FRA	eurostat	FRD12	FRA-5322	Manche
+FRA	eurostat	FRD13	FRA-5332	Orne
+FRA	eurostat	FRD21	FRA-5290	Eure
+FRA	eurostat	FRD22	FRA-5343	Seine-Maritime
+FRA	eurostat	FRE11	FRA-5330	Nord
+FRA	eurostat	FRE12	FRA-5334	Pas-de-Calais
+FRA	eurostat	FRE21	FRA-5263	Aisne
+FRA	eurostat	FRE22	FRA-5331	Oise
+FRA	eurostat	FRE23	FRA-5345	Somme
+FRA	eurostat	FRF11	FRA-5273	Bas-Rhin
+FRA	eurostat	FRF12	FRA-5296	Haute-Rhin
+FRA	eurostat	FRF21	FRA-5268	Ardennes
+FRA	eurostat	FRF22	FRA-5270	Aube
+FRA	eurostat	FRF23	FRA-5323	Marne
+FRA	eurostat	FRF24	FRA-5300	Haute-Marne
+FRA	eurostat	FRF31	FRA-5325	Meurthe-et-Moselle
+FRA	eurostat	FRF32	FRA-5326	Meuse
+FRA	eurostat	FRF33	FRA-5328	Moselle
+FRA	eurostat	FRF34	FRA-5355	Vosges
+FRA	eurostat	FRG01	FRA-5316	Loire-Atlantique
+FRA	eurostat	FRG02	FRA-5321	Maine-et-Loire
+FRA	eurostat	FRG03	FRA-5324	Mayenne
+FRA	eurostat	FRG04	FRA-5340	Sarthe
+FRA	eurostat	FRG05	FRA-5353	Vendée
+FRA	eurostat	FRH01	FRA-5283	Côtes-d'Armor
+FRA	eurostat	FRH02	FRA-5292	Finistère
+FRA	eurostat	FRH03	FRA-5308	Ille-et-Vilaine
+FRA	eurostat	FRH04	FRA-5327	Morbihan
+FRA	eurostat	FRI11	FRA-5286	Dordogne
+FRA	eurostat	FRI12	FRA-5295	Gironde
+FRA	eurostat	FRI13	FRA-5313	Landes
+FRA	eurostat	FRI14	FRA-5319	Lot-et-Garonne
+FRA	eurostat	FRI15	FRA-5336	Pyrénées-Atlantiques
+FRA	eurostat	FRI21	FRA-5280	Corrèze
+FRA	eurostat	FRI22	FRA-5284	Creuse
+FRA	eurostat	FRI23	FRA-5303	Haute-Vienne
+FRA	eurostat	FRI31	FRA-5277	Charente
+FRA	eurostat	FRI32	FRA-5278	Charente-Maritime
+FRA	eurostat	FRI33	FRA-5285	Deux-Sèvres
+FRA	eurostat	FRI34	FRA-5354	Vienne
+FRA	eurostat	FRJ11	FRA-5271	Aude
+FRA	eurostat	FRJ12	FRA-5293	Gard
+FRA	eurostat	FRJ13	FRA-5307	Hérault
+FRA	eurostat	FRJ14	FRA-5320	Lozère
+FRA	eurostat	FRJ15	FRA-5337	Pyrénées-Orientales
+FRA	eurostat	FRJ21	FRA-5269	Ariège
+FRA	eurostat	FRJ22	FRA-5272	Aveyron
+FRA	eurostat	FRJ23	FRA-5298	Haute-Garonne
+FRA	eurostat	FRJ24	FRA-5294	Gers
+FRA	eurostat	FRJ25	FRA-5318	Lot
+FRA	eurostat	FRJ26	FRA-5305	Hautes-Pyrénées
+FRA	eurostat	FRJ27	FRA-5346	Tarn
+FRA	eurostat	FRJ28	FRA-5347	Tarn-et-Garonne
+FRA	eurostat	FRK11	FRA-5264	Allier
+FRA	eurostat	FRK12	FRA-5276	Cantal
+FRA	eurostat	FRK13	FRA-5299	Haute-Loire
+FRA	eurostat	FRK14	FRA-5335	Puy-de-Dôme
+FRA	eurostat	FRK21	FRA-5262	Ain
+FRA	eurostat	FRK22	FRA-5267	Ardèche
+FRA	eurostat	FRK23	FRA-5288	Drôme
+FRA	eurostat	FRK24	FRA-5311	Isère
+FRA	eurostat	FRK25	FRA-5315	Loire
+FRA	eurostat	FRK26	FRA-5338	Rhône
+FRA	eurostat	FRK27	FRA-5341	Savoie
+FRA	eurostat	FRK28	FRA-5302	Haute-Savoie
+FRA	eurostat	FRL01	FRA-5265	Alpes-de-Haute-Provence
+FRA	eurostat	FRL02	FRA-5304	Hautes-Alpes
+FRA	eurostat	FRL03	FRA-5266	Alpes-Maritimes
+FRA	eurostat	FRL04	FRA-5274	Bouches-du-Rhône
+FRA	eurostat	FRL05	FRA-5351	Var
+FRA	eurostat	FRL06	FRA-5352	Vaucluse
+FRA	eurostat	FRM01	FRA-5281	Corse-du-Sud
+FRA	eurostat	FRM02	FRA-5297	Haute-Corse
+FRA	eurostat	FRY10	FRA-4603	Guadeloupe
+FRA	eurostat	FRY20	FRA-1442	Martinique
+FRA	eurostat	FRY30	FRA-2000	Guyane française
+FRA	eurostat	FRY40	FRA-4601	La Réunion
+FRA	eurostat	FRY50	FRA-4602	Mayotte
+GBR	ons	E06000001	GBR-2030	Hartlepool
+GBR	ons	E06000002	GBR-2031	Middlesbrough
+GBR	ons	E06000003	GBR-2032	Redcar and Cleveland
+GBR	ons	E06000004	GBR-2033	Stockton-on-Tees
+GBR	ons	E06000005	GBR-2028	Darlington
+GBR	ons	E06000006	GBR-2108|GBR-5708	Halton, Halton
+GBR	ons	E06000007	GBR-2774	Warrington
+GBR	ons	E06000008	GBR-2122	Blackburn with Darwen
+GBR	ons	E06000009	GBR-5670	Blackpool
+GBR	ons	E06000010	GBR-2055	Kingston upon Hull
+GBR	ons	E06000011	GBR-2124	East Riding of Yorkshire
+GBR	ons	E06000012	GBR-2056	North East Lincolnshire
+GBR	ons	E06000013	GBR-2057	North Lincolnshire
+GBR	ons	E06000014	GBR-2120	York
+GBR	ons	E06000015	GBR-2058	Derby
+GBR	ons	E06000016	GBR-2761	Leicester
+GBR	ons	E06000017	GBR-2762	Rutland
+GBR	ons	E06000018	GBR-2763	Nottingham
+GBR	ons	E06000019	GBR-2775	Herefordshire
+GBR	ons	E06000020	GBR-2121	Telford and Wrekin
+GBR	ons	E06000021	GBR-2778	Stoke-on-Trent
+GBR	ons	E06000022	GBR-2043	Bath and North East Somerset
+GBR	ons	E06000023	GBR-2044	Bristol
+GBR	ons	E06000024	GBR-2045	North Somerset
+GBR	ons	E06000025	GBR-2046	South Gloucestershire
+GBR	ons	E06000026	GBR-2141	Plymouth
+GBR	ons	E06000027	GBR-2142	Torbay
+GBR	ons	E06000030	GBR-2756	Swindon
+GBR	ons	E06000031	GBR-2760	Peterborough
+GBR	ons	E06000032	GBR-2752	Luton
+GBR	ons	E06000033	GBR-2679	Southend-on-Sea
+GBR	ons	E06000034	GBR-2676	Thurrock
+GBR	ons	E06000035	GBR-2678	Medway
+GBR	ons	E06000036	GBR-5702	Bracknell Forest
+GBR	ons	E06000037	GBR-5700	West Berkshire
+GBR	ons	E06000038	GBR-5699	Reading
+GBR	ons	E06000039	GBR-5704	Slough
+GBR	ons	E06000040	GBR-5703	Royal Borough of Windsor and Maidenhead
+GBR	ons	E06000041	GBR-5701	Wokingham
+GBR	ons	E06000042	GBR-2038	Milton Keynes
+GBR	ons	E06000043	GBR-2674	Brighton and Hove
+GBR	ons	E06000044	GBR-2759	Portsmouth
+GBR	ons	E06000045	GBR-2036	Southampton
+GBR	ons	E06000046	GBR-2758	Isle of Wight
+GBR	ons	E06000047	GBR-2029	Durham
+GBR	ons	E06000049	GBR-5706	Cheshire East
+GBR	ons	E06000050	GBR-5707	Cheshire West and Chester
+GBR	ons	E06000051	GBR-2779	Shropshire
+GBR	ons	E06000052	GBR-2110	Cornwall
+GBR	ons	E06000053	GBR-5988	Isles of Scilly
+GBR	ons	E06000054	GBR-2757	Wiltshire
+GBR	ons	E06000055	GBR-5698	Bedford
+GBR	ons	E06000056	GBR-5697	Central Bedfordshire
+GBR	ons	E06000057	GBR-2034	Northumberland
+GBR	ons	E06000058	GBR-2050|GBR-2052	Bournemouth, Poole
+GBR	ons	E06000059	GBR-2051	Dorset
+GBR	ons	E07000004|E07000005|E07000006|E07000007	GBR-2040	Buckinghamshire
+GBR	ons	E07000008|E07000009|E07000010|E07000011|E07000012	GBR-2053	Cambridgeshire
+GBR	ons	E07000026|E07000027|E07000028|E07000029|E07000030|E07000031	GBR-2139	Cumbria
+GBR	ons	E07000032|E07000033|E07000034|E07000035|E07000036|E07000037|E07000038|E07000039	GBR-2059	Derbyshire
+GBR	ons	E07000040|E07000041|E07000042|E07000043|E07000044|E07000045|E07000046|E07000047	GBR-2048	Devon
+GBR	ons	E07000061|E07000062|E07000063|E07000064|E07000065	GBR-2677	East Sussex
+GBR	ons	E07000066|E07000067|E07000068|E07000069|E07000070|E07000071|E07000072|E07000073|E07000074|E07000075|E07000076|E07000077	GBR-2317	Essex
+GBR	ons	E07000078|E07000079|E07000080|E07000081|E07000082|E07000083	GBR-2039	Gloucestershire
+GBR	ons	E07000084|E07000085|E07000086|E07000087|E07000088|E07000089|E07000090|E07000091|E07000092|E07000093|E07000094	GBR-2035	Hampshire
+GBR	ons	E07000095|E07000096|E07000098|E07000099|E07000102|E07000103|E07000240|E07000241|E07000242|E07000243	GBR-2042	Hertfordshire
+GBR	ons	E07000105|E07000106|E07000107|E07000108|E07000109|E07000110|E07000111|E07000112|E07000113|E07000114|E07000115|E07000116	GBR-3409	Kent
+GBR	ons	E07000117|E07000118|E07000119|E07000120|E07000121|E07000122|E07000123|E07000124|E07000125|E07000126|E07000127|E07000128	GBR-2123	Lancashire
+GBR	ons	E07000129|E07000130|E07000131|E07000132|E07000133|E07000134|E07000135	GBR-2054	Leicestershire
+GBR	ons	E07000136|E07000137|E07000138|E07000139|E07000140|E07000141|E07000142	GBR-2081	Lincolnshire
+GBR	ons	E07000143|E07000144|E07000145|E07000146|E07000147|E07000148|E07000149	GBR-2319	Norfolk
+GBR	ons	E07000150|E07000151|E07000152|E07000153|E07000154|E07000155|E07000156	GBR-2749	Northamptonshire
+GBR	ons	E07000163|E07000164|E07000165|E07000166|E07000167|E07000168|E07000169	GBR-2140	North Yorkshire
+GBR	ons	E07000170|E07000171|E07000172|E07000173|E07000174|E07000175|E07000176	GBR-2764	Nottinghamshire
+GBR	ons	E07000177|E07000178|E07000179|E07000180|E07000181	GBR-2751	Oxfordshire
+GBR	ons	E07000187|E07000188|E07000189|E07000246	GBR-2047	Somerset
+GBR	ons	E07000192|E07000193|E07000194|E07000195|E07000196|E07000197|E07000198|E07000199	GBR-2777	Staffordshire
+GBR	ons	E07000200|E07000202|E07000203|E07000244|E07000245	GBR-2318	Suffolk
+GBR	ons	E07000207|E07000208|E07000209|E07000210|E07000211|E07000212|E07000213|E07000214|E07000215|E07000216|E07000217	GBR-2755	Surrey
+GBR	ons	E07000218|E07000219|E07000220|E07000221|E07000222	GBR-2750	Warwickshire
+GBR	ons	E07000223|E07000224|E07000225|E07000226|E07000227|E07000228|E07000229	GBR-2748	West Sussex
+GBR	ons	E07000234|E07000235|E07000236|E07000237|E07000238|E07000239	GBR-2776	Worcestershire
+GBR	ons	E08000001	GBR-5678	Bolton
+GBR	ons	E08000002	GBR-5679	Bury
+GBR	ons	E08000003	GBR-5684	Manchester
+GBR	ons	E08000004	GBR-5681	Oldham
+GBR	ons	E08000005	GBR-5680	Rochdale
+GBR	ons	E08000006	GBR-5676	Salford
+GBR	ons	E08000007	GBR-5683	Stockport
+GBR	ons	E08000008	GBR-5682	Tameside
+GBR	ons	E08000009	GBR-5685	Trafford
+GBR	ons	E08000010	GBR-5677	Wigan
+GBR	ons	E08000011	GBR-5666	Knowsley
+GBR	ons	E08000012	GBR-5668	Liverpool
+GBR	ons	E08000013|E08000015	GBR-5669	Merseyside
+GBR	ons	E08000014	GBR-5667	Sefton
+GBR	ons	E08000016	GBR-5688	Barnsley
+GBR	ons	E08000017	GBR-5689	Doncaster
+GBR	ons	E08000018	GBR-5686	Rotherham
+GBR	ons	E08000019	GBR-5687	Sheffield
+GBR	ons	E08000021	GBR-5661	Newcastle upon Tyne
+GBR	ons	E08000022	GBR-5662	North Tyneside
+GBR	ons	E08000023	GBR-5663	South Tyneside
+GBR	ons	E08000024	GBR-5664	Sunderland
+GBR	ons	E08000025	GBR-5690	Birmingham
+GBR	ons	E08000026	GBR-5696	Coventry
+GBR	ons	E08000027	GBR-5692	Dudley
+GBR	ons	E08000028	GBR-5691	Sandwell
+GBR	ons	E08000029	GBR-5695	Solihull
+GBR	ons	E08000030	GBR-5694	Walsall
+GBR	ons	E08000031	GBR-5693	Wolverhampton
+GBR	ons	E08000032	GBR-5673	Bradford
+GBR	ons	E08000033	GBR-5672	Calderdale
+GBR	ons	E08000034	GBR-5671	Kirklees
+GBR	ons	E08000035	GBR-5674	Leeds
+GBR	ons	E08000036	GBR-5675	Wakefield
+GBR	ons	E08000037	GBR-5665	Gateshead
+GBR	ons	E09000001	GBR-4809	City
+GBR	ons	E09000002	GBR-2060	Barking and Dagenham
+GBR	ons	E09000003	GBR-5705	Barnet
+GBR	ons	E09000004	GBR-2061	Bexley
+GBR	ons	E09000005	GBR-2062	Brent
+GBR	ons	E09000006	GBR-2063	Bromley
+GBR	ons	E09000007	GBR-2064	Camden
+GBR	ons	E09000008	GBR-2065	Croydon
+GBR	ons	E09000009	GBR-2066	Ealing
+GBR	ons	E09000010	GBR-2067	Enfield
+GBR	ons	E09000011	GBR-2068	Greenwich
+GBR	ons	E09000012	GBR-2765	Hackney
+GBR	ons	E09000013	GBR-2069	Hammersmith and Fulham
+GBR	ons	E09000014	GBR-2766	Haringey
+GBR	ons	E09000015	GBR-2767	Harrow
+GBR	ons	E09000016	GBR-2675	Havering
+GBR	ons	E09000017	GBR-2753	Hillingdon
+GBR	ons	E09000018	GBR-2070	Hounslow
+GBR	ons	E09000019	GBR-2071	Islington
+GBR	ons	E09000020	GBR-2072	Kensington and Chelsea
+GBR	ons	E09000021	GBR-2754	Kingston upon Thames
+GBR	ons	E09000022	GBR-2768	Lambeth
+GBR	ons	E09000023	GBR-2769	Lewisham
+GBR	ons	E09000024	GBR-2073	Merton
+GBR	ons	E09000025	GBR-2770	Newham
+GBR	ons	E09000026	GBR-2074	Redbridge
+GBR	ons	E09000027	GBR-2075	Richmond upon Thames
+GBR	ons	E09000028	GBR-2771	Southwark
+GBR	ons	E09000029	GBR-2076	Sutton
+GBR	ons	E09000030	GBR-2077	Tower Hamlets
+GBR	ons	E09000031	GBR-2078	Waltham Forest
+GBR	ons	E09000032	GBR-2079	Wandsworth
+GBR	ons	E09000033	GBR-2080	Westminster
+GBR	ons	N09000001	GBR-2092|GBR-2097	Antrim, Newtownabbey
+GBR	ons	N09000002	GBR-2085|GBR-2087|GBR-2088	Armagh, Banbridge, Craigavon
+GBR	ons	N09000003	GBR-2082	Belfast
+GBR	ons	N09000004	GBR-2100|GBR-2101|GBR-2102|GBR-2773	Coleraine, Ballymoney, Limavady, Moyle
+GBR	ons	N09000005	GBR-2083|GBR-2135	Derry, Strabane
+GBR	ons	N09000006	GBR-2136|GBR-2084	Fermanagh, Omagh
+GBR	ons	N09000007	GBR-2090|GBR-2103	Lisburn, Castlereagh
+GBR	ons	N09000008	GBR-2094|GBR-2095|GBR-2096	Ballymena, Larne, Carrickfergus
+GBR	ons	N09000009	GBR-2091|GBR-2089|GBR-2093	Mid Ulster, Dungannon, Magherafelt
+GBR	ons	N09000010	GBR-2086|GBR-2099	Newry and Mourne, Down
+GBR	ons	N09000011	GBR-2137|GBR-2098	Ards, North Down
+GBR	ons	S12000005	GBR-2017	Clackmannanshire
+GBR	ons	S12000006	GBR-2138	Dumfries and Galloway
+GBR	ons	S12000008	GBR-2001	East Ayrshire
+GBR	ons	S12000010	GBR-2022	East Lothian
+GBR	ons	S12000011	GBR-2003	East Renfrewshire
+GBR	ons	S12000013	GBR-2772	Eilean Siar
+GBR	ons	S12000014	GBR-2015	Falkirk
+GBR	ons	S12000017	GBR-2745	Highland
+GBR	ons	S12000018	GBR-2005	Inverclyde
+GBR	ons	S12000019	GBR-2024	Midlothian
+GBR	ons	S12000020	GBR-2014	Moray
+GBR	ons	S12000021	GBR-2006	North Ayshire
+GBR	ons	S12000023	GBR-2744	Orkney
+GBR	ons	S12000026	GBR-2026	Scottish Borders
+GBR	ons	S12000027	GBR-2747	Shetland Islands
+GBR	ons	S12000028	GBR-2009	South Ayrshire
+GBR	ons	S12000029	GBR-2010	South Lanarkshire
+GBR	ons	S12000030	GBR-2016	Stirling
+GBR	ons	S12000033	GBR-2012	Aberdeen
+GBR	ons	S12000034	GBR-2013	Aberdeenshire
+GBR	ons	S12000035	GBR-2746	Argyll and Bute
+GBR	ons	S12000036	GBR-2023	Edinburgh
+GBR	ons	S12000038	GBR-2008	Renfrewshire
+GBR	ons	S12000039	GBR-2011	West Dunbartonshire
+GBR	ons	S12000040	GBR-2025	West Lothian
+GBR	ons	S12000041	GBR-2019	Angus
+GBR	ons	S12000042	GBR-2020	Dundee
+GBR	ons	S12000044	GBR-2007	North Lanarkshire
+GBR	ons	S12000045	GBR-2002	East Dunbartonshire
+GBR	ons	S12000046	GBR-2004	Glasgow
+GBR	ons	S12000047	GBR-2021	Fife
+GBR	ons	S12000048	GBR-2018	Perthshire and Kinross
+GBR	ons	W06000001	GBR-2128	Anglesey
+GBR	ons	W06000002	GBR-2130	Gwynedd
+GBR	ons	W06000003	GBR-2129	Conwy
+GBR	ons	W06000004	GBR-2125	Denbighshire
+GBR	ons	W06000005	GBR-2126	Flintshire
+GBR	ons	W06000006	GBR-2127	Wrexham
+GBR	ons	W06000008	GBR-2105	Ceredigion
+GBR	ons	W06000009	GBR-2106	Pembrokeshire
+GBR	ons	W06000010	GBR-2104	Carmarthenshire
+GBR	ons	W06000011	GBR-2119	Swansea
+GBR	ons	W06000012	GBR-2118	Neath Port Talbot
+GBR	ons	W06000013	GBR-2112	Bridgend
+GBR	ons	W06000014	GBR-2117	Vale of Glamorgan
+GBR	ons	W06000015	GBR-2116	Cardiff
+GBR	ons	W06000016	GBR-2115	Rhondda, Cynon, Taff
+GBR	ons	W06000018	GBR-2113	Caerphilly
+GBR	ons	W06000019	GBR-2131	Blaenau Gwent
+GBR	ons	W06000020	GBR-2134	Torfaen
+GBR	ons	W06000021	GBR-2132	Monmouthshire
+GBR	ons	W06000022	GBR-2133	Newport
+GBR	ons	W06000023	GBR-2111	Powys
+GBR	ons	W06000024	GBR-2114	Merthyr Tydfil
+GBR	ons		ESB-5132	Dhekelia
+GBR	ons		WSB-5133	Akrotiri
+GRC	eurostat	EL30	GRC-2884	Attiki
+GRC	eurostat	EL41	GRC-2988	Voreio Aigaio
+GRC	eurostat	EL42	GRC-3013	Notio Aigaio
+GRC	eurostat	EL43	GRC-2990	Kriti
+GRC	eurostat	EL51	GRC-3001	Anatoliki Makedonia kai Thraki
+GRC	eurostat	EL52	GRC-2992|GRC-2991	Ayion Oros, Kentriki Makedonia
+GRC	eurostat	EL53	GRC-2892	Dytiki Makedonia
+GRC	eurostat	EL54	GRC-2949	Ipeiros
+GRC	eurostat	EL61	GRC-2900	Thessalia
+GRC	eurostat	EL62	GRC-2883	Ionioi Nisoi
+GRC	eurostat	EL63	GRC-2886	Dytiki Ellada
+GRC	eurostat	EL64	GRC-2989	Stereá Elláda
+GRC	eurostat	EL65	GRC-2885	Peloponnisos
+HRV	eurostat	HR021	HRV-1607	Bjelovarsko-bilogorska
+HRV	eurostat	HR022	HRV-1606	Viroviticko-Podravska
+HRV	eurostat	HR023	HRV-1604	Brodsko-Posavska
+HRV	eurostat	HR024	HRV-1602	Brodsko-Posavska
+HRV	eurostat	HR025	HRV-1603	Osjecko-Baranjska
+HRV	eurostat	HR026	HRV-1605	Vukovarsko-Srijemska
+HRV	eurostat	HR027	HRV-1583	Karlovacka
+HRV	eurostat	HR028	HRV-1587	Sisacko-Moslavacka
+HRV	eurostat	HR031	HRV-1586	Primorsko-Goranska
+HRV	eurostat	HR032	HRV-1584	Licko-Senjska
+HRV	eurostat	HR033	HRV-1493	Zadarska
+HRV	eurostat	HR034	HRV-1491	Šibensko-Kninska
+HRV	eurostat	HR035	HRV-1492	Splitsko-Dalmatinska
+HRV	eurostat	HR036	HRV-1592	Istarska
+HRV	eurostat	HR037	HRV-1490	Dubrovacko-Neretvanska
+HRV	eurostat	HR050	HRV-1589	Grad Zagreb
+HRV	eurostat	HR061	HRV-1609	Medimurska
+HRV	eurostat	HR062	HRV-1610	Varaždinska
+HRV	eurostat	HR063	HRV-1608	Koprivničko-Križevačka
+HRV	eurostat	HR064	HRV-1582	Krapinsko-Zagorska
+HRV	eurostat	HR065	HRV-1588	Zagrebacka
+HUN	eurostat	HU110	HUN-3160	Budapest
+HUN	eurostat	HU120	HUN-3164|HUN-4907	Pest, Érd
+HUN	eurostat	HU211	HUN-3162|HUN-4908|HUN-4925	Fejér, Székesfehérvár, Dunaújváros
+HUN	eurostat	HU212	HUN-3163|HUN-4906	Komárom-Esztergom, Tatabánya
+HUN	eurostat	HU213	HUN-3158|HUN-4909	Veszprém, Veszprém
+HUN	eurostat	HU221	HUN-3156|HUN-4905|HUN-4904	Gyor-Moson-Sopron, Gyôr, Sopron
+HUN	eurostat	HU222	HUN-3138|HUN-4903	Vas, Szombathely
+HUN	eurostat	HU223	HUN-3159|HUN-4910|HUN-4911	Zala, Zalaegerszeg, Nagykanizsa
+HUN	eurostat	HU231	HUN-3155|HUN-4913	Baranya, Pécs
+HUN	eurostat	HU232	HUN-3157|HUN-4912	Somogy, Kaposvár
+HUN	eurostat	HU233	HUN-3165|HUN-4914	Tolna, Szekszárd
+HUN	eurostat	HU311	HUN-3168|HUN-4922	Borsod-Abaúj-Zemplén, Miskolc
+HUN	eurostat	HU312	HUN-3174|HUN-4920	Heves, Eger
+HUN	eurostat	HU313	HUN-3166|HUN-4921	Nógrád, Salgótarján
+HUN	eurostat	HU321	HUN-3173|HUN-4924	Hajdú-Bihar, Debrecen
+HUN	eurostat	HU322	HUN-3175|HUN-4918	Jász-Nagykun-Szolnok, Szolnok
+HUN	eurostat	HU323	HUN-3169|HUN-4923	Szabolcs-Szatmár-Bereg, Nyíregyháza
+HUN	eurostat	HU331	HUN-3161|HUN-4915	Bács-Kiskun, Kecskemét
+HUN	eurostat	HU332	HUN-3171|HUN-4919	Békés, Békéscsaba
+HUN	eurostat	HU333	HUN-3172|HUN-4916|HUN-4917	Csongrád, Szeged, Hódmezôvásárhely
+IRL	eurostat	IE041	IRL-729|IRL-728|IRL-730|IRL-79|IRL-3412	Donegal, Sligo, Leitrim, Cavan, Monaghan
+IRL	eurostat	IE042	IRL-714|IRL-727|IRL-5568|IRL-713	Mayo, Roscommon, Galway, Galway
+IRL	eurostat	IE051	IRL-76|IRL-5570|IRL-726|IRL-724|IRL-5572	Clare, Limerick, Limerick, North Tipperary, South Tipperary
+IRL	eurostat	IE052	IRL-77|IRL-722|IRL-718|IRL-1444|IRL-5571	Carlow, Kilkenny, Wexford, Waterford, Waterford
+IRL	eurostat	IE053	IRL-5569|IRL-78|IRL-725	Cork, Cork, Kerry
+IRL	eurostat	IE061	IRL-5575|IRL-5574|IRL-5573|IRL-5576	Dublin, Fingal, South Dublin, Dún Laoghaire–Rathdown
+IRL	eurostat	IE062	IRL-721|IRL-715|IRL-719|IRL-712	Kildare, Meath, Wicklow, Louth
+IRL	eurostat	IE063	IRL-723|IRL-731|IRL-716|IRL-717	Laoighis, Longford, Offaly, Westmeath
+ITA	eurostat	ITC11	ITA-5434	Turin
+ITA	eurostat	ITC12	ITA-5436	Vercelli
+ITA	eurostat	ITC13	ITA-5435	Biella
+ITA	eurostat	ITC14	ITA-5437	Verbano-Cusio-Ossola
+ITA	eurostat	ITC15	ITA-5438	Novara
+ITA	eurostat	ITC16	ITA-5441	Cuneo
+ITA	eurostat	ITC17	ITA-5440	Asti
+ITA	eurostat	ITC18	ITA-5439	Alessandria
+ITA	eurostat	ITC20	ITA-5442	Aoste
+ITA	eurostat	ITC31	ITA-5369	Imperia
+ITA	eurostat	ITC32	ITA-5368	Savona
+ITA	eurostat	ITC33	ITA-5367	Genova
+ITA	eurostat	ITC34	ITA-5370	La Spezia
+ITA	eurostat	ITC41	ITA-5451	Varese
+ITA	eurostat	ITC42	ITA-5452	Como
+ITA	eurostat	ITC43	ITA-5453	Lecco
+ITA	eurostat	ITC44	ITA-5444	Sondrio
+ITA	eurostat	ITC46	ITA-5443	Bergamo
+ITA	eurostat	ITC47	ITA-5445	Brescia
+ITA	eurostat	ITC48	ITA-5449	Pavia
+ITA	eurostat	ITC49	ITA-5448	Lodi
+ITA	eurostat	ITC4A	ITA-5447	Cremona
+ITA	eurostat	ITC4B	ITA-5446	Mantova
+ITA	eurostat	ITC4C	ITA-5450	Milano
+ITA	eurostat	ITC4D	ITA-5454	Monza e Brianza
+ITA	eurostat	ITF11	ITA-5420	L'Aquila
+ITA	eurostat	ITF12	ITA-5419	Teramo
+ITA	eurostat	ITF13	ITA-5418	Pescara
+ITA	eurostat	ITF14	ITA-5421	Chieti
+ITA	eurostat	ITF21	ITA-5402	Isernia
+ITA	eurostat	ITF22	ITA-5401	Campobasso
+ITA	eurostat	ITF31	ITA-5396	Caserta
+ITA	eurostat	ITF32	ITA-5398	Benevento
+ITA	eurostat	ITF33	ITA-5397	Napoli
+ITA	eurostat	ITF34	ITA-5399	Avellino
+ITA	eurostat	ITF35	ITA-5400	Salerno
+ITA	eurostat	ITF43	ITA-5408	Taranto
+ITA	eurostat	ITF44	ITA-5406	Brindisi
+ITA	eurostat	ITF45	ITA-5407	Lecce
+ITA	eurostat	ITF46	ITA-5404	Foggia
+ITA	eurostat	ITF47	ITA-5403	Bari
+ITA	eurostat	ITF48	ITA-5405	Barletta-Andria Trani
+ITA	eurostat	ITF51	ITA-5390	Potenza
+ITA	eurostat	ITF52	ITA-5389	Matera
+ITA	eurostat	ITF61	ITA-5391	Cosenza
+ITA	eurostat	ITF62	ITA-5392	Crotene
+ITA	eurostat	ITF63	ITA-5393	Catanzaro
+ITA	eurostat	ITF64	ITA-5394	Vibo Valentia
+ITA	eurostat	ITF65	ITA-5395	Reggio Calabria
+ITA	eurostat	ITG11	ITA-5409	Trapani
+ITA	eurostat	ITG12	ITA-5410	Palermo
+ITA	eurostat	ITG13	ITA-5411	Messina
+ITA	eurostat	ITG14	ITA-5417	Agrigento
+ITA	eurostat	ITG15	ITA-5416	Caltanissetta
+ITA	eurostat	ITG16	ITA-5412	Enna
+ITA	eurostat	ITG17	ITA-5413	Catania
+ITA	eurostat	ITG18	ITA-5415	Ragusa
+ITA	eurostat	ITG19	ITA-5414	Siracusa
+ITA	eurostat	ITG2D	ITA-5374|ITA-5375	Sassari, Olbia-Tempio
+ITA	eurostat	ITG2E	ITA-5376|ITA-5377	Nuoro, Ogliastra
+ITA	eurostat	ITG2F|ITG2H	ITA-5378|ITA-5372|ITA-5371	Cagliari, Medio Campidano, Carbonia-Iglesias
+ITA	eurostat	ITG2G	ITA-5373	Oristrano
+ITA	eurostat	ITH10	ITA-5459	Bozen
+ITA	eurostat	ITH20	ITA-5460	Trento
+ITA	eurostat	ITH31	ITA-5464	Verona
+ITA	eurostat	ITH32	ITA-5465	Vicenza
+ITA	eurostat	ITH33	ITA-5467	Belluno
+ITA	eurostat	ITH34	ITA-5466	Treviso
+ITA	eurostat	ITH35	ITA-5461	Venezia
+ITA	eurostat	ITH36	ITA-5463	Padova
+ITA	eurostat	ITH37	ITA-5462	Rovigo
+ITA	eurostat	ITH41	ITA-5456	Pordenone
+ITA	eurostat	ITH42	ITA-5455	Udine
+ITA	eurostat	ITH43	ITA-5457	Gorizia
+ITA	eurostat	ITH44	ITA-5458	Trieste
+ITA	eurostat	ITH51	ITA-5361	Piacenza
+ITA	eurostat	ITH52	ITA-5360	Parma
+ITA	eurostat	ITH53	ITA-5359	Reggio Emilia
+ITA	eurostat	ITH54	ITA-5358	Modena
+ITA	eurostat	ITH55	ITA-5362	Bologna
+ITA	eurostat	ITH56	ITA-5363	Ferrara
+ITA	eurostat	ITH57	ITA-5364	Ravenna
+ITA	eurostat	ITH58	ITA-5365	Forlì-Cesena
+ITA	eurostat	ITH59	ITA-5366	Rimini
+ITA	eurostat	ITI11	ITA-5382	Massa-Carrara
+ITA	eurostat	ITI12	ITA-5383	Lucca
+ITA	eurostat	ITI13	ITA-5384	Pistoia
+ITA	eurostat	ITI14	ITA-5386	Firenze
+ITA	eurostat	ITI15	ITA-5385	Prato
+ITA	eurostat	ITI16	ITA-5380	Livorno
+ITA	eurostat	ITI17	ITA-5381	Pisa
+ITA	eurostat	ITI18	ITA-5387	Arezzo
+ITA	eurostat	ITI19	ITA-5388	Siena
+ITA	eurostat	ITI1A	ITA-5379	Grosseto
+ITA	eurostat	ITI21	ITA-5432	Perugia
+ITA	eurostat	ITI22	ITA-5433	Terni
+ITA	eurostat	ITI31	ITA-5428	Pesaro e Urbino
+ITA	eurostat	ITI32	ITA-5427	Ancona
+ITA	eurostat	ITI33	ITA-5429	Macerata
+ITA	eurostat	ITI34	ITA-5431	Ascoli Piceno
+ITA	eurostat	ITI35	ITA-5430	Fermo
+ITA	eurostat	ITI41	ITA-5423	Viterbo
+ITA	eurostat	ITI42	ITA-5424	Rieti
+ITA	eurostat	ITI43	ITA-5422	Roma
+ITA	eurostat	ITI44	ITA-5426	Latina
+ITA	eurostat	ITI45	ITA-5425	Frosinone
+LTU	eurostat	LT011	LTU-1075	Vilniaus
+LTU	eurostat	LT021	LTU-1067	Alytaus
+LTU	eurostat	LT022	LTU-1069	Kauno
+LTU	eurostat	LT023	LTU-935	Klaipedos
+LTU	eurostat	LT024	LTU-1070	Marijampoles
+LTU	eurostat	LT025	LTU-1071	Panevezio
+LTU	eurostat	LT026	LTU-1072	Šiauliai
+LTU	eurostat	LT027	LTU-1073	Taurages
+LTU	eurostat	LT028	LTU-936	Telšiai
+LTU	eurostat	LT029	LTU-1074	Utenos
+MEX	inegi	Aguascalientes	MEX-2717	Aguascalientes
+MEX	inegi	Baja California	MEX-2706	Baja California
+MEX	inegi	Baja California Sur	MEX-2707	Baja California Sur
+MEX	inegi	Campeche	MEX-2722	Campeche
+MEX	inegi	Chiapas	MEX-2735	Chiapas
+MEX	inegi	Chihuahua	MEX-2709	Chihuahua
+MEX	inegi	Coahuila	MEX-2708	Coahuila
+MEX	inegi	Colima	MEX-2718	Colima
+MEX	inegi	Distrito Federal	MEX-2727	Distrito Federal
+MEX	inegi	Durango	MEX-2710	Durango
+MEX	inegi	Guanajuato	MEX-2728	Guanajuato
+MEX	inegi	Guerrero	MEX-2729	Guerrero
+MEX	inegi	Hidalgo	MEX-2730	Hidalgo
+MEX	inegi	Jalisco	MEX-2719	Jalisco
+MEX	inegi	Michoacán	MEX-2720	Michoacán
+MEX	inegi	Morelos	MEX-2732	Morelos
+MEX	inegi	México	MEX-2731	México
+MEX	inegi	Nayarit	MEX-2721	Nayarit
+MEX	inegi	Nuevo León	MEX-2714	Nuevo León
+MEX	inegi	Oaxaca	MEX-2723	Oaxaca
+MEX	inegi	Puebla	MEX-2724	Puebla
+MEX	inegi	Querétaro	MEX-2733	Querétaro
+MEX	inegi	Quintana Roo	MEX-2736	Quintana Roo
+MEX	inegi	San Luis Potosí	MEX-2715	San Luis Potosí
+MEX	inegi	Sinaloa	MEX-2711	Sinaloa
+MEX	inegi	Sonora	MEX-2712	Sonora
+MEX	inegi	Tabasco	MEX-2725	Tabasco
+MEX	inegi	Tamaulipas	MEX-2716	Tamaulipas
+MEX	inegi	Tlaxcala	MEX-2726	Tlaxcala
+MEX	inegi	Veracruz	MEX-2734	Veracruz
+MEX	inegi	Yucatán	MEX-2737	Yucatán
+MEX	inegi	Zacatecas	MEX-2713	Zacatecas
+MEX	inegi		MEX+99?	MEX+99?
+MLT	eurostat	MT001	MLT-5920|MLT-5921|MLT-5922|MLT-5923|MLT-5924|MLT-5925|MLT-5926|MLT-5927|MLT-5928|MLT-5929|MLT-5930|MLT-5931|MLT-5932|MLT-5933|MLT-5934|MLT-5935|MLT-5936|MLT-5937|MLT-5938|MLT-5939|MLT-5940|MLT-5941|MLT-5942|MLT-5943|MLT-5944|MLT-5945|MLT-5946|MLT-5947|MLT-5948|MLT-5949|MLT-5950|MLT-5951|MLT-5952|MLT-5953|MLT-5954|MLT-5955|MLT-5956|MLT-5957|MLT-5958|MLT-5959|MLT-5960|MLT-5961|MLT-5962|MLT-5963|MLT-5964|MLT-5965|MLT-5966|MLT-5967|MLT-5968|MLT-5969|MLT-5970|MLT-5971|MLT-5972|MLT-5973	Attard, Mdina, Mtarfa, Rabat, Mġarr, Mellieħa, San Pawl il-Bahar, Mosta, Naxxar, Lija, Balzan, Iklin, Għargħur, Swieqi, Pembroke, San Giljan, Sliema, San Ġwann, Gżira, Birkirkara, Msida, Ta' Xbiex, Pietà, Santa Venera, Ħamrun, Qormi, Żebbuġ, Dingli, Siġġiewi, Valletta, Kalkara, Birgu, Xgħajra, Isla, Floriana, Cospicua, Żabbar, Marsa, Paola, Fgura, Tarxien, Żejtun, Marsaskala, Marsaxlokk, Luqa, Santa Luċija, Gudja, Għaxaq, Birżebbuġa, Mqabba, Kirkop, Safi, Qrendi, Żurrieq
+MLT	eurostat	MT002	MLT-5974|MLT-5975|MLT-5976|MLT-5977|MLT-5978|MLT-5979|MLT-5980|MLT-5981|MLT-5982|MLT-5983|MLT-5984|MLT-5985|MLT-5986|MLT-5987	San Lawrenz, Għarb, Għasri, Żebbuġ, Xagħra, Nadur, Qala, Kerċem, Victoria, Fontana, Gozo, Munxar, Sannat, Xewkija, Għajnsielem
+NLD	eurostat	NL11	NLD-897	Groningen
+NLD	eurostat	NL12	NLD-895	Friesland
+NLD	eurostat	NL13	NLD-894	Drenthe
+NLD	eurostat	NL21	NLD-899	Overijssel
+NLD	eurostat	NL22	NLD-896	Gelderland
+NLD	eurostat	NL23	NLD-902	Flevoland
+NLD	eurostat	NL32	NLD-3486	Noord-Holland
+NLD	eurostat	NL34	NLD-903	Zeeland
+NLD	eurostat	NL35	NLD-3484	Utrecht
+NLD	eurostat	NL36	NLD-3485	Zuid-Holland
+NLD	eurostat	NL41	NLD-3483	Noord-Brabant
+NLD	eurostat	NL42	NLD-898	Limburg
+POL	eurostat	PL21	POL-3170	Lesser Poland
+POL	eurostat	PL22	POL-3146	Silesian
+POL	eurostat	PL41	POL-3144	Greater Poland
+POL	eurostat	PL42	POL-3142	West Pomeranian
+POL	eurostat	PL43	POL-3143	Lubusz
+POL	eurostat	PL51	POL-3141	Lower Silesian
+POL	eurostat	PL52	POL-3167	Opole
+POL	eurostat	PL61	POL-3145	Kuyavian-Pomeranian
+POL	eurostat	PL62	POL-3139	Warmian-Masurian
+POL	eurostat	PL63	POL-3140	Pomeranian
+POL	eurostat	PL71	POL-3147	Łódź
+POL	eurostat	PL72	POL-3149	Świętokrzyskie
+POL	eurostat	PL81	POL-3151	Lublin
+POL	eurostat	PL82	POL-3152	Subcarpathian
+POL	eurostat	PL84	POL-3150	Podlachian
+POL	eurostat	PL91|PL92	POL-3148	Masovian
+PRT	eurostat	PT111	PRT-741	Viana do Castelo
+PRT	eurostat	PT112|PT119	PRT-749	Braga
+PRT	eurostat	PT11A|PT11C	PRT-754	Porto
+PRT	eurostat	PT11B|PT11D	PRT-756	Vila Real
+PRT	eurostat	PT11E	PRT-750	Bragança
+PRT	eurostat	PT150	PRT-745	Faro
+PRT	eurostat	PT191	PRT-739	Aveiro
+PRT	eurostat	PT192	PRT-752	Coimbra
+PRT	eurostat	PT193	PRT-740	Leiria
+PRT	eurostat	PT194	PRT-755	Viseu
+PRT	eurostat	PT195	PRT-751	Castelo Branco
+PRT	eurostat	PT196	PRT-753	Guarda
+PRT	eurostat	PT1A0|PT1D1	PRT-746	Lisboa
+PRT	eurostat	PT1B0|PT1C1	PRT-5498	Setúbal
+PRT	eurostat	PT1C2	PRT-743	Beja
+PRT	eurostat	PT1C3	PRT-747	Portalegre
+PRT	eurostat	PT1C4	PRT-744	Évora
+PRT	eurostat	PT1D2|PT1D3	PRT-748	Santarém
+PRT	eurostat	PT200	PRT-735	Azores
+PRT	eurostat	PT300	PRT-736	Madeira
+ROU	eurostat	RO111	ROU-277	Bihor
+ROU	eurostat	RO112	ROU-295	Bistrita-Nasaud
+ROU	eurostat	RO113	ROU-296	Cluj
+ROU	eurostat	RO114	ROU-298	Maramures
+ROU	eurostat	RO115	ROU-301	Satu Mare
+ROU	eurostat	RO116	ROU-300	Salaj
+ROU	eurostat	RO121	ROU-294	Alba
+ROU	eurostat	RO122	ROU-305	Brasov
+ROU	eurostat	RO123	ROU-306	Covasna
+ROU	eurostat	RO124	ROU-307	Harghita
+ROU	eurostat	RO125	ROU-299	Mures
+ROU	eurostat	RO126	ROU-303	Sibiu
+ROU	eurostat	RO211	ROU-312	Bacau
+ROU	eurostat	RO212	ROU-287	Botosani
+ROU	eurostat	RO213	ROU-308	Iasi
+ROU	eurostat	RO214	ROU-309	Neamt
+ROU	eurostat	RO215	ROU-311	Suceava
+ROU	eurostat	RO216	ROU-316	Vaslui
+ROU	eurostat	RO221	ROU-313	Braila
+ROU	eurostat	RO222	ROU-314	Buzau
+ROU	eurostat	RO223	ROU-133	Constanta
+ROU	eurostat	RO224	ROU-315	Galati
+ROU	eurostat	RO225	ROU-4847	Tulcea
+ROU	eurostat	RO226	ROU-317	Vrancea
+ROU	eurostat	RO311	ROU-302	Arges
+ROU	eurostat	RO312	ROU-129	Calarasi
+ROU	eurostat	RO313	ROU-130	Dâmbovita
+ROU	eurostat	RO314	ROU-131	Giurgiu
+ROU	eurostat	RO315	ROU-132	Ialomita
+ROU	eurostat	RO316	ROU-310	Prahova
+ROU	eurostat	RO317	ROU-127	Teleorman
+ROU	eurostat	RO321	ROU-128	Bucharest
+ROU	eurostat	RO322	ROU-4844	Ilfov
+ROU	eurostat	RO411	ROU-122	Dolj
+ROU	eurostat	RO412	ROU-123	Gorj
+ROU	eurostat	RO413	ROU-124	Mehedinti
+ROU	eurostat	RO414	ROU-126	Olt
+ROU	eurostat	RO415	ROU-304	Vâlcea
+ROU	eurostat	RO421	ROU-276	Arad
+ROU	eurostat	RO422	ROU-278	Caras-Severin
+ROU	eurostat	RO423	ROU-297	Hunedoara
+ROU	eurostat	RO424	ROU-280	Timis
+SVK	eurostat	SK010	SVK-1051	Bratislavský
+SVK	eurostat	SK021	SVK-1056	Trnavský
+SVK	eurostat	SK022	SVK-1055	Trenciansky
+SVK	eurostat	SK023	SVK-1054	Nitriansky
+SVK	eurostat	SK031	SVK-1053	Žilinský
+SVK	eurostat	SK032	SVK-1052	Banskobystrický
+SVK	eurostat	SK041	SVK-1058	Prešov
+SVK	eurostat	SK042	SVK-1057	Košický
+SWE	eurostat	SE110	SWE-194	Stockholm
+SWE	eurostat	SE121	SWE-195	Uppsala
+SWE	eurostat	SE122	SWE-185	Södermanland
+SWE	eurostat	SE123	SWE-184	Östergötland
+SWE	eurostat	SE124	SWE-183	Orebro
+SWE	eurostat	SE125	SWE-186	Västmanland
+SWE	eurostat	SE211	SWE-179	Jönköping
+SWE	eurostat	SE212	SWE-182	Kronoberg
+SWE	eurostat	SE213	SWE-180	Kalmar
+SWE	eurostat	SE214	SWE-193	Gotland
+SWE	eurostat	SE221	SWE-262	Blekinge
+SWE	eurostat	SE224	SWE-3429	Skåne
+SWE	eurostat	SE231	SWE-187	Halland
+SWE	eurostat	SE232	SWE-3428	Västra Götaland
+SWE	eurostat	SE311	SWE-188	Värmland
+SWE	eurostat	SE312	SWE-181	Dalarna
+SWE	eurostat	SE313	SWE-178	Gävleborg
+SWE	eurostat	SE321	SWE-191	Västernorrland
+SWE	eurostat	SE322	SWE-189	Jämtland
+SWE	eurostat	SE331	SWE-192	Västerbotten
+SWE	eurostat	SE332	SWE-190	Norrbotten
+TUR	eurostat	TR100	TUR-2265	Istanbul
+TUR	eurostat	TR211	TUR-2242	Tekirdag
+TUR	eurostat	TR212	TUR-2240	Edirne
+TUR	eurostat	TR213	TUR-2241	Kirklareli
+TUR	eurostat	TR221	TUR-2238	Balikesir
+TUR	eurostat	TR222	TUR-2239	Çanakkale
+TUR	eurostat	TR310	TUR-2230	Izmir
+TUR	eurostat	TR321	TUR-2229	Aydin
+TUR	eurostat	TR322	TUR-2274	Denizli
+TUR	eurostat	TR323	TUR-2278	Mugla
+TUR	eurostat	TR331	TUR-2277	Manisa
+TUR	eurostat	TR332	TUR-2272	Afyonkarahisar
+TUR	eurostat	TR333	TUR-2276	Kütahya
+TUR	eurostat	TR334	TUR-3014	Usak
+TUR	eurostat	TR411	TUR-2264	Bursa
+TUR	eurostat	TR412	TUR-2269	Eskisehir
+TUR	eurostat	TR413	TUR-2263	Bilecik
+TUR	eurostat	TR421	TUR-2266	Kocaeli
+TUR	eurostat	TR422	TUR-2267	Sakarya
+TUR	eurostat	TR423	TUR-5519	Düzce
+TUR	eurostat	TR424	TUR-2268	Bolu
+TUR	eurostat	TR425	TUR-5518	Yalova
+TUR	eurostat	TR510	TUR-3008	Ankara
+TUR	eurostat	TR521	TUR-3011	Konya
+TUR	eurostat	TR522	TUR-3012	Karaman
+TUR	eurostat	TR611	TUR-2271	Antalya
+TUR	eurostat	TR612	TUR-2275	Isparta
+TUR	eurostat	TR613	TUR-2273	Burdur
+TUR	eurostat	TR621	TUR-3018	Adana
+TUR	eurostat	TR622	TUR-2285	Mersin
+TUR	eurostat	TR631	TUR-2289	Hatay
+TUR	eurostat	TR632	TUR-2283	K. Maras
+TUR	eurostat	TR633	TUR-4842	Osmaniye
+TUR	eurostat	TR711	TUR-3019	Kinkkale
+TUR	eurostat	TR712	TUR-3021	Aksaray
+TUR	eurostat	TR713	TUR-3020	Nigde
+TUR	eurostat	TR714	TUR-2288	Nevsehir
+TUR	eurostat	TR715	TUR-2286	Kirsehir
+TUR	eurostat	TR721	TUR-2287	Kayseri
+TUR	eurostat	TR722	TUR-2295	Sivas
+TUR	eurostat	TR723	TUR-3026	Yozgat
+TUR	eurostat	TR811	TUR-3010	Zinguldak
+TUR	eurostat	TR812	TUR-5520	Karabük
+TUR	eurostat	TR813	TUR-5521	Bartın
+TUR	eurostat	TR821	TUR-2270	Kastamonu
+TUR	eurostat	TR822	TUR-3009	Çankiri
+TUR	eurostat	TR823	TUR-2294	Sinop
+TUR	eurostat	TR831	TUR-2296	Samsun
+TUR	eurostat	TR832	TUR-2297	Tokat
+TUR	eurostat	TR833	TUR-2291	Çorum
+TUR	eurostat	TR834	TUR-2290	Amasya
+TUR	eurostat	TR901	TUR-2302	Trabzon
+TUR	eurostat	TR902	TUR-2293	Ordu
+TUR	eurostat	TR903	TUR-2292	Giresun
+TUR	eurostat	TR904	TUR-2301	Rize
+TUR	eurostat	TR905	TUR-2298	Artvin
+TUR	eurostat	TR906	TUR-3031	Gümüshane
+TUR	eurostat	TRA11	TUR-2299	Erzurum
+TUR	eurostat	TRA12	TUR-2300	Erzincan
+TUR	eurostat	TRA13	TUR-3032	Bayburt
+TUR	eurostat	TRA21	TUR-2307	Agri
+TUR	eurostat	TRA22	TUR-3040	Kars
+TUR	eurostat	TRA23	TUR-4840	Iğdir
+TUR	eurostat	TRA24	TUR-4839	Ardahan
+TUR	eurostat	TRB11	TUR-2284	Malatya
+TUR	eurostat	TRB12	TUR-2282	Elazig
+TUR	eurostat	TRB13	TUR-2308	Bingöl
+TUR	eurostat	TRB14	TUR-3045	Tunceli
+TUR	eurostat	TRB21	TUR-3048	Van
+TUR	eurostat	TRB22	TUR-2310	Mus
+TUR	eurostat	TRB23	TUR-2311	Bitlis
+TUR	eurostat	TRB24	TUR-3047	Hakkari
+TUR	eurostat	TRC11	TUR-3016	Gaziantep
+TUR	eurostat	TRC12	TUR-2281	Adiyaman
+TUR	eurostat	TRC13	TUR-4841	Kilis
+TUR	eurostat	TRC21	TUR-3017	Sanliurfa
+TUR	eurostat	TRC22	TUR-2309	Diyarbakir
+TUR	eurostat	TRC31	TUR-3041	Mardin
+TUR	eurostat	TRC32	TUR-3042	Batman
+TUR	eurostat	TRC33	TUR-3044	Sirnak
+TUR	eurostat	TRC34	TUR-3043	Siirt
+USA	bea	01000	USA-3541	Alabama
+USA	bea	02000	USA-3563	Alaska
+USA	bea	04000	USA-3520	Arizona
+USA	bea	05000	USA-3528	Arkansas
+USA	bea	06000	USA-3521	California
+USA	bea	08000	USA-3522	Colorado
+USA	bea	09000	USA-3537	Connecticut
+USA	bea	10000	USA-3555	Delaware
+USA	bea	11000	USA-3556	District of Columbia
+USA	bea	12000	USA-3542	Florida
+USA	bea	13000	USA-3543	Georgia
+USA	bea	15000	USA-3517	Hawaii
+USA	bea	16000	USA-3518	Idaho
+USA	bea	17000	USA-3546	Illinois
+USA	bea	18000	USA-3547	Indiana
+USA	bea	19000	USA-3529	Iowa
+USA	bea	20000	USA-3530	Kansas
+USA	bea	21000	USA-3548	Kentucky
+USA	bea	22000	USA-3535	Louisiana
+USA	bea	23000	USA-3561	Maine
+USA	bea	24000	USA-3557	Maryland
+USA	bea	25000	USA-3513	Massachusetts
+USA	bea	26000	USA-3562	Michigan
+USA	bea	27000	USA-3514	Minnesota
+USA	bea	28000	USA-3544	Mississippi
+USA	bea	29000	USA-3531	Missouri
+USA	bea	30000	USA-3515	Montana
+USA	bea	31000	USA-3532	Nebraska
+USA	bea	32000	USA-3523	Nevada
+USA	bea	33000	USA-3538	New Hampshire
+USA	bea	34000	USA-3558	New Jersey
+USA	bea	35000	USA-3524	New Mexico
+USA	bea	36000	USA-3559	New York
+USA	bea	37000	USA-3549	North Carolina
+USA	bea	38000	USA-3516	North Dakota
+USA	bea	39000	USA-3550	Ohio
+USA	bea	40000	USA-3533	Oklahoma
+USA	bea	41000	USA-3525	Oregon
+USA	bea	42000	USA-3560	Pennsylvania
+USA	bea	44000	USA-3539	Rhode Island
+USA	bea	45000	USA-3545	South Carolina
+USA	bea	46000	USA-3534	South Dakota
+USA	bea	47000	USA-3551	Tennessee
+USA	bea	48000	USA-3536	Texas
+USA	bea	49000	USA-3526	Utah
+USA	bea	50000	USA-3540	Vermont
+USA	bea	51000	USA-3552	Virginia
+USA	bea	53000	USA-3519	Washington
+USA	bea	54000	USA-3554	West Virginia
+USA	bea	55000	USA-3553	Wisconsin
+USA	bea	56000	USA-3527	Wyoming
