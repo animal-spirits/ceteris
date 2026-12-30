@@ -1116,7 +1116,7 @@ pub fn load(cache: &Cache, iso3: &Names, year: i64) -> Result<Option<Inputs>, St
         .iter()
         .map(|s| Ok(((*s).to_owned(), read_fiscal_space(path(FISCAL_SPACE), s)?)))
         .collect::<Result<_, String>>()?;
-    let text = std::fs::read_to_string(path(SHADOW)).map_err(|e| format!("{SHADOW}: {e}"))?;
+    let text = std::fs::read(path(SHADOW)).map_err(|e| format!("{SHADOW}: {e}"))?;
     let shadow = by_code(read_shadow(&text, SHADOW)?)?;
     let wdi = WDI
         .iter()
@@ -1161,20 +1161,20 @@ pub fn load(cache: &Cache, iso3: &Names, year: i64) -> Result<Option<Inputs>, St
     }))
 }
 
-/// The paper's economies by code; a name `config/shadow_names.toml` lacks is an error.
+/// The paper's economies by code; names that `config/shadow_names.toml` lacks are an error.
 fn by_code(shadow: Series) -> Result<Series, String> {
     let names: toml::Table = SHADOW_NAMES
         .parse()
         .map_err(|e| format!("shadow names: {e}"))?;
-    shadow
-        .into_iter()
-        .map(
-            |(name, v)| match names.get(&name).and_then(toml::Value::as_str) {
-                Some(code) => Ok((code.to_owned(), v)),
-                None => Err(format!("{SHADOW}: no code for {name}")),
-            },
-        )
-        .collect()
+    let code = |name: &String| names.get(name).and_then(toml::Value::as_str);
+    let unknown: Vec<_> = shadow.keys().filter(|n| code(n).is_none()).collect();
+    if !unknown.is_empty() {
+        return Err(format!("{SHADOW}: no code for {unknown:?}"));
+    }
+    Ok(shadow
+        .iter()
+        .filter_map(|(name, v)| Some((code(name)?.to_owned(), v.clone())))
+        .collect())
 }
 
 /// Every rate of a `vat_rates_Y.toml`, whichever source it comes from.

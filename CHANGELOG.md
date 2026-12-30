@@ -7,6 +7,7 @@
 - The pack build works out how many people moved from each country to each other one from 1995 to 2000, from the UN's migrant stocks and population prospects. The published estimates it would have used state no licence. `econ_migrants` is written where the UN's workbook is cached.
 - The grids of cities, towns and countryside come from the Joint Research Centre's bucket on AWS as plain GeoTIFFs, since its own server no longer sends them.
 - `cargo test -p ceteris-pack --test optional_tables -- --ignored` reads the real files of these tables, of the public finances and of the fuel taxes.
+- The text of the shadow-economy paper is read as Windows-1252. The reader took it for UTF-8 and stopped on the real file. `scripts/finance-tables.sh` adds the tables of the public finances and the fuel taxes to a finished pack and proves that its other tables stay the same.
 
 ### The P5 gate runs from one script (#1188)
 

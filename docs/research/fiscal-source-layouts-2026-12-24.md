@@ -18,7 +18,7 @@ refused this session. Everything marked inferred is checked by the builder's fir
 | `eurostat_gov_10a_exp.csv` | gov_10a_exp | MIO_NAC, S13, na_item TE; Greece is EL and the United Kingdom UK |
 | `eurostat_gov_10a_main.csv` | gov_10a_main | TR and D45REC in MIO_NAC, TR in PC_GDP |
 | `Fiscal-space-data.xlsx` | World Bank Prospects Group, 2026 file | Sheets ggdy, pby, fby; a Country Code column and year headers (inferred from the documentation) |
-| `WPS5356.txt` | World Bank Documents and Reports | Tables 3.3.1 to 3.3.4; an economy in two tables takes the first |
+| `WPS5356.txt` | World Bank Documents and Reports | Tables 3.3.1 to 3.3.4; an economy in two tables takes the first. The text is not UTF-8 (found on the real file, 2026-12-30): it is read as Windows-1252 |
 | `gmsd_military_burden.csv` | Our World in Data, from the authors' `estimates_milburden` file | Entity, Code, Year and one value column, percent of GDP |
 | `wdi_*.zip` | World Bank API | ten indicators |
 

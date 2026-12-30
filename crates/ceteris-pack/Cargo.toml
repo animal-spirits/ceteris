@@ -25,6 +25,7 @@ ceteris-numerics = { path = "../ceteris-numerics" }
 csv = "1.4.0"
 directories = "6.0.0"
 earcut = "0.4.11"
+encoding_rs = "0.8.42"
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] }
 # Without default features: they would turn on rayon in i_overlay.
 geo = { version = "0.33.1", default-features = false }
