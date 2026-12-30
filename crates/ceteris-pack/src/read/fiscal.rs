@@ -88,8 +88,11 @@ const FIRST: i64 = 1999;
 
 /// The paper's shadow economy as a share of official GDP, by its own economy names and year,
 /// from the text of Tables 3.3.1 to 3.3.4. A row is a number, a name, a value or `-` for each
-/// year, and the average, which each row must match to the printing.
-pub fn read_shadow(text: &str, origin: &str) -> Result<BTreeMap<String, ByYear>, String> {
+/// year, and the average, which each row must match to the printing. The text was taken out of a
+/// PDF and is in Windows-1252, where every byte is a character, with its dashes and apostrophes.
+pub fn read_shadow(text: &[u8], origin: &str) -> Result<BTreeMap<String, ByYear>, String> {
+    let (text, _) = encoding_rs::WINDOWS_1252.decode_without_bom_handling(text);
+    let text = text.replace('–', "-").replace('’', "'");
     let mut out: BTreeMap<String, ByYear> = BTreeMap::new();
     let mut last: Option<i64> = None;
     let mut seen = [0usize; TABLES.len()];
@@ -178,15 +181,30 @@ Table 3.3.5
 
     #[test]
     fn shadow_rows_match_their_averages() {
-        let t = read_shadow(TEXT, "wps5356").unwrap();
+        let t = read_shadow(TEXT.as_bytes(), "wps5356").unwrap();
         assert_eq!(t.len(), 5);
         assert!((t["China"][&2000] - 0.131).abs() < 1e-12);
         assert_eq!(t["Bahrain"].get(&2006), None);
         assert!((t["Bahamas, The"][&1999] - 0.263).abs() < 1e-12);
         assert!((t["United States"][&2007] - 0.084).abs() < 1e-12);
-        let e = read_shadow(&TEXT.replace("12.1 12.8", "12.1 14.8"), "wps5356").unwrap_err();
+        let e =
+            read_shadow(TEXT.replace("12.1 12.8", "12.1 14.8").as_bytes(), "wps5356").unwrap_err();
         assert!(e.contains("China averages"), "{e}");
-        let e = read_shadow(&TEXT.replace("Table 3.3.3\n", ""), "wps5356").unwrap_err();
+        let e = read_shadow(TEXT.replace("Table 3.3.3\n", "").as_bytes(), "wps5356").unwrap_err();
         assert!(e.contains("no rows in Table 3.3.3"), "{e}");
+    }
+
+    /// The World Bank's text is not UTF-8: it stopped the reader on the real file.
+    #[test]
+    fn shadow_text_is_windows_1252() {
+        let ivory = b"\n7 C\xf4te d\x92Ivoire 43.4 43.2 44.3 45.5 46.0 46.1 46.3 \x96 45.0\n";
+        let mut bytes = TEXT.as_bytes().to_vec();
+        let at = TEXT.find("\nTable 3.3.3").unwrap();
+        bytes.splice(at..=at, ivory.iter().copied());
+        let t = read_shadow(&bytes, "wps5356").unwrap();
+        assert_eq!(t.len(), 6);
+        let c = &t["Côte d'Ivoire"];
+        assert!((c[&2000] - 0.432).abs() < 1e-12);
+        assert_eq!(c.get(&2006), None);
     }
 }
