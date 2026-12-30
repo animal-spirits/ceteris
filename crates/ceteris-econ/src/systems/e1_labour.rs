@@ -672,9 +672,10 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     wage: w0.value(),
                     floor: floor.value(),
                     u_star,
-                    expected_inflation: world.expected_inflation_at(i).value(),
+                    expected_inflation: world.expected_inflation_at(i).value() + world.pay_asked(i),
                     kappa_w: params.kappa_w,
                     delta_w: params.delta_w,
+                    trend: world.price_trend_at(i),
                     c_max,
                     smooth,
                     gain_share,
@@ -909,11 +910,12 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     w0,
                     excess,
                     c(u_star),
-                    world.expected_inflation_at(i),
+                    world.expected_inflation_at(i) + c(world.pay_asked(i)),
                     kappa_w,
                     delta_w,
                     c_max,
                     smooth,
+                    world.price_trend_at(i),
                 ));
                 (w1, t, clipped, free)
             };

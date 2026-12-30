@@ -90,6 +90,9 @@
 //! `section.slow_farms` has farms change their hiring no faster than land goes in and out of crops ([`crate::systems::FARM_SPEED`], RFC
 //! 0702).
 //!
+//! `section.pay_growth` has people ask for the gains on prices that they are used to and for part of what they make more
+//! ([`crate::pay_growth`], RFC 0703).
+//!
 //! `section.epidemics` has new diseases break out by chance and spread over the world ([`crate::epidemic`], RFC 0669).
 //!
 //! `section.outside_option` moves the floor of the wage with what work pays in the country ([`crate::outside_option`], RFC 0661).
@@ -617,6 +620,10 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                 };
             };
             policy.own_rates = on;
+            Ok(())
+        }
+        "pay_growth" => {
+            w.pay_growth = on.then(|| w.pay_growth.take().unwrap_or_default());
             Ok(())
         }
         "slow_farms" => {

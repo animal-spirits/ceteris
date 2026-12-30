@@ -100,6 +100,49 @@ fn fuller(w: &EconWorld) -> Option<Vec<f64>> {
     Some(sums.into_iter().map(by).collect())
 }
 
+/// What people expect of their pay from next month on (RFC 0703).
+pub(super) fn pay_growth(w: &mut EconWorld) {
+    let Some(mut x) = w.pay_growth.take() else {
+        return;
+    };
+    let (makes, pay) = (makes(w), w.pay_over_prices());
+    if x.used_to.is_empty() {
+        x = crate::pay_growth::PayGrowth::open(&w.paces(), makes, pay);
+    } else {
+        x.step(makes, pay);
+    }
+    w.pay_growth = Some(x);
+}
+
+/// Log of what a worker can make in each country at its natural rate of employment and full hours.
+fn makes(w: &EconWorld) -> Vec<f64> {
+    let inp = &*w.inputs;
+    let r = rho(w.seeds.param::<f64>("econ.sigma_fl", w.params.sigma_fl));
+    let fuller = fuller(w);
+    let sums = by_country(w, |e| {
+        let i = inp.enterprises.province[e] as usize;
+        let (a, l0) = tech(inp, &w.scratch.drift, &w.scratch.cap, e);
+        let natural = match &fuller {
+            Some(by) => w.employment[e] * by[inp.country_of(i)],
+            None => l0 * (w.labour_supply(i) / w.layout.labour_supply[i]),
+        };
+        [value_added(
+            a,
+            inp.enterprises.va0[e],
+            l0,
+            inp.ent_s_l(e),
+            r,
+            natural,
+        )]
+    });
+    (w.layout.country_provinces.iter().zip(sums))
+        .map(|(own, [made])| {
+            let people: f64 = own.iter().map(|&i| w.labour_supply(i as usize)).sum();
+            libm::log(made / people)
+        })
+        .collect()
+}
+
 /// What monetary policy observes, per country: the aggregates of its currency area, so a shared
 /// currency's bank reads the whole area.
 #[derive(Clone, Debug, PartialEq)]
