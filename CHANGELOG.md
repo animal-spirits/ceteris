@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Factories by province from regional accounts (RFC 0690, #1974, #1975)
+
+- The pack build places manufacturing in 28 countries by their own regional accounts of the origin: Eurostat's NUTS 3 regions, BEA, ONS, Statistics Canada, INEGI, and wages for Belgium before 2003. `config/factory_regions.tsv` says which regions make up which provinces. `va_level_*` gains `accounts` (10) and `dose_output` (11), and level 6 is now the mean of the shares of gridded GDP and population.
+- Elsewhere DOSE's industry places it, less oil and gas extraction, and its regions cover the provinces split from them. DOSE's column holds mining, power and construction too, which the pack had taken for manufacturing.
+
 ### Changed: a gap in a series fills from the five years before the origin only (RFC 0518, ADR 0812, #226)
 
 - `read::latest`, `latest_year` and `latest_entry` take a series' value from the latest year in [origin - 5, origin], never a later year; `read::nearest` is gone. The WDI tables, the WDI tariff rates, the EIA energy balances and motor fuel use, ICIO's industry accounts, DOSE's manufacturing GVA, the Penn World Table and inequality series and the price levels read this way. `nearest_year` stays for validation data only (WID). Headship census years (ADR 0721) and ICIO's income years are unchanged (#1530).

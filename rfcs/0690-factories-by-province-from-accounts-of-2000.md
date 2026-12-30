@@ -1,10 +1,10 @@
 # RFC 0690. Factories by province: section C accounts of the origin, then DOSE's industry less what is not factories
 
-Status: proposed
+Status: accepted
 Date: 2026-12-30
-Design sections: 16.1
+Design sections: 5.2, 16
 Release: 1.0 (#1974, #1975, with the rebuild of #1529)
-Research: none; the sources read for this RFC are cited below
+Research: none; sources and numbers below
 
 ## Summary
 
@@ -34,8 +34,8 @@ Options:
 
 Recommendation: A. It also settles Hungary's row totals of 2001 in ADR 0287, for which D2 has values of 2000.
 
-Decision:
-Row:
+Decision: A, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-30.
+Row: ADR 1242 (extends ADR 0812)
 
 ### D2. What places manufacturing in the provinces?
 
@@ -52,8 +52,9 @@ Options:
 
 Recommendation: A, because it is the measured quantity itself, at the origin, in about half of world manufacturing.
 
-Decision:
-Row:
+Decision: A, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-30. Canada (Statistics Canada, table 36-10-0402-01) joins the sources, since the check of D3 had
+its accounts at hand. A region over several provinces is shared by the stand-in of D4 and not by gridded GDP alone.
+Row: ADR 1243 (amends ADR 0014)
 
 ### D3. What does DOSE's industry column place where no section C account exists?
 
@@ -65,8 +66,9 @@ Options:
 
 Recommendation: A if it passes the check below, else B.
 
-Decision:
-Row:
+Decision: C, the option added below, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-30. It passed its check: over Canada, Denmark, Mexico and the Netherlands the median
+error falls from 12.1% to 7.9%, and the worst change is 0.6 points in the Netherlands.
+Row: ADR 1244 (amends ADR 0014)
 
 ### D4. Which stand-in fills a country with neither?
 
@@ -74,8 +76,9 @@ Options: gridded GDP, population, or their mean.
 
 Recommendation: the one with the lowest median error in the check below.
 
-Decision:
-Row:
+Decision: DOSE's output of all sectors in the window where it has it, less extraction as in D3, else the mean of the shares
+of gridded GDP and population, taken under Antonio's standing rule (law 9, ADR 0528), 2026-12-30. Their medians, 15.4% and 17.6%, are the lowest and under 20%.
+Row: ADR 1245 (amends ADR 0014)
 
 ## The check, fixed on 2026-12-30 before any of the data was seen
 
@@ -104,9 +107,44 @@ which is section C.
 - D4 is tested as fixed above, now with gridded GDP for every country and not only for those the pack places by it.
   DOSE's total output of the window is a fourth option, added after its error was seen (median 15.2%, population 16.6%).
 
+### Result on the second data, 2026-12-30
+
+Gridded GDP, people and output by good for all 4,594 provinces of the full pack, the ICIO extraction of each country, and
+Canada's accounts. The country's error in percent, for D3 where extraction is over 5% of industry:
+
+| Country | Extraction of industry | B, the column as it is | C, less extraction |
+|---|---|---|---|
+| Canada, 2000 | 14.9 | 17.3 | 8.3 |
+| Mexico, 2003 | 15.3 | 23.8 | 15.9 |
+| Netherlands, 2000 | 10.4 | 7.0 | 7.5 |
+| Denmark, 2000 | 10.2 | 2.4 | 1.6 |
+| Median | | 12.1 | 7.9 |
+
+Over the other countries C moves the median from 5.6% to 5.7%; the United States, 3.4% extraction, goes from 6.7% to
+5.2%. Statistics Canada leaves extraction blank for New Brunswick, Nunavut and Prince Edward Island, read as none.
+
+For D4, over 26 countries with section C: population 18.0%, gridded GDP 18.9%, their mean 17.6%, all by median, worst
+Turkey near 47% for each. Over the 24 of them that have total output by region: total output 15.4%, 15.1% less
+extraction, the mean 17.0%, population 16.4%, gridded GDP 17.4%.
+
+What this leaves: the stand-ins misplace a sixth of a country's factories, and the option of total output was chosen
+knowing the error of an earlier part of the same data. A look at DOSE's own later industry, which decided nothing, agrees:
+in Russia total output of 2000 is 15% away and the mean 27%, in Peru 11% and 40%.
+
+DOSE's regions matched provinces by name alone, so Banten, Telangana, Alborz, Bogota, Lima Province and others that were
+split off or are spelt otherwise shared what other regions left. The table of regions now says which provinces a DOSE
+region holds, checked against the people DOSE gives it.
+
+### What has no accounts yet
+
+Russia's Goskomstat printed industry by region for 2000, but no licence for it was found. Slovenia, North Macedonia,
+Latvia and Serbia are in Eurostat's table for 2000 and not in the table of regions: their provinces are municipalities, and
+together they hold under 0.1% of world manufacturing. Åland is no province of the pack. Portugal's districts are not unions
+of NUTS 3 regions, so each region goes to the district that holds most of it.
+
 ## Spec changes
 
-- 16.1: the sources and the chain of D2, the meaning of DOSE's column (D3), the stand-in (D4).
+- 5.2 and 16: the sources that place output in provinces.
 - `specs/econ/SPEC.md`: the province proxies.
 
 ## Evidence
@@ -116,3 +154,5 @@ which is section C.
 - Tashman, L. J. (2000). Out-of-sample tests of forecasting accuracy: an analysis and review. International Journal of
   Forecasting 16(4), 437-450.
 - Eurostat metadata of the regional accounts: Lithuania and Hungary from 2000, Belgium from 2003.
+- INEGI (2005). La industria textil y del vestido en México, edición 2005, cuadro 1.3.
+- Statistics Canada, table 36-10-0402-01, GDP at basic prices by industry, provinces and territories.

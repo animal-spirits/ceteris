@@ -7438,3 +7438,27 @@ rows = "1241"
 topic = "[The moves count every country and area that the UN's stocks name at both ends and its prospects count; who is not known to be born abroad is a native, and migrants of unknown origin don't move (amends ADR 0988, #1977)](../rfcs/0689-moves-from-the-migrant-stocks.md)"
 sections = "6.5, 16"
 status = "accepted"
+
+[[entry]]
+rows = "1242"
+topic = "[Province shares of a year after the origin fill no gap, however slowly they move: the window of ADR 0812 holds for them too, since subnational output is scored out of sample (extends ADR 0812, #1974)](../rfcs/0690-factories-by-province-from-accounts-of-2000.md)"
+sections = "16"
+status = "accepted"
+
+[[entry]]
+rows = "1243"
+topic = "[Manufacturing goes to provinces by section C of the regional accounts in the latest year of the window: Eurostat's NUTS 3 regions, BEA, ONS, Statistics Canada and INEGI, and wages by NUTS 2 region for Belgium before 2003; a table in the pack config says which regions make up which provinces (amends ADR 0014, #1974)](../rfcs/0690-factories-by-province-from-accounts-of-2000.md)"
+sections = "5.2, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1244"
+topic = "[Without regional accounts DOSE's industry (ISIC B to F) places manufacturing, less the country's crude oil and gas extraction where the fields are, not below zero; its regions cover the provinces split from them (amends ADR 0014, #1975)](../rfcs/0690-factories-by-province-from-accounts-of-2000.md)"
+sections = "5.2, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1245"
+topic = "[Without DOSE's industry in the window its output of all sectors places manufacturing, less extraction, and without that the mean of the country shares of gridded GDP and population (amends ADR 0014, #1974)](../rfcs/0690-factories-by-province-from-accounts-of-2000.md)"
+sections = "5.2, 16"
+status = "accepted"
