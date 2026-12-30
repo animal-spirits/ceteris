@@ -127,6 +127,42 @@ For D4, over 26 countries with section C: population 18.0%, gridded GDP 18.9%, t
 Turkey near 47% for each. Over the 24 of them that have total output by region: total output 15.4%, 15.1% less
 extraction, the mean 17.0%, population 16.4%, gridded GDP 17.4%.
 
+### Every country of the second check
+
+Error in percent against section C of 2000 (Mexico: section C of 2000 for D4; its D3 pair is of 2003, above). World
+manufacturing and extraction's part of industry are in percent. An empty cell has no value in DOSE for the window. Canada
+was in the check of D3 alone.
+
+| Country | Share of world manufacturing | Extraction of industry | D3 B | D3 C | Population | Gridded GDP | Their mean | Total output | Total output less extraction |
+|---|---|---|---|---|---|---|---|---|---|
+| USA | 25.80 | 3.4 | 6.7 | 5.2 | 13.8 | 13.5 | 13.4 | 13.0 | 13.0 |
+| DEU | 6.87 | 0.2 | 3.7 | 3.6 | 13.6 | 10.4 | 12.0 | 9.2 | 9.3 |
+| GBR | 3.83 | 7.7 |  |  | 24.0 | 30.7 | 26.5 |  |  |
+| ITA | 3.54 | 1.6 | 6.6 | 7.0 | 31.9 | 24.8 | 28.1 | 19.3 | 19.5 |
+| FRA | 3.48 | 0.0 | 5.2 | 5.2 | 19.4 | 22.3 | 20.5 | 18.4 | 18.4 |
+| MEX | 2.62 | 15.3 |  |  | 26.1 | 15.7 | 19.4 | 15.8 | 14.9 |
+| ESP | 1.66 | 0.0 | 9.6 | 9.6 | 22.2 | 18.9 | 20.3 | 18.3 | 18.3 |
+| NLD | 0.93 | 10.4 | 7.0 | 7.5 | 29.7 | 32.3 | 31.0 | 17.0 | 16.7 |
+| SWE | 0.92 | 0.0 | 3.8 | 3.8 | 11.6 | 18.8 | 15.0 | 13.3 | 13.3 |
+| TUR | 0.85 | 0.8 | 7.6 | 7.4 | 47.1 | 48.4 | 47.0 | 18.3 | 18.2 |
+| BEL | 0.72 | 0.0 |  |  | 24.9 | 23.6 | 24.0 |  |  |
+| AUT | 0.62 | 0.3 | 4.3 | 4.4 | 14.0 | 16.0 | 14.3 | 15.6 | 15.6 |
+| FIN | 0.53 | 0.0 | 2.6 | 2.6 | 9.6 | 11.7 | 9.7 | 12.2 | 12.2 |
+| POL | 0.48 | 0.2 | 4.3 | 4.3 | 9.2 | 8.6 | 7.5 | 6.5 | 6.5 |
+| DNK | 0.41 | 10.2 | 2.4 | 1.6 | 11.2 | 25.6 | 17.4 | 13.2 | 13.2 |
+| IRL | 0.40 | 0.1 | 3.6 | 3.6 | 16.1 | 19.4 | 16.5 | 16.7 | 16.8 |
+| PRT | 0.31 | 0.0 | 7.8 | 7.8 | 24.7 | 26.9 | 25.6 | 24.4 | 24.4 |
+| CZE | 0.25 | 0.2 | 5.6 | 5.4 | 13.6 | 15.4 | 14.3 | 14.6 | 14.7 |
+| GRC | 0.21 | 0.1 | 9.9 | 9.9 | 16.0 | 13.6 | 14.4 | 19.3 | 19.3 |
+| HUN | 0.16 | 0.1 | 5.4 | 5.4 | 20.1 | 22.1 | 20.2 | 17.9 | 17.8 |
+| ROU | 0.12 | 4.5 | 5.8 | 7.1 | 20.9 | 15.7 | 17.8 | 10.3 | 11.0 |
+| SVK | 0.07 | 0.4 | 7.1 | 7.1 | 16.6 | 7.2 | 9.6 | 6.2 | 6.3 |
+| HRV | 0.06 | 2.2 | 6.5 | 6.2 | 32.7 | 24.0 | 28.1 | 15.2 | 15.2 |
+| LTU | 0.03 | 1.4 | 5.7 | 5.7 | 15.8 | 11.4 | 12.3 | 10.5 | 10.5 |
+| BGR | 0.03 | 0.5 | 16.2 | 16.3 | 25.8 | 25.0 | 23.6 | 20.0 | 20.0 |
+| EST | 0.02 | 4.9 | 5.0 | 5.6 | 12.9 | 9.2 | 4.9 | 9.6 | 9.8 |
+| Median | | | 5.7 | 5.6 | 18.0 | 18.9 | 17.6 | 15.4 | 15.0 |
+
 What this leaves: the stand-ins misplace a sixth of a country's factories, and the option of total output was chosen
 knowing the error of an earlier part of the same data. A look at DOSE's own later industry, which decided nothing, agrees:
 in Russia total output of 2000 is 15% away and the mean 27%, in Peru 11% and 40%.
