@@ -54,8 +54,18 @@ pub const WORLDWIDE: f64 = 0.5;
 /// P315, the most that people cut what they pass on: what everything done in the first wave of 2020 did (Brauner et al. 2021).
 pub const MOST_CARE: f64 = 0.77;
 
-/// P313, the hours of work lost by people who pass on nothing at all.
-pub const IDLE: f64 = 0.23;
+/// P313, the hours of work lost by people who cut what they pass on by [`MOST_CARE`]. Half of that cut costs a quarter of them: people
+/// first give up what they miss least.
+pub const IDLE: f64 = 0.197;
+
+/// P336, the part of the infected who fall ill (Carrat et al. 2008, volunteers given influenza).
+pub const ILL: f64 = 0.669;
+
+/// P337, the part of a month's work that a survivor misses where 2.5% of the ill die: three weeks (Congressional Budget Office 2005).
+pub const SICK_LEAVE: f64 = 3.0 * 12.0 / 52.0;
+
+/// P338, how its log rises with the log of the part of the ill who die: a quarter of it where 0.1% die (the same).
+pub const MILDER: f64 = 0.43;
 
 /// P316, the world's income per head in 2000 over that of 2020 (Bolt and van Zanden 2024, Our World in Data).
 pub const INCOME_2000: f64 = 0.68;
@@ -326,8 +336,13 @@ impl Outbreak {
             })
             .collect();
         for (sum, care) in out.idle.iter_mut().zip(&care) {
-            *sum += IDLE * care / f64::from(DAYS);
+            *sum += IDLE * care * care / f64::from(DAYS);
         }
+        let leave = at.risk.iter().map(|risk| {
+            let dies = (self.fatal * risk).min(1.0) / ILL;
+            ILL * SICK_LEAVE * libm::pow(dies / 0.025, MILDER).min(1.0)
+        });
+        let leave: Vec<f64> = leave.collect();
         for _ in 0..STEPS {
             let away = mean(&self.carriers);
             for (c, care) in care.iter().enumerate() {
@@ -346,6 +361,7 @@ impl Outbreak {
                 self.carriers[c] = i + wakes * e - stops * i;
                 self.dying[c] = x + (self.fatal * at.risk[c]).min(1.0) * stops * i - died;
                 out.deaths[c] += died;
+                out.idle[c] += wakes * e * leave[c];
             }
         }
         self.day += 1;
@@ -475,7 +491,11 @@ mod tests {
                 while !o.over() {
                     let m = o.month(at);
                     dead += mean(&m.deaths);
-                    assert!(m.idle.iter().all(|x| (0.0..=IDLE).contains(x)));
+                    assert!(
+                        m.idle
+                            .iter()
+                            .all(|x| (0.0..=IDLE + ILL * SICK_LEAVE).contains(x))
+                    );
                     for c in 0..4 {
                         let all = [o.open[c], o.latent[c], o.carriers[c], o.dying[c]];
                         assert!(all.iter().all(|x| (0.0..=1.0).contains(x)), "{all:?}");
@@ -490,13 +510,42 @@ mod tests {
         }
     }
 
-    /// The hours of work lost with the toll of 2020 to 2022 are those that the ILO counted, 13.8% of a year's.
+    /// The hours of work lost month by month with a toll of `rate` deaths per thousand people and year.
+    fn lost(past: usize, rate: f64, income: f64) -> Vec<f64> {
+        let at = setting(income);
+        let mut o = Outbreak::that_kills(past, rate / 1000.0 * 3.0, 1, at);
+        (0..MONTHS).map(|_| mean(&o.month(at).idle)).collect()
+    }
+
+    fn worst(lost: &[f64], months: usize) -> f64 {
+        let part = |w: &[f64]| w.iter().sum::<f64>() / months as f64;
+        lost.windows(months).map(part).fold(0.0, f64::max)
+    }
+
+    /// With the toll of 2020 to 2022 the first year loses the 8.8% of its hours of work that the ILO counted in 2020, and the worst
+    /// quarter close to the 18.2% of that year's second.
     #[test]
     fn the_pandemic_of_2020_costs_the_hours_it_did() {
-        let at = setting(1.0);
-        let mut o = Outbreak::that_kills(4, 0.77 / 1000.0 * 3.0, 1, at);
-        let lost: f64 = (0..MONTHS).map(|_| mean(&o.month(at).idle)).sum::<f64>() / 12.0;
-        assert!((lost - 0.138).abs() < 0.005, "{lost}");
+        let lost = lost(4, 0.77, 1.0);
+        let (year, quarter) = (lost[..12].iter().sum::<f64>() / 12.0, worst(&lost, 3));
+        assert!((year - 0.088).abs() < 0.002, "{year}");
+        assert!((0.14..0.2).contains(&quarter), "{quarter}");
+    }
+
+    /// Diseases as deadly as those of 1957, 1968 and 2009 take little of a year's work (RFC 0697).
+    #[test]
+    fn people_go_on_working_through_a_mild_pandemic() {
+        for (past, rate, most) in [(1, 0.13, 0.02), (2, 0.1, 0.02), (3, 0.014, 0.005)] {
+            for income in [0.5, 1.0] {
+                let year = worst(&lost(past, rate, income), 12);
+                println!("{} {income} {year:.4}", PAST[past].year);
+                assert!(
+                    year < most,
+                    "{} at income {income}: {year}",
+                    PAST[past].year
+                );
+            }
+        }
     }
 
     /// People who keep apart slow the disease, and tire of it.
