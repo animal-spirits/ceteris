@@ -385,6 +385,10 @@ pub struct EconWorld<T: Real = f64> {
     pub(crate) emissions_base: Option<Arc<crate::emissions::Activity>>,
     /// Whether scarce local goods are shared by what each enterprise used at the opening (RFC 0667, `section.contract_shares`).
     pub contract_shares: bool,
+    /// Whether the parity that a currency goes back to follows its real rate (RFC 0694, `section.moving_parity`).
+    pub moving_parity: bool,
+    /// What is left of the transfers of 2000, while `section.fading_transfers` is on (RFC 0694).
+    pub transfer_fade: Option<f64>,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

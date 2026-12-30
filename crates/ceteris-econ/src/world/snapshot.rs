@@ -582,6 +582,13 @@ impl Encode for EconWorld {
         if let Some(x) = &self.sector_growth {
             x.encode(e);
         }
+        if self.moving_parity {
+            e.u32(MOVING_PARITY_TAG);
+        }
+        if let Some(left) = self.transfer_fade {
+            e.u32(TRANSFER_FADE_TAG);
+            e.f64(left);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {
@@ -614,6 +621,10 @@ pub(super) const OUTSIDE_OPTION_TAG: u32 = 0x3A6E_6F4D;
 
 /// Marks a run that shares scarce local goods by contract (RFC 0667).
 pub(super) const CONTRACT_SHARES_TAG: u32 = 0x3A6E_6F4E;
+/// Marks a parity that moves (RFC 0694).
+pub(super) const MOVING_PARITY_TAG: u32 = 0x3A6E_6F56;
+/// Marks what is left of transfers that fade (RFC 0694).
+pub(super) const TRANSFER_FADE_TAG: u32 = 0x3A6E_6F57;
 
 pub(super) fn expect_len(what: &str, got: usize, want: usize) -> Result<(), DecodeError> {
     if got == want {

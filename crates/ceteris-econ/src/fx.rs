@@ -38,6 +38,10 @@ pub const RULE_MONTHS: f64 = 4.8;
 /// against the dollar from 1975 to 2017 (Ca' Zorzi and Rubaszek 2020; RFC 0636).
 pub const PARITY_HALF_LIFE: f64 = 36.0;
 
+/// P333, the mean age in months of the real rates whose average counts as parity under `section.moving_parity`: that of the 20
+/// years with which forecasts beat no change for eight currencies of nine (Ca' Zorzi, Muck and Rubaszek 2016; RFC 0694).
+pub const PARITY_AGE: f64 = 120.0;
+
 /// P280, a central bank's foreign reserves at the start over a year's output of its currency's countries: total reserves less gold
 /// of 34 middle-income countries, 1975 to 2003 (Jeanne and Ranciere 2006; RFC 0647). A currency whose own are in the pack starts with those (RFC 0651).
 pub const RESERVES_START: f64 = 0.094;
@@ -224,6 +228,7 @@ pub fn step(w: &mut EconWorld) {
     };
     let bank_of = cur.bank_country();
     let numeraire = cur.numeraire as usize;
+    let moving = w.moving_parity;
     let pull = |m: &Option<Policy>, bank: usize| m.as_ref().map_or(0.0, |p| pull(p, bank));
     let pull_star = pull(&w.monetary, bank_of[numeraire]);
     let y = nominal_output(w);
@@ -295,8 +300,13 @@ pub fn step(w: &mut EconWorld) {
             );
             e
         };
+        let parity = level(numeraire) / level(c);
+        if moving {
+            let fx = cur.fx.as_mut().expect("checked");
+            fx.base[c] *= libm::pow(e / parity, 1.0 / PARITY_AGE);
+        }
         cur.m[c] = if w.monetary.is_some() {
-            anchor(cur.m[c], level(numeraire) / level(c), parity_decay)
+            anchor(cur.m[c], parity, parity_decay)
         } else {
             // no bank holds prices, so they say nothing about the rate, which has only its own past
             anchor(cur.m[c], e, fx.decay)

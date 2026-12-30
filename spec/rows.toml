@@ -7504,3 +7504,15 @@ rows = "1256"
 topic = "[While sectors grow at their own speeds, potential output is what a country makes with its natural-rate employment spread over enterprises as they work this month (amends ADRs 0686 and 1006) (#221)](../rfcs/0693-sectors-that-grow-at-their-own-speed.md)"
 sections = "9.2, 7.6"
 status = "accepted"
+
+[[entry]]
+rows = "1257"
+topic = "[Under `section.moving_parity` a currency goes back to the average of its own past real rates, 120 months old on average as a mean over 20 years is (P333; Ca' Zorzi, Muck and Rubaszek 2016), not to the real rate of the opening; off by default; amends ADR 1125 (#1987)](../rfcs/0694-parity-that-moves-and-transfers-that-fade.md)"
+sections = "9.2, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1258"
+topic = "[Transfers fade with a half-life of 60 months (P334), as the current accounts of 32 areas did from 2000 to 2024: those of 2000 under `section.fading_transfers`, off by default, and the observed path after 2024; amends ADR 0100 (#1987)](../rfcs/0694-parity-that-moves-and-transfers-that-fade.md)"
+sections = "9.5, 17"
+status = "accepted"

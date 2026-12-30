@@ -604,14 +604,14 @@ fn split_t<T: Real>(total: T, weights: &[T], out: &mut Vec<T>) {
     }));
 }
 
-/// Months of the half-life with which the observed transfer path fades after 2024 (ADR 0100:
-/// ten years; not tuned).
-pub const TRANSFER_HALF_LIFE: f64 = 120.0;
+/// P334, months of the half-life with which transfers fade, those of 2000 under `section.fading_transfers` and the observed path
+/// after 2024: what is left of the current accounts of 32 areas after five and after ten years, 2000 to 2024 (RFC 0694).
+pub const TRANSFER_HALF_LIFE: f64 = 60.0;
 
 /// Country `c`'s transfer ratio rho_c, minus its current account over its GDP, at tick `tick`
 /// under `mode` (ADRs 0100, 0315, S22): the 2000 ratio (`FixedShares`), the ratio of the tick's
 /// year 2000 + tick / 12 (`ObservedPath`), which after the last year fades as rho_c(2024)
-/// 2^-((tick - 299) / 120), or 0 (`Off`, or inputs without ratios).
+/// 2^-((tick - 299) / P334), or 0 (`Off`, or inputs without ratios).
 pub fn transfer_share(inp: &EconInputs, mode: Transfers, c: usize, tick: u32) -> f64 {
     let countries = &inp.countries;
     match mode {
@@ -667,6 +667,10 @@ fn transfer<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32, work: &[f64]
     if w.params.transfers == Transfers::Off {
         return;
     }
+    let fade = w.transfer_fade.unwrap_or(1.0);
+    w.transfer_fade = w
+        .transfer_fade
+        .map(|f| f * libm::exp2(-1.0 / TRANSFER_HALF_LIFE));
     let income_k: Vec<T> = if work.is_empty()
         && w.fiscal.is_none()
         && w.state_cells.is_none()
@@ -725,7 +729,7 @@ fn transfer<T: Real + Send + Sync>(w: &mut EconWorld<T>, tick: u32, work: &[f64]
         .collect();
     let world = fixed_sum(&national);
     let rho: Vec<f64> = (0..inp.n_countries())
-        .map(|c| transfer_share(inp, mode, c, tick))
+        .map(|c| fade * transfer_share(inp, mode, c, tick))
         .collect();
     let weighted: Vec<f64> = rho.iter().zip(&national).map(|(r, y)| r * y).collect();
     let rho_bar = if world > 0.0 {

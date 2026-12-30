@@ -3962,6 +3962,35 @@ fn dynamic_state(w: &EconWorld) -> Vec<u8> {
     e.into_bytes()
 }
 
+/// RFC 0694: transfers that have faded to half are those of half the ratios, and half are left after P334.
+#[test]
+fn transfers_fade_with_their_half_life() {
+    let whole = with_transfers();
+    let mut half = with_transfers();
+    for r in &mut half.countries.transfer {
+        *r *= 0.5;
+    }
+    let first = |inputs: EconInputs, left: Option<f64>| {
+        let mut w = EconWorld::new(
+            Arc::new(inputs),
+            with_mode(Transfers::FixedShares),
+            TradeParams::default(),
+        );
+        w.transfer_fade = left;
+        let mut sim = sim_of(w);
+        sim.step().unwrap();
+        sim
+    };
+    let mut faded = first(whole, Some(0.5));
+    let paid = country_transfers(faded.world());
+    assert!(paid.iter().any(|&x| x != 0));
+    assert_eq!(paid, country_transfers(first(half, None).world()));
+    for _ in 1..systems::TRANSFER_HALF_LIFE as usize {
+        faded.step().unwrap();
+    }
+    assert!((faded.world().transfer_fade.unwrap() - 0.25).abs() < 1e-12);
+}
+
 /// ADR 0100, "with transfers off, results equal a balanced-trade run": on inputs without
 /// transfer shares the three S22 settings run bit for bit alike, state hashes included; on inputs
 /// with shares, Off opens no transfer account and the run's state is the balanced run's every
@@ -4007,7 +4036,7 @@ fn off_switch_reproduces_balanced_trade() {
 }
 
 /// The observed path (ADR 0100, lab profile): the share of the tick's year from 2000 to 2024,
-/// then the 2024 share halving every 120 months.
+/// then the 2024 share halving every 60 months (RFC 0694).
 #[test]
 fn observed_path_fades_after_2024() {
     let inp = with_transfers();
@@ -4017,8 +4046,8 @@ fn observed_path_fades_after_2024() {
     assert_eq!(at(11), path[0]);
     assert_eq!(at(12), path[1]);
     assert_eq!(at(299), path[24]);
-    assert!((at(300) / path[24] - libm::exp2(-1.0 / 120.0)).abs() < 1e-15);
-    assert!((at(419) / path[24] - 0.5).abs() < 1e-15);
+    assert!((at(300) / path[24] - libm::exp2(-1.0 / 60.0)).abs() < 1e-15);
+    assert!((at(359) / path[24] - 0.5).abs() < 1e-15);
     assert_eq!(
         systems::transfer_share(&inp, Transfers::FixedShares, 0, 500),
         0.02
