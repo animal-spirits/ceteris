@@ -8,6 +8,10 @@
 - The grids of cities, towns and countryside come from the Joint Research Centre's bucket on AWS as plain GeoTIFFs, since its own server no longer sends them.
 - `cargo test -p ceteris-pack --test optional_tables -- --ignored` reads the real files of these tables, of the public finances and of the fuel taxes.
 
+### The P5 gate runs from one script (#1188)
+
+- `scripts/p5-gate.sh` runs every line of the P5a gate and times P5b on one commit, with the gate's settings and with the defaults, and prints which lines are within their limits.
+
 ### A month with banks uses every core (#1942)
 
 - `ceteris run` keeps the threads of its pool awake until the run ends (`ceteris_core::awake`), so they are at full load for that time. Banks' losses and loans, mortgages, transfers, prices and the clearing of markets run on every core. On the CI pack with banks and 4 threads a month takes 35.0 ms, 38.1 before. No result moves.
