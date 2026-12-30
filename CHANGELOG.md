@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Who moved between countries, and who lives in cities (RFC 0689, #1977, #949)
+
+- The pack build works out how many people moved from each country to each other one from 1995 to 2000, from the UN's migrant stocks and population prospects. The published estimates it would have used state no licence. `econ_migrants` is written where the UN's workbook is cached.
+- The grids of cities, towns and countryside come from the Joint Research Centre's bucket on AWS as plain GeoTIFFs, since its own server no longer sends them.
+- `cargo test -p ceteris-pack --test optional_tables -- --ignored` reads the real files of these tables, of the public finances and of the fuel taxes.
+
 ### A month with banks uses every core (#1942)
 
 - `ceteris run` keeps the threads of its pool awake until the run ends (`ceteris_core::awake`), so they are at full load for that time. Banks' losses and loans, mortgages, transfers, prices and the clearing of markets run on every core. On the CI pack with banks and 4 threads a month takes 35.0 ms, 38.1 before. No result moves.

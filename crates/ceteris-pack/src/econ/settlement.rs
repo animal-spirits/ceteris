@@ -6,8 +6,9 @@ use std::sync::Arc;
 use arrow_array::{ArrayRef, Float64Array, UInt8Array, UInt32Array};
 
 use crate::cache::Cache;
+use crate::raster::geotiff;
 use crate::raster::population::{BLOCK_ROWS, CellOwner};
-use crate::raster::settlement::{CLASSES, province_classes, zipped};
+use crate::raster::settlement::{CLASSES, province_classes};
 
 /// The written table.
 pub const TABLE: &str = "econ_settlement.arrow";
@@ -20,7 +21,7 @@ pub type Classes = [f64; CLASSES];
 
 /// The population and the settlement layer of the epoch `year`, on one grid of 30 arc seconds.
 pub fn layers(year: i64) -> [String; 2] {
-    let name = |layer, version| format!("GHS_{layer}_E{year}_GLOBE_R2023A_4326_30ss_{version}.zip");
+    let name = |layer, version| format!("GHS_{layer}_E{year}_GLOBE_R2023A_4326_30ss_{version}.tif");
     [name("POP", "V1_0"), name("SMOD", "V2_0")]
 }
 
@@ -42,7 +43,10 @@ pub fn load(
         return Ok(None);
     };
     let mut at = |i: usize| {
-        let (mut people, mut codes) = (zipped(&paths[2 * i])?, zipped(&paths[2 * i + 1])?);
+        let (mut people, mut codes) = (
+            geotiff::open(&paths[2 * i])?,
+            geotiff::open(&paths[2 * i + 1])?,
+        );
         province_classes(&mut people, &mut codes, owner, BLOCK_ROWS)
     };
     Ok(Some([at(0)?, at(1)?]))
@@ -123,7 +127,7 @@ mod tests {
         assert!(c.iter().all(|x| x.1.len() == 9));
         assert_eq!(
             layers(2000)[1],
-            "GHS_SMOD_E2000_GLOBE_R2023A_4326_30ss_V2_0.zip"
+            "GHS_SMOD_E2000_GLOBE_R2023A_4326_30ss_V2_0.tif"
         );
     }
 }

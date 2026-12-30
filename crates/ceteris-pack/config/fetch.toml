@@ -4755,6 +4755,48 @@ bytes = 131945102
 optional = true
 url = "https://zenodo.org/api/records/13752654/files/Guetschow_et_al_2024a-PRIMAP-hist_v2.6_final_no_rounding_13-Sep-2024.csv/content"
 
+# Persons and settlement classes on a grid of 30 arc seconds, for econ_settlement (RFC 0581).
+[[file]]
+source = "ghsl"
+name = "GHS_POP_E1995_GLOBE_R2023A_4326_30ss_V1_0.tif"
+sha256 = "0dc5c3092370b354e317060e0a50e1db3aa8398479b3aeaa3041b82a5a898218"
+bytes = 411680481
+optional = true
+url = "https://jrc-ghsl.s3.amazonaws.com/ghs-pop/r2023a/4326/30asec/1995/GHS_POP_E1995_GLOBE_R2023A_4326_30ss_V1_0.tif"
+
+[[file]]
+source = "ghsl"
+name = "GHS_POP_E2000_GLOBE_R2023A_4326_30ss_V1_0.tif"
+sha256 = "aa29e843a32a2301a2ac1034ad314ebb9861cd58e5b22c1512d3dcf83ada867c"
+bytes = 413247978
+optional = true
+url = "https://jrc-ghsl.s3.amazonaws.com/ghs-pop/r2023a/4326/30asec/2000/GHS_POP_E2000_GLOBE_R2023A_4326_30ss_V1_0.tif"
+
+[[file]]
+source = "ghsl"
+name = "GHS_SMOD_E1995_GLOBE_R2023A_4326_30ss_V2_0.tif"
+sha256 = "f8ca2d2949c23f7878ae5d61674142973afea63b8f4fa49ea79ea215d492e090"
+bytes = 19340022
+optional = true
+url = "https://jrc-ghsl.s3.amazonaws.com/ghs-smod/r2023a/4326/30asec/1995/GHS_SMOD_E1995_GLOBE_R2023A_4326_30ss_V2_0.tif"
+
+[[file]]
+source = "ghsl"
+name = "GHS_SMOD_E2000_GLOBE_R2023A_4326_30ss_V2_0.tif"
+sha256 = "597389c0018f1c0ace27525a9601c0d4db66651612083e67cbebb31742383b2d"
+bytes = 19511620
+optional = true
+url = "https://jrc-ghsl.s3.amazonaws.com/ghs-smod/r2023a/4326/30asec/2000/GHS_SMOD_E2000_GLOBE_R2023A_4326_30ss_V2_0.tif"
+
+# Migrants by origin and destination, 1990 to 2024, for econ_migrants (RFCs 0579 and 0689).
+[[file]]
+source = "un-ims"
+name = "undesa_pd_2024_ims_stock_by_sex_destination_and_origin.xlsx"
+sha256 = "0e10179d05186041a65cf5c6200943b2231701f9c1fd33cbbe21d23b8ea47316"
+bytes = 6005287
+optional = true
+url = "https://www.un.org/development/desa/pd/sites/www.un.org.development.desa.pd/files/undesa_pd_2024_ims_stock_by_sex_destination_and_origin.xlsx"
+
 # Census Monthly Wholesale Trade Survey, table 1: revised seasonally adjusted sales, inventories and ratios by NAICS kind of business, January 1992 to September 2026 (release of 2026-11-09, #859). The pin breaks at every monthly release, by design.
 [[file]]
 source = "census-mwts"

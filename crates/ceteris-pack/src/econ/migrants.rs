@@ -8,17 +8,16 @@ use std::sync::Arc;
 
 use arrow_array::{ArrayRef, BooleanArray, Float64Array, UInt32Array};
 
+use super::moves::{Moves, People, moves};
 use super::people::country_donor;
 use crate::cache::Cache;
-use crate::read::migrants::{FLOWS, Pairs, STEP, STOCKS, Stocks, read_flows, read_stocks};
+use crate::read::migrants::{Pairs, STEP, STOCKS, Stocks, read_stocks};
 use crate::read::people::{Observed, parts};
 use crate::read::wdi::Names;
+use crate::read::wpp::{INDICATORS, read_rates};
 
 /// The written table.
 pub const TABLE: &str = "econ_migrants.arrow";
-
-/// The flow file's codes for states that split later, by the part that carries their rows here.
-const FORMER: [(&str, &str); 3] = [("SCG", "SRB"), ("SUD", "SDN"), ("ANT", "CUW")];
 
 /// A pair of pack countries.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -39,32 +38,80 @@ pub type Rows = BTreeMap<(u32, u32), Row>;
 pub struct Inputs {
     /// Migrants by origin and destination.
     pub stocks: Stocks,
-    /// Movers a year by origin and destination.
-    pub flows: Pairs,
+    /// Those who moved in the five years before.
+    pub moves: Moves,
 }
 
-/// The sources from the cache for the origin `year`: the stock of the last fifth year up to it and
-/// the flow of the five years before that. `None` where either file is not cached (ADR 0983's
-/// rule for a table without its files).
+/// The stock of the last fifth year up to the origin `year` and the moves of the five years before that, from the UN's stocks at
+/// both ends and its population prospects. `None` where the stocks are not cached (ADR 0983's rule for a table without its files).
+///
+/// # Errors
+///
+/// A file that can't be read, and stocks that don't fit the countries' persons.
 pub fn load(
     cache: &Cache,
     iso: &BTreeMap<i64, String>,
     year: i64,
 ) -> Result<Option<Inputs>, String> {
-    let Some(paths) = cache.open_together(&[STOCKS, FLOWS])? else {
+    let Some(paths) = cache.open_together(&[STOCKS, INDICATORS])? else {
         return Ok(None);
     };
     let at = year - year.rem_euclid(STEP);
-    Ok(Some(Inputs {
-        stocks: read_stocks(&paths[0], iso, at)?,
-        flows: read_flows(&paths[1], at - STEP)?,
-    }))
+    let before = read_stocks(&paths[0], iso, at - STEP)?;
+    let stocks = read_stocks(&paths[0], iso, at)?;
+    let read = |column: &str, year: i64| -> Result<BTreeMap<String, f64>, String> {
+        let thousands = read_rates(&paths[1], year, column)?;
+        Ok(thousands
+            .into_iter()
+            .map(|(c, x)| (c, 1000.0 * x))
+            .collect())
+    };
+    // from the middle of one year to the middle of the other
+    let sum = |column: &str| -> Result<BTreeMap<String, f64>, String> {
+        let mut sum: BTreeMap<String, f64> = BTreeMap::new();
+        for y in at - STEP..=at {
+            let part = if y == at || y == at - STEP { 0.5 } else { 1.0 };
+            for (code, x) in read(column, y)? {
+                *sum.entry(code).or_default() += part * x;
+            }
+        }
+        Ok(sum)
+    };
+    let people = People {
+        persons: [read(PERSONS, at - STEP)?, read(PERSONS, at)?],
+        births: sum("Births")?,
+        deaths: sum("Deaths")?,
+    };
+    let moves = moves([&before, &stocks], &people)?;
+    Ok(Some(Inputs { stocks, moves }))
+}
+
+/// Persons on 1 July, in thousands.
+const PERSONS: &str = "TPopulation1July";
+
+/// What the moves of five years come to, and the ten largest.
+pub fn counts(m: &Moves) -> String {
+    let all: f64 = m.all.values().sum();
+    let mut most: Vec<_> = m.all.iter().collect();
+    most.sort_by(|a, b| b.1.total_cmp(a.1).then(a.0.cmp(b.0)));
+    let most: Vec<String> = (most.iter().take(10))
+        .map(|((o, d), v)| format!("{o} to {d} {:.2}", **v / 1e6))
+        .collect();
+    format!(
+        "moves of five years, million: {:.1}, {:.1} at the least; {:.0}% back to where they were born, {:.0}% between other \
+         countries; the most: {}",
+        all / 1e6,
+        m.least / 1e6,
+        100.0 * m.back / all,
+        100.0 * m.between / all,
+        most.join(", ")
+    )
 }
 
 /// The rows by (origin, destination) index into `countries` (code, sovereign), and a summary.
 ///
 /// A pack country takes every source area it holds, and pairs inside one country are no
-/// migration. A destination the flow estimates leave out (areas under 100,000 persons) admits at its
+/// migration. A destination that the UN's stocks leave out admits at its
 /// donor's rate per resident, from its own migrants' origins, else from the donor's.
 ///
 /// # Errors
@@ -83,11 +130,6 @@ pub fn rows(
             index.entry(part).or_insert(i as u32);
         }
     }
-    for (former, part) in FORMER {
-        if let Some(&i) = index.get(part) {
-            index.entry(former.to_owned()).or_insert(i);
-        }
-    }
     let mut out = Rows::new();
     let mut outside = BTreeSet::new();
     let mut place = |pairs: &Pairs, add: fn(&mut Row, f64)| {
@@ -104,11 +146,12 @@ pub fn rows(
         }
     };
     place(&inputs.stocks.persons, |r, v| r.stock += v);
-    place(&inputs.flows, |r, v| r.flow += v);
+    place(&inputs.moves.all, |r, v| r.flow += v / STEP as f64);
 
-    // yearly admissions per resident of the destinations with flows, by source code
+    // yearly admissions per resident of the destinations with moves, by source code
     let received: BTreeSet<u32> = inputs
-        .flows
+        .moves
+        .all
         .keys()
         .filter_map(|(_, d)| index.get(d).copied())
         .collect();
@@ -152,9 +195,10 @@ pub fn rows(
     let total = |f: fn(&Row) -> f64| out.values().map(f).sum::<f64>();
     let unknown: f64 = inputs.stocks.unknown.values().sum();
     let report = format!(
-        "migrants: {} pairs, {:.1} million abroad ({:.1} million of unknown origin left out), {:.2} \
+        "{}\nmigrants: {} pairs, {:.1} million abroad ({:.1} million of unknown origin left out), {:.2} \
          million moving a year; admissions of donors: {}; codes of no pack country: {}; areas \
          without a code: {}",
+        counts(&inputs.moves),
         out.len(),
         total(|r| r.stock) / 1e6,
         unknown / 1e6,

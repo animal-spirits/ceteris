@@ -1,21 +1,14 @@
-//! People abroad and people moving, by country pair: the UN's International Migrant Stock
-//! (`un-ims`) and Abel and Cohen's flow estimates (`abel-cohen`).
+//! People abroad by country pair: the UN's International Migrant Stock (`un-ims`).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::File;
-use std::io::BufReader;
 use std::path::Path;
 
-use csv::StringRecord;
-
+use super::err;
 use super::xlsx::{self, Cell};
-use super::{Csv, cell, err, float, int};
 
 /// The workbook, both sexes and all origins, 1990 to 2024.
 pub const STOCKS: &str = "undesa_pd_2024_ims_stock_by_sex_destination_and_origin.xlsx";
-/// The flow estimates of 1990-1995 to 2015-2020 on the 2020 stocks.
-pub const FLOWS: &str = "abel_cohen_bilat_mig.csv";
-/// The sources publish a value for every fifth year.
+/// The source publishes a value for every fifth year.
 pub const STEP: i64 = 5;
 
 /// Persons by (origin, destination), ISO alpha-3.
@@ -109,40 +102,6 @@ pub fn read_stocks(path: &Path, iso: &BTreeMap<i64, String>, year: i64) -> Resul
     }
     if out.persons.is_empty() {
         return Err(err(path, format_args!("no migrants in {year}")));
-    }
-    Ok(out)
-}
-
-/// Persons who moved from an origin to a destination in the five years from mid-`from`, by Abel and
-/// Cohen's pseudo-Bayesian demographic accounting in a closed system (`da_pb_closed`), over five.
-pub fn read_flows(path: &Path, from: i64) -> Result<Pairs, String> {
-    let file = File::open(path).map_err(|e| err(path, e))?;
-    let mut csv = Csv::new(BufReader::new(file), path)?;
-    let [year, orig, dest, flow] =
-        ["year0", "orig", "dest", "da_pb_closed"].map(|name| csv.col(name));
-    let (year, orig, dest, flow) = (year?, orig?, dest?, flow?);
-    let origin = path.display().to_string();
-    let mut out = Pairs::new();
-    let mut row = StringRecord::new();
-    while csv.next(&mut row)? {
-        if int(cell(&row, year), &origin)? != from {
-            continue;
-        }
-        let pair = (cell(&row, orig).to_owned(), cell(&row, dest).to_owned());
-        let v = cell(&row, flow);
-        if pair.0 == pair.1 || v.is_empty() || v == "NA" {
-            continue;
-        }
-        let v = float(v, &origin)? / STEP as f64;
-        if !(v.is_finite() && v >= 0.0) {
-            return Err(err(path, format_args!("a flow of {v} from {pair:?}")));
-        }
-        if out.insert(pair.clone(), v).is_some() {
-            return Err(err(path, format_args!("two rows for {pair:?}")));
-        }
-    }
-    if out.is_empty() {
-        return Err(err(path, format_args!("no flows from {from}")));
     }
     Ok(out)
 }

@@ -1,13 +1,6 @@
 //! Persons by settlement class and province: a population grid summed under a grid of Degree of
 //! Urbanisation codes on the same pixels (ADR 0994).
 
-use std::fs::File;
-use std::io::{BufReader, Cursor, Read};
-use std::path::Path;
-
-use zip::ZipArchive;
-
-use super::geotiff::{self, Raster};
 use super::population::{CellOwner, Grid, pixel_centre};
 
 /// Rural, town and city, in the order of the model's classes.
@@ -82,28 +75,6 @@ pub fn province_classes(
         }
     }
     Ok(total)
-}
-
-/// The one `.tif` member of the zip at `path`, held in memory as it is stored.
-pub fn zipped(path: &Path) -> Result<Raster<Cursor<Vec<u8>>>, String> {
-    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
-    let file = File::open(path).map_err(|e| fail(&e))?;
-    let mut zip = ZipArchive::new(BufReader::new(file)).map_err(|e| fail(&e))?;
-    let names: Vec<String> = zip
-        .file_names()
-        .map(|n| n.map(|n| n.into_owned()))
-        .collect::<Result<_, _>>()
-        .map_err(|e| fail(&e))?;
-    let mut rasters = names.iter().filter(|n| n.ends_with(".tif"));
-    let (Some(name), None) = (rasters.next(), rasters.next()) else {
-        return Err(fail(&format!("not one .tif among {names:?}")));
-    };
-    let mut bytes = Vec::new();
-    zip.by_name(name)
-        .map_err(|e| fail(&e))?
-        .read_to_end(&mut bytes)
-        .map_err(|e| fail(&e))?;
-    geotiff::from_bytes(bytes, name)
 }
 
 #[cfg(test)]
