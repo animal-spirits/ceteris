@@ -7,6 +7,7 @@ pub mod downscale;
 pub mod ds140;
 pub mod dyb;
 pub mod eia;
+pub mod factories;
 pub mod faostat;
 pub mod fiscal;
 pub mod fuel;
