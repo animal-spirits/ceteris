@@ -508,7 +508,7 @@ fn the_run_to_2150() {
 }
 
 /// Every finished section, in an order in which each finds what it needs. Public budgets come last, sized on what is open by then.
-const EVERY_PART: [&str; 34] = [
+const EVERY_PART: [&str; 35] = [
     "population",
     "skills",
     "sector_switching",
@@ -534,6 +534,7 @@ const EVERY_PART: [&str; 34] = [
     "moving_parity",
     "fading_transfers",
     "own_rates",
+    "lent_deficits",
     "slow_farms",
     "pay_growth",
     "epidemics",

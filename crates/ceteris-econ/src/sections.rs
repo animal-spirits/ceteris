@@ -90,6 +90,9 @@
 //! `section.slow_farms` has farms change their hiring no faster than land goes in and out of crops ([`crate::systems::FARM_SPEED`], RFC
 //! 0702).
 //!
+//! `section.lent_deficits` has lenders abroad pay for what the reserves of a pegged currency's bank don't
+//! ([`crate::lent_deficits`], RFC 0704).
+//!
 //! `section.pay_growth` has people ask for the gains on prices that they are used to and for part of what they make more
 //! ([`crate::pay_growth`], RFC 0703).
 //!
@@ -596,6 +599,16 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     table: "econ_goods with fuels".into(),
                 });
             }
+            Ok(())
+        }
+        "lent_deficits" => {
+            if on && w.currencies.as_ref().is_none_or(|c| c.fx.is_none()) {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.currencies".into(),
+                });
+            }
+            w.lent_deficits = on.then(|| w.lent_deficits.take().unwrap_or_default());
             Ok(())
         }
         "moving_parity" => {
