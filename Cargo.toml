@@ -19,6 +19,12 @@ float_arithmetic = "allow"
 lto = "fat"
 codegen-units = 1
 
+# Debug information filled the disk of the nightly job's runner before any test ran (2026-12-30), and files and lines alone still
+# take 7 GB and more. Without it the tests take 3.5 GB. A panic names its line all the same; `CARGO_PROFILE_DEV_DEBUG=2`, as
+# `CARGO_PROFILE_TEST_DEBUG=2` for tests, brings the rest back for a debugger.
+[profile.dev]
+debug = false
+
 [profile.bench]
 lto = "fat"
 codegen-units = 1
