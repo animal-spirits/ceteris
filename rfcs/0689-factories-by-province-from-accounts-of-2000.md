@@ -88,6 +88,22 @@ over the regions of the source.
 - D4: tested on every country with section C. If the best median is over 20%, the coordinator hears it before the
   rebuild, and the error is written here whatever it is.
 
+### Result on the first data, 2026-12-30
+
+22 countries have section C, DOSE and a row in the small pack. Option A of D3 fails: its median error is 10.2%, that of
+B 5.6%. It fails because the pack places power and construction by population, and because good 1 counts refining,
+which is section C.
+
+### An option added after that result, and its check, fixed before the data for it was seen
+
+- D3, option C: the region's industry less crude oil and gas extraction alone (ICIO B06 and B09, without refining),
+  which the pack places by measured fields. Tested where extraction is over 5% of the industry of the country (its goods
+  1 to 8), with Canada in 2000 (Statistics Canada) and Mexico in 2003 (INEGI, DOSE's first year) added, since the 22
+  hold almost no oil country. C is taken if its median error over these countries is below B's and no country with over
+  1% of world manufacturing gets worse by more than 2 points. With fewer than four such countries B stays.
+- D4 is tested as fixed above, now with gridded GDP for every country and not only for those the pack places by it.
+  DOSE's total output of the window is a fourth option, added after its error was seen (median 15.2%, population 16.6%).
+
 ## Spec changes
 
 - 16.1: the sources and the chain of D2, the meaning of DOSE's column (D3), the stand-in (D4).
