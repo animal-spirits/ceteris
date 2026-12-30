@@ -17,6 +17,9 @@ pub enum Spare<T = f64> {
 pub struct Scratch<T: Real = f64> {
     /// Per country, this tick's output over what last tick's workforce would make; empty with population off.
     pub output_growth: Vec<f64>,
+    /// The log growth a month of each country's prices of each good that comes from the good's own cost (RFC 0693); empty while all
+    /// sectors grow alike.
+    pub price_trend: Vec<f64>,
     /// The part of the hours of work that epidemics leave this month, per country; empty without one (RFC 0669).
     pub hours: Vec<f64>,
     /// The chance that this month's epidemics kill a person, `[province * N_AGE + age group]`; empty without one (RFC 0669).
@@ -192,6 +195,7 @@ impl Scratch {
         Self {
             channels: Default::default(),
             output_growth: Vec::new(),
+            price_trend: Vec::new(),
             hours: Vec::new(),
             epidemic_deaths: Vec::new(),
             produced: vec![0.0; n_ent],
@@ -267,6 +271,7 @@ impl Scratch<f64> {
         let c2 = |v: &[[f64; 2]]| v.iter().map(|&[a, b]| [U::cst(a), U::cst(b)]).collect();
         Scratch {
             output_growth: self.output_growth.clone(),
+            price_trend: self.price_trend.clone(),
             hours: self.hours.clone(),
             epidemic_deaths: self.epidemic_deaths.clone(),
             channels: self.channels.clone(),

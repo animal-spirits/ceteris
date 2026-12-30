@@ -579,6 +579,9 @@ impl Encode for EconWorld {
         if let Some(x) = &self.catch_up {
             x.encode(e);
         }
+        if let Some(x) = &self.sector_growth {
+            x.encode(e);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for w in &self.layout.pigl {

@@ -78,6 +78,7 @@
 //!
 //! `section.growth` has what a worker can make, and money, grow everywhere at the same rate ([`crate::growth`], RFC 0681).
 //!
+//! `section.sector_growth` has productivity grow fastest on farms and slowest in services ([`crate::sector_growth`], RFC 0693).
 //! `section.catch_up` has poorer countries gain on the United States ([`crate::catch_up`], RFC 0691). It needs the pack's `econ_catch_up`.
 //!
 //! `section.epidemics` has new diseases break out by chance and spread over the world ([`crate::epidemic`], RFC 0669).
@@ -562,6 +563,15 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     });
                 };
                 w.open_catch_up(&start);
+            }
+            Ok(())
+        }
+        "sector_growth" => {
+            if on && w.sector_growth.is_none() && !w.open_sector_growth() {
+                return Err(EditError::NoTable {
+                    target: target.to_string(),
+                    table: format!("econ_goods with {}", crate::sector_growth::FARMED),
+                });
             }
             Ok(())
         }

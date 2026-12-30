@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Sectors that grow at their own speed (RFC 0693, #221)
+
+- `section.sector_growth` (off by default) has what a worker makes grow fastest on farms and slowest in services, as in 29 countries from 1956 to 2000, while the world as a whole grows as before. Food and goods get cheaper beside services, and work moves to services.
+
 ### One catch-up rate for every sector (RFC 0692, #536)
 
 - Two kernels that no run used are deleted: a faster catch-up for factories, which the national accounts of 64 countries do not show, and a rule for workers who move between informal and formal work, which had no data. Five free parameters go with them.

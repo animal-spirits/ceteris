@@ -67,6 +67,7 @@ fn made(w: &EconWorld) -> Cow<'_, [[f64; 2]]> {
 pub(super) fn made_by_enterprise(w: &EconWorld) -> Vec<[f64; 2]> {
     let inp = &*w.inputs;
     let r = rho(w.seeds.param::<f64>("econ.sigma_fl", w.params.sigma_fl));
+    let fuller = fuller(w);
     (w.employment.par_iter().enumerate())
         .map(|(e, &l)| {
             let i = inp.enterprises.province[e] as usize;
@@ -74,7 +75,9 @@ pub(super) fn made_by_enterprise(w: &EconWorld) -> Vec<[f64; 2]> {
             let va0 = inp.enterprises.va0[e];
             let at = |l: f64| value_added(a, va0, l0, inp.ent_s_l(e), r, l);
             let (now, base) = (w.labour_supply(i), w.layout.labour_supply[i]);
-            let natural = if now == base {
+            let natural = if let Some(by) = &fuller {
+                at(l * by[inp.country_of(i)])
+            } else if now == base {
                 a * va0
             } else {
                 at(l0 * (now / base))
@@ -82,6 +85,19 @@ pub(super) fn made_by_enterprise(w: &EconWorld) -> Vec<[f64; 2]> {
             [at(l), natural]
         })
         .collect()
+}
+
+/// How many times its workers each country has at its natural rate, where its sectors grow apart (RFC 0693): the jobs are then no
+/// longer where they were at the opening, so potential is counted with them where they are.
+fn fuller(w: &EconWorld) -> Option<Vec<f64>> {
+    w.sector_growth.as_ref()?;
+    let sums = by_country(w, |e| {
+        let i = w.inputs.enterprises.province[e] as usize;
+        let natural = tech_at_work(w, e).1 * (w.labour_supply(i) / w.layout.labour_supply[i]);
+        [natural, w.employment[e]]
+    });
+    let by = |[natural, now]: [f64; 2]| if now > 0.0 { natural / now } else { 1.0 };
+    Some(sums.into_iter().map(by).collect())
 }
 
 /// What monetary policy observes, per country: the aggregates of its currency area, so a shared
@@ -633,10 +649,10 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
     }
 }
 
-/// What a worker makes in each country over what they made at the opening, by the world's growth and the country's catching up;
+/// What a worker makes in each country over what they made at the opening, by the world's growth, the country's catching up and the sectors it works in;
 /// empty while neither is on.
 fn growth_factors(w: &EconWorld) -> Vec<f64> {
-    if w.growth.is_none() && w.catch_up.is_none() {
+    if !w.grows() {
         return Vec::new();
     }
     (0..w.inputs.n_countries())
