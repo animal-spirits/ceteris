@@ -124,13 +124,11 @@ fn each_skill_is_paid_its_own_wages() {
     }
 }
 
-/// Demand for one good falls for good in every country. Against the run without the shock its
-/// workers' wage falls at once and their number slowly, and twenty years on fewer of them work
-/// there.
+/// Demand for one good falls for good in every country, for three goods in turn. Beside the run without the fall, two years on the
+/// sector's pay has followed its sales by about P339's source, a twentieth, and its workers leave it slowly (RFC 0698).
 #[test]
-fn a_sector_that_loses_demand_loses_wages_then_workers() {
-    let good = 7;
-    let start = |shock: f64| {
+fn a_sector_that_loses_demand_loses_workers_and_little_pay() {
+    let start = |good: usize, shock: f64| {
         let mut w = world_with(false, true);
         for c in 0..w.inputs().n_countries() {
             let shift = Edit {
@@ -147,29 +145,39 @@ fn a_sector_that_loses_demand_loses_wages_then_workers() {
         }
         sim(w)
     };
-    let (mut without, mut with) = (start(1.0), start(0.7));
-    let mut at = |months: u32| {
-        [&mut without, &mut with].map(|s| {
-            s.run_until(months).unwrap_or_else(|v| panic!("{v}"));
-            let w = s.world();
-            let seg = w.segments.as_ref().unwrap();
-            let np = w.inputs().n_provinces();
-            let mean = |f: &dyn Fn(usize) -> f64| (0..np).map(f).sum::<f64>() / np as f64;
-            [
-                mean(&|i| seg.wage_of(i, good as u8, 0) * w.wage[i]),
-                mean(&|i| seg.share_of(i, good as u8, 0)),
-            ]
-        })
+    // logs of a sector's sales, of its mean pay and of its share of the workers
+    let at = |s: &mut Sim<EconWorld>, good: usize, months: u32| {
+        s.run_until(months).unwrap_or_else(|v| panic!("{v}"));
+        let w = s.world();
+        let (seg, inp) = (w.segments.as_ref().unwrap(), w.inputs());
+        let (mut sales, mut pay, mut jobs) = (0.0, 0.0, 0.0);
+        for (e, &i) in inp.enterprises.province.iter().enumerate() {
+            let i = i as usize;
+            if usize::from(inp.enterprises.good[e]) == good {
+                sales += w.output[e] * w.markets.price[i * inp.n_goods() + good];
+                pay += w.employment[e] * seg.wage_of(i, good as u8, 0);
+                jobs += w.employment[e];
+            }
+        }
+        let np = inp.n_provinces();
+        let share = (0..np).map(|i| seg.share_of(i, good as u8, 0)).sum::<f64>();
+        [sales, pay / jobs, share].map(f64::ln)
     };
-    let two = at(24);
-    let (wage, share) = (two[1][0] / two[0][0], two[1][1] / two[0][1]);
-    assert!(
-        wage < 0.95 && share > 0.9,
-        "two years: wage {wage}, share {share}"
-    );
-    let twenty = at(240);
-    let later = twenty[1][1] / twenty[0][1];
-    assert!(later < 0.9 && later < share, "twenty years: share {later}");
+    let mut sums = [0.0; 2];
+    for good in [2, 3, 4] {
+        let (mut without, mut with) = (start(good, 1.0), start(good, 0.8));
+        let mut moved = |months: u32| {
+            let (a, b) = (at(&mut without, good, months), at(&mut with, good, months));
+            [0, 1, 2].map(|k| b[k] - a[k])
+        };
+        let (two, twenty) = (moved(24), moved(240));
+        println!("good {good}: after two years {two:.4?}, after twenty {twenty:.4?}");
+        assert!(two[0] < -0.03 && two[1] < 0.0 && twenty[2] < two[2]);
+        assert!(twenty[2] < 0.5 * twenty[0]);
+        sums = [sums[0] + two[0], sums[1] + two[1]];
+    }
+    let follows = sums[1] / sums[0];
+    assert!((0.025..0.1).contains(&follows), "{follows}");
 }
 
 /// With frictionless settings each skill's wage clears its own market at the natural rate.

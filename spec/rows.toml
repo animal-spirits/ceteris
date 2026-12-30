@@ -7564,3 +7564,21 @@ rows = "1266"
 topic = "[Of the people who catch a new disease P336 = 66.9% fall ill (Carrat et al. 2008) and miss work: three weeks where 2.5% of the ill die, a quarter of it where 0.1% do, by a power of that share between and below (P337, P338; Congressional Budget Office 2005)](../rfcs/0697-work-lost-to-mild-pandemics.md)"
 sections = "13.3, 17"
 status = "accepted"
+
+[[entry]]
+rows = "1267"
+topic = "[Under `section.sector_switching` workers compare what they can expect to earn in each sector: its pay where they have work and P192 of it where they don't, by the share of the sector's workers who are employed (amends ADR 0524)](../rfcs/0698-workers-look-for-jobs-not-only-pay.md)"
+sections = "8.7"
+status = "accepted"
+
+[[entry]]
+rows = "1268"
+topic = "[A sector's pay moves on the part P339 = 0.05 of its own shortage of workers and on the rest of its province's over all sectors, so that pay falls by about 0.5% where an industry's sales fall by 10% (Freeman and Katz, in Katz and Summers 1989; amends ADR 0519)](../rfcs/0698-workers-look-for-jobs-not-only-pay.md)"
+sections = "8.7, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1269"
+topic = "[A test in `pack-ci` runs every finished section at once in two worlds for 40 years and holds work, prices and output to limits from the worst years on record; a section that it leaves out is named with the reason](../rfcs/0698-workers-look-for-jobs-not-only-pay.md)"
+sections = "21.2"
+status = "accepted"
