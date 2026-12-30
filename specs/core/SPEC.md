@@ -67,7 +67,7 @@ Tick `t` runs: `world.begin_tick(t)`, each due system in order, `world.end_tick(
 (invariants), then `tick = t + 1`, then a snapshot if `tick % snapshot_every == 0`,
 then the interventions recorded at that tick (`Sim::intervene`), so a snapshot holds the world before them and
 `seek` replays them. An `Overflow` raised in a system stops the tick as a violation (ADR 0214).
-A snapshot is also taken at tick 0. `ceteris run` runs its ticks on a thread of the pool, so that their parallel steps start without waking one. A
+A snapshot is also taken at tick 0. `ceteris run` runs its ticks in `awake`: on a thread of the pool, whose other threads look for work without pause until the run ends, so that no parallel step has to wake them. A
 snapshot is encoded in the tick but hashed and compressed beside the next ones; what reads the store before that is done packs it again, since the packing thread may itself be running the reader's tick. Systems run singly, in schedule order; an overlap is paired
 by hand, with its reads and writes listed in its module SPEC and a test that the overlapped result
 equals the serial one (19.4, ADR 0663).

@@ -18,6 +18,7 @@
 //! position and does not read its own last value. Without monetary policy every stance is 0.
 
 use ceteris_core::ledger::{AccountId, Flow, Ledger};
+use rayon::prelude::*;
 
 use crate::currency::Currencies;
 use crate::monetary::{Policy, Regime};
@@ -65,16 +66,20 @@ pub fn nominal_output(w: &EconWorld) -> Vec<f64> {
     let inp = w.inputs();
     let cur = w.currencies.as_ref().expect("areas need currencies");
     let ng = inp.n_goods();
-    let mut y = vec![0.0; cur.e.len()];
-    for e in 0..inp.n_enterprises() {
-        let i = inp.enterprises.province[e] as usize;
-        let k = inp.country_of(i);
-        let growth = w.scratch.drift[k][0] * w.scratch.cap.get(e).copied().unwrap_or(1.0);
+    let of = |i: usize, e: usize| {
+        let growth =
+            w.scratch.drift[inp.country_of(i)][0] * w.scratch.cap.get(e).copied().unwrap_or(1.0);
         let price = w.markets.price[i * ng + usize::from(inp.enterprises.good[e])]
             / inp.base_output_price(e);
-        y[cur.of_country[k] as usize] += 12.0 * inp.enterprises.va0[e] * (growth * price);
-    }
-    y
+        12.0 * inp.enterprises.va0[e] * (growth * price)
+    };
+    (w.provinces_by(&cur.of_country, cur.e.len()).par_iter())
+        .map(|own| {
+            let own = own.iter().map(|&i| i as usize);
+            own.flat_map(|i| w.layout.enterprises(i).map(move |e| (i, e)))
+                .fold(0.0, |y, (i, e)| y + of(i, e))
+        })
+        .collect()
 }
 
 /// Gives each central bank but the numeraire's its own reserves of the pack (RFC 0651), P280 without them (RFC 0647), issued by the numeraire's mint before the first

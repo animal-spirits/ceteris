@@ -23,6 +23,7 @@ pub mod leave_out;
 pub mod migrants;
 pub mod monetary;
 pub mod mortality;
+pub mod moves;
 pub mod people;
 pub mod price_level;
 pub mod progression;

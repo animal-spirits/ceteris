@@ -1,5 +1,7 @@
 //! Policy systems: monetary, fiscal, investment and energy policy, and what they observe.
 
+use std::borrow::Cow;
+
 use super::*;
 use crate::world::GOV_DEBT;
 
@@ -7,30 +9,23 @@ use crate::world::GOV_DEBT;
 /// price indices, over the cells with a finite price. The level the P5a gate scores (ADR
 /// 0620); monetary policy reads its currency area's ([`observe_areas`]).
 pub fn price_levels(w: &EconWorld) -> Vec<f64> {
-    let own: Vec<u32> = (0..w.inputs.n_countries() as u32).collect();
-    price_levels_by(w, &own)
+    w.price_levels(&w.layout.country_provinces)
 }
 
-/// [`price_levels`] over groups of countries, `group` giving each country's: the
-/// consumption-weighted mean of the group's cells. NaN for a group with none.
-fn price_levels_by(w: &EconWorld, group: &[u32]) -> Vec<f64> {
-    let n = group.iter().max().map_or(0, |&g| g as usize + 1);
-    let ng = w.inputs.n_goods();
-    let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
-    for (c, (&a, &p)) in w
-        .layout
-        .index_weights
-        .iter()
-        .zip(&w.price_index)
-        .enumerate()
-    {
-        if p.is_finite() {
-            let g = group[w.inputs.country_of(c / ng)] as usize;
-            num[g] += a * p;
-            den[g] += a;
-        }
-    }
-    num.iter().zip(&den).map(|(n, d)| n / d).collect()
+/// `value` of each enterprise summed by country, in the enterprises' order.
+fn by_country<const N: usize>(
+    w: &EconWorld,
+    value: impl Fn(usize) -> [f64; N] + Sync,
+) -> Vec<[f64; N]> {
+    (w.layout.country_provinces.par_iter())
+        .map(|own| {
+            let mut sum = [0.0; N];
+            for e in own.iter().flat_map(|&i| w.layout.enterprises(i as usize)) {
+                (sum.iter_mut().zip(value(e))).for_each(|(s, x)| *s += x);
+            }
+            sum
+        })
+        .collect()
 }
 
 /// Each country's real value added at this tick's employment and its potential, value added
@@ -38,39 +33,33 @@ fn price_levels_by(w: &EconWorld, group: &[u32]) -> Vec<f64> {
 /// productivity and capital. At L = L0 the production function gives A VA0 exactly. With
 /// population on, L0 moves with the province's labour supply (ADR 1006).
 pub fn output_and_potential(w: &EconWorld) -> (Vec<f64>, Vec<f64>) {
-    let country: Vec<u32> = (0..w.inputs.n_provinces())
-        .map(|i| w.inputs.country_of(i) as u32)
-        .collect();
-    output_and_potential_by(w, &country, w.inputs.n_countries())
+    let made = made(w);
+    (by_country(w, |e| made[e]).into_iter())
+        .map(|[y, natural]| (y, natural))
+        .unzip()
 }
 
-/// [`output_and_potential`] over `n` groups of provinces, `group` giving each province's.
-pub(super) fn output_and_potential_by(
-    w: &EconWorld,
-    group: &[u32],
-    n: usize,
-) -> (Vec<f64>, Vec<f64>) {
-    let computed;
-    let made = match &w.scratch.made {
+/// Each province's real value added, as [`output_and_potential`].
+pub(super) fn output_by_province(w: &EconWorld) -> Vec<f64> {
+    let made = made(w);
+    (0..w.inputs.n_provinces())
+        .into_par_iter()
+        .map(|i| (w.layout.enterprises(i)).fold(0.0, |sum, e| sum + made[e][0]))
+        .collect()
+}
+
+/// `Scratch::made`, or what it would hold.
+fn made(w: &EconWorld) -> Cow<'_, [[f64; 2]]> {
+    match &w.scratch.made {
         Some(made) => {
             debug_assert!(
                 *made == made_by_enterprise(w),
                 "output moved since it was read"
             );
-            made
+            Cow::Borrowed(made)
         }
-        None => {
-            computed = made_by_enterprise(w);
-            &computed
-        }
-    };
-    let (mut output, mut potential) = (vec![0.0; n], vec![0.0; n]);
-    for ([y, natural], &i) in made.iter().zip(&w.inputs.enterprises.province) {
-        let c = group[i as usize] as usize;
-        output[c] += y;
-        potential[c] += natural;
+        None => Cow::Owned(made_by_enterprise(w)),
     }
-    (output, potential)
 }
 
 /// Each enterprise's real value added at this tick's employment and at its natural-rate employment
@@ -124,8 +113,9 @@ pub(crate) fn observe_areas(w: &EconWorld) -> AreaObservation {
         spread(&total)
     };
     let (output, potential) = output_and_potential(w);
+    let n = area.iter().max().map_or(0, |&a| a as usize + 1);
     AreaObservation {
-        level: spread(&price_levels_by(w, &area)),
+        level: spread(&w.price_levels(&w.provinces_by(&area, n))),
         output: sum(&output),
         potential: sum(&potential),
     }
@@ -215,6 +205,8 @@ pub fn fiscal(w: &mut EconWorld, ctx: &Ctx) {
         }
     });
     let effective: Vec<f64> = (0..n_pops)
+        .into_par_iter()
+        .with_min_len(1024)
         .map(|k| w.params.edu_eff[usize::from(inp.pops.edu[k])] * w.employed[k])
         .collect();
     let mut province_effective = vec![0.0; inp.n_provinces() * ns];
@@ -642,23 +634,11 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
 /// Each country's price of what its enterprises make over the data state's, each by its value added there; 1 where it has none.
 fn output_prices(w: &EconWorld) -> Vec<f64> {
     let inp = &*w.inputs;
-    let now: Vec<f64> = (inp.enterprises.va0.par_iter().enumerate())
-        .map(|(e, &va0)| {
-            let i = inp.enterprises.province[e] as usize;
-            let price = w.markets.price[i * inp.n_goods() + usize::from(inp.enterprises.good[e])];
-            va0 * price / inp.base_output_price(e)
-        })
-        .collect();
-    let mut sums = vec![[0.0; 2]; inp.n_countries()];
-    for ((x, va0), &i) in now
-        .iter()
-        .zip(&inp.enterprises.va0)
-        .zip(&inp.enterprises.province)
-    {
-        let [now, then] = &mut sums[inp.country_of(i as usize)];
-        *now += x;
-        *then += va0;
-    }
+    let sums = by_country(w, |e| {
+        let (i, va0) = (inp.enterprises.province[e] as usize, inp.enterprises.va0[e]);
+        let price = w.markets.price[i * inp.n_goods() + usize::from(inp.enterprises.good[e])];
+        [va0 * price / inp.base_output_price(e), va0]
+    });
     (sums.iter())
         .map(|[now, then]| if *then > 0.0 { now / then } else { 1.0 })
         .collect()
@@ -668,16 +648,13 @@ fn output_prices(w: &EconWorld) -> Vec<f64> {
 /// are measured against ([`crate::monetary::Policy::trend`]); 0 without a central bank, whose missing rate answers no
 /// inflation, so that the real cost of capital stays put.
 fn expected_inflation(w: &EconWorld) -> Vec<f64> {
-    let inp = &*w.inputs;
-    let mut inflation = vec![0.0; inp.n_countries()];
-    let Some(m) = &w.monetary else {
-        return inflation;
-    };
-    for i in 0..inp.n_provinces() {
-        let c = inp.country_of(i);
-        inflation[c] = m.trend(c) + 12.0 * w.expected_inflation_at(i);
-    }
-    inflation
+    // a country's provinces expect the same
+    (w.layout.country_provinces.iter().enumerate())
+        .map(|(c, own)| match (&w.monetary, own.last()) {
+            (Some(m), Some(&i)) => m.trend(c) + 12.0 * w.expected_inflation_at(i as usize),
+            _ => 0.0,
+        })
+        .collect()
 }
 
 /// The part of [`expected_inflation`] that makes loans cheap: at most [`crate::banks::DEAR_INFLATION`], or the trend where that is higher

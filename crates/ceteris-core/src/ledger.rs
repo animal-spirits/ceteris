@@ -794,9 +794,12 @@ impl Ledger {
                 run[at(holder) + good - lo] -= qty;
             }
         });
-        for &(_, good, qty) in blocks.iter().flatten() {
-            self.destroyed[good] += qty;
-        }
+        // each good's in the order of the blocks
+        (self.destroyed.par_iter_mut().enumerate()).for_each(|(g, total)| {
+            for &(_, _, qty) in blocks.iter().flatten().filter(|x| x.1 == g) {
+                *total += qty;
+            }
+        });
     }
 
     /// Splits the ledger into one [`ProvinceLedger`] per entry of `ranges`, each holding three

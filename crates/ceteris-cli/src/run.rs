@@ -1,6 +1,7 @@
 //! `ceteris export`, `ceteris run` and `ceteris replay`: the run arguments, the run, its halt bundle and its replay (ADR 0214).
 
 use super::*;
+use ceteris_core::awake::awake;
 use ceteris_econ_io::EquilibriumFile;
 
 pub(crate) struct Args {
@@ -506,21 +507,20 @@ pub(crate) fn run_core(args: &Args) -> Result<(), RunFailure> {
     }
     let people = |sim: &Sim<EconWorld>| sim.world().pop.as_ref().map(|(_, c)| c.total());
     let first = people(&sim);
-    // The months run on a thread of the pool, where each parallel step starts at once: from a thread outside, every one of
-    // them would wake the pool and put the caller to sleep.
+    // The months run on a thread of the pool and the others stay awake: a month has many short parallel steps, and each would
+    // have to wake them.
     // An injected halt stops the healthy run at its tick; later ticks are never run.
     let stop = args.inject_halt.map_or(ticks, |h| h.min(ticks));
     if args.history {
         let every = args.history_every.unwrap_or(1);
-        let history =
-            rayon::scope(|_| run_recorded(&mut sim, stop, every)).map_err(RunFailure::Halt)?;
+        let history = awake(|| run_recorded(&mut sim, stop, every)).map_err(RunFailure::Halt)?;
         inject(args, stop)?;
         write_run(&args.out, sim.world()).map_err(|e| e.to_string())?;
         history
             .write(&args.out, args.history_format.unwrap_or(Format::Arrow))
             .map_err(|e| e.to_string())?;
     } else {
-        rayon::scope(|_| sim.run_until(stop)).map_err(RunFailure::Halt)?;
+        awake(|| sim.run_until(stop)).map_err(RunFailure::Halt)?;
         inject(args, stop)?;
         write_run(&args.out, sim.world()).map_err(|e| e.to_string())?;
     }

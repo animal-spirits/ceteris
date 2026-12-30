@@ -331,6 +331,8 @@ impl OrderRule {
         let (n, q) = (self.classes(), f64::from(QUARTER));
         let output: Vec<f64> = self.output.iter().map(|s| s / q).collect();
         let returns: Vec<f64> = (0..self.country.len())
+            .into_par_iter()
+            .with_min_len(1024)
             .map(|e| {
                 if self.capital[e] > 0.0 {
                     12.0 * (self.profit[e] + self.work[e]) / self.capital[e]
@@ -370,6 +372,8 @@ impl OrderRule {
         }
         self.refreshes += 1;
         let x: Vec<f64> = (0..self.reference.len())
+            .into_par_iter()
+            .with_min_len(1024)
             .map(|j| {
                 let (e, a) = (j / n, j % n);
                 self.expected_return[e] - user_cost[self.country[e] as usize * n + a]
@@ -452,14 +456,16 @@ impl OrderRule {
                     * libm::exp(self.made_dearness[ca])
             })
             .collect();
-        for (j, (out, &o)) in order.iter_mut().zip(&self.reference).enumerate() {
-            let c = self.country[j / n] as usize;
-            let ca = c * n + j % n;
-            if den[ca] > 0.0 {
-                *out = o * level[ca] * (1.0 + change[c] + dearness[ca]).max(0.0) * z[j]
-                    / (num[ca] / den[ca]);
-            }
-        }
+        (order.par_iter_mut().zip(&self.reference).enumerate())
+            .with_min_len(1024)
+            .for_each(|(j, (out, &o))| {
+                let c = self.country[j / n] as usize;
+                let ca = c * n + j % n;
+                if den[ca] > 0.0 {
+                    *out = o * level[ca] * (1.0 + change[c] + dearness[ca]).max(0.0) * z[j]
+                        / (num[ca] / den[ca]);
+                }
+            });
         self.profit.fill(0.0);
         self.work.fill(0.0);
         self.capital.fill(0.0);

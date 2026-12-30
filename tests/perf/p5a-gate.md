@@ -1,6 +1,6 @@
 # P5a gate report (specs/p5/PLAN.md)
 
-**Open: with the money sections on the tick is 2 to 3 ms over its budget of 35 (28 December).** The full pack ran
+**Every line passes on its own commit; one run of all of them on a single commit comes before the verdict.** The full pack ran
 on a Mac with 14 cores, the CI pack on a Linux host with 4, on 26 to 28 December 2026. Each row says which commit it ran on.
 
 | Item | Asked | Measured | Commit | Met |
@@ -8,13 +8,23 @@ on a Mac with 14 cores, the CI pack on a Linux host with 4, on 26 to 28 December
 | 1 | Every state's matrices close every month and equal its agents' claims | CI pack: 32 states over 1,200 months, in the default model and with the sections of the rate-shock score (`sfc_ci`, `SFC_TICKS=1200`). Full pack: 242 states, the same two models and months | CI 58c09bd0, full a35fa227 | yes |
 | 2 | A rise of the policy rate moves output, prices and the currency as RFC 0451 fixed it, 32 members | Full pack: every criterion met, no member stops; output lowest in month 22 at -0.22%, prices -0.11% over months 24 to 48, the dollar up 1.7% at once. CI pack: the same signs, output lowest in month 22 at -0.20% (`policy_shock_ci`) | full 4e3bf56b, CI 90e659b8 | yes |
 | 21.2 | No invariant breaks in 100 years | CI pack: 32 runs of 1,200 months with banks. Full pack: 32 runs of 240 months with banks, and 1,200 months without friction after borders ten times dearer; 1,200 months in one run each of the default model and with the P5a sections | CI 54ad3dec, full 1e9b4080 and a35fa227 | yes |
-| ADR 1131 | Borders ten times dearer, frictionless, with households that save, output targets and markdowns: prices weighted by sales move by at most 0.42% over the last 50 months, 0.1% a year, on both packs | Full pack 0.38%, 0.09% a year; the largest move of one price was 45-fold, and markets that moved by more than 1% hold 3.5% of sales. CI pack 0.12%, 0.03% a year (`border_report`) | 1e9b4080 | yes |
-| #1848 | Calm runs swing less than the record (RFC 0648) | Full pack: 32 runs of 20 years with banks, inflation, growth and policy rates below the record in every one; United States inflation 0.08 points in the middle run and 0.56 in the worst, 1.20 in the record (`swings_report`) | 1e9b4080 | yes |
+| ADR 1131 | Borders ten times dearer, frictionless, with households that save, output targets and markdowns: prices weighted by sales move by at most 0.42% over the last 50 months, 0.1% a year, on both packs | Full pack 0.23%, 0.05% a year; 0.38% on 1e9b4080. CI pack 0.12%, 0.03% a year (`border_report`) | full 5da9bcfe, CI 1e9b4080 | yes |
+| #1848 | Calm runs swing less than the record (RFC 0648) | Full pack: 32 runs of 20 years with banks, inflation, growth and policy rates below the record in every one; United States inflation 0.06 points in the middle run, 1.20 in the record (`swings_report`) | 5da9bcfe | yes |
 | ADR 0080 | Every coupling in the tick has a test (`specs/COUPLINGS.md`) | `cargo run -p ceteris-rows -- check` | this one | yes |
 | ADR 0354 | Every switch is on by default, has a dated issue or goes | Reviewed 27 December 2026 (`specs/SWITCHES.md`); three kernels have no path from a run, as many as ADR 0353 allows, since the state's part of oil, gas and power has a switch (RFC 0677) | this one | yes |
-| 19.2 | The tick within its budgets with the P5a sections on | Full pack, every core: about 37 ms where 35 is asked, below | dea811a6 | no |
+| 19.2 | The tick within its budgets with the P5a sections on | Full pack, every core: 31.6 ms where 35 is asked, finance 2.8 of 8, `reprice` 1.4 of 2, below | 5da9bcfe | yes |
 | G1 | A month as fast after 100 years as at the start, with the P5a sections on | Full pack, one thread: 195.0 ms in years 1 to 5, 201.7 in the last five, ratio 1.034 | a35fa227 | yes |
 | 21.2 | No system more than 20% slower than its baseline | One thread, 10, 20 and 45 goods: the largest ratio is 1.16, `distribute` at 45 goods | a35fa227 | yes |
+
+## Settings that differ from the defaults
+
+A run that switches nothing on has none of the money sections, since they become the default after this gate. The tests of two lines switch
+on more:
+
+| Line | Switched on | Without it |
+|---|---|---|
+| 2, the policy rate | `monetary`, `currencies`, `fx`, `capital`, `investment_rule`, which the line needs; households that save (`consumption`) and slow trade (half-life 30.6 months) | not measured |
+| ADR 1131, dear borders | `consumption` and `output_target` | prices run away and the run stops in month 317 (full pack, 5da9bcfe), as ADR 1131 expects |
 
 ## The tick with the P5a sections on
 
@@ -93,3 +103,11 @@ the trade's payments no longer waits in the first good's task.
 Tried without gain: the loop over a country's legs in `dispatch` written so that the compiler works on several legs at once (22.0 and 22.5 ms on one
 thread), and payments of taxes, loans and mortgages as blocks of the journal by country, and a budget check that looks up fewer
 accounts. What is left of that check is reading the month's payments once.
+
+On 29 December at 5da9bcfe the full pack ran again for 20 years on 14 threads (`full-dec30.sh`):
+
+| Budget line | Asked | Without sections | With the sections |
+|---|---|---|---|
+| tick | 35 | 25.5 | 31.6 |
+| finance, fiscal, monetary | 8 | 0 | 2.8 |
+| province markets, `reprice` alone | 2 | | 1.4 |

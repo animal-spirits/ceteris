@@ -8,6 +8,16 @@
 - The pack format goes from 3 to 4 (RFC 0519, ADR 0814), so a build from before the origin year refuses the new packs. The full 2000 pack and the CI pack were built again on 29 December, and every digest of their tables moves with the format. GDP, people, tariffs and output by province change where a 2000 value had come from a later year; 71 countries lose a measured value to an estimate, none is left without one.
 - The trade fit was made again on that pack: `GOOD2_THETA_FITTED` goes from 8.9075 to 8.7511 and epsilon from 0.39019 to 0.39030 (`fits/epsilon-4c06b61.json`; the fit of 19 December, which nothing reads any more, is gone). Only runs on a pack take it, so the fixture's hashes stay (#1555, #1552).
 
+### Who moved between countries, and who lives in cities (RFC 0689, #1977, #949)
+
+- The pack build works out how many people moved from each country to each other one from 1995 to 2000, from the UN's migrant stocks and population prospects. The published estimates it would have used state no licence. `econ_migrants` is written where the UN's workbook is cached.
+- The grids of cities, towns and countryside come from the Joint Research Centre's bucket on AWS as plain GeoTIFFs, since its own server no longer sends them.
+- `cargo test -p ceteris-pack --test optional_tables -- --ignored` reads the real files of these tables, of the public finances and of the fuel taxes.
+
+### A month with banks uses every core (#1942)
+
+- `ceteris run` keeps the threads of its pool awake until the run ends (`ceteris_core::awake`), so they are at full load for that time. Banks' losses and loans, mortgages, transfers, prices and the clearing of markets run on every core. On the CI pack with banks and 4 threads a month takes 35.0 ms, 38.1 before. No result moves.
+
 ### Runs with sections on have stored hashes (#1455)
 
 - `tests/golden/p2-sections.txt` holds the state hashes of the fixture over 20 years with money, banks, people and the remaining sections switched on. Until now only the default run was held to its hashes, so a section could change what it does unseen. No existing hash moves. `p2-as-built-rule.txt`, which nothing read any more, is gone.

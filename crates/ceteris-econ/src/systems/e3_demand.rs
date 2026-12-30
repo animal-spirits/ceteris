@@ -229,20 +229,23 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     // local goods: demand at the province market, in pop then enterprise order, then the
     // government's purchase in units at the posted price (ADR 0910)
     w.markets.demand.copy_from_slice(&sc.drawn);
-    for i in 0..inp.n_provinces() {
-        for g in nt..ng {
-            let cell = i * ng + g;
-            for k in lay.pops(i) {
-                w.markets.demand[cell] += sc.pop_demand[k * ng + g];
+    let prices = &w.markets.price;
+    (w.markets.demand.par_chunks_mut(ng).enumerate())
+        .with_min_len(64)
+        .for_each(|(i, demand)| {
+            for (g, demand) in demand.iter_mut().enumerate().skip(nt) {
+                for k in lay.pops(i) {
+                    *demand += sc.pop_demand[k * ng + g];
+                }
+                for e in lay.enterprises(i) {
+                    *demand += sc.ent_order[e * ng + g];
+                }
+                let cell = i * ng + g;
+                if let Some(&v) = sc.gov_spend.get(cell) {
+                    *demand += government_units(v, prices[cell]);
+                }
             }
-            for e in lay.enterprises(i) {
-                w.markets.demand[cell] += sc.ent_order[e * ng + g];
-            }
-            if let Some(&v) = sc.gov_spend.get(cell) {
-                w.markets.demand[cell] += government_units(v, w.markets.price[cell]);
-            }
-        }
-    }
+        });
     if w.contract_shares {
         unserved(w);
     }

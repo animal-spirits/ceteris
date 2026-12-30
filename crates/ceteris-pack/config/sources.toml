@@ -196,6 +196,7 @@ policy = "bundle-aggregates"
 reason = "CC BY 4.0"
 checked = 2026-10-23
 confidence = "high"
+notes = "The grids of 30 arc seconds come from the bucket that the JRC keeps on the Registry of Open Data on AWS (registry.opendata.aws/ghs-pop and /ghs-smod), whose pages say: GHSL data are provided under the Creative Commons Attribution 4.0 International (CC BY 4.0) license (read 2026-12-30). The JRC's own server sent a web page in their place on 24 and 30 December 2026."
 
 [[source]]
 id = "dmsp-ols"
@@ -2044,25 +2045,7 @@ policy = "bundle"
 reason = "CC BY 3.0 IGO stated in the workbook copyright sheet"
 checked = 2026-10-23
 confidence = "high"
-notes = "The bilateral workbook's mid-year stocks are read for diaspora shares (econ_migrants, ADR 0987). Migrants of unknown origin ('Others') are left out."
-
-[[source]]
-id = "abel-cohen"
-name = "Bilateral international migration flow estimates"
-provider = "Abel and Cohen (figshare)"
-version = "figshare 7731233 v8; 14579241 v6"
-role = "Bilateral migration flows 1990-2020 (6.5)"
-licence = "CC-BY-4.0"
-licence_url = "https://api.figshare.com/v2/articles/7731233"
-attribution = "Abel and Cohen (2019, 2022), Scientific Data"
-commercial_use = true
-share_alike = false
-use = "primary"
-policy = "bundle"
-reason = "CC BY 4.0"
-checked = 2026-10-23
-confidence = "high"
-notes = "Versions are re-based silently on new UN inputs: pin the version DOI. The pack reads da_pb_closed, 1995 to 2000 for the 2000 origin (econ_migrants, ADRs 0986 and 0987), from the file on the 2020 stocks and 2022 population prospects."
+notes = "The bilateral workbook's mid-year stocks are read for diaspora shares and, with those of five years before, for who moved (econ_migrants, ADRs 0987 and 1240). Migrants of unknown origin ('Others') are left out."
 
 [[source]]
 id = "undp-hdrp-2009-30"
