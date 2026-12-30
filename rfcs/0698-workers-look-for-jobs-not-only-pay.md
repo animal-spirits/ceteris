@@ -115,13 +115,13 @@ Each world was then run with eight seeds of chance that nobody had seen, 101 to 
 
 The limit on output that falls with the hours lost to disease, as in the draft, would have been missed by none either. The limit on prices stays, and China's prices are an issue of their own.
 
-Over 150 years, before RFC 0697, both members ended and met the limits of `the_run_to_2150` that they were read for: from 2100 to 2150 prices of the six large economies stay within 0.41 points a year of their target and those of the United States within 0.16, and at least 90.3% of the world's workers have work in every year.
+Over 150 years (`YEARS=150`) both members end and meet the four limits above in every year. They also meet those of `the_run_to_2150` that they are read for: from 2100 to 2150 prices of the six large economies stay within 0.37 points a year of their target and those of the United States within 0.15. At least 91.7% of the world's workers have work in every year.
 
 Stored results: the 20 lines `people` of `tests/golden/p2-sections.txt` move, since they have the section on. With it left out all 80 lines are the same bits before and after.
 
 ## What it does not do
 
-- China's prices fall by about 2 points a year more than their target for decades, and by more than the limit in 3 of 16 runs. The likely cause, not checked yet: a country that grows faster than its customers has to sell them more of the same goods here, so its goods get cheaper. Its own issue.
+- China's prices fall by about 2 points a year more than their target for decades, and by more than the limit in 3 of 16 runs. Its own issue (#1997).
 
 ## Spec changes
 
