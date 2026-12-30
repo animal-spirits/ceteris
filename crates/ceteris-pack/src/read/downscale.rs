@@ -27,17 +27,24 @@ pub const FIELD_PRODUCED: [&str; 4] = ["operating", "mothballed", "abandoned", "
 /// One country's DOSE regions in the latest year up to the origin.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dose {
-    /// Manufacturing GVA (local currency) by region name, in the order of the regions' first rows.
+    /// The column read (local currency) by region name, in the order of the regions' first rows.
     pub values: Vec<(String, f64)>,
     /// Population of these regions over the country's, at most 1.
     pub coverage: f64,
 }
 
-/// DOSE manufacturing GVA by region for each ISO country, of the latest year from `year - window`
-/// to `year`. `coverage` is the regions' people over the national `population` (of `year`),
+/// DOSE's industry a person: ISIC Rev 4 sections B to F, not manufacturing alone (Wenz et al. 2023,
+/// Table 2).
+pub const INDUSTRY: &str = "man_grp_pc_lcu";
+/// DOSE's output a person of all sectors.
+pub const OUTPUT: &str = "grp_pc_lcu";
+
+/// A DOSE column a person times the people, by region for each ISO country, of the latest year from
+/// `year - window` to `year`. `coverage` is the regions' people over the national `population` (of `year`),
 /// 1 where that is unknown.
 pub fn read_dose(
     path: &Path,
+    column: &str,
     population: &BTreeMap<String, f64>,
     year: i64,
     window: i64,
@@ -47,7 +54,7 @@ pub fn read_dose(
         csv.col("GID_0")?,
         csv.col("year")?,
         csv.col("region")?,
-        csv.col("man_grp_pc_lcu")?,
+        csv.col(column)?,
         csv.col("pop")?,
     );
     let origin = path.display().to_string();

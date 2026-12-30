@@ -25,6 +25,8 @@ pub const SBS_ROWS: &[(&str, &str)] = &[("nace_r1", "D"), ("indic_sb", "V13320")
 pub const BEA: &str = "bea_SAGDP.zip";
 /// The Office for National Statistics's value added by industry and local authority.
 pub const ONS: &str = "ons_gva_by_industry_by_local_authority_v1.csv";
+/// Statistics Canada's GDP by industry and province, table 36-10-0402-01.
+pub const STATCAN: &str = "statcan_36100402-eng.zip";
 /// INEGI's scan that `config/inegi_manufacturing.tsv` was typed from.
 pub const INEGI: &str = "inegi_textil_vestido_2005_cap1.pdf";
 
@@ -178,6 +180,41 @@ pub fn read_ons(path: &Path) -> Result<ByRegion, String> {
     Ok(found)
 }
 
+/// GDP by province (million dollars, current prices), NAICS 31 to 33, by the province's English name.
+pub fn read_statcan(path: &Path) -> Result<ByRegion, String> {
+    let mut zip = zip::ZipArchive::new(File::open(path).map_err(|e| err(path, e))?)
+        .map_err(|e| err(path, e))?;
+    let table = zip.by_name("36100402.csv").map_err(|e| err(path, e))?;
+    let mut rows = csv::Reader::from_reader(BufReader::new(table));
+    let head = rows.byte_headers().map_err(|e| err(path, e))?.clone();
+    let [year, region, prices, industry, value] = columns(
+        path,
+        &head,
+        [
+            "REF_DATE",
+            "GEO",
+            "Prices",
+            "North American Industry Classification System (NAICS)",
+            "VALUE",
+        ],
+    )?;
+    let mut found = ByRegion::new();
+    for row in rows.byte_records() {
+        let row = row.map_err(|e| err(path, e))?;
+        let v = cell(&row, value);
+        if cell(&row, industry) == "Manufacturing [31-33]"
+            && cell(&row, prices) == "Current dollars"
+            && !v.is_empty()
+        {
+            let y = cell(&row, year);
+            let y: i64 = y.parse().map_err(|e| err(path, format!("{y}: {e}")))?;
+            let series = found.entry(cell(&row, region).to_owned()).or_default();
+            series.insert(y, parse(path, v)?);
+        }
+    }
+    Ok(found)
+}
+
 /// The latest year from `year - window` to `year` in which every one of `regions` has a value (ADR 0812), and those values.
 pub fn latest(
     table: &ByRegion,
@@ -265,5 +302,21 @@ mod tests {
         .unwrap();
         let t = read_ons(&path).unwrap();
         assert_eq!(t["E07000213"], BTreeMap::from([(2000, 12.5)]));
+
+        let path = dir.path().join("c.zip");
+        let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+        zip.start_file("36100402.csv", options).unwrap();
+        zip.write_all(
+            b"\xef\xbb\xbf\"REF_DATE\",\"GEO\",\"DGUID\",\"Prices\",\"North American Industry Classification System (NAICS)\",\"UOM\",\"VALUE\"\n\
+              \"2000\",\"Alberta\",\"x\",\"Current dollars\",\"Manufacturing [31-33]\",\"Dollars\",\"14581.8\"\n\
+              \"2000\",\"Alberta\",\"x\",\"Chained (2017) dollars\",\"Manufacturing [31-33]\",\"Dollars\",\"1\"\n\
+              \"2000\",\"Yukon\",\"x\",\"Current dollars\",\"Manufacturing [31-33]\",\"Dollars\",\"\"\n\
+              \"2000\",\"Alberta\",\"x\",\"Current dollars\",\"Food manufacturing [311]\",\"Dollars\",\"2\"\n",
+        )
+        .unwrap();
+        zip.finish().unwrap();
+        let t = read_statcan(&path).unwrap();
+        assert_eq!(t["Alberta"], BTreeMap::from([(2000, 14581.8)]));
+        assert_eq!(t.len(), 1);
     }
 }

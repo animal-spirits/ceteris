@@ -1118,6 +1118,24 @@ confidence = "high"
 notes = "Local authorities as of 2018 to 2020, section C at current prices."
 
 [[source]]
+id = "statcan-gdp-by-province"
+name = "Statistics Canada GDP at basic prices by industry, provinces and territories (table 36-10-0402-01)"
+provider = "Statistics Canada"
+version = "table closed 2025-05-01, 1997 on"
+role = "Manufacturing by province of Canada (RFC 0689)"
+licence = "OGL-Canada-2.0"
+licence_url = "https://open.canada.ca/en/open-government-licence-canada"
+attribution = "Statistics Canada, table 36-10-0402-01. Contains information licensed under the Open Government Licence - Canada."
+commercial_use = true
+share_alike = false
+use = "primary"
+policy = "bundle-aggregates"
+reason = "Open Government Licence - Canada allows commercial reuse with attribution"
+checked = 2026-12-30
+confidence = "high"
+notes = "NAICS 31 to 33 at current prices, every province and territory in 2000. In the check of RFC 0689 oil and gas extraction (211) is blank at current prices and zero at chained prices for New Brunswick, Nunavut and Prince Edward Island: read as none."
+
+[[source]]
 id = "inegi-textil-vestido-2005"
 name = "INEGI, La industria textil y del vestido en Mexico, edicion 2005, chapter 1"
 provider = "Instituto Nacional de Estadistica y Geografia"

@@ -644,6 +644,13 @@ bytes = 268883370
 url = "https://download.ons.gov.uk/downloads/datasets/gva-by-industry-by-local-authority/editions/time-series/versions/1.csv"
 
 [[file]]
+source = "statcan-gdp-by-province"
+name = "statcan_36100402-eng.zip"
+sha256 = "33c33d696e198bdf9a166a3c02317a7f181cb7d72c9669a410c29c1f214b15e2"
+bytes = 8715413
+url = "https://www150.statcan.gc.ca/n1/tbl/csv/36100402-eng.zip"
+
+[[file]]
 source = "inegi-textil-vestido-2005"
 name = "inegi_textil_vestido_2005_cap1.pdf"
 sha256 = "9c9824080f871bd365c714649333985e505e20a3f210b554aab150d5ece2bacd"

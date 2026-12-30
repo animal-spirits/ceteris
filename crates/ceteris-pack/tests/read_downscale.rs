@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fs;
 
 use ceteris_pack::read::downscale::{
-    Dose, M3_PER_BOE, read_dose, read_gem_coal, read_gem_oil_gas, read_seds,
+    Dose, INDUSTRY, M3_PER_BOE, read_dose, read_gem_coal, read_gem_oil_gas, read_seds,
 };
 use ceteris_pack::read::natural_earth::{province_names, us_states};
 use ceteris_pack::read::wdi::read_wdi;
@@ -37,7 +37,7 @@ fn read_dose_takes_manufacturing_gva_of_the_latest_year_and_its_coverage() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("dose.csv");
     fs::write(&path, format!("{DOSE_HEADER}{}\n", rows.join("\n"))).unwrap();
-    let got = read_dose(&path, &[("AAA".to_owned(), 40.0)].into(), 2000, 5).unwrap();
+    let got = read_dose(&path, INDUSTRY, &[("AAA".to_owned(), 40.0)].into(), 2000, 5).unwrap();
     let want = [
         (
             "AAA".to_owned(),
@@ -326,7 +326,7 @@ fn real_dose_covers_large_economies_near_2000() {
         .into_iter()
         .filter_map(|(k, v)| Some((k, *v.get(&2000)?)))
         .collect();
-    let got = read_dose(&dose, &population, 2000, 5).unwrap();
+    let got = read_dose(&dose, INDUSTRY, &population, 2000, 5).unwrap();
     assert!(
         ["USA", "CHN", "IND", "BRA", "DEU", "JPN"]
             .iter()

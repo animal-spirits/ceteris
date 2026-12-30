@@ -63,6 +63,19 @@ BGR	eurostat	BG422	BGR-2232	Haskovo
 BGR	eurostat	BG423	BGR-2234	Pazardzhik
 BGR	eurostat	BG424	BGR-2236	Smolyan
 BGR	eurostat	BG425	BGR-2237	Kardzhali
+CAN	statcan	Alberta	CAN-632	Alberta
+CAN	statcan	British Columbia	CAN-633	British Columbia
+CAN	statcan	Manitoba	CAN-630	Manitoba
+CAN	statcan	New Brunswick	CAN-684	New Brunswick
+CAN	statcan	Newfoundland and Labrador	CAN-686	Newfoundland and Labrador
+CAN	statcan	Northwest Territories	CAN-635	Northwest Territories
+CAN	statcan	Nova Scotia	CAN-685	Nova Scotia
+CAN	statcan	Nunavut	CAN-634	Nunavut
+CAN	statcan	Ontario	CAN-682	Ontario
+CAN	statcan	Prince Edward Island	CAN-687	Prince Edward Island
+CAN	statcan	Quebec	CAN-683	Québec
+CAN	statcan	Saskatchewan	CAN-631	Saskatchewan
+CAN	statcan	Yukon	CAN-636	Yukon
 CZE	eurostat	CZ010	CZE-1595	Prague
 CZE	eurostat	CZ020	CZE-1596	Středočeský
 CZE	eurostat	CZ031	CZE-1593	Jihočeský
@@ -963,6 +976,11 @@ CHL	dose	Magallanes	CHL-2692	Magallanes y Antártica Chilena
 CHN	dose	Inner Mongolia	CHN-1838	Inner Mongol
 CHN	dose	Tibet	CHN-1662	Xizang
 COL	dose	Cundinamarca	COL-1398|COL-1399	Cundinamarca, Bogota
+ECU	dose	Guayas	ECU-1280|ECU-5507	Guayas, Santa Elena
+ECU	dose	Pichincha	ECU-1287|ECU-5508	Pichincha, Santo Domingo de los Tsáchilas
+EGY	dose	Al Wadi al Jadid	EGY-1550	Al Wadi at Jadid
+EGY	dose	Matrouh	EGY-1540	Matruh
+EGY	dose	Qina	EGY-1551|EGY-5494	Qina, Luxor
 IDN	dose	Jawa Barat	IDN-1223|IDN-1226	Jawa Barat, Banten
 IDN	dose	Maluku	IDN-554|IDN-538	Maluku, Maluku Utara
 IDN	dose	Papua	IDN-558|IDN-1933	Papua, Papua Barat
@@ -985,6 +1003,13 @@ IRN	dose	Tehran	IRN-3216|IRN-5490	Tehran, Alborz
 IRN	dose	West Azarbayejan	IRN-3237	West Azarbaijan
 KAZ	dose	Almaty	KAZ-3207|KAZ-4829	Almaty, Almaty City
 KAZ	dose	Aqmola	KAZ-3202|KAZ-4830	Aqmola, Astana
+KEN	dose	Baringo|Elgeyo/marakwet|Kajiado|Kericho|Laikipia|Nakuru|Nandi|Narok|Samburu|Trans-Nzoia|Turkana|Uasin Gishu|West  Pokot	KEN-890	Rift Valley
+KEN	dose	Bungoma|Busia|Kakamega	KEN-891	Western
+KEN	dose	Embu|Isiolo|Kitui|Machakos|Marsabit|Meru	KEN-889	Eastern
+KEN	dose	Garissa|Mandera|Wajir	KEN-893	North-Eastern
+KEN	dose	Kiambu|Kirinyaga|Murang'a|Nyandarua|Nyeri	KEN-1195	Central
+KEN	dose	Kilifi|Kwale|Lamu|Mombasa|Taita Taveta|Tana River	KEN-1193	Coast
+KEN	dose	Kisii|Kisumu|Siaya|South Nyanza	KEN-1197	Nyanza
 KOR	dose	Chungcheongbuk-do	KOR-2494	North Chungcheong
 KOR	dose	Chungcheongnam-do	KOR-2502|KOR-5129	South Chungcheong, Sejong
 KOR	dose	Gangwond-do	KOR-2496	Gangwon
@@ -994,6 +1019,18 @@ KOR	dose	Gyeongsangnam-do	KOR-2505	South Gyeongsang
 KOR	dose	Jeju-do	KOR-2510	Jeju
 KOR	dose	Jeollabuk-do	KOR-2499	North Jeolla
 KOR	dose	Jeollanam-do	KOR-2506	South Jeolla
+MNG	dose	Bayankhongor	MNG-3317	Bayanhongor
+MNG	dose	Darkhan-Uul	MNG-3328	Darhan-Uul
+MNG	dose	Govi-Altai	MNG-3319	Govi-Altay
+MNG	dose	Govisumber	MNG-3330	Govĭ-Sümber
+MNG	dose	Khentii	MNG-3315	Hentiy
+MNG	dose	Khovd	MNG-3320	Hovd
+MNG	dose	Khuvsgul	MNG-3321	Hövsgöl
+MNG	dose	Orkhon	MNG-3324	Orhon
+MNG	dose	Sukhbaatar	MNG-3333	Sühbaatar
+MNG	dose	Tuv	MNG-3329	Töv
+MNG	dose	Zavkhan	MNG-3318	Dzavhan
+MOZ	dose	Cidade de Maputo|Maputo	MOZ-1927|MOZ-5854	Maputo, Maputo
 NOR	dose	Ãstfold	NOR-924	Østfold
 NZL	dose	Gisborne	NZL-3396	Gisborne District
 NZL	dose	Marlborough	NZL-3401	Marlborough District
@@ -1001,7 +1038,7 @@ NZL	dose	Tasman/nelson	NZL-3403|NZL-3402	Tasman District, Nelson City
 PAK	dose	Balochistan	PAK-1108	Baluchistan
 PAK	dose	Nwfp	PAK-1123	K.P.
 PAK	dose	Sindh	PAK-1114	Sind
-PER	dose	Lima	PER-591|PER-587	Lima, Lima Province
+PER	dose	Lima	PER-591|PER-587|PER-3505	Lima, Lima Province, Callao
 PER	dose	Moquequa	PER-574	Moquegua
 PHL	dose	ARMM	PHL-2519|PHL-2574|PHL-2576|PHL-2524|PHL-2511	Basilan, Lanao del Sur, Maguindanao, Sulu, Tawi-Tawi
 PHL	dose	Bicol Region	PHL-2536|PHL-2537|PHL-2538|PHL-2539|PHL-2540|PHL-2541|PHL-5536	Albay, Camarines Norte, Camarines Sur, Catanduanes, Masbate, Sorsogon, Naga
@@ -1018,11 +1055,58 @@ PHL	dose	Northern Mindanao	PHL-2589|PHL-2590|PHL-2573|PHL-2523|PHL-2595|PHL-5530
 PHL	dose	Soccsksargen	PHL-2579|PHL-5527|PHL-2580|PHL-2598|PHL-2599|PHL-5529	Cotabato, Cotabato, Sultan Kudarat, Sarangani, South Cotabato, General Santos
 PHL	dose	Western Visayas	PHL-2525|PHL-2526|PHL-2528|PHL-2530|PHL-2529|PHL-5526|PHL-2518|PHL-5525	Aklan, Antique, Capiz, Guimaras, Iloilo, Iloilo, Negros Occidental, Bacolod
 PHL	dose	Zamboanga Peninsula	PHL-2520|PHL-2521|PHL-2522|PHL-4932	Zamboanga del Norte, Zamboanga Sibugay, Zamboanga del Sur, Zamboanga
+RUS	dose	Adygea	RUS-2279	Adygey
+RUS	dose	Altai Krai	RUS-2399	Altay
+RUS	dose	Arhangelsk	RUS-2354|RUS-2381	Arkhangel'sk, Nenets
+RUS	dose	Astrakhan	RUS-2388	Astrakhan'
+RUS	dose	Buryatia	RUS-2606	Buryat
+RUS	dose	Chukotka	RUS-2321	Chukchi Autonomous Okrug
+RUS	dose	Ingushetia	RUS-2303	Ingush
+RUS	dose	Jewish Autonomous Region	RUS-2613	Yevrey
+RUS	dose	Kabardino-Balkar	RUS-2304	Kabardin-Balkar
+RUS	dose	Kalmykia	RUS-2390	Kalmyk
+RUS	dose	Khakassia	RUS-2402	Khakass
+RUS	dose	Magadan	RUS-2615	Maga Buryatdan
+RUS	dose	Mari El	RUS-2385	Mariy-El
+RUS	dose	Moscow city	RUS-2365	Moskva
+RUS	dose	Moscow region	RUS-2364	Moskovskaya
+RUS	dose	Nizhny Novgorod	RUS-2357	Nizhegorod
+RUS	dose	North Ossetia-Alania	RUS-2305	North Ossetia
+RUS	dose	Oryol	RUS-2366	Orel
+RUS	dose	Perm Krai	RUS-3200	Perm'
+RUS	dose	Primorsky	RUS-2611	Primor'ye
+RUS	dose	Ryazan	RUS-2374	Ryazan'
+RUS	dose	Saint Petersburg	RUS-2337	City of St. Petersburg
+RUS	dose	Sakha	RUS-2612	Sakha (Yakutia)
+RUS	dose	Stavropol	RUS-2306	Stavropol'
+RUS	dose	Transbaikal	RUS-2610	Chita
+RUS	dose	Tver	RUS-2358	Tver'
+RUS	dose	Tyumen	RUS-2398|RUS-2396|RUS-2382	Tyumen', Khanty-Mansiy, Yamal-Nenets
+RUS	dose	Tyva	RUS-2605	Tuva
+RUS	dose	Ulyanovsk	RUS-2395	Ul'yanovsk
+RUS	dose	Yaroslavl	RUS-2360	Yaroslavl'
 THA	dose	Kanchanburi	THA-399	Kanchanaburi
 THA	dose	Nong Khai	THA-446|THA-5499	Nong Khai, Bueng Kan
 THA	dose	Phachuap Khiri Khan	THA-420	Prachuap Khiri Khan
 THA	dose	Phra Nakhon Sri Ayuthaya	THA-412	Phra Nakhon Si Ayutthaya
 THA	dose	Sa Kaew	THA-433	Sa Kaeo
+TZA	dose	Arusha	TZA-3391|TZA-3392	Arusha, Manyara
+TZA	dose	Dar es salaam	TZA-3378	Dar-Es-Salaam
+TZA	dose	Iringa	TZA-3386|TZA-5587	Iringa, Njombe
+TZA	dose	Mwanza	TZA-3357|TZA-5586	Mwanza, Geita
+TZA	dose	Rukwa	TZA-3336|TZA-5584	Rukwa, Katavi
+TZA	dose	Shinyanga	TZA-3358|TZA-5585	Shinyanga, Simiyu
+UKR	dose	Autonomous Republic of Crimea	RUS-283	Crimea
+UKR	dose	Dnipropetrovsk	UKR-326	Dnipropetrovs'k
+UKR	dose	Donetsk	UKR-327	Donets'k
+UKR	dose	Ivano-Frankivsk	UKR-289	Ivano-Frankivs'k
+UKR	dose	Khmelnytskiy	UKR-290	Khmel'nyts'kyy
+UKR	dose	Kyiv City	UKR-4826	Kiev City
+UKR	dose	Luhansk	UKR-329	Luhans'k
+UKR	dose	Lviv	UKR-291	L'viv
+UKR	dose	Odesa	UKR-322	Odessa
+UKR	dose	Ternopil	UKR-292	Ternopil'
+UZB	dose	Tashkent|Tashkent City	UZB-372|UZB-4828	Tashkent, Tashkent
 VNM	dose	Bắc Kạn	VNM-451	Đông Bắc
 VNM	dose	Cần Thơ	VNM-499|VNM-505	Can Tho, Hau Giang
 VNM	dose	Hưng Yên	VNM-461	Đồng Bằng Sông Hồng

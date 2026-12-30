@@ -12,8 +12,10 @@
 //! - coal and other mining: GEM coal mines and P1 mineral sites (weighted by the country's coal
 //!   share of the good), then population; without the GEM file, mineral sites alone;
 //! - manufacturing (3 to 6): section C of the regional accounts (`super::factories`), then DOSE's
-//!   industry (`man_grp_pc_lcu`, ISIC sections B to F) of the regions matched to provinces by
-//!   exact name or by the table of regions, then gridded GDP, then population (RFC 0689);
+//!   industry (ISIC sections B to F) of the regions matched to provinces by exact name or by the
+//!   table of regions, then DOSE's output of all sectors, each less the crude oil and gas
+//!   extraction that good 1's proxy places there, then the mean of the shares of gridded GDP and
+//!   population, then population (RFC 0689);
 //! - local goods (7 to 9): population, a base point only.
 //!
 //! Provinces below the working-age floor get no VA; theirs follows the same proxy over the other
@@ -32,13 +34,14 @@ use icu_normalizer::ComposingNormalizer;
 
 use super::factories::{self, Accounts, Group};
 use super::goods::NAMES;
-use super::icio::{Basis, Economy};
+use super::icio::{Basis, Economy, extraction_va};
 use crate::numeric::{pairwise_sum, py_sum};
 use crate::raster::geotiff;
 use crate::raster::population::{BLOCK_ROWS, CellOwner, province_population, spam_physical_area};
 use crate::read::WINDOW;
 use crate::read::downscale::{
-    Asset, DOSE, Dose, SEDS, read_dose, read_gem_coal, read_gem_oil_gas, read_seds,
+    Asset, DOSE, Dose, INDUSTRY, OUTPUT, SEDS, read_dose, read_gem_coal, read_gem_oil_gas,
+    read_seds,
 };
 use crate::read::icio::N_GOODS;
 use crate::read::natural_earth::{province_names, us_states};
@@ -66,7 +69,7 @@ pub const RESOURCES: [&str; 5] = ["precious", "base", "ferrous", "energy", "indu
 /// GEM oil and gas is flagged imputed in a country where fields with no start or discovery year
 /// carry more than this share of its weight.
 pub const MAX_UNDATED: f64 = 0.5;
-/// The manufacturing goods, placed by regional accounts, then DOSE, then gridded GDP, then population.
+/// The manufacturing goods, placed by the chain `MAKE`.
 pub const MANUFACTURING: [usize; 4] = [3, 4, 5, 6];
 
 /// The proxy that placed a province's VA of a good; the discriminant is the `va_level_*` value.
@@ -81,11 +84,11 @@ pub enum Level {
     Mining,
     /// Mineral sites, without the GEM file.
     Sites,
-    /// DOSE GVA of the matched region.
+    /// DOSE's industry of the matched region.
     Dose,
-    /// The unmatched DOSE share, spread over unmatched provinces.
+    /// The unmatched share of DOSE's industry, spread over unmatched provinces.
     DoseRest,
-    /// Kummu gridded GDP.
+    /// The mean of the shares of Kummu's gridded GDP and of population.
     Gdp,
     /// Population.
     Population,
@@ -95,10 +98,12 @@ pub enum Level {
     Eia,
     /// Manufacturing in the regional accounts.
     Accounts,
+    /// DOSE's output of all sectors, matched or the unmatched share.
+    DoseOutput,
 }
 
 /// Every level, in discriminant order.
-pub const LEVELS: [Level; 11] = [
+pub const LEVELS: [Level; 12] = [
     Level::Crops,
     Level::Gem,
     Level::Mining,
@@ -110,6 +115,7 @@ pub const LEVELS: [Level; 11] = [
     Level::Largest,
     Level::Eia,
     Level::Accounts,
+    Level::DoseOutput,
 ];
 
 impl Level {
@@ -122,11 +128,12 @@ impl Level {
             Level::Sites => "sites",
             Level::Dose => "dose",
             Level::DoseRest => "dose_rest",
-            Level::Gdp => "gdp",
+            Level::Gdp => "gdp_population",
             Level::Population => "population",
             Level::Largest => "largest",
             Level::Eia => "eia",
             Level::Accounts => "accounts",
+            Level::DoseOutput => "dose_output",
         }
     }
 }
@@ -158,15 +165,45 @@ pub struct Proxies {
     pub sites: Option<Vec<f64>>,
     /// Manufacturing in the regional accounts near the origin (RFC 0689).
     pub accounts: Option<Accounts>,
-    /// DOSE manufacturing GVA of matched regions, NaN for provinces no region matches.
-    pub dose: Option<Vec<f64>>,
-    /// Whether a province shares its DOSE regions with another, so that its value is an estimate;
-    /// empty where none does.
-    pub dose_shared: Vec<bool>,
-    /// By country: DOSE share in regions without a province.
-    pub dose_rest: BTreeMap<String, f64>,
-    /// Kummu gridded GDP 2000 (PPP).
+    /// DOSE's industry, sections B to F.
+    pub dose: Option<Regions>,
+    /// DOSE's output of all sectors.
+    pub dose_output: Option<Regions>,
+    /// The mean of the country shares of gridded GDP and population (`stand_in`).
     pub gdp: Option<Vec<f64>>,
+}
+
+/// A DOSE column placed in the provinces its regions match.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Regions {
+    /// By province, NaN where no region matches.
+    pub value: Vec<f64>,
+    /// Whether the province shares its regions with another, so that its value is an estimate.
+    pub shared: Vec<bool>,
+    /// By country: the column's share in regions without a province.
+    pub rest: BTreeMap<String, f64>,
+}
+
+/// By province, the mean of its shares of the country's gridded GDP and population: the best
+/// stand-in for manufacturing where no regional data is (RFC 0689). None without the grid.
+pub fn stand_in(gdp: Option<&[f64]>, population: &[f64], country: &[String]) -> Option<Vec<f64>> {
+    let mut total: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
+    let gdp = gdp?;
+    for ((c, g), p) in country.iter().zip(gdp).zip(population) {
+        let t = total.entry(c).or_default();
+        (t.0, t.1) = (t.0 + g, t.1 + p);
+    }
+    let share = |x: f64, of: f64| if of > 0.0 { x / of } else { 0.0 };
+    Some(
+        country
+            .iter()
+            .zip(gdp)
+            .zip(population)
+            .map(|((c, &g), &p)| {
+                0.5 * (share(g, total[c.as_str()].0) + share(p, total[c.as_str()].1))
+            })
+            .collect(),
+    )
 }
 
 /// Province VA by good, as `allocate` returns it, indexed by province.
@@ -234,6 +271,7 @@ enum Step {
     Mining,
     Accounts,
     Dose,
+    DoseOutput,
 }
 
 const FALLBACK: Step = Step::Plain(Level::Population, true);
@@ -241,6 +279,7 @@ const BASE: Step = Step::Plain(Level::Population, false);
 const MAKE: &[Step] = &[
     Step::Accounts,
     Step::Dose,
+    Step::DoseOutput,
     Step::Plain(Level::Gdp, true),
     FALLBACK,
 ];
@@ -289,7 +328,21 @@ impl Chains<'_> {
             Step::Gem => self.gem(idx),
             Step::Mining => self.mining(idx, e.table.coal_share),
             Step::Accounts => self.accounts(idx),
-            Step::Dose => self.dose(idx, code),
+            Step::Dose => {
+                let w = self.regions(
+                    self.p.dose.as_ref()?,
+                    idx,
+                    code,
+                    [Level::Dose, Level::DoseRest],
+                )?;
+                Some(self.less_extraction(w, idx, code, e, 1..9))
+            }
+            Step::DoseOutput => {
+                let level = [Level::DoseOutput; 2];
+                let mut w = self.regions(self.p.dose_output.as_ref()?, idx, code, level)?;
+                w.imputed.fill(true);
+                Some(self.less_extraction(w, idx, code, e, 0..N_GOODS))
+            }
         }
     }
 
@@ -343,17 +396,54 @@ impl Chains<'_> {
         })
     }
 
-    /// DOSE shares for matched provinces; the share of unmatched regions goes to the unmatched
-    /// provinces by gridded GDP (else population).
-    fn dose(&self, idx: &[usize], code: &str) -> Option<Weights> {
-        let d = gather(self.p.dose.as_deref()?, idx);
+    /// Regional output less the country's extraction of crude oil and gas where good 1's fields
+    /// are, not below zero: `w` places the output of `goods`, which holds the extraction. Refining
+    /// stays, since it is manufacturing (RFC 0689). Unchanged where the country's extraction (ICIO)
+    /// or its fields are unknown.
+    fn less_extraction(
+        &self,
+        mut w: Weights,
+        idx: &[usize],
+        code: &str,
+        e: &Economy,
+        goods: std::ops::Range<usize>,
+    ) -> Weights {
+        let extraction = extraction_va(&e.table);
+        let fields = [Step::Plain(Level::Eia, false), Step::Gem]
+            .iter()
+            .find_map(|&step| self.weights(step, idx, code, e));
+        let Some(fields) = fields.filter(|_| extraction > 0.0) else {
+            return w;
+        };
+        let output = pairwise_sum(&e.table.va[goods]);
+        let (all, placed) = (pairwise_sum(&w.w), pairwise_sum(&fields.w));
+        let left: Vec<f64> = (w.w.iter().zip(&fields.w))
+            .map(|(x, f)| (x / all * output - f / placed * extraction).max(0.0))
+            .collect();
+        if pairwise_sum(&left) > 0.0 {
+            w.w = left;
+        }
+        w
+    }
+
+    /// The column's shares for matched provinces; the share of unmatched regions goes to the
+    /// unmatched provinces by the stand-in (else population). `level` is that of matched and of
+    /// unmatched provinces.
+    fn regions(
+        &self,
+        r: &Regions,
+        idx: &[usize],
+        code: &str,
+        level: [Level; 2],
+    ) -> Option<Weights> {
+        let d = gather(&r.value, idx);
         let matched: Vec<bool> = d.iter().map(|x| x.is_finite()).collect();
         let on: Vec<f64> = d.iter().copied().filter(|x| x.is_finite()).collect();
         let on_sum = pairwise_sum(&on);
         if on.is_empty() || !positive(on_sum) {
             return None;
         }
-        let rest = self.p.dose_rest.get(code).copied().unwrap_or(0.0);
+        let rest = r.rest.get(code).copied().unwrap_or(0.0);
         let others: Vec<usize> = idx
             .iter()
             .zip(&matched)
@@ -387,12 +477,9 @@ impl Chains<'_> {
             imputed: matched
                 .iter()
                 .zip(idx)
-                .map(|(m, &i)| !m || self.p.dose_shared.get(i).copied().unwrap_or(false))
+                .map(|(m, &i)| !m || r.shared[i])
                 .collect(),
-            level: matched
-                .iter()
-                .map(|&m| if m { Level::Dose } else { Level::DoseRest })
-                .collect(),
+            level: matched.iter().map(|&m| level[usize::from(!m)]).collect(),
         })
     }
 }
@@ -545,8 +632,7 @@ pub fn base(province_id: &str) -> &str {
     }
 }
 
-/// Province DOSE proxy (NaN where no region matches), whether a province shares its value with
-/// another, the unmatched share by pack country, and the match counts.
+/// A DOSE column by province with its unmatched share by pack country, and the match counts.
 ///
 /// A DOSE region matches the one Natural Earth region of its country (`iso`: pack code to ISO)
 /// whose primary name equals it, ignoring case; else the one with any name equal to it. A name
@@ -563,7 +649,7 @@ pub fn match_dose(
     weight: &[f64],
     iso: &Names,
     groups: &BTreeMap<String, Vec<Group>>,
-) -> (Vec<f64>, Vec<bool>, BTreeMap<String, f64>, DoseMatch) {
+) -> (Regions, DoseMatch) {
     let iso_of = |c: &str| iso.get(c).cloned().unwrap_or_else(|| c.to_owned());
     let mut proxy = vec![f64::NAN; ids.len()];
     let mut shared = vec![false; ids.len()];
@@ -685,9 +771,11 @@ pub fn match_dose(
         0.0
     };
     (
-        proxy,
-        shared,
-        rest,
+        Regions {
+            value: proxy,
+            shared,
+            rest,
+        },
         DoseMatch {
             matched,
             regions,
@@ -868,16 +956,24 @@ pub fn load_proxies(
         .as_ref()
         .map(|(_, oil)| read_gem_oil_gas(oil, year))
         .transpose()?;
+    let gdp = stand_in(gdp.as_deref(), population, &geo.country);
     let split = gdp.as_deref().unwrap_or(population);
-    let (dose, dose_shared, dose_rest, matched) = match_dose(
-        &read_dose(&cache.open(DOSE)?, national, year, WINDOW)?,
-        &geo.id,
-        &geo.country,
-        &province_names(&cache.open(ADMIN1)?)?,
-        split,
-        iso,
-        &factories::dose_groups()?,
-    );
+    let names = province_names(&cache.open(ADMIN1)?)?;
+    let groups = factories::dose_groups()?;
+    let placed = |column: &str| -> Result<(Regions, DoseMatch), String> {
+        let regions = read_dose(&cache.open(DOSE)?, column, national, year, WINDOW)?;
+        Ok(match_dose(
+            &regions,
+            &geo.id,
+            &geo.country,
+            &names,
+            split,
+            iso,
+            &groups,
+        ))
+    };
+    let (dose, matched) = placed(INDUSTRY)?;
+    let (dose_output, _) = placed(OUTPUT)?;
     let accounts = factories::load(cache, &geo.id, &geo.country, split, year)?;
     let (oil_gas, oil_gas_undated) = match &oil {
         Some(oil) => (
@@ -907,8 +1003,7 @@ pub fn load_proxies(
         sites: Some(mineral_sites(&geo.res)),
         accounts: Some(accounts),
         dose: Some(dose),
-        dose_shared,
-        dose_rest,
+        dose_output: Some(dose_output),
         gdp,
     };
     Ok((proxies, matched))

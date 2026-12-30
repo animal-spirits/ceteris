@@ -8,8 +8,8 @@ use crate::cache::Cache;
 use crate::numeric::pairwise_sum;
 use crate::read::WINDOW;
 use crate::read::factories::{
-    BEA, ByRegion, EUROSTAT, EUROSTAT_ROWS, INEGI, ONS, SBS, SBS_ROWS, latest, read_bea,
-    read_eurostat, read_ons,
+    BEA, ByRegion, EUROSTAT, EUROSTAT_ROWS, INEGI, ONS, SBS, SBS_ROWS, STATCAN, latest, read_bea,
+    read_eurostat, read_ons, read_statcan,
 };
 
 const REGIONS: &str = include_str!("../../config/factory_regions.tsv");
@@ -156,6 +156,7 @@ fn read(cache: &Cache, source: &str) -> Result<ByRegion, String> {
         "eurostat-sbs" => read_eurostat(&cache.open(SBS)?, SBS_ROWS),
         "bea" => read_bea(&cache.open(BEA)?),
         "ons" => read_ons(&cache.open(ONS)?),
+        "statcan" => read_statcan(&cache.open(STATCAN)?),
         // the values were typed from the scan, which is opened so that the pack credits it
         "inegi" => cache.open(INEGI).and_then(|_| mexico()),
         other => Err(format!("factory_regions.tsv: no reader of {other}")),
