@@ -322,6 +322,7 @@ impl ToyWorld {
             energy: None,
             state_share: None,
             emissions: None,
+            catch_up: None,
             skills: None,
             migrants: None,
             settlement: None,

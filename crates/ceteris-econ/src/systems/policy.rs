@@ -580,13 +580,16 @@ pub fn investment_order(w: &mut EconWorld) {
     if !warm {
         funded.fill(1.0);
     }
+    let grown = growth_factors(w);
     let c = w.capital.as_mut().expect("checked");
     let rule = c.rule.as_mut().expect("checked");
     rule.refresh(&inflation, &mut c.order);
     // homes follow what people earn through their price, so they take no growth of their own
-    if let Some(g) = &w.growth {
-        let grown = g.productivity(1.0, false);
-        c.order.iter_mut().for_each(|x| *x *= grown);
+    if !grown.is_empty() {
+        for (orders, &i) in (c.order.chunks_mut(c.classes)).zip(&w.inputs.enterprises.province) {
+            let by = grown[w.inputs.country_of(i as usize)];
+            orders.iter_mut().for_each(|x| *x *= by);
+        }
     }
     if let Some(h) = &w.housing {
         for (e, &i) in w.inputs.enterprises.province.iter().enumerate() {
@@ -605,7 +608,7 @@ pub fn investment_order(w: &mut EconWorld) {
 /// What the 7.4 order rule reads at system 234 (RFC 0477): each enterprise's profit in
 /// numeraire, each pipeline's cost of a unit of capital at its province's buyer prices through
 /// its mix (goods without a finite price left out), each country's real value added
-/// ([`output_and_potential`]), over the world's growth (RFC 0681), which orders follow by themselves, and its cost of
+/// ([`output_and_potential`]), over the growth (RFCs 0681 and 0691) that orders follow by themselves, and its cost of
 /// capital ([`cost_of_capital`]).
 pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
     let cost = cost_of_capital(w, loan_premium);
@@ -617,9 +620,8 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
         || capital_prices(w),
         || rayon::join(|| output_and_potential(w).0, || output_prices(w)),
     );
-    if let Some(g) = &w.growth {
-        let grown = g.productivity(1.0, false);
-        output.iter_mut().for_each(|y| *y /= grown);
+    for (y, grown) in output.iter_mut().zip(growth_factors(w)) {
+        *y /= grown;
     }
     crate::investment_rule::Observation {
         profit: w.profit.clone(),
@@ -629,6 +631,17 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
         cost,
         premium,
     }
+}
+
+/// What a worker makes in each country over what they made at the opening, by the world's growth and the country's catching up;
+/// empty while neither is on.
+fn growth_factors(w: &EconWorld) -> Vec<f64> {
+    if w.growth.is_none() && w.catch_up.is_none() {
+        return Vec::new();
+    }
+    (0..w.inputs.n_countries())
+        .map(|c| libm::exp(w.grown(c)))
+        .collect()
 }
 
 /// Each country's price of what its enterprises make over the data state's, each by its value added there; 1 where it has none.

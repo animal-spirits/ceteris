@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Poorer countries catch up (RFC 0691, #220)
+
+- `section.catch_up` (off by default) has a country gain on the United States in productivity by how far it is behind and by how well its people are schooled. The rule is the one of ten that best predicted 1960 to 2000. It takes the place of the drift of the years before 2000, which predicts worse than no change at all.
+- The pack build writes `econ_catch_up`: each country's productivity and human capital against the United States' in 2000, from the Penn World Table.
+
 ### Who moved between countries, and who lives in cities (RFC 0689, #1977, #949)
 
 - The pack build works out how many people moved from each country to each other one from 1995 to 2000, from the UN's migrant stocks and population prospects. The published estimates it would have used state no licence. `econ_migrants` is written where the UN's workbook is cached.

@@ -117,6 +117,15 @@ ch4 = "sum"
 n2o = "sum"
 emissions_imputed = "any"
 
+# Productivity and human capital against the United States' (RFC 0691), logs, weighted by GDP.
+[rules.econ_catch_up]
+country = "key"
+gap = "mean"
+schooling = "mean"
+leader = "any"
+gap_imputed = "any"
+schooling_imputed = "any"
+
 # Migrants by country pair (ADR 0988): persons, summed.
 [rules.econ_migrants]
 origin = "key"

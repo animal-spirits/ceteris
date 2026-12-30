@@ -11,9 +11,11 @@ use std::sync::Arc;
 use ceteris_calibrate::benchmark;
 use ceteris_calibrate::policy_shock::{self, BANKS, SECTIONS};
 use ceteris_core::sim::Sim;
+use ceteris_econ::catch_up::Start;
 use ceteris_econ::ensemble::member_sim;
 use ceteris_econ::fixture::united_states_banks;
 use ceteris_econ::growth::YEARLY;
+use ceteris_econ::monetary::{CentralBank, Regime};
 use ceteris_econ::sections::switch;
 use ceteris_econ::systems::price_levels;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
@@ -31,7 +33,16 @@ struct Path {
 }
 
 fn world(inputs: &Arc<EconInputs>, member: u64, grows: bool) -> Sim<EconWorld> {
-    let base = (EconParams::default(), policy_shock::trade_params(inputs));
+    world_of(inputs, member, grows, EconParams::default())
+}
+
+fn world_of(
+    inputs: &Arc<EconInputs>,
+    member: u64,
+    grows: bool,
+    params: EconParams,
+) -> Sim<EconWorld> {
+    let base = (params, policy_shock::trade_params(inputs));
     let mut sim = member_sim(inputs, &base, &register_priors(), member).unwrap();
     let growth = ["section.growth"];
     let growth = growth.iter().filter(|_| grows);
@@ -120,4 +131,162 @@ fn a_growing_world_keeps_its_targets() {
 #[ignore = "report: four members, 100 years, minutes"]
 fn a_century_of_growth() {
     compare(&[0, 1, 2, 3], 100, 30);
+}
+
+/// Productivity against the United States' and years of schooling in 2000 (PWT 11 as the backtest of RFC 0691 prints them, two
+/// decimals and one), and round numbers for the ones it leaves out, for the CI pack has no `econ_catch_up` yet.
+const BEHIND: [(&str, f64, f64); 32] = [
+    ("AUT", 1.01, 10.9),
+    ("BEL", 1.20, 10.2),
+    ("BGR", 0.40, 10.0),
+    ("CHN", 0.33, 7.0),
+    ("CYP", 0.90, 10.0),
+    ("CZE", 0.60, 12.0),
+    ("DEU", 1.01, 12.9),
+    ("DNK", 1.08, 11.7),
+    ("ESP", 1.06, 8.4),
+    ("EST", 0.50, 12.0),
+    ("FIN", 1.00, 11.0),
+    ("FRA", 1.20, 9.8),
+    ("GBR", 1.14, 12.6),
+    ("GRC", 0.72, 8.9),
+    ("HRV", 0.60, 10.0),
+    ("HUN", 0.70, 11.0),
+    ("IRL", 1.20, 11.0),
+    ("ITA", 1.01, 9.2),
+    ("JPN", 0.75, 11.9),
+    ("LTU", 0.50, 11.0),
+    ("LUX", 1.40, 11.0),
+    ("LVA", 0.50, 11.0),
+    ("MLT", 0.80, 9.5),
+    ("NLD", 1.23, 11.0),
+    ("POL", 0.82, 10.4),
+    ("PRT", 0.86, 6.7),
+    ("ROU", 0.50, 10.0),
+    ("SVK", 0.60, 11.5),
+    ("SVN", 0.80, 11.5),
+    ("SWE", 1.00, 11.2),
+    ("USA", 1.00, 13.0),
+    ("ROW", 0.50, 6.5),
+];
+
+/// Where the CI pack's countries stand by [`BEHIND`], at the returns to schooling of Caselli (2005).
+fn behind(codes: &[String]) -> Start {
+    let pay = |years: f64| {
+        0.134 * years.min(4.0)
+            + 0.101 * (years - 4.0).clamp(0.0, 4.0)
+            + 0.068 * (years - 8.0).max(0.0)
+    };
+    let of = |code: &String| {
+        let row = BEHIND.iter().find(|(c, ..)| c == code);
+        *row.unwrap_or_else(|| panic!("{code} has no row"))
+    };
+    let leader = codes.iter().position(|c| c == "USA").unwrap();
+    let pays = pay(of(&codes[leader]).2);
+    Start {
+        gap: codes.iter().map(|c| of(c).1.ln()).collect(),
+        schooling: codes.iter().map(|c| pay(of(c).2) - pays).collect(),
+        leader,
+    }
+}
+
+/// Poorer countries catch up in a world that grows (RFC 0691), beside one in which none does, over 50 years: every run
+/// finishes, what each country with a hundredth of the world's output makes per worker moves by what it caught up, and
+/// prices stay on their targets where a peg does not give way.
+fn catching_up(seeds: &[u64], years: usize) {
+    let Some(dir) = data::dir("CETERIS_PACK", "a calibrated pack") else {
+        return;
+    };
+    let graph = Pack::load(&dir, &TransportParams::default()).unwrap();
+    let mut inputs = EconInputs::from_pack(&graph, &dir).unwrap();
+    if inputs.banks.is_none() {
+        let banks = vec![Some(united_states_banks()); inputs.n_countries()];
+        inputs.banks = Some(Arc::new(banks));
+    }
+    let codes = benchmark::codes(&dir).unwrap();
+    if inputs.catch_up.is_none() {
+        inputs.catch_up = Some(Arc::new(behind(&codes)));
+    }
+    let inputs = Arc::new(inputs);
+    let per_worker = |w: &EconWorld| {
+        let mut of = vec![[0.0; 2]; codes.len()];
+        for (e, &i) in w.inputs().enterprises.province.iter().enumerate() {
+            let sums = &mut of[w.inputs().country_of(i as usize)];
+            sums[0] += w.layout().a_va[e] * w.output[e];
+            sums[1] += w.employment[e];
+        }
+        of
+    };
+    let mut missed = Vec::new();
+    for &seed in seeds {
+        // neither has the drift of the years before 2000, which catching up takes the place of
+        let start = [false, true].map(|on| {
+            let params = EconParams {
+                drift: false,
+                ..EconParams::default()
+            };
+            let mut sim = world_of(&inputs, seed, true, params);
+            if on {
+                switch(sim.world_mut(), "section.catch_up", 1.0).unwrap();
+            }
+            sim
+        });
+        let banks = &start[0].world().monetary.as_ref().unwrap().banks;
+        let pegged: Vec<bool> = (banks.iter())
+            .map(|b| !matches!(b.regime, Regime::Float(_)))
+            .collect();
+        let ends = std::thread::scope(|s| {
+            let runs = start.map(|mut sim| {
+                s.spawn(move || {
+                    let mut prices = Vec::new();
+                    for month in 1..=12 * years {
+                        (sim.step())
+                            .unwrap_or_else(|e| panic!("member {seed}, month {month}: {e}"));
+                        if month == 12 * years - 240 {
+                            prices = price_levels(sim.world());
+                        }
+                    }
+                    (prices, sim)
+                })
+            });
+            runs.map(|r| r.join().unwrap())
+        });
+        let [still, moved] = ends.each_ref().map(|(_, sim)| per_worker(sim.world()));
+        let inflation = ends.each_ref().map(|(then, sim)| {
+            let now = price_levels(sim.world());
+            let yearly = |(now, then): (&f64, &f64)| 100.0 * (now / then).ln() / 20.0;
+            now.iter().zip(then).map(yearly).collect::<Vec<f64>>()
+        });
+        // a currency whose peg gives way moves, and the country's prices with it (#1981)
+        let pegs = ends.each_ref().map(|(_, sim)| {
+            let banks = &sim.world().monetary.as_ref().unwrap().banks;
+            let pegged = |b: &CentralBank| !matches!(b.regime, Regime::Float(_));
+            banks.iter().map(pegged).collect::<Vec<bool>>()
+        });
+        let level = &ends[1].1.world().catch_up.as_ref().unwrap().level;
+        let world: f64 = still.iter().map(|s| s[0]).sum();
+        for (c, code) in codes.iter().enumerate() {
+            let made = |x: &[[f64; 2]]| (x[c][0] / x[c][1]).ln();
+            let far = made(&moved) - made(&still) - level[c];
+            let dearer = inflation[1][c] - inflation[0][c];
+            let share = still[c][0] / world;
+            eprintln!(
+                "member {seed} {code} {:.1}% of output: caught up {:+.3}, made {far:+.3} more than that; prices {:+.2}% a year, {dearer:+.2} more than without",
+                100.0 * share,
+                level[c],
+                inflation[1][c]
+            );
+            let steady = dearer.abs() < 0.3 || pegged[c] && !(pegs[0][c] && pegs[1][c]);
+            if share > 0.01 && (far.abs() > 0.05 + 0.1 * level[c].abs() || !steady) {
+                missed.push((seed, code.clone()));
+            }
+        }
+    }
+    assert!(missed.is_empty(), "{missed:?}");
+}
+
+#[test]
+#[ignore = "report: two members, 50 years, minutes"]
+fn half_a_century_of_catching_up() {
+    catching_up(&[0, 1], 50);
 }

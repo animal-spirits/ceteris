@@ -15,7 +15,7 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | CEPII BACI | Bilateral trade, product level | Trade | Open licence | Fetch |
 | Subnational output (DOSE), gridded GDP | Regional output by sector | Province economies | CC BY 4.0 (likely) | Bundle aggregates |
 | World Bank WDI | Macro, social indicators; GDP per person at PPP; current account balance (BN.CAB.XOKA.CD, 2000 to 2024) | Initialization, targets; fallback local base prices p_c (ADR 0289); trade-imbalance transfers (ADRs 0100, 0319, 0300) | CC BY 4.0 | Bundle extracts |
-| Penn World Table 11 | GDP per person, labour share, price level of domestic absorption (pl_da) | Donor ranking, labour shares, local base prices p_c (ADRs 0282, 0317) | CC BY 4.0 | Bundle |
+| Penn World Table 11 | GDP per person, labour share, price level of domestic absorption (pl_da) | Donor ranking, labour shares, local base prices p_c (ADRs 0282, 0317); productivity (`ctfp`) and human capital (`hc`) against the United States': `econ_catch_up` (ADR 1249) | CC BY 4.0 | Bundle |
 | UN World Population Prospects | Fertility, mortality, age structure | Demography | CC BY 3.0 IGO | Bundle extracts |
 | UN World Urbanization Prospects 2025 | Urban share by degree of urbanisation (ADR 0611) | Validation | CC BY 3.0 IGO | Fetch |
 | UN International Migrant Stock 2024; World Population Prospects 2024 | Migrants by origin and destination in 1995 and 2000; persons, births and deaths, for the movers between the two (ADR 1240) | Migration: `econ_migrants` (ADRs 0987, 0988, 0991, 1240, 1241) | CC BY 3.0 IGO | Bundle |

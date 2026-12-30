@@ -44,13 +44,14 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ### Task A1: Offline estimates
 
-- [ ] Catch-up speed from PWT 1960-2019 depending on education and the V-Dem institution vector (two interaction parameters) by panel regression, outside the simulation, in the pack builder. Failing test: `catch_up_estimate_reproduces_the_published_benchmark_within_se`.
+- [x] Catch-up speed from PWT 1960-2000 depending on the gap and on human capital, chosen by a backtest against nine other rules (`catch_up_backtest.rs`, RFC 0691). Institutions stay out: what democracy adds is small and gone by 2005 to 2015.
 
 ### Task A2: Frontier growth, technology jumps and the catch-up term
 
 - [x] The growth that all countries share, P323, in productivity, capital, wages and money (`section.growth`, RFC 0681). Tests: `a_growing_world_keeps_its_prices`, `a_growing_world_builds_its_capital`, `a_growing_world_keeps_its_targets`.
-- [ ] Frontier productivity growth with technology jumps registered as hazards (ADR 0242 D6); catch-up term multiplied by the sector-class factor of ADR 0031 (P4); ADR 0103 drifts become the 1995-2000 residuals left after it, so convergence is counted once.
-- [ ] Failing tests: `catch_up_off_equals_status_quo`; `drift_plus_catch_up_do_not_double_count_convergence`; `growth_2000_2010_and_sector_shares_within_tolerance` (reported at the branch, asserted at the gate).
+- [x] The catch-up term (`section.catch_up`, RFC 0691), which takes the place of ADR 0103's drift. Tests: `each_country_makes_what_it_caught_up`, `capital_keeps_pace_with_a_country_that_catches_up`, `half_a_century_of_catching_up`.
+- [ ] Frontier productivity growth with technology jumps registered as hazards (ADR 0242 D6); the catch-up multiplied by the sector-class factor of ADR 0031 (P4, #536).
+- [ ] Failing test: `growth_2000_2010_and_sector_shares_within_tolerance` (reported at the branch, asserted at the gate).
 
 ## Branch B: `p8/oil-and-gas` (ADRs 0028, 0278)
 

@@ -1159,6 +1159,11 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
     if pack.join(name).exists() {
         tables.push((name, agg(name, &t(name)?, &["country"])?));
     }
+    // what the catch-up starts from, in a pack that has it (RFC 0691)
+    let name = crate::econ::catch_up::TABLE;
+    if pack.join(name).exists() {
+        tables.push((name, agg(name, &t(name)?, &["country"])?));
+    }
     // migrants, those from one member of the rest of world to another no longer abroad, nor its
     // members' own moves between one pseudo-province (ADRs 0988 and 0991)
     let name = crate::econ::migrants::TABLE;

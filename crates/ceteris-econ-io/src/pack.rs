@@ -686,6 +686,7 @@ impl PackInputs for EconInputs {
             energy: crate::fiscal::read_energy(dir, nc)?.map(Arc::new),
             state_share: crate::fiscal::read_state_share(dir, nc)?.map(Arc::new),
             emissions: crate::emissions::read(dir, nc)?.map(Arc::new),
+            catch_up: crate::catch_up::read(dir, nc)?.map(Arc::new),
             skills: crate::skills::read(dir, nc, ng)?.map(Arc::new),
             migrants,
             settlement,

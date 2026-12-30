@@ -387,6 +387,9 @@ pub struct EconInputs {
     /// [`EconWorld::emissions`](crate::world::EconWorld::emissions) moves with the run; `None` without it. Out of the digest,
     /// which no system's reading depends on.
     pub emissions: Option<Arc<Vec<crate::emissions::BySource>>>,
+    /// Each country's productivity and human capital against the United States' at the origin, from the pack's
+    /// `econ_catch_up` (RFC 0691), which `section.catch_up` starts from; `None` without it. Out of the digest, as `migrants`.
+    pub catch_up: Option<Arc<crate::catch_up::Start>>,
     /// Migrants and movers by country pair from the pack's `econ_migrants` (ADR 0988), which
     /// `section.migration` starts from; `None` without it. Out of the digest: the migration they
     /// build is in the world's state.
@@ -1133,6 +1136,7 @@ impl EconInputs {
             state_share: _,
             // read by no system, only by the emissions of a month
             emissions: _,
+            catch_up: _,
             migrants: _,
             settlement: _,
             skills: _,

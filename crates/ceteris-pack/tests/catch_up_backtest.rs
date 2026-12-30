@@ -305,6 +305,43 @@ fn the_catch_up_rules_against_what_followed() {
     }
 }
 
+/// How far off the productivity of 2000 is that `econ_catch_up` gives an economy that PWT has none of (RFC 0691), each economy
+/// that has one left out in turn: by its GDP per person, as the table does, and by the mean of the others, which has to be off by
+/// a quarter more.
+#[test]
+#[ignore = "owner-side: reads PWT 11"]
+fn productivity_that_pwt_lacks_follows_from_income() {
+    use ceteris_pack::econ::catch_up::{by_income, levels};
+    let path = std::env::var_os("CETERIS_PWT").expect("CETERIS_PWT: path of pwt110.xlsx");
+    let pwt = read_pwt(path.as_ref(), 2000).unwrap();
+    let mut series = pwt.drift;
+    series.insert("pop", pwt.population);
+    let l = levels(&series, 2000).unwrap();
+    let mut off = [0.0; 2];
+    let known: Vec<(&String, f64, f64)> = (l.gap.iter())
+        .filter_map(|(e, gap)| Some((e, *gap, *l.income.get(e)?)))
+        .collect();
+    let n = known.len() as f64;
+    let total: f64 = known.iter().map(|k| k.1).sum();
+    for (e, gap, income) in &known {
+        let [level, slope] = by_income(&l, e).unwrap();
+        let guesses = [level + slope * income, (total - gap) / (n - 1.0)];
+        for (sum, guess) in off.iter_mut().zip(guesses) {
+            *sum += (guess - gap).powi(2) / n;
+        }
+    }
+    let off = off.map(f64::sqrt);
+    eprintln!(
+        "{n} economies: productivity off by {:.3} by income, {:.3} by the mean; fit {:.3?}",
+        off[0],
+        off[1],
+        by_income(&l, "").unwrap()
+    );
+    let lacking = l.income.keys().filter(|e| !l.gap.contains_key(*e)).count();
+    eprintln!("{lacking} economies have GDP and no productivity");
+    assert!(off[0] < 0.8 * off[1], "{off:?}");
+}
+
 /// Economies that follow `law` (a yearly rate at the log level), 30 of them with different schooling, from 1950 to 2000.
 fn made_up(law: impl Fn(&Row, f64) -> f64) -> Data {
     let mut d: BTreeMap<&'static str, Series> = BTreeMap::new();

@@ -6,6 +6,7 @@ pub mod banks;
 pub mod births;
 pub mod block;
 pub mod calibration;
+pub mod catch_up;
 pub mod channels;
 pub mod chokepoint;
 pub mod clearing;
