@@ -1,0 +1,96 @@
+DOSE columns: country region GID_0 GID_1 year grp_lcu pop grp_pc_lcu ag_grp_pc_lcu man_grp_pc_lcu serv_grp_pc_lcu grp_pc_usd ag_grp_pc_usd man_grp_pc_usd serv_grp_pc_usd grp_pc_lcu_2015 ag_grp_pc_lcu_2015 man_grp_pc_lcu_2015 serv_grp_pc_lcu_2015 grp_pc_usd_2015 ag_grp_pc_usd_2015 man_grp_pc_usd_2015 serv_grp_pc_usd_2015 grp_pc_lcu2015_usd ag_grp_pc_lcu2015_usd man_grp_pc_lcu2015_usd serv_grp_pc_lcu2015_usd cpi_2015 deflator_2015 fx PPP StructChange version T_a P_a start_aggregation_period
+
+## 1. The seven: regions with a value by year, 1990 to 2006
+BEL manufacturing 1990:0 1991:0 1992:0 1993:0 1994:0 1995:0 1996:0 1997:0 1998:0 1999:0 2000:0 2001:0 2002:0 2003:3 2004:3 2005:3 2006:3
+BEL all output 1990:0 1991:0 1992:0 1993:0 1994:0 1995:0 1996:0 1997:0 1998:0 1999:0 2000:3 2001:3 2002:3 2003:3 2004:3 2005:3 2006:3
+HUN manufacturing 1990:0 1991:0 1992:0 1993:0 1994:0 1995:0 1996:0 1997:0 1998:0 1999:0 2000:0 2001:20 2002:20 2003:20 2004:20 2005:20 2006:20
+HUN all output 1990:0 1991:0 1992:0 1993:0 1994:20 1995:20 1996:20 1997:20 1998:20 1999:20 2000:20 2001:20 2002:20 2003:20 2004:20 2005:20 2006:20
+LTU manufacturing 1990:0 1991:0 1992:0 1993:0 1994:0 1995:0 1996:0 1997:0 1998:0 1999:0 2000:0 2001:10 2002:10 2003:10 2004:10 2005:10 2006:10
+LTU all output 1990:0 1991:0 1992:0 1993:0 1994:0 1995:0 1996:0 1997:0 1998:0 1999:0 2000:0 2001:10 2002:10 2003:10 2004:10 2005:10 2006:10
+MEX manufacturing 1990:0 1991:0 1992:0 1993:0 1994:0 1995:0 1996:0 1997:0 1998:0 1999:0 2000:0 2001:0 2002:0 2003:32 2004:32 2005:32 2006:32
+MEX all output 1990:0 1991:0 1992:0 1993:0 1994:0 1995:0 1996:0 1997:0 1998:0 1999:0 2000:32 2001:32 2002:32 2003:32 2004:32 2005:32 2006:32
+MYS manufacturing 1990:0 1991:0 1992:0 1993:0 1994:0 1995:0 1996:0 1997:0 1998:0 1999:0 2000:0 2001:0 2002:0 2003:0 2004:0 2005:15 2006:15
+MYS all output 1990:0 1991:0 1992:0 1993:0 1994:0 1995:0 1996:0 1997:0 1998:0 1999:0 2000:0 2001:0 2002:0 2003:0 2004:0 2005:15 2006:15
+PER manufacturing 1990:0 1991:0 1992:0 1993:0 1994:0 1995:0 1996:0 1997:0 1998:0 1999:0 2000:0 2001:24 2002:24 2003:24 2004:24 2005:24 2006:24
+PER all output 1990:23 1991:23 1992:23 1993:23 1994:23 1995:23 1996:0 1997:0 1998:0 1999:0 2000:0 2001:24 2002:24 2003:24 2004:24 2005:24 2006:24
+RUS manufacturing 1990:0 1991:0 1992:0 1993:0 1994:0 1995:0 1996:0 1997:0 1998:0 1999:0 2000:0 2001:0 2002:0 2003:0 2004:78 2005:79 2006:79
+RUS all output 1990:0 1991:0 1992:0 1993:0 1994:75 1995:75 1996:75 1997:0 1998:78 1999:78 2000:78 2001:78 2002:78 2003:78 2004:78 2005:79 2006:79
+
+## 2. The seven in the two packs: old value, new estimate, population (share of the country, %)
+BEL: 11 provinces, 1 measured before, now 0; misplaced by the new estimate 13.4%, by population 10.5%
+    Brussels: 8.9 old, 22.3 new, 16.3 people
+    East Flanders: 16.7 old, 14.2 new, 15.5 people
+    Hainaut: 13.3 old, 11.4 new, 15.3 people
+    Limburg: 12.2 old, 10.4 new, 11.4 people
+    Antwerp: 11.7 old, 10.0 new, 6.9 people
+    West Flanders: 11.1 old, 9.5 new, 11.1 people
+    Walloon Brabant: 7.7 old, 6.6 new, 7.1 people
+    Flemish Brabant: 7.2 old, 6.1 new, 4.1 people
+HUN: 43 provinces, 19 measured before, now 0; misplaced by the new estimate 33.5%, by population 29.8%
+    Budapest: 22.3 old, 36.8 new, 18.7 people
+    Pest: 10.7 old, 1.7 new, 3.4 people
+    Gyor-Moson-Sopron: 8.1 old, 2.8 new, 2.1 people
+    Borsod-Abaúj-Zemplén: 5.9 old, 2.7 new, 4.1 people
+    Fejér: 6.6 old, 3.9 new, 3.8 people
+    Veszprém: 0.6 old, 3.1 new, 3.6 people
+    Sopron: 0.6 old, 3.0 new, 2.1 people
+    Hajdú-Bihar: 4.1 old, 1.8 new, 2.2 people
+LTU: 10 provinces, 10 measured before, now 0; misplaced by the new estimate 8.3%, by population 14.9%
+    Telšiai: 6.0 old, 2.6 new, 2.6 people
+    Šiauliai: 6.6 old, 9.0 new, 11.7 people
+    Taurages: 1.5 old, 3.6 new, 5.4 people
+    Marijampoles: 3.1 old, 5.0 new, 6.3 people
+    Kauno: 20.4 old, 18.5 new, 19.8 people
+    Alytaus: 4.5 old, 6.3 new, 6.9 people
+    Klaipedos: 12.8 old, 11.6 new, 10.7 people
+    Panevezio: 8.9 old, 7.9 new, 9.3 people
+MEX: 33 provinces, 27 measured before, now 1; misplaced by the new estimate 19.5%, by population 26.1%
+    Campeche: 11.9 old, 1.1 new, 0.8 people
+    México: 11.6 old, 18.0 new, 16.0 people
+    Distrito Federal: 9.4 old, 14.6 new, 7.2 people
+    Tabasco: 4.0 old, 1.2 new, 1.9 people
+    Jalisco: 7.4 old, 6.3 new, 6.9 people
+    Veracruz: 4.7 old, 3.7 new, 6.3 people
+    Coahuila: 1.7 old, 2.6 new, 2.1 people
+    Nuevo León: 7.6 old, 6.7 new, 4.1 people
+MYS: 16 provinces, 15 measured before, now 0; misplaced by the new estimate 25.4%, by population 29.2%
+    Sarawak: 17.6 old, 7.3 new, 8.1 people
+    Selangor: 25.0 old, 17.8 new, 13.3 people
+    Pahang: 3.8 old, 10.7 new, 11.1 people
+    Perak: 3.4 old, 8.6 new, 9.2 people
+    Johor: 11.3 old, 15.7 new, 11.8 people
+    Kuala Lumpur: 3.7 old, 6.3 new, 4.4 people
+    Pulau Pinang: 11.8 old, 9.3 new, 8.0 people
+    Melaka: 4.2 old, 2.1 new, 2.2 people
+PER: 26 provinces, 20 measured before, now 0; misplaced by the new estimate 44.6%, by population 45.3%
+    Lima: 43.6 old, 6.6 new, 4.8 people
+    Lima Province: 8.3 old, 39.0 new, 27.7 people
+    Áncash: 6.0 old, 2.3 new, 2.7 people
+    Callao: 0.8 old, 3.9 new, 0.4 people
+    Junín: 0.8 old, 3.6 new, 3.6 people
+    Lambayeque: 1.9 old, 3.2 new, 4.1 people
+    Cajamarca: 4.2 old, 3.0 new, 5.1 people
+    San Martín: 0.3 old, 1.3 new, 2.4 people
+RUS: 84 provinces, 63 measured before, now 1; misplaced by the new estimate 20.9%, by population 30.6%
+    Tyumen': 18.9 old, 4.2 new, 0.9 people
+    Moskva: 7.8 old, 11.9 new, 6.1 people
+    Moskovskaya: 5.9 old, 9.0 new, 5.2 people
+    Khanty-Mansiy: 2.8 old, 4.3 new, 1.0 people
+    Sakha (Yakutia): 0.1 old, 1.5 new, 0.6 people
+    Omsk: 1.9 old, 0.8 new, 1.4 people
+    City of St. Petersburg: 1.7 old, 2.7 new, 2.2 people
+    Krasnodar: 1.4 old, 2.3 new, 3.3 people
+
+## 3. Countries with DOSE manufacturing of 2000: how far each stand-in is from it (misplaced share, %)
+manufacturing of 1995: 28 countries, middle 4.4, 90% under 13.7, worst KAZ 51.0
+manufacturing of 1996: 30 countries, middle 3.1, 90% under 9.9, worst KAZ 49.1
+manufacturing of 1997: 31 countries, middle 3.1, 90% under 9.9, worst KAZ 47.0
+manufacturing of 1998: 31 countries, middle 2.2, 90% under 6.3, worst KAZ 39.7
+manufacturing of 1999: 31 countries, middle 1.5, 90% under 5.7, worst KAZ 17.6
+manufacturing of 2001: 43 countries, middle 1.5, 90% under 5.2, worst KAZ 17.4
+manufacturing of 2002: 43 countries, middle 2.2, 90% under 6.6, worst KAZ 28.9
+manufacturing of 2003: 43 countries, middle 2.9, 90% under 6.3, worst KAZ 36.7
+manufacturing of 2004: 43 countries, middle 3.3, 90% under 9.0, worst KAZ 28.1
+manufacturing of 2005: 42 countries, middle 4.3, 90% under 9.2, worst KAZ 29.4
+all output of 2000: 43 countries, middle 10.6, 90% under 21.7, worst KAZ 37.8
+population of 2000: 43 countries, middle 13.3, 90% under 31.2, worst THA 55.5

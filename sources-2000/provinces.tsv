@@ -1,0 +1,4595 @@
+country	id	name
+ABW	ABW-5150	Aruba
+AFG	AFG-1741	Badghis
+AFG	AFG-1742	Hirat
+AFG	AFG-1743	Bamyan
+AFG	AFG-1744	Balkh
+AFG	AFG-1745	Faryab
+AFG	AFG-1746	Jawzjan
+AFG	AFG-1747	Ghor
+AFG	AFG-1748	Sari Pul
+AFG	AFG-1749	Farah
+AFG	AFG-1750	Hilmand
+AFG	AFG-1751	Nimroz
+AFG	AFG-1752	Uruzgan
+AFG	AFG-1753	Uruzgan
+AFG	AFG-1754	Kandahar
+AFG	AFG-1755	Zabul
+AFG	AFG-1757	Ghazni
+AFG	AFG-1758	Khost
+AFG	AFG-1759	Paktika
+AFG	AFG-1760	Badakhshan
+AFG	AFG-1761	Nuristan
+AFG	AFG-1762	Kunar
+AFG	AFG-1763	Kunduz
+AFG	AFG-1764	Nangarhar
+AFG	AFG-1765	Takhar
+AFG	AFG-1766	Baghlan
+AFG	AFG-1767	Kabul
+AFG	AFG-1768	Kapisa
+AFG	AFG-1769	Parwan
+AFG	AFG-1770	Laghman
+AFG	AFG-1771	Logar
+AFG	AFG-1772	Parwan
+AFG	AFG-1773	Samangan
+AFG	AFG-1774	Wardak
+AFG	AFG-3413	Paktya
+AGO	AGO-1874	Lunda Norte
+AGO	AGO-1875	Lunda Sul
+AGO	AGO-1876	Malanje
+AGO	AGO-1877	Bengo
+AGO	AGO-1878	Cuanza Norte
+AGO	AGO-1879	Cuanza Sul
+AGO	AGO-1880	Luanda
+AGO	AGO-1881	Uíge
+AGO	AGO-1882	Zaire
+AGO	AGO-1885	Cabinda
+AGO	AGO-1886	Bié
+AGO	AGO-1887	Benguela
+AGO	AGO-1888	Cuando Cubango
+AGO	AGO-1889	Cunene
+AGO	AGO-1890	Huambo
+AGO	AGO-1891	Huíla
+AGO	AGO-1892	Moxico
+AGO	AGO-1893	Namibe
+AIA	AIA+99?	AIA+99?
+AIA	AIA-5114	Blowing Point
+AIA	AIA-5115	East End
+AIA	AIA-5116	George Hill
+AIA	AIA-5117	Island Harbour
+AIA	AIA-5118	North Hill
+AIA	AIA-5119	North Side
+AIA	AIA-5120	Sandy Ground
+AIA	AIA-5121	Sandy Hill
+AIA	AIA-5122	South Hill
+AIA	AIA-5123	Stoney Ground
+AIA	AIA-5124	The Farrington
+AIA	AIA-5125	The Quarter
+AIA	AIA-5126	The Valley
+AIA	AIA-5127	West End
+ALB	ALB-1494	Durrës
+ALB	ALB-1495	Fier
+ALB	ALB-1498	Shkodër
+ALB	ALB-1502	Kukës
+ALB	ALB-1504	Vlorë
+ALB	ALB-1521	Korçë
+ALB	ALB-1523	Berat
+ALB	ALB-1524	Elbasan
+ALB	ALB-1525	Gjirokastër
+ALB	ALB-1526	Dibër
+ALB	ALB-1528	Lezhë
+ALB	ALB-1529	Tiranë
+ALD	ALD-4810	Jomala
+ALD	ALD-4812	Eckerö
+ALD	ALD-4814	Föglö
+ALD	ALD-4817	Mariehamn
+ALD	ALD-4818	Lemland
+ALD	ALD-4819	Lumparland
+ALD	ALD-4820	Vårdö
+ALD	ALD-4821	Sottunga
+ALD	ALD-4822	Kumlinge
+ALD	ALD-4823	Brändö
+ALD	ALD-4824	Kökar
+AND	AND-4876	Andorra la Vella
+AND	AND-4877	La Massana
+AND	AND-4878	Ordino
+AND	AND-4879	Canillo
+AND	AND-4880	Encamp
+AND	AND-4881	Escaldes-Engordany
+AND	AND-4882	Sant Julià de Lòria
+ANT	CUW-5151	Curaçao
+ANT	NLD-5147	Saba
+ANT	NLD-5148	St. Eustatius
+ANT	NLD-5149	Bonaire
+ANT	SXM-5146	Sint Maarten
+ARE	ARE-338	Ras Al Khaymah
+ARE	ARE-339	Umm Al Qaywayn
+ARE	ARE-341	Fujayrah
+ARE	ARE-344	Neutral Zone
+ARE	ARE-346	Ajman
+ARE	ARE-347	Neutral Zone
+ARE	ARE-348	Sharjah
+ARE	ARE-349	Abu Dhabi
+ARE	ARE-350	Dubay
+ARG	ARG-1271	Santa Cruz
+ARG	ARG-1272	Tierra del Fuego
+ARG	ARG-1273	San Juan
+ARG	ARG-1274	Chubut
+ARG	ARG-1275	Mendoza
+ARG	ARG-1276	Neuquén
+ARG	ARG-1295	Buenos Aires
+ARG	ARG-1296	La Pampa
+ARG	ARG-1297	Río Negro
+ARG	ARG-1298	San Luis
+ARG	ARG-1299	Córdoba
+ARG	ARG-1300	Catamarca
+ARG	ARG-1301	Jujuy
+ARG	ARG-1302	La Rioja
+ARG	ARG-1303	Salta
+ARG	ARG-1304	Santiago del Estero
+ARG	ARG-1305	Tucumán
+ARG	ARG-1306	Chaco
+ARG	ARG-1307	Formosa
+ARG	ARG-1308	Corrientes
+ARG	ARG-1309	Entre Ríos
+ARG	ARG-1310	Santa Fe
+ARG	ARG-1312	Misiones
+ARG	ARG-5493	Ciudad de Buenos Aires
+ARM	ARM-1553	Aragatsotn
+ARM	ARM-1554	Armavir
+ARM	ARM-1555	Shirak
+ARM	ARM-1670	Tavush
+ARM	ARM-1671	Ararat
+ARM	ARM-1672	Gegharkunik
+ARM	ARM-1673	Kotayk
+ARM	ARM-1674	Lori
+ARM	ARM-1675	Erevan
+ARM	ARM-1732	Syunik
+ARM	ARM-1733	Vayots Dzor
+ASM	ASM-4998	Eastern
+ASM	ASM-4999	Manu's
+ASM	ASM-5000	Rose Atoll
+ASM	ASM-5001	Swain's Island
+ASM	ASM-5002	Western
+ATC	ATC+00?	Ashmore and Cartier Islands
+ATF	ATF-5916	Archipel des Kerguelen
+ATF	ATF-5917	Archipel des Crozet
+ATF	ATF-5918	Iles Saint-Paul et Nouvelle-Amsterdam
+ATF	ATF-5919	Iles Eparses de l'ocean Indien
+ATG	ATG-5091	Barbuda
+ATG	ATG-5092	Redonda
+ATG	ATG-5093	Saint George
+ATG	ATG-5094	Saint Peter
+ATG	ATG-5095	Saint Philip
+ATG	ATG-5096	Saint Paul
+ATG	ATG-5097	Saint Mary
+ATG	ATG-5098	Saint John
+AUS	AUS+00?	Macquarie Island
+AUS	AUS-1932	Jervis Bay Territory
+AUS	AUS-2650	Northern Territory
+AUS	AUS-2651	Western Australia
+AUS	AUS-2653	Australian Capital Territory
+AUS	AUS-2654	New South Wales
+AUS	AUS-2655	South Australia
+AUS	AUS-2656	Victoria
+AUS	AUS-2657	Queensland
+AUS	AUS-2659	Lord Howe Island
+AUS	AUS-2660	Tasmania
+AUT	AUT-2320	Vorarlberg
+AUT	AUT-2322	Burgenland
+AUT	AUT-2323	Steiermark
+AUT	AUT-2325	Kärnten
+AUT	AUT-2326	Oberösterreich
+AUT	AUT-2327	Salzburg
+AUT	AUT-2329	Tirol
+AUT	AUT-2330	Niederösterreich
+AUT	AUT-2331	Wien
+AZE	AZE-1676	Ağstafa
+AZE	AZE-1677	Daşkəsən
+AZE	AZE-1678	Gədəbəy
+AZE	AZE-1679	Gəncə
+AZE	AZE-1680	Xanlar
+AZE	AZE-1681	Goranboy
+AZE	AZE-1682	Kəlbəcər
+AZE	AZE-1683	Mingəçevir
+AZE	AZE-1684	Qazax
+AZE	AZE-1685	Şəmkir
+AZE	AZE-1686	Samux
+AZE	AZE-1687	Tovuz
+AZE	AZE-1688	Yevlakh Rayon
+AZE	AZE-1689	Bakı
+AZE	AZE-1690	Abşeron
+AZE	AZE-1691	Ağdam
+AZE	AZE-1692	Ağdaş
+AZE	AZE-1693	Ağsu
+AZE	AZE-1694	Hajigabul
+AZE	AZE-1695	Astara
+AZE	AZE-1696	Bərdə
+AZE	AZE-1697	Beyləqan
+AZE	AZE-1698	Biləsuvar
+AZE	AZE-1699	Cəbrayıl
+AZE	AZE-1700	Cəlilabad
+AZE	AZE-1701	Dəvəçi
+AZE	AZE-1702	Füzuli
+AZE	AZE-1703	Göyçay
+AZE	AZE-1704	İmişli
+AZE	AZE-1705	İsmayıllı
+AZE	AZE-1706	Kürdəmir
+AZE	AZE-1707	Lankaran
+AZE	AZE-1708	Masallı
+AZE	AZE-1709	Lerik
+AZE	AZE-1710	Neftçala
+AZE	AZE-1711	Qobustan
+AZE	AZE-1712	Siyəzən
+AZE	AZE-1713	Saatlı
+AZE	AZE-1714	Sabirabad
+AZE	AZE-1715	Salyan
+AZE	AZE-1716	Şamaxı
+AZE	AZE-1717	Sumqayıt
+AZE	AZE-1718	Ucar
+AZE	AZE-1719	Xizı
+AZE	AZE-1720	Yardımlı
+AZE	AZE-1721	Zərdab
+AZE	AZE-1722	Ağcabədi
+AZE	AZE-1723	Balakən
+AZE	AZE-1724	Qəbələ
+AZE	AZE-1725	Oğuz
+AZE	AZE-1726	Qax
+AZE	AZE-1727	Şəki
+AZE	AZE-1728	Quba
+AZE	AZE-1729	Qusar
+AZE	AZE-1730	Xaçmaz
+AZE	AZE-1731	Zaqatala
+AZE	AZE-1734	Xocavənd
+AZE	AZE-1735	Lankaran
+AZE	AZE-1736	Qubadli
+AZE	AZE-1737	Şuşa
+AZE	AZE-1738	Tərtər
+AZE	AZE-1739	Xocalı
+AZE	AZE-1740	Zəngilan
+AZE	AZE-2415	Sədərək
+AZE	AZE-2418	Ordubad
+AZE	AZE-2419	Şərur
+AZE	AZE-2420	Babək
+AZE	AZE-2421	Culfa
+AZE	AZE-2422	Naxçıvan
+AZE	AZE-2423	Şahbuz
+AZE	AZE-4838	Stepanakert
+AZE	AZE-5561	Naftalan
+AZE	AZE-5562	Lankaran
+AZE	AZE-5563	Shirvan
+AZE	AZE-5564	Şəki
+AZE	AZE-5565	Şuşa
+AZE	AZE-5566	Yevlakh
+AZE	AZE-5567	Kangarli
+BDI	BDI-2632	Cankuzo
+BDI	BDI-2633	Karuzi
+BDI	BDI-2634	Rutana
+BDI	BDI-2635	Ruyigi
+BDI	BDI-2636	Bubanza
+BDI	BDI-2637	Bururi
+BDI	BDI-2638	Cibitoke
+BDI	BDI-2639	Gitega
+BDI	BDI-2640	Kayanza
+BDI	BDI-2641	Makamba
+BDI	BDI-2642	Ngozi
+BDI	BDI-2643	Kirundo
+BDI	BDI-2644	Muyinga
+BDI	BDI-3364	Bujumbura Mairie
+BDI	BDI-3365	Muramvya
+BDI	BDI-4854	Bujumbura Rural
+BDI	BDI-5588	Mwaro
+BEL	BEL-2	Hainaut
+BEL	BEL-3	Limburg
+BEL	BEL-3474	Brussels
+BEL	BEL-3475	Flemish Brabant
+BEL	BEL-3476	Namur
+BEL	BEL-3477	Luxembourg
+BEL	BEL-3478	East Flanders
+BEL	BEL-3479	West Flanders
+BEL	BEL-3480	Antwerp
+BEL	BEL-3481	Liege
+BEL	BEL-3482	Walloon Brabant
+BEN	BEN-2169	Borgou
+BEN	BEN-2170	Alibori
+BEN	BEN-2171	Collines
+BEN	BEN-2174	Atlantique
+BEN	BEN-2175	Littoral
+BEN	BEN-2176	Kouffo
+BEN	BEN-2177	Ouémé
+BEN	BEN-2178	Zou
+BEN	BEN-2179	Plateau
+BEN	BEN-2180	Mono
+BEN	BEN-2181	Atakora
+BEN	BEN-2182	Donga
+BFA	BFA-2183	Kompienga
+BFA	BFA-2184	Gourma
+BFA	BFA-2799	Houet
+BFA	BFA-2800	Kénédougou
+BFA	BFA-2801	Banwa
+BFA	BFA-2802	Kossi
+BFA	BFA-2803	Balé
+BFA	BFA-2804	Mou Houn
+BFA	BFA-2805	Oudalan
+BFA	BFA-2806	Soum
+BFA	BFA-2807	Nayala
+BFA	BFA-2808	Sourou
+BFA	BFA-2811	Bam
+BFA	BFA-2812	Boulkiemdé
+BFA	BFA-2813	Kourwéogo
+BFA	BFA-2814	Bazéga
+BFA	BFA-2815	Kadiogo
+BFA	BFA-2816	Oubritenga
+BFA	BFA-2817	Passoré
+BFA	BFA-2818	Zondoma
+BFA	BFA-2819	Sanguié
+BFA	BFA-2820	Sissili
+BFA	BFA-2821	Ziro
+BFA	BFA-2822	Loroum
+BFA	BFA-2823	Yatenga
+BFA	BFA-2824	Namentenga
+BFA	BFA-2825	Sanmatenga
+BFA	BFA-2826	Boulgou
+BFA	BFA-2827	Koulpélogo
+BFA	BFA-2828	Ganzourgou
+BFA	BFA-2829	Kouritenga
+BFA	BFA-2830	Nahouri
+BFA	BFA-2831	Zoundwéogo
+BFA	BFA-2832	Bougouriba
+BFA	BFA-2833	Ioba
+BFA	BFA-2834	Tuy
+BFA	BFA-2835	Léraba
+BFA	BFA-2836	Komoé
+BFA	BFA-2837	Poni
+BFA	BFA-2874	Gnagna
+BFA	BFA-2875	Komondjari
+BFA	BFA-2876	Séno
+BFA	BFA-2877	Yagha
+BFA	BFA-2878	Tapoa
+BFA	BFA-5989	Noumbiel
+BGD	BGD-1806	Dhaka
+BGD	BGD-2432	Khulna
+BGD	BGD-2475	Barisal
+BGD	BGD-2476	Chittagong
+BGD	BGD-2488	Sylhet
+BGD	BGD-3255	Rajshahi
+BGD	BGD-5492	Rangpur
+BGR	BGR-2231	Sliven
+BGR	BGR-2232	Haskovo
+BGR	BGR-2233	Stara Zagora
+BGR	BGR-2234	Pazardzhik
+BGR	BGR-2235	Plovdiv
+BGR	BGR-2236	Smolyan
+BGR	BGR-2237	Kardzhali
+BGR	BGR-2243	Grad Sofiya
+BGR	BGR-2244	Sofia
+BGR	BGR-2245	Pernik
+BGR	BGR-2246	Gabrovo
+BGR	BGR-2247	Lovech
+BGR	BGR-2248	Pleven
+BGR	BGR-2249	Veliko Tarnovo
+BGR	BGR-2250	Montana
+BGR	BGR-2251	Vratsa
+BGR	BGR-2252	Kyustendil
+BGR	BGR-2253	Vidin
+BGR	BGR-2254	Burgas
+BGR	BGR-2255	Yambol
+BGR	BGR-2256	Razgrad
+BGR	BGR-2257	Targovishte
+BGR	BGR-2258	Shumen
+BGR	BGR-2259	Dobrich
+BGR	BGR-2260	Varna
+BGR	BGR-2261	Silistra
+BGR	BGR-2262	Ruse
+BGR	BGR-3002	Blagoevgrad
+BHR	BHR-4926	Al Janūbīyah
+BHR	BHR-4927	Ash Shamālīyah
+BHR	BHR-4928	Al Wusţá
+BHR	BHR-4929	Al Manāmah
+BHR	BHR-4930	Al Muḩarraq
+BHS	BHS-5009	New Providence
+BHS	BHS-5010	City of Freeport
+BHS	BHS-5011	West Grand Bahama
+BHS	BHS-5012	East Grand Bahama
+BHS	BHS-5014	North Abaco
+BHS	BHS-5015	Central Abaco
+BHS	BHS-5016	South Abaco
+BHS	BHS-5017	Moore's Island
+BHS	BHS-5018	Berry Islands
+BHS	BHS-5019	North Andros
+BHS	BHS-5020	Central Andros
+BHS	BHS-5021	Mangrove Cay
+BHS	BHS-5022	South Andros
+BHS	BHS-5023	Black Point
+BHS	BHS-5024	Exuma
+BHS	BHS-5025	Spanish Wells
+BHS	BHS-5026	Harbour Island
+BHS	BHS-5027	North Eleuthera
+BHS	BHS-5028	Central Eleuthera
+BHS	BHS-5029	South Eleuthera
+BHS	BHS-5030	Cat Island
+BHS	BHS-5031	San Salvador
+BHS	BHS-5032	Rum Cay
+BHS	BHS-5033	Long Island
+BHS	BHS-5034	Ragged Island
+BHS	BHS-5035	Crooked Island and Long Cay
+BHS	BHS-5036	Acklins
+BHS	BHS-5037	Mayaguana
+BHS	BHS-5038	Inagua
+BHS	BHS-5039	Bimini
+BIH	BIH-2224	West Bosnia
+BIH	BIH-2225	Una-Sana
+BIH	BIH-2226	Central Bosnia
+BIH	BIH-2227	West Herzegovina
+BIH	BIH-2228	Herzegovina-Neretva
+BIH	BIH-2887	Tuzla
+BIH	BIH-2889	Zenica-Doboj
+BIH	BIH-2890	Sarajevo
+BIH	BIH-2891	Bosnian Podrinje
+BIH	BIH-3153	Posavina
+BIH	BIH-4801	Doboj
+BIH	BIH-4802	Banja Luka
+BIH	BIH-4803	Brčko Distrikt
+BIH	BIH-4804	Bijeljina
+BIH	BIH-4805	Vlasenica
+BIH	BIH-4806	Sarajevo-romanija
+BIH	BIH-4807	Foča
+BIH	BIH-4808	Trebinje
+BLM	BLM-5113	Saint Barthélemy
+BLR	BLR-2338	Brest
+BLR	BLR-2339	Gomel
+BLR	BLR-2340	Mogilev
+BLR	BLR-2341	Vitebsk
+BLR	BLR-2344	Grodno
+BLR	BLR-2345	Minsk
+BLR	BLR-4825	City of Minsk
+BLZ	BLZ-1323	Belize
+BLZ	BLZ-1324	Cayo
+BLZ	BLZ-1325	Corozal
+BLZ	BLZ-1326	Orange Walk
+BLZ	BLZ-1355	Stann Creek
+BLZ	BLZ-1356	Toledo
+BMU	BMU-5134	City of Hamilton
+BMU	BMU-5135	City of Saint George
+BMU	BMU-5136	Devonshire
+BMU	BMU-5137	Hamilton
+BMU	BMU-5138	Paget
+BMU	BMU-5139	Pembroke
+BMU	BMU-5140	Saint George's
+BMU	BMU-5141	Sandys
+BMU	BMU-5142	Smith's
+BMU	BMU-5143	Southampton
+BMU	BMU-5144	Warwick
+BOL	BOL-1291	Cochabamba
+BOL	BOL-1292	Chuquisaca
+BOL	BOL-1293	El Beni
+BOL	BOL-1936	La Paz
+BOL	BOL-1937	Oruro
+BOL	BOL-1938	Pando
+BOL	BOL-1939	Potosí
+BOL	BOL-1940	Santa Cruz
+BOL	BOL-1941	Tarija
+BRA	BRA-1294	Goiás
+BRA	BRA-1311	São Paulo
+BRA	BRA-1313	Pernambuco
+BRA	BRA-576	Acre
+BRA	BRA-592	Amazonas
+BRA	BRA-593	Maranhão
+BRA	BRA-594	Pará
+BRA	BRA-595	Rondônia
+BRA	BRA-596	Tocantins
+BRA	BRA-599	Distrito Federal
+BRA	BRA-600	Mato Grosso do Sul
+BRA	BRA-601	Minas Gerais
+BRA	BRA-602	Mato Grosso
+BRA	BRA-612	Rio Grande do Sul
+BRA	BRA-613	Paraná
+BRA	BRA-614	Santa Catarina
+BRA	BRA-621	Ceará
+BRA	BRA-622	Piauí
+BRA	BRA-623	Alagoas
+BRA	BRA-624	Bahia
+BRA	BRA-625	Espírito Santo
+BRA	BRA-626	Paraíba
+BRA	BRA-627	Rio de Janeiro
+BRA	BRA-628	Rio Grande do Norte
+BRA	BRA-629	Sergipe
+BRA	BRA-670	Roraima
+BRA	BRA-681	Amapá
+BRB	BRB-1989	Christ Church
+BRB	BRB-1990	Saint Andrew
+BRB	BRB-1991	Saint George
+BRB	BRB-1992	Saint James
+BRB	BRB-1993	Saint John
+BRB	BRB-1994	Saint Joseph
+BRB	BRB-1995	Saint Lucy
+BRB	BRB-1996	Saint Michael
+BRB	BRB-1997	Saint Peter
+BRB	BRB-1998	Saint Philip
+BRB	BRB-1999	Saint Thomas
+BRN	BRN-1181	Belait
+BRN	BRN-1182	Brunei and Muara
+BRN	BRN-1183	Temburong
+BRN	BRN-1184	Tutong
+BTN	BTN-2433	Chhukha
+BTN	BTN-2434	Daga
+BTN	BTN-2435	Ha
+BTN	BTN-2436	Paro
+BTN	BTN-2437	Gasa
+BTN	BTN-2438	Samchi
+BTN	BTN-2439	Thimphu
+BTN	BTN-2440	Punakha
+BTN	BTN-2480	Bumthang
+BTN	BTN-2481	Chirang
+BTN	BTN-2482	Geylegphug
+BTN	BTN-2483	Lhuntshi
+BTN	BTN-2484	Tashi Yangtse
+BTN	BTN-2485	Shemgang
+BTN	BTN-2486	Tongsa
+BTN	BTN-2487	Wangdi Phodrang
+BTN	BTN-2490	Mongar
+BTN	BTN-2491	Pemagatsel
+BTN	BTN-2492	Samdrup Jongkhar
+BTN	BTN-2493	Tashigang
+BWA	BWA-1191	Ghanzi
+BWA	BWA-2625	Kgalagadi
+BWA	BWA-2629	North-West
+BWA	BWA-2630	Central
+BWA	BWA-2646	Kgatleng
+BWA	BWA-2647	Kweneng
+BWA	BWA-2648	South-East
+BWA	BWA-2649	Southern
+BWA	BWA-4853	North-East
+BWA	BWA-5501	Gaborone
+BWA	BWA-5502	Francistown
+BWA	BWA-5503	Lobatse
+BWA	BWA-5504	Selebi-Phikwe
+BWA	BWA-5505	Sowa
+BWA	BWA-5506	Jwaneng
+CAF	CAF-1460	Bangui
+CAF	CAF-4856	Ombella-M'Poko
+CAF	CAF-794	Basse-Kotto
+CAF	CAF-795	Lobaye
+CAF	CAF-801	Mambéré-Kadéï
+CAF	CAF-802	Sangha-Mbaéré
+CAF	CAF-804	Nana-Mambéré
+CAF	CAF-805	Ouham-Pendé
+CAF	CAF-806	Bamingui-Bangoran
+CAF	CAF-807	Nana-Grébizi
+CAF	CAF-808	Kémo
+CAF	CAF-809	Ouaka
+CAF	CAF-810	Ouham
+CAF	CAF-812	Vakaga
+CAF	CAF-866	Haute-Kotto
+CAF	CAF-867	Haut-Mbomou
+CAF	CAF-868	Mbomou
+CAN	CAN-630	Manitoba
+CAN	CAN-631	Saskatchewan
+CAN	CAN-632	Alberta
+CAN	CAN-633	British Columbia
+CAN	CAN-634	Nunavut
+CAN	CAN-635	Northwest Territories
+CAN	CAN-636	Yukon
+CAN	CAN-682	Ontario
+CAN	CAN-683	Québec
+CAN	CAN-684	New Brunswick
+CAN	CAN-685	Nova Scotia
+CAN	CAN-686	Newfoundland and Labrador
+CAN	CAN-687	Prince Edward Island
+CHE	CHE-159	Genève
+CHE	CHE-160	Jura
+CHE	CHE-161	Neuchâtel
+CHE	CHE-162	Aargau
+CHE	CHE-163	Lucerne
+CHE	CHE-164	Nidwalden
+CHE	CHE-165	Valais
+CHE	CHE-166	Appenzell Ausserrhoden
+CHE	CHE-167	Sankt Gallen
+CHE	CHE-168	Ticino
+CHE	CHE-169	Glarus
+CHE	CHE-170	Graubünden
+CHE	CHE-171	Schaffhausen
+CHE	CHE-173	Schwyz
+CHE	CHE-174	Thurgau
+CHE	CHE-175	Uri
+CHE	CHE-176	Zürich
+CHE	CHE-177	Zug
+CHE	CHE-3421	Fribourg
+CHE	CHE-3422	Vaud
+CHE	CHE-3423	Basel-Landschaft
+CHE	CHE-3424	Bern
+CHE	CHE-3425	Basel-Stadt
+CHE	CHE-3426	Solothurn
+CHE	CHE-3427	Obwalden
+CHE	CHE-3473	Appenzell Innerrhoden
+CHL	CHL-20010	Ñuble
+CHL	CHL-2691	Aisén del General Carlos Ibáñez del Campo
+CHL	CHL-2692	Magallanes y Antártica Chilena
+CHL	CHL-2693	Tarapacá
+CHL	CHL-2694	Arica y Parinacota
+CHL	CHL-2695	Antofagasta
+CHL	CHL-2696	Atacama
+CHL	CHL-2697	Coquimbo
+CHL	CHL-2698	Región Metropolitana de Santiago
+CHL	CHL-2699	Valparaíso
+CHL	CHL-2700	La Araucanía
+CHL	CHL-2701	Los Ríos
+CHL	CHL-2702	Bío-Bío
+CHL	CHL-2703	Libertador General Bernardo O'Higgins
+CHL	CHL-2704	Los Lagos
+CHL	CHL-2705	Maule
+CHN	CHN-1150	Gansu
+CHN	CHN-1151	Qinghai
+CHN	CHN-1152	Guangxi
+CHN	CHN-1153	Guizhou
+CHN	CHN-1154	Chongqing
+CHN	CHN-1155	Beijing
+CHN	CHN-1178	Fujian
+CHN	CHN-1179	Anhui
+CHN	CHN-1180	Guangdong
+CHN	CHN-1662	Xizang
+CHN	CHN-1756	Xinjiang
+CHN	CHN-1775	Hainan
+CHN	CHN-1803	Ningxia
+CHN	CHN-1804	Shaanxi
+CHN	CHN-1805	Shanxi
+CHN	CHN-1807	Hubei
+CHN	CHN-1808	Hunan
+CHN	CHN-1809	Sichuan
+CHN	CHN-1810	Yunnan
+CHN	CHN-1811	Hebei
+CHN	CHN-1812	Henan
+CHN	CHN-1813	Liaoning
+CHN	CHN-1814	Shandong
+CHN	CHN-1816	Tianjin
+CHN	CHN-1817	Jiangxi
+CHN	CHN-1818	Jiangsu
+CHN	CHN-1819	Shanghai
+CHN	CHN-1820	Zhejiang
+CHN	CHN-1828	Jilin
+CHN	CHN-1838	Inner Mongol
+CHN	CHN-1839	Heilongjiang
+CHN	PFA+00?	Paracel Islands
+CIV	CIV-3431	Savanes
+CIV	CIV-3437	Denguélé
+CIV	CIV-3440	Bafing
+CIV	CIV-3441	Dix-Huit Montagnes
+CIV	CIV-3443	Worodougou
+CIV	CIV-3444	Marahoué
+CIV	CIV-3445	Fromager
+CIV	CIV-3446	Haut-Sassandra
+CIV	CIV-3447	Sud-Bandama
+CIV	CIV-3448	Bas-Sassandra
+CIV	CIV-3449	Zanzan
+CIV	CIV-3450	Vallée du Bandama
+CIV	CIV-3451	Agnéby
+CIV	CIV-3452	N'zi-Comoé
+CIV	CIV-3458	Lagunes
+CIV	CIV-3459	Cavally
+CIV	CIV-3460	Comoe
+CIV	CIV-3461	Lacs
+CIV	CIV-3462	Sud-Comoé
+CLP	CLP+00?	Clipperton Island
+CMR	CMR-1462	Extrême-Nord
+CMR	CMR-1476	Littoral
+CMR	CMR-1477	Nord-Ouest
+CMR	CMR-1480	Centre
+CMR	CMR-1481	Est
+CMR	CMR-1482	Adamaoua
+CMR	CMR-1483	Nord
+CMR	CMR-798	Ouest
+CMR	CMR-799	Sud-Ouest
+CMR	CMR-803	Sud
+COD	COD-1461	Équateur
+COD	COD-1559	Orientale
+COD	COD-1871	Bandundu
+COD	COD-1872	Kasaï-Occidental
+COD	COD-1883	Bas-Congo
+COD	COD-1884	Kinshasa City
+COD	COD-1894	Sud-Kivu
+COD	COD-1895	Maniema
+COD	COD-1896	Kasaï-Oriental
+COD	COD-1897	Katanga
+COD	COD-1898	Nord-Kivu
+COG	COG-2185	Cuvette-Ouest
+COG	COG-2626	Bouenza
+COG	COG-2838	Likouala
+COG	COG-2880	Sangha
+COG	COG-3341	Pool
+COG	COG-3342	Cuvette
+COG	COG-3343	Kouilou
+COG	COG-3344	Lékoumou
+COG	COG-3345	Niari
+COG	COG-3346	Plateaux
+COG	COG-4855	Brazzaville
+COG	COG-5855	Pointe Noire
+COK	COK-4950	Atiu
+COK	COK-4951	Aitutaki
+COK	COK-4952	Mangaia
+COK	COK-4953	Rarotonga
+COK	COK-4954	Mitiaro
+COK	COK-4955	Mauke
+COK	COK-4956	Palmerston
+COK	COK-4959	Pukapuka
+COK	COK-4960	Rakahanga
+COK	COK-4961	Manihiki
+COK	COK-4962	Penrhyn
+COL	COL+99?	COL+99?
+COL	COL-1283	Amazonas
+COL	COL-1314	Antioquia
+COL	COL-1315	Boyacá
+COL	COL-1316	Córdoba
+COL	COL-1317	Santander
+COL	COL-1318	La Guajira
+COL	COL-1342	San Andrés y Providencia
+COL	COL-1397	Caldas
+COL	COL-1398	Cundinamarca
+COL	COL-1399	Bogota
+COL	COL-1400	Quindío
+COL	COL-1401	Risaralda
+COL	COL-1402	Tolima
+COL	COL-1403	Caquetá
+COL	COL-1404	Cauca
+COL	COL-1405	Huila
+COL	COL-1406	Nariño
+COL	COL-1407	Putumayo
+COL	COL-1408	Valle del Cauca
+COL	COL-1412	Atlántico
+COL	COL-1413	Bolívar
+COL	COL-1414	Cesar
+COL	COL-1415	Chocó
+COL	COL-1416	Magdalena
+COL	COL-1417	Sucre
+COL	COL-1420	Arauca
+COL	COL-1421	Norte de Santander
+COL	COL-1422	Casanare
+COL	COL-1423	Guaviare
+COL	COL-1424	Guainía
+COL	COL-1425	Meta
+COL	COL-1426	Vaupés
+COL	COL-1427	Vichada
+COM	COM-4934	Moûhîlî
+COM	COM-4935	Andjazîdja
+COM	COM-4936	Andjouân
+CPV	CPV-5041	Brava
+CPV	CPV-5042	São Filipe
+CPV	CPV-5043	Mosteiros
+CPV	CPV-5044	Santa Catarina do Fogo
+CPV	CPV-5045	Tarrafal
+CPV	CPV-5046	Santa Catarina
+CPV	CPV-5047	São Miguel
+CPV	CPV-5048	Santa Cruz
+CPV	CPV-5049	São Salvador do Mundo
+CPV	CPV-5050	São Lourenço dos Órgãos
+CPV	CPV-5051	São Domingos
+CPV	CPV-5052	Ribeira Grande de Santiago
+CPV	CPV-5053	Praia
+CPV	CPV-5054	Maio
+CPV	CPV-5055	Boa Vista
+CPV	CPV-5056	Sal
+CPV	CPV-5057	Ribeira Brava
+CPV	CPV-5058	Tarrafal de São Nicolau
+CPV	CPV-5059	São Vicente
+CPV	CPV-5060	Porto Novo
+CPV	CPV-5061	Ribeira Grande
+CPV	CPV-5062	Paul
+CRI	CRI-1327	Cartago
+CRI	CRI-1328	Heredia
+CRI	CRI-1329	Limón
+CRI	CRI-1330	Puntarenas
+CRI	CRI-1331	San José
+CRI	CRI-1333	Alajuela
+CRI	CRI-1334	Guanacaste
+CSI	CSI+00?	Coral Sea Islands
+CUB	CUB-1319	Cienfuegos
+CUB	CUB-1320	Isla de la Juventud
+CUB	CUB-1321	Pinar del Río
+CUB	CUB-1322	Sancti Spíritus
+CUB	CUB-1363	Ciego de Ávila
+CUB	CUB-1364	Camagüey
+CUB	CUB-1365	Guantánamo
+CUB	CUB-1366	Granma
+CUB	CUB-1367	Holguín
+CUB	CUB-1368	Las Tunas
+CUB	CUB-1369	Santiago de Cuba
+CUB	CUB-1428	Ciudad de la Habana
+CUB	CUB-1429	Artemisa
+CUB	CUB-1430	Matanzas
+CUB	CUB-1431	Villa Clara
+CUB	CUB-5489	Mayabeque
+CUB	USG+00?	Guantanamo Bay USNB
+CYM	CYM+00?	Cayman Islands
+CYN	CYN+00?	Northern Cyprus
+CYP	CYP-3463	Larnaca
+CYP	CYP-3464	Nicosia
+CYP	CYP-3465	Paphos
+CYP	CYP-3466	Famagusta
+CYP	CYP-3489	Limassol
+CZE	CZE-10368	Ústecký
+CZE	CZE-10369	Plzeňský
+CZE	CZE-10370	Jihomoravský
+CZE	CZE-10371	Zlínský
+CZE	CZE-10372	Olomoucký
+CZE	CZE-10373	Pardubický
+CZE	CZE-1590	Karlovarský
+CZE	CZE-1593	Jihočeský
+CZE	CZE-1594	Vysočina
+CZE	CZE-1595	Prague
+CZE	CZE-1596	Středočeský
+CZE	CZE-1597	Liberecký
+CZE	CZE-1598	Královéhradecký
+CZE	CZE-1612	Moravskoslezský
+DEU	DEU-1572	Nordrhein-Westfalen
+DEU	DEU-1573	Baden-Württemberg
+DEU	DEU-1574	Hessen
+DEU	DEU-1575	Bremen
+DEU	DEU-1576	Niedersachsen
+DEU	DEU-1577	Thüringen
+DEU	DEU-1578	Hamburg
+DEU	DEU-1579	Schleswig-Holstein
+DEU	DEU-1580	Rheinland-Pfalz
+DEU	DEU-1581	Saarland
+DEU	DEU-1591	Bayern
+DEU	DEU-1599	Berlin
+DEU	DEU-1600	Sachsen-Anhalt
+DEU	DEU-1601	Sachsen
+DEU	DEU-3487	Brandenburg
+DEU	DEU-3488	Mecklenburg-Vorpommern
+DJI	DJI-1566	Ali Sabieh
+DJI	DJI-1567	Djibouti
+DJI	DJI-1568	Arta
+DJI	DJI-1569	Dikhil
+DJI	DJI-1570	Obock
+DJI	DJI-1571	Tadjourah
+DMA	DMA-1432	Saint Andrew
+DMA	DMA-1433	Saint David
+DMA	DMA-1434	Saint George
+DMA	DMA-1435	Saint John
+DMA	DMA-1436	Saint Joseph
+DMA	DMA-1437	Saint Luke
+DMA	DMA-1438	Saint Mark
+DMA	DMA-1439	Saint Patrick
+DMA	DMA-1440	Saint Paul
+DMA	DMA-1441	Saint Peter
+DNK	DNK-3416	Midtjylland
+DNK	DNK-3417	Syddanmark
+DNK	DNK-3418	Nordjylland
+DNK	DNK-3419	Hovedstaden
+DNK	DNK-3420	Sjaælland
+DOM	DOM-1390	Santiago
+DOM	DOM-1391	Santiago Rodríguez
+DOM	DOM-1392	Valverde
+DOM	DOM-1393	San Juan
+DOM	DOM-1394	Santo Domingo
+DOM	DOM-1395	Sánchez Ramírez
+DOM	DOM-1396	San Pedro de Macorís
+DOM	DOM-1964	Monte Cristi
+DOM	DOM-1965	Puerto Plata
+DOM	DOM-1966	Dajabón
+DOM	DOM-1967	Espaillat
+DOM	DOM-1968	Hermanas
+DOM	DOM-1969	Bahoruco
+DOM	DOM-1970	Barahona
+DOM	DOM-1971	Independencia
+DOM	DOM-1972	La Estrelleta
+DOM	DOM-1973	Pedernales
+DOM	DOM-1974	Azua
+DOM	DOM-1975	La Vega
+DOM	DOM-1976	Monseñor Nouel
+DOM	DOM-1977	Peravia
+DOM	DOM-1978	San José de Ocoa
+DOM	DOM-1979	Duarte
+DOM	DOM-1980	Hato Mayor
+DOM	DOM-1981	Monte Plata
+DOM	DOM-1982	María Trinidad Sánchez
+DOM	DOM-1983	Samaná
+DOM	DOM-1984	San Cristóbal
+DOM	DOM-1985	Distrito Nacional
+DOM	DOM-1986	El Seybo
+DOM	DOM-1987	La Altagracia
+DOM	DOM-1988	La Romana
+DZA	DZA-2143	Adrar
+DZA	DZA-2144	Aïn Témouchent
+DZA	DZA-2145	Oran
+DZA	DZA-2146	Sidi Bel Abbès
+DZA	DZA-2147	Tlemcen
+DZA	DZA-2148	Béchar
+DZA	DZA-2149	Naâma
+DZA	DZA-2150	Tindouf
+DZA	DZA-2163	Annaba
+DZA	DZA-2164	El Tarf
+DZA	DZA-2165	Jijel
+DZA	DZA-2166	Skikda
+DZA	DZA-2188	Illizi
+DZA	DZA-2189	Tamanghasset
+DZA	DZA-2190	El Bayadh
+DZA	DZA-2191	El Oued
+DZA	DZA-2192	Ghardaïa
+DZA	DZA-2193	Laghouat
+DZA	DZA-2194	Ouargla
+DZA	DZA-2195	Alger
+DZA	DZA-2196	Boumerdès
+DZA	DZA-2197	Tizi Ouzou
+DZA	DZA-2198	Tipaza
+DZA	DZA-2199	Aïn Defla
+DZA	DZA-2200	Chlef
+DZA	DZA-2201	Mascara
+DZA	DZA-2202	Mostaganem
+DZA	DZA-2203	Relizane
+DZA	DZA-2204	Saïda
+DZA	DZA-2205	Tiaret
+DZA	DZA-2206	Tissemsilt
+DZA	DZA-2207	Bordj Bou Arréridj
+DZA	DZA-2208	Béjaïa
+DZA	DZA-2209	Blida
+DZA	DZA-2210	Bouira
+DZA	DZA-2211	Biskra
+DZA	DZA-2212	Djelfa
+DZA	DZA-2213	Médéa
+DZA	DZA-2214	M'Sila
+DZA	DZA-2215	Sétif
+DZA	DZA-2216	Batna
+DZA	DZA-2217	Constantine
+DZA	DZA-2218	Guelma
+DZA	DZA-2219	Khenchela
+DZA	DZA-2220	Mila
+DZA	DZA-2221	Oum el Bouaghi
+DZA	DZA-2222	Souk Ahras
+DZA	DZA-2223	Tébessa
+ECU	ECU-1266	Azuay
+ECU	ECU-1267	El Oro
+ECU	ECU-1268	Loja
+ECU	ECU-1269	Zamora Chinchipe
+ECU	ECU-1270	Galápagos
+ECU	ECU-1277	Bolivar
+ECU	ECU-1278	Cañar
+ECU	ECU-1279	Cotopaxi
+ECU	ECU-1280	Guayas
+ECU	ECU-1281	Los Rios
+ECU	ECU-1282	Manabi
+ECU	ECU-1284	Chimborazo
+ECU	ECU-1285	Morona Santiago
+ECU	ECU-1286	Orellana
+ECU	ECU-1287	Pichincha
+ECU	ECU-1288	Pastaza
+ECU	ECU-1289	Napo
+ECU	ECU-1290	Tungurahua
+ECU	ECU-1335	Esmeraldas
+ECU	ECU-1409	Carchi
+ECU	ECU-1410	Imbabura
+ECU	ECU-1411	Sucumbios
+ECU	ECU-5507	Santa Elena
+ECU	ECU-5508	Santo Domingo de los Tsáchilas
+EGY	EGY-1530	Al Gharbiyah
+EGY	EGY-1531	Al Isma`iliyah
+EGY	EGY-1532	Al Minufiyah
+EGY	EGY-1533	Al Qahirah
+EGY	EGY-1534	Al Qalyubiyah
+EGY	EGY-1535	Ash Sharqiyah
+EGY	EGY-1536	As Suways
+EGY	EGY-1537	Ad Daqahliyah
+EGY	EGY-1538	Bur Sa`id
+EGY	EGY-1539	Dumyat
+EGY	EGY-1540	Matruh
+EGY	EGY-1541	Al Buhayrah
+EGY	EGY-1542	Al Fayyum
+EGY	EGY-1543	Al Iskandariyah
+EGY	EGY-1544	Al Jizah
+EGY	EGY-1545	Al Minya
+EGY	EGY-1546	Bani Suwayf
+EGY	EGY-1547	Kafr ash Shaykh
+EGY	EGY-1548	Aswan
+EGY	EGY-1549	Asyut
+EGY	EGY-1550	Al Wadi at Jadid
+EGY	EGY-1551	Qina
+EGY	EGY-1552	Suhaj
+EGY	EGY-1556	Al Bahr al Ahmar
+EGY	EGY-1557	Janub Sina'
+EGY	EGY-1558	Shamal Sina'
+EGY	EGY-5494	Luxor
+ERI	ERI-1560	Gash Barka
+ERI	ERI-1561	Anseba
+ERI	ERI-1562	Debub
+ERI	ERI-1563	Semenawi Keyih Bahri
+ERI	ERI-1564	Maekel
+ERI	ERI-1565	Debubawi Keyih Bahri
+ESP	ESP-5801	Álava
+ESP	ESP-5802	Albacete
+ESP	ESP-5803	Alicante
+ESP	ESP-5804	Almería
+ESP	ESP-5805	Asturias
+ESP	ESP-5806	Ávila
+ESP	ESP-5807	Badajoz
+ESP	ESP-5808	Baleares
+ESP	ESP-5809	Barcelona
+ESP	ESP-5810	Burgos
+ESP	ESP-5811	Cáceres
+ESP	ESP-5812	Cádiz
+ESP	ESP-5813	Cantabria
+ESP	ESP-5814	Castellón
+ESP	ESP-5815	Ceuta
+ESP	ESP-5816	Ciudad Real
+ESP	ESP-5817	Córdoba
+ESP	ESP-5818	Cuenca
+ESP	ESP-5820	Gerona
+ESP	ESP-5821	Granada
+ESP	ESP-5822	Guadalajara
+ESP	ESP-5823	Gipuzkoa
+ESP	ESP-5824	Huelva
+ESP	ESP-5825	Huesca
+ESP	ESP-5826	Jaén
+ESP	ESP-5827	La Coruña
+ESP	ESP-5828	La Rioja
+ESP	ESP-5829	Las Palmas
+ESP	ESP-5830	León
+ESP	ESP-5831	Lérida
+ESP	ESP-5832	Lugo
+ESP	ESP-5833	Madrid
+ESP	ESP-5834	Málaga
+ESP	ESP-5835	Melilla
+ESP	ESP-5836	Murcia
+ESP	ESP-5837	Navarra
+ESP	ESP-5838	Orense
+ESP	ESP-5839	Palencia
+ESP	ESP-5840	Pontevedra
+ESP	ESP-5841	Salamanca
+ESP	ESP-5842	Santa Cruz de Tenerife
+ESP	ESP-5843	Segovia
+ESP	ESP-5844	Sevilla
+ESP	ESP-5845	Soria
+ESP	ESP-5846	Tarragona
+ESP	ESP-5847	Teruel
+ESP	ESP-5848	Toledo
+ESP	ESP-5849	Valencia
+ESP	ESP-5850	Valladolid
+ESP	ESP-5851	Bizkaia
+ESP	ESP-5852	Zamora
+ESP	ESP-5853	Zaragoza
+EST	EST-1654	Harju
+EST	EST-1655	Ida-Viru
+EST	EST-1656	Järva
+EST	EST-1657	Jõgeva
+EST	EST-1658	Lääne-Viru
+EST	EST-1659	Tartu
+EST	EST-1660	Hiiu
+EST	EST-1661	Lääne
+EST	EST-2346	Pärnu
+EST	EST-2347	Põlva
+EST	EST-2348	Rapla
+EST	EST-2349	Valga
+EST	EST-2350	Viljandi
+EST	EST-2351	Võru
+EST	EST-2352	Saare
+ETH	ETH-3109	Amhara
+ETH	ETH-3110	Tigray
+ETH	ETH-3111	Afar
+ETH	ETH-3129	Southern Nations, Nationalities and Peoples
+ETH	ETH-3130	Gambela Peoples
+ETH	ETH-3131	Oromiya
+ETH	ETH-3132	Benshangul-Gumaz
+ETH	ETH-3133	Addis Ababa
+ETH	ETH-3134	Somali
+ETH	ETH-3135	Dire Dawa
+ETH	ETH-3136	Harari People
+FIN	FIN-3176	Lapland
+FIN	FIN-3177	Central Finland
+FIN	FIN-3178	Northern Savonia
+FIN	FIN-3179	Kainuu
+FIN	FIN-3180	Northern Ostrobothnia
+FIN	FIN-3181	Central Ostrobothnia
+FIN	FIN-3182	Ostrobothnia
+FIN	FIN-3183	Southern Ostrobothnia
+FIN	FIN-3184	Päijät-Häme
+FIN	FIN-3185	Tavastia Proper
+FIN	FIN-3186	Pirkanmaa
+FIN	FIN-3187	Kymenlaakso
+FIN	FIN-3188	South Karelia
+FIN	FIN-3189	Southern Savonia
+FIN	FIN-3190	North Karelia
+FIN	FIN-3191	Finland Proper
+FIN	FIN-3192	Satakunta
+FIN	FIN-3193	Uusimaa
+FJI	FJI-2617	Central
+FJI	FJI-2618	Eastern
+FJI	FJI-2619	Northern
+FJI	FJI-2620	Western
+FJI	FJI-2658	Rotuma
+FLK	FLK-5152	Falkland Islands
+FRA	FRA-1442	Martinique
+FRA	FRA-2000	Guyane française
+FRA	FRA-4601	La Réunion
+FRA	FRA-4602	Mayotte
+FRA	FRA-4603	Guadeloupe
+FRA	FRA-5262	Ain
+FRA	FRA-5263	Aisne
+FRA	FRA-5264	Allier
+FRA	FRA-5265	Alpes-de-Haute-Provence
+FRA	FRA-5266	Alpes-Maritimes
+FRA	FRA-5267	Ardèche
+FRA	FRA-5268	Ardennes
+FRA	FRA-5269	Ariège
+FRA	FRA-5270	Aube
+FRA	FRA-5271	Aude
+FRA	FRA-5272	Aveyron
+FRA	FRA-5273	Bas-Rhin
+FRA	FRA-5274	Bouches-du-Rhône
+FRA	FRA-5275	Calvados
+FRA	FRA-5276	Cantal
+FRA	FRA-5277	Charente
+FRA	FRA-5278	Charente-Maritime
+FRA	FRA-5279	Cher
+FRA	FRA-5280	Corrèze
+FRA	FRA-5281	Corse-du-Sud
+FRA	FRA-5282	Côte-d'Or
+FRA	FRA-5283	Côtes-d'Armor
+FRA	FRA-5284	Creuse
+FRA	FRA-5285	Deux-Sèvres
+FRA	FRA-5286	Dordogne
+FRA	FRA-5287	Doubs
+FRA	FRA-5288	Drôme
+FRA	FRA-5289	Essonne
+FRA	FRA-5290	Eure
+FRA	FRA-5291	Eure-et-Loir
+FRA	FRA-5292	Finistère
+FRA	FRA-5293	Gard
+FRA	FRA-5294	Gers
+FRA	FRA-5295	Gironde
+FRA	FRA-5296	Haute-Rhin
+FRA	FRA-5297	Haute-Corse
+FRA	FRA-5298	Haute-Garonne
+FRA	FRA-5299	Haute-Loire
+FRA	FRA-5300	Haute-Marne
+FRA	FRA-5301	Haute-Saône
+FRA	FRA-5302	Haute-Savoie
+FRA	FRA-5303	Haute-Vienne
+FRA	FRA-5304	Hautes-Alpes
+FRA	FRA-5305	Hautes-Pyrénées
+FRA	FRA-5306	Hauts-de-Seine
+FRA	FRA-5307	Hérault
+FRA	FRA-5308	Ille-et-Vilaine
+FRA	FRA-5309	Indre
+FRA	FRA-5310	Indre-et-Loire
+FRA	FRA-5311	Isère
+FRA	FRA-5312	Jura
+FRA	FRA-5313	Landes
+FRA	FRA-5314	Loir-et-Cher
+FRA	FRA-5315	Loire
+FRA	FRA-5316	Loire-Atlantique
+FRA	FRA-5317	Loiret
+FRA	FRA-5318	Lot
+FRA	FRA-5319	Lot-et-Garonne
+FRA	FRA-5320	Lozère
+FRA	FRA-5321	Maine-et-Loire
+FRA	FRA-5322	Manche
+FRA	FRA-5323	Marne
+FRA	FRA-5324	Mayenne
+FRA	FRA-5325	Meurthe-et-Moselle
+FRA	FRA-5326	Meuse
+FRA	FRA-5327	Morbihan
+FRA	FRA-5328	Moselle
+FRA	FRA-5329	Nièvre
+FRA	FRA-5330	Nord
+FRA	FRA-5331	Oise
+FRA	FRA-5332	Orne
+FRA	FRA-5333	Paris
+FRA	FRA-5334	Pas-de-Calais
+FRA	FRA-5335	Puy-de-Dôme
+FRA	FRA-5336	Pyrénées-Atlantiques
+FRA	FRA-5337	Pyrénées-Orientales
+FRA	FRA-5338	Rhône
+FRA	FRA-5339	Saône-et-Loire
+FRA	FRA-5340	Sarthe
+FRA	FRA-5341	Savoie
+FRA	FRA-5342	Seien-et-Marne
+FRA	FRA-5343	Seine-Maritime
+FRA	FRA-5344	Seine-Saint-Denis
+FRA	FRA-5345	Somme
+FRA	FRA-5346	Tarn
+FRA	FRA-5347	Tarn-et-Garonne
+FRA	FRA-5348	Territoire de Belfort
+FRA	FRA-5349	Val-d'Oise
+FRA	FRA-5350	Val-de-Marne
+FRA	FRA-5351	Var
+FRA	FRA-5352	Vaucluse
+FRA	FRA-5353	Vendée
+FRA	FRA-5354	Vienne
+FRA	FRA-5355	Vosges
+FRA	FRA-5356	Yonne
+FRA	FRA-5357	Yvelines
+FRO	FRO-1443	Eysturoyar
+FSM	FSM-4941	Pohnpei
+FSM	FSM-4942	Chuuk
+FSM	FSM-4943	Yap
+FSM	FSM-4944	Kosrae
+GAB	GAB-2168	Estuaire
+GAB	GAB-2186	Ogooué-Ivindo
+GAB	GAB-2187	Wouleu-Ntem
+GAB	GAB-2621	Moyen-Ogooué
+GAB	GAB-2622	Ngounié
+GAB	GAB-2623	Nyanga
+GAB	GAB-2624	Ogooué-Maritime
+GAB	GAB-2627	Haut-Ogooué
+GAB	GAB-2628	Ogooué-Lolo
+GBR	ESB-5132	Dhekelia
+GBR	GBR-2001	East Ayrshire
+GBR	GBR-2002	East Dunbartonshire
+GBR	GBR-2003	East Renfrewshire
+GBR	GBR-2004	Glasgow
+GBR	GBR-2005	Inverclyde
+GBR	GBR-2006	North Ayshire
+GBR	GBR-2007	North Lanarkshire
+GBR	GBR-2008	Renfrewshire
+GBR	GBR-2009	South Ayrshire
+GBR	GBR-2010	South Lanarkshire
+GBR	GBR-2011	West Dunbartonshire
+GBR	GBR-2012	Aberdeen
+GBR	GBR-2013	Aberdeenshire
+GBR	GBR-2014	Moray
+GBR	GBR-2015	Falkirk
+GBR	GBR-2016	Stirling
+GBR	GBR-2017	Clackmannanshire
+GBR	GBR-2018	Perthshire and Kinross
+GBR	GBR-2019	Angus
+GBR	GBR-2020	Dundee
+GBR	GBR-2021	Fife
+GBR	GBR-2022	East Lothian
+GBR	GBR-2023	Edinburgh
+GBR	GBR-2024	Midlothian
+GBR	GBR-2025	West Lothian
+GBR	GBR-2026	Scottish Borders
+GBR	GBR-2028	Darlington
+GBR	GBR-2029	Durham
+GBR	GBR-2030	Hartlepool
+GBR	GBR-2031	Middlesbrough
+GBR	GBR-2032	Redcar and Cleveland
+GBR	GBR-2033	Stockton-on-Tees
+GBR	GBR-2034	Northumberland
+GBR	GBR-2035	Hampshire
+GBR	GBR-2036	Southampton
+GBR	GBR-2038	Milton Keynes
+GBR	GBR-2039	Gloucestershire
+GBR	GBR-2040	Buckinghamshire
+GBR	GBR-2042	Hertfordshire
+GBR	GBR-2043	Bath and North East Somerset
+GBR	GBR-2044	Bristol
+GBR	GBR-2045	North Somerset
+GBR	GBR-2046	South Gloucestershire
+GBR	GBR-2047	Somerset
+GBR	GBR-2048	Devon
+GBR	GBR-2050	Bournemouth
+GBR	GBR-2051	Dorset
+GBR	GBR-2052	Poole
+GBR	GBR-2053	Cambridgeshire
+GBR	GBR-2054	Leicestershire
+GBR	GBR-2055	Kingston upon Hull
+GBR	GBR-2056	North East Lincolnshire
+GBR	GBR-2057	North Lincolnshire
+GBR	GBR-2058	Derby
+GBR	GBR-2059	Derbyshire
+GBR	GBR-2060	Barking and Dagenham
+GBR	GBR-2061	Bexley
+GBR	GBR-2062	Brent
+GBR	GBR-2063	Bromley
+GBR	GBR-2064	Camden
+GBR	GBR-2065	Croydon
+GBR	GBR-2066	Ealing
+GBR	GBR-2067	Enfield
+GBR	GBR-2068	Greenwich
+GBR	GBR-2069	Hammersmith and Fulham
+GBR	GBR-2070	Hounslow
+GBR	GBR-2071	Islington
+GBR	GBR-2072	Kensington and Chelsea
+GBR	GBR-2073	Merton
+GBR	GBR-2074	Redbridge
+GBR	GBR-2075	Richmond upon Thames
+GBR	GBR-2076	Sutton
+GBR	GBR-2077	Tower Hamlets
+GBR	GBR-2078	Waltham Forest
+GBR	GBR-2079	Wandsworth
+GBR	GBR-2080	Westminster
+GBR	GBR-2081	Lincolnshire
+GBR	GBR-2082	Belfast
+GBR	GBR-2083	Derry
+GBR	GBR-2084	Omagh
+GBR	GBR-2085	Armagh
+GBR	GBR-2086	Newry and Mourne
+GBR	GBR-2087	Banbridge
+GBR	GBR-2088	Craigavon
+GBR	GBR-2089	Dungannon
+GBR	GBR-2090	Lisburn
+GBR	GBR-2091	Mid Ulster
+GBR	GBR-2092	Antrim
+GBR	GBR-2093	Magherafelt
+GBR	GBR-2094	Ballymena
+GBR	GBR-2095	Larne
+GBR	GBR-2096	Carrickfergus
+GBR	GBR-2097	Newtownabbey
+GBR	GBR-2098	North Down
+GBR	GBR-2099	Down
+GBR	GBR-2100	Coleraine
+GBR	GBR-2101	Ballymoney
+GBR	GBR-2102	Limavady
+GBR	GBR-2103	Castlereagh
+GBR	GBR-2104	Carmarthenshire
+GBR	GBR-2105	Ceredigion
+GBR	GBR-2106	Pembrokeshire
+GBR	GBR-2108	Halton
+GBR	GBR-2110	Cornwall
+GBR	GBR-2111	Powys
+GBR	GBR-2112	Bridgend
+GBR	GBR-2113	Caerphilly
+GBR	GBR-2114	Merthyr Tydfil
+GBR	GBR-2115	Rhondda, Cynon, Taff
+GBR	GBR-2116	Cardiff
+GBR	GBR-2117	Vale of Glamorgan
+GBR	GBR-2118	Neath Port Talbot
+GBR	GBR-2119	Swansea
+GBR	GBR-2120	York
+GBR	GBR-2121	Telford and Wrekin
+GBR	GBR-2122	Blackburn with Darwen
+GBR	GBR-2123	Lancashire
+GBR	GBR-2124	East Riding of Yorkshire
+GBR	GBR-2125	Denbighshire
+GBR	GBR-2126	Flintshire
+GBR	GBR-2127	Wrexham
+GBR	GBR-2128	Anglesey
+GBR	GBR-2129	Conwy
+GBR	GBR-2130	Gwynedd
+GBR	GBR-2131	Blaenau Gwent
+GBR	GBR-2132	Monmouthshire
+GBR	GBR-2133	Newport
+GBR	GBR-2134	Torfaen
+GBR	GBR-2135	Strabane
+GBR	GBR-2136	Fermanagh
+GBR	GBR-2137	Ards
+GBR	GBR-2138	Dumfries and Galloway
+GBR	GBR-2139	Cumbria
+GBR	GBR-2140	North Yorkshire
+GBR	GBR-2141	Plymouth
+GBR	GBR-2142	Torbay
+GBR	GBR-2317	Essex
+GBR	GBR-2318	Suffolk
+GBR	GBR-2319	Norfolk
+GBR	GBR-2674	Brighton and Hove
+GBR	GBR-2675	Havering
+GBR	GBR-2676	Thurrock
+GBR	GBR-2677	East Sussex
+GBR	GBR-2678	Medway
+GBR	GBR-2679	Southend-on-Sea
+GBR	GBR-2744	Orkney
+GBR	GBR-2745	Highland
+GBR	GBR-2746	Argyll and Bute
+GBR	GBR-2747	Shetland Islands
+GBR	GBR-2748	West Sussex
+GBR	GBR-2749	Northamptonshire
+GBR	GBR-2750	Warwickshire
+GBR	GBR-2751	Oxfordshire
+GBR	GBR-2752	Luton
+GBR	GBR-2753	Hillingdon
+GBR	GBR-2754	Kingston upon Thames
+GBR	GBR-2755	Surrey
+GBR	GBR-2756	Swindon
+GBR	GBR-2757	Wiltshire
+GBR	GBR-2758	Isle of Wight
+GBR	GBR-2759	Portsmouth
+GBR	GBR-2760	Peterborough
+GBR	GBR-2761	Leicester
+GBR	GBR-2762	Rutland
+GBR	GBR-2763	Nottingham
+GBR	GBR-2764	Nottinghamshire
+GBR	GBR-2765	Hackney
+GBR	GBR-2766	Haringey
+GBR	GBR-2767	Harrow
+GBR	GBR-2768	Lambeth
+GBR	GBR-2769	Lewisham
+GBR	GBR-2770	Newham
+GBR	GBR-2771	Southwark
+GBR	GBR-2772	Eilean Siar
+GBR	GBR-2773	Moyle
+GBR	GBR-2774	Warrington
+GBR	GBR-2775	Herefordshire
+GBR	GBR-2776	Worcestershire
+GBR	GBR-2777	Staffordshire
+GBR	GBR-2778	Stoke-on-Trent
+GBR	GBR-2779	Shropshire
+GBR	GBR-3409	Kent
+GBR	GBR-4809	City
+GBR	GBR-5661	Newcastle upon Tyne
+GBR	GBR-5662	North Tyneside
+GBR	GBR-5663	South Tyneside
+GBR	GBR-5664	Sunderland
+GBR	GBR-5665	Gateshead
+GBR	GBR-5666	Knowsley
+GBR	GBR-5667	Sefton
+GBR	GBR-5668	Liverpool
+GBR	GBR-5669	Merseyside
+GBR	GBR-5670	Blackpool
+GBR	GBR-5671	Kirklees
+GBR	GBR-5672	Calderdale
+GBR	GBR-5673	Bradford
+GBR	GBR-5674	Leeds
+GBR	GBR-5675	Wakefield
+GBR	GBR-5676	Salford
+GBR	GBR-5677	Wigan
+GBR	GBR-5678	Bolton
+GBR	GBR-5679	Bury
+GBR	GBR-5680	Rochdale
+GBR	GBR-5681	Oldham
+GBR	GBR-5682	Tameside
+GBR	GBR-5683	Stockport
+GBR	GBR-5684	Manchester
+GBR	GBR-5685	Trafford
+GBR	GBR-5686	Rotherham
+GBR	GBR-5687	Sheffield
+GBR	GBR-5688	Barnsley
+GBR	GBR-5689	Doncaster
+GBR	GBR-5690	Birmingham
+GBR	GBR-5691	Sandwell
+GBR	GBR-5692	Dudley
+GBR	GBR-5693	Wolverhampton
+GBR	GBR-5694	Walsall
+GBR	GBR-5695	Solihull
+GBR	GBR-5696	Coventry
+GBR	GBR-5697	Central Bedfordshire
+GBR	GBR-5698	Bedford
+GBR	GBR-5699	Reading
+GBR	GBR-5700	West Berkshire
+GBR	GBR-5701	Wokingham
+GBR	GBR-5702	Bracknell Forest
+GBR	GBR-5703	Royal Borough of Windsor and Maidenhead
+GBR	GBR-5704	Slough
+GBR	GBR-5705	Barnet
+GBR	GBR-5706	Cheshire East
+GBR	GBR-5707	Cheshire West and Chester
+GBR	GBR-5708	Halton
+GBR	GBR-5988	Isles of Scilly
+GBR	WSB-5133	Akrotiri
+GEO	GEO-3015	Abkhazia
+GEO	GEO-3027	Ajaria
+GEO	GEO-3028	Guria
+GEO	GEO-3029	Samegrelo-Zemo Svaneti
+GEO	GEO-3030	Imereti
+GEO	GEO-3033	Kakheti
+GEO	GEO-3034	Mtskheta-Mtianeti
+GEO	GEO-3035	Racha-Lechkhumi-Kvemo Svaneti
+GEO	GEO-3036	Tbilisi
+GEO	GEO-3037	Kvemo Kartli
+GEO	GEO-3038	Samtskhe-Javakheti
+GEO	GEO-3039	Shida Kartli
+GGY	GGY+00?	Sark
+GHA	GHA-2155	Northern
+GHA	GHA-2156	Upper East
+GHA	GHA-2157	Upper West
+GHA	GHA-2158	Ashanti
+GHA	GHA-2159	Brong Ahafo
+GHA	GHA-2160	Central
+GHA	GHA-2161	Eastern
+GHA	GHA-2162	Western
+GHA	GHA-2172	Greater Accra
+GHA	GHA-2173	Volta
+GIB	GIB+00?	Gibraltar
+GIN	GIN-5627	Beyla
+GIN	GIN-5628	Boffa
+GIN	GIN-5629	Boke
+GIN	GIN-5630	Conakry
+GIN	GIN-5631	Coyah
+GIN	GIN-5632	Dabola
+GIN	GIN-5633	Dalaba
+GIN	GIN-5634	Dinguiraye
+GIN	GIN-5635	Dubréka
+GIN	GIN-5636	Faranah
+GIN	GIN-5637	Forécariah
+GIN	GIN-5638	Fria
+GIN	GIN-5639	Gaoual
+GIN	GIN-5640	Guéckédou
+GIN	GIN-5641	Kankan
+GIN	GIN-5642	Kérouané
+GIN	GIN-5643	Kindia
+GIN	GIN-5644	Kissidougou
+GIN	GIN-5645	Koubia
+GIN	GIN-5646	Koundara
+GIN	GIN-5647	Kouroussa
+GIN	GIN-5648	Labé
+GIN	GIN-5649	Lélouma
+GIN	GIN-5650	Lola
+GIN	GIN-5651	Macenta
+GIN	GIN-5652	Mali
+GIN	GIN-5653	Mamou
+GIN	GIN-5654	Mandiana
+GIN	GIN-5655	Nzérékoré
+GIN	GIN-5656	Pita
+GIN	GIN-5657	Siguiri
+GIN	GIN-5658	Tougué
+GIN	GIN-5659	Yomou
+GIN	GIN-5660	Télimélé
+GMB	GMB-2151	Central River
+GMB	GMB-2152	Upper River
+GMB	GMB-2153	Banjul
+GMB	GMB-2154	Lower River
+GMB	GMB-5512	West Coast
+GMB	GMB-5513	North Bank
+GNB	GNB-5500	Biombo
+GNB	GNB-769	Bissau
+GNB	GNB-770	Bolama
+GNB	GNB-771	Cacheu
+GNB	GNB-772	Oio
+GNB	GNB-773	Quinara
+GNB	GNB-776	Bafatá
+GNB	GNB-777	Gabú
+GNB	GNB-778	Tombali
+GNQ	GNQ-1467	Annobón
+GNQ	GNQ-1468	Centro Sur
+GNQ	GNQ-1469	Kié-Ntem
+GNQ	GNQ-1470	Litoral
+GNQ	GNQ-1471	Wele-Nzás
+GNQ	GNQ-1478	Bioko Norte
+GNQ	GNQ-1479	Bioko Sur
+GRC	GRC-2883	Ionioi Nisoi
+GRC	GRC-2884	Attiki
+GRC	GRC-2885	Peloponnisos
+GRC	GRC-2886	Dytiki Ellada
+GRC	GRC-2892	Dytiki Makedonia
+GRC	GRC-2900	Thessalia
+GRC	GRC-2949	Ipeiros
+GRC	GRC-2988	Voreio Aigaio
+GRC	GRC-2989	Stereá Elláda
+GRC	GRC-2990	Kriti
+GRC	GRC-2991	Kentriki Makedonia
+GRC	GRC-2992	Ayion Oros
+GRC	GRC-3001	Anatoliki Makedonia kai Thraki
+GRC	GRC-3013	Notio Aigaio
+GRD	GRD-5069	Carriacou and Petite Martinique
+GRD	GRD-5070	Saint Andrew
+GRD	GRD-5071	Saint David
+GRD	GRD-5072	Saint George
+GRD	GRD-5073	Saint John
+GRD	GRD-5074	Saint Mark
+GRD	GRD-5075	Saint Patrick
+GRL	GRL-2738	Pituffik
+GRL	GRL-2739	Kommuneqarfik Sermersooq
+GRL	GRL-2740	Kommune Kujalleq
+GRL	GRL-2741	Qeqqata Kommunia
+GRL	GRL-2742	Nationalparken
+GRL	GRL-2743	Qaasuitsup Kommunia
+GTM	GTM-1942	Baja Verapaz
+GTM	GTM-1943	Huehuetenango
+GTM	GTM-1944	Petén
+GTM	GTM-1945	Quezaltenango
+GTM	GTM-1946	Retalhuleu
+GTM	GTM-1947	San Marcos
+GTM	GTM-1948	Alta Verapaz
+GTM	GTM-1949	Chimaltenango
+GTM	GTM-1950	Escuintla
+GTM	GTM-1951	Guatemala
+GTM	GTM-1952	Suchitepéquez
+GTM	GTM-1953	Sacatepéquez
+GTM	GTM-1954	Sololá
+GTM	GTM-1955	Totonicapán
+GTM	GTM-1956	El Progreso
+GTM	GTM-1957	Santa Rosa
+GTM	GTM-1959	Izabal
+GTM	GTM-1960	Chiquimula
+GTM	GTM-1961	Jalapa
+GTM	GTM-1962	Jutiapa
+GTM	GTM-1963	Zacapa
+GTM	GTM-3467	Quiché
+GUM	GUM+00?	Guam
+GUY	GUY-671	Mahaica-Berbice
+GUY	GUY-672	Potaro-Siparuni
+GUY	GUY-673	Upper Takutu-Upper Essequibo
+GUY	GUY-674	Upper Demerara-Berbice
+GUY	GUY-675	Barima-Waini
+GUY	GUY-676	Pomeroon-Supenaam
+GUY	GUY-677	East Berbice-Corentyne
+GUY	GUY-678	Demerara-Mahaica
+GUY	GUY-679	Essequibo Islands-West Demerara
+GUY	GUY-680	Cuyuni-Mazaruni
+HKG	HKG-5153	Central and Western
+HKG	HKG-5154	Wan Chai
+HKG	HKG-5155	Eastern
+HKG	HKG-5156	Southern
+HKG	HKG-5157	Yau Tsim Mong
+HKG	HKG-5158	Kowloon City
+HKG	HKG-5159	Sham Shui Po
+HKG	HKG-5160	Wong Tai Sin
+HKG	HKG-5161	Kwun Tong
+HKG	HKG-5162	Sai Kung
+HKG	HKG-5163	Sha Tin
+HKG	HKG-5164	Kwai Tsing
+HKG	HKG-5165	Tsuen Wan
+HKG	HKG-5166	Tuen Mun
+HKG	HKG-5167	Yuen Long
+HKG	HKG-5168	North
+HKG	HKG-5169	Tai Po
+HKG	HKG-5170	Islands
+HMD	HMD+00?	Heard Island and McDonald Islands
+HND	HND-637	Atlántida
+HND	HND-638	Colón
+HND	HND-639	Francisco Morazán
+HND	HND-640	Gracias a Dios
+HND	HND-641	Islas de la Bahía
+HND	HND-642	Olancho
+HND	HND-643	Yoro
+HND	HND-645	Valle
+HND	HND-646	Comayagua
+HND	HND-647	Cortés
+HND	HND-648	Intibucá
+HND	HND-649	La Paz
+HND	HND-650	Santa Bárbara
+HND	HND-651	Copán
+HND	HND-652	Lempira
+HND	HND-653	Ocotepeque
+HND	HND-661	Choluteca
+HND	HND-662	El Paraíso
+HRV	HRV-1490	Dubrovacko-Neretvanska
+HRV	HRV-1491	Šibensko-Kninska
+HRV	HRV-1492	Splitsko-Dalmatinska
+HRV	HRV-1493	Zadarska
+HRV	HRV-1582	Krapinsko-Zagorska
+HRV	HRV-1583	Karlovacka
+HRV	HRV-1584	Licko-Senjska
+HRV	HRV-1586	Primorsko-Goranska
+HRV	HRV-1587	Sisacko-Moslavacka
+HRV	HRV-1588	Zagrebacka
+HRV	HRV-1589	Grad Zagreb
+HRV	HRV-1592	Istarska
+HRV	HRV-1602	Brodsko-Posavska
+HRV	HRV-1603	Osjecko-Baranjska
+HRV	HRV-1604	Brodsko-Posavska
+HRV	HRV-1605	Vukovarsko-Srijemska
+HRV	HRV-1606	Viroviticko-Podravska
+HRV	HRV-1607	Bjelovarsko-bilogorska
+HRV	HRV-1608	Koprivničko-Križevačka
+HRV	HRV-1609	Medimurska
+HRV	HRV-1610	Varaždinska
+HTI	HTI-1359	Grand'Anse
+HTI	HTI-1360	Nippes
+HTI	HTI-1361	Nord-Ouest
+HTI	HTI-1362	Sud
+HTI	HTI-1384	L'Artibonite
+HTI	HTI-1385	Centre
+HTI	HTI-1386	Nord-Est
+HTI	HTI-1387	Nord
+HTI	HTI-1388	Ouest
+HTI	HTI-1389	Sud-Est
+HUN	HUN-3138	Vas
+HUN	HUN-3155	Baranya
+HUN	HUN-3156	Gyor-Moson-Sopron
+HUN	HUN-3157	Somogy
+HUN	HUN-3158	Veszprém
+HUN	HUN-3159	Zala
+HUN	HUN-3160	Budapest
+HUN	HUN-3161	Bács-Kiskun
+HUN	HUN-3162	Fejér
+HUN	HUN-3163	Komárom-Esztergom
+HUN	HUN-3164	Pest
+HUN	HUN-3165	Tolna
+HUN	HUN-3166	Nógrád
+HUN	HUN-3168	Borsod-Abaúj-Zemplén
+HUN	HUN-3169	Szabolcs-Szatmár-Bereg
+HUN	HUN-3171	Békés
+HUN	HUN-3172	Csongrád
+HUN	HUN-3173	Hajdú-Bihar
+HUN	HUN-3174	Heves
+HUN	HUN-3175	Jász-Nagykun-Szolnok
+HUN	HUN-4903	Szombathely
+HUN	HUN-4904	Sopron
+HUN	HUN-4905	Gyôr
+HUN	HUN-4906	Tatabánya
+HUN	HUN-4907	Érd
+HUN	HUN-4908	Székesfehérvár
+HUN	HUN-4909	Veszprém
+HUN	HUN-4910	Zalaegerszeg
+HUN	HUN-4911	Nagykanizsa
+HUN	HUN-4912	Kaposvár
+HUN	HUN-4913	Pécs
+HUN	HUN-4914	Szekszárd
+HUN	HUN-4915	Kecskemét
+HUN	HUN-4916	Szeged
+HUN	HUN-4917	Hódmezôvásárhely
+HUN	HUN-4918	Szolnok
+HUN	HUN-4919	Békéscsaba
+HUN	HUN-4920	Eger
+HUN	HUN-4921	Salgótarján
+HUN	HUN-4922	Miskolc
+HUN	HUN-4923	Nyíregyháza
+HUN	HUN-4924	Debrecen
+HUN	HUN-4925	Dunaújváros
+IDN	IDN-1136	Aceh
+IDN	IDN-1185	Kalimantan Timur
+IDN	IDN-1223	Jawa Barat
+IDN	IDN-1224	Jawa Tengah
+IDN	IDN-1225	Bengkulu
+IDN	IDN-1226	Banten
+IDN	IDN-1227	Jakarta Raya
+IDN	IDN-1228	Kalimantan Barat
+IDN	IDN-1229	Lampung
+IDN	IDN-1230	Sumatera Selatan
+IDN	IDN-1231	Bangka-Belitung
+IDN	IDN-1232	Bali
+IDN	IDN-1233	Jawa Timur
+IDN	IDN-1234	Kalimantan Selatan
+IDN	IDN-1235	Nusa Tenggara Timur
+IDN	IDN-1236	Sulawesi Selatan
+IDN	IDN-1237	Sulawesi Barat
+IDN	IDN-1796	Kepulauan Riau
+IDN	IDN-1837	Gorontalo
+IDN	IDN-1930	Jambi
+IDN	IDN-1931	Kalimantan Tengah
+IDN	IDN-1933	Papua Barat
+IDN	IDN-381	Sumatera Utara
+IDN	IDN-492	Riau
+IDN	IDN-513	Sulawesi Utara
+IDN	IDN-538	Maluku Utara
+IDN	IDN-539	Sumatera Barat
+IDN	IDN-540	Yogyakarta
+IDN	IDN-554	Maluku
+IDN	IDN-555	Nusa Tenggara Barat
+IDN	IDN-556	Sulawesi Tenggara
+IDN	IDN-557	Sulawesi Tengah
+IDN	IDN-558	Papua
+IMN	IMN+00?	Isle of Man
+IND	IND-20011	Telangana
+IND	IND-20012	Ladakh
+IND	IND-2427	Chandigarh
+IND	IND-2428	Delhi
+IND	IND-2429	Himachal Pradesh
+IND	IND-2430	Haryana
+IND	IND-2431	Jammu and Kashmir
+IND	IND-2441	Andhra Pradesh
+IND	IND-2442	Kerala
+IND	IND-2443	Lakshadweep
+IND	IND-2444	Odisha
+IND	IND-2445	Dadra and Nagar Haveli and Daman and Diu
+IND	IND-2446	Karnataka
+IND	IND-2447	Maharashtra
+IND	IND-2474	Andaman and Nicobar
+IND	IND-2477	Assam
+IND	IND-2478	Manipur
+IND	IND-2479	Nagaland
+IND	IND-2489	Meghalaya
+IND	IND-3249	Punjab
+IND	IND-3250	Rajasthan
+IND	IND-3253	Uttar Pradesh
+IND	IND-3254	Uttarakhand
+IND	IND-3256	Jharkhand
+IND	IND-3257	West Bengal
+IND	IND-3258	Bihar
+IND	IND-3259	Sikkim
+IND	IND-3260	Chhattisgarh
+IND	IND-3261	Madhya Pradesh
+IND	IND-3262	Puducherry
+IND	IND-3263	Tamil Nadu
+IND	IND-3264	Gujarat
+IND	IND-3265	Goa
+IND	IND-3299	Arunachal Pradesh
+IND	IND-3300	Mizoram
+IND	IND-3301	Tripura
+IND	KAS+00?	Kashmir
+IOA	IOA-1928	Cocos (Keeling) Islands
+IOA	IOA-2652	Christmas Island
+IOT	IOT+00?	British Indian Ocean Territory
+IRL	IRL-1444	Waterford
+IRL	IRL-3412	Monaghan
+IRL	IRL-5568	Galway
+IRL	IRL-5569	Cork
+IRL	IRL-5570	Limerick
+IRL	IRL-5571	Waterford
+IRL	IRL-5572	South Tipperary
+IRL	IRL-5573	South Dublin
+IRL	IRL-5574	Fingal
+IRL	IRL-5575	Dublin
+IRL	IRL-5576	Dún Laoghaire–Rathdown
+IRL	IRL-712	Louth
+IRL	IRL-713	Galway
+IRL	IRL-714	Mayo
+IRL	IRL-715	Meath
+IRL	IRL-716	Offaly
+IRL	IRL-717	Westmeath
+IRL	IRL-718	Wexford
+IRL	IRL-719	Wicklow
+IRL	IRL-721	Kildare
+IRL	IRL-722	Kilkenny
+IRL	IRL-723	Laoighis
+IRL	IRL-724	North Tipperary
+IRL	IRL-725	Kerry
+IRL	IRL-726	Limerick
+IRL	IRL-727	Roscommon
+IRL	IRL-728	Sligo
+IRL	IRL-729	Donegal
+IRL	IRL-730	Leitrim
+IRL	IRL-731	Longford
+IRL	IRL-76	Clare
+IRL	IRL-77	Carlow
+IRL	IRL-78	Cork
+IRL	IRL-79	Cavan
+IRN	IRN-3209	Kohgiluyeh and Buyer Ahmad
+IRN	IRN-3210	Bushehr
+IRN	IRN-3211	Esfahan
+IRN	IRN-3212	Fars
+IRN	IRN-3213	Golestan
+IRN	IRN-3214	Mazandaran
+IRN	IRN-3215	Semnan
+IRN	IRN-3216	Tehran
+IRN	IRN-3217	Yazd
+IRN	IRN-3218	Chahar Mahall and Bakhtiari
+IRN	IRN-3219	Khuzestan
+IRN	IRN-3220	Lorestan
+IRN	IRN-3221	Ilam
+IRN	IRN-3228	Hormozgan
+IRN	IRN-3230	Ardebil
+IRN	IRN-3231	Markazi
+IRN	IRN-3232	Qom
+IRN	IRN-3233	Hamadan
+IRN	IRN-3234	Zanjan
+IRN	IRN-3235	Qazvin
+IRN	IRN-3237	West Azarbaijan
+IRN	IRN-3238	East Azarbaijan
+IRN	IRN-3239	Kermanshah
+IRN	IRN-3240	Gilan
+IRN	IRN-3241	Kordestan
+IRN	IRN-3244	South Khorasan
+IRN	IRN-3245	Razavi Khorasan
+IRN	IRN-3246	North Khorasan
+IRN	IRN-3247	Sistan and Baluchestan
+IRN	IRN-3248	Kerman
+IRN	IRN-5490	Alborz
+IRQ	IRQ-3046	Dihok
+IRQ	IRQ-3049	At-Ta'mim
+IRQ	IRQ-3050	Arbil
+IRQ	IRQ-3051	Ninawa
+IRQ	IRQ-3052	Sala ad-Din
+IRQ	IRQ-3061	An-Najaf
+IRQ	IRQ-3062	Karbala'
+IRQ	IRQ-3063	Baghdad
+IRQ	IRQ-3222	Al-Basrah
+IRQ	IRQ-3223	Al-Muthannia
+IRQ	IRQ-3224	Al-Qādisiyyah
+IRQ	IRQ-3225	Dhi-Qar
+IRQ	IRQ-3226	Maysan
+IRQ	IRQ-3227	Wasit
+IRQ	IRQ-3242	As-Sulaymaniyah
+IRQ	IRQ-3243	Diyala
+IRQ	IRQ-3471	Al-Anbar
+IRQ	IRQ-3472	Babil
+ISL	ISL-5131	Reykjavík
+ISL	ISL-690	Vestfirðir
+ISL	ISL-695	Austurland
+ISL	ISL-697	Norðurland vestra
+ISL	ISL-702	Norðurland eystra
+ISL	ISL-704	Suðurnes
+ISL	ISL-705	Suðurland
+ISL	ISL-709	Höfuðborgarsvæði
+ISL	ISL-710	Vesturland
+ISR	ISR-3053	HaDarom
+ISR	ISR-3054	Haifa
+ISR	ISR-3055	HaMerkaz
+ISR	ISR-3056	HaZafon
+ISR	ISR-3057	Tel Aviv
+ISR	ISR-3058	Jerusalem
+ITA	ITA-5358	Modena
+ITA	ITA-5359	Reggio Emilia
+ITA	ITA-5360	Parma
+ITA	ITA-5361	Piacenza
+ITA	ITA-5362	Bologna
+ITA	ITA-5363	Ferrara
+ITA	ITA-5364	Ravenna
+ITA	ITA-5365	Forlì-Cesena
+ITA	ITA-5366	Rimini
+ITA	ITA-5367	Genova
+ITA	ITA-5368	Savona
+ITA	ITA-5369	Imperia
+ITA	ITA-5370	La Spezia
+ITA	ITA-5371	Carbonia-Iglesias
+ITA	ITA-5372	Medio Campidano
+ITA	ITA-5373	Oristrano
+ITA	ITA-5374	Sassari
+ITA	ITA-5375	Olbia-Tempio
+ITA	ITA-5376	Nuoro
+ITA	ITA-5377	Ogliastra
+ITA	ITA-5378	Cagliari
+ITA	ITA-5379	Grosseto
+ITA	ITA-5380	Livorno
+ITA	ITA-5381	Pisa
+ITA	ITA-5382	Massa-Carrara
+ITA	ITA-5383	Lucca
+ITA	ITA-5384	Pistoia
+ITA	ITA-5385	Prato
+ITA	ITA-5386	Firenze
+ITA	ITA-5387	Arezzo
+ITA	ITA-5388	Siena
+ITA	ITA-5389	Matera
+ITA	ITA-5390	Potenza
+ITA	ITA-5391	Cosenza
+ITA	ITA-5392	Crotene
+ITA	ITA-5393	Catanzaro
+ITA	ITA-5394	Vibo Valentia
+ITA	ITA-5395	Reggio Calabria
+ITA	ITA-5396	Caserta
+ITA	ITA-5397	Napoli
+ITA	ITA-5398	Benevento
+ITA	ITA-5399	Avellino
+ITA	ITA-5400	Salerno
+ITA	ITA-5401	Campobasso
+ITA	ITA-5402	Isernia
+ITA	ITA-5403	Bari
+ITA	ITA-5404	Foggia
+ITA	ITA-5405	Barletta-Andria Trani
+ITA	ITA-5406	Brindisi
+ITA	ITA-5407	Lecce
+ITA	ITA-5408	Taranto
+ITA	ITA-5409	Trapani
+ITA	ITA-5410	Palermo
+ITA	ITA-5411	Messina
+ITA	ITA-5412	Enna
+ITA	ITA-5413	Catania
+ITA	ITA-5414	Siracusa
+ITA	ITA-5415	Ragusa
+ITA	ITA-5416	Caltanissetta
+ITA	ITA-5417	Agrigento
+ITA	ITA-5418	Pescara
+ITA	ITA-5419	Teramo
+ITA	ITA-5420	L'Aquila
+ITA	ITA-5421	Chieti
+ITA	ITA-5422	Roma
+ITA	ITA-5423	Viterbo
+ITA	ITA-5424	Rieti
+ITA	ITA-5425	Frosinone
+ITA	ITA-5426	Latina
+ITA	ITA-5427	Ancona
+ITA	ITA-5428	Pesaro e Urbino
+ITA	ITA-5429	Macerata
+ITA	ITA-5430	Fermo
+ITA	ITA-5431	Ascoli Piceno
+ITA	ITA-5432	Perugia
+ITA	ITA-5433	Terni
+ITA	ITA-5434	Turin
+ITA	ITA-5435	Biella
+ITA	ITA-5436	Vercelli
+ITA	ITA-5437	Verbano-Cusio-Ossola
+ITA	ITA-5438	Novara
+ITA	ITA-5439	Alessandria
+ITA	ITA-5440	Asti
+ITA	ITA-5441	Cuneo
+ITA	ITA-5442	Aoste
+ITA	ITA-5443	Bergamo
+ITA	ITA-5444	Sondrio
+ITA	ITA-5445	Brescia
+ITA	ITA-5446	Mantova
+ITA	ITA-5447	Cremona
+ITA	ITA-5448	Lodi
+ITA	ITA-5449	Pavia
+ITA	ITA-5450	Milano
+ITA	ITA-5451	Varese
+ITA	ITA-5452	Como
+ITA	ITA-5453	Lecco
+ITA	ITA-5454	Monza e Brianza
+ITA	ITA-5455	Udine
+ITA	ITA-5456	Pordenone
+ITA	ITA-5457	Gorizia
+ITA	ITA-5458	Trieste
+ITA	ITA-5459	Bozen
+ITA	ITA-5460	Trento
+ITA	ITA-5461	Venezia
+ITA	ITA-5462	Rovigo
+ITA	ITA-5463	Padova
+ITA	ITA-5464	Verona
+ITA	ITA-5465	Vicenza
+ITA	ITA-5466	Treviso
+ITA	ITA-5467	Belluno
+JAM	JAM-1370	Clarendon
+JAM	JAM-1371	Hanover
+JAM	JAM-1372	Manchester
+JAM	JAM-1373	Saint Elizabeth
+JAM	JAM-1374	Saint James
+JAM	JAM-1375	Trelawny
+JAM	JAM-1376	Westmoreland
+JAM	JAM-1377	Kingston
+JAM	JAM-1378	Portland
+JAM	JAM-1379	Saint Ann
+JAM	JAM-1380	Saint Catherine
+JAM	JAM-1381	Saint Mary
+JAM	JAM-1382	Saint Andrew
+JAM	JAM-1383	Saint Thomas
+JEY	JEY+00?	Jersey
+JOR	JOR-849	Aqaba
+JOR	JOR-850	Mafraq
+JOR	JOR-851	Amman
+JOR	JOR-852	Tafilah
+JOR	JOR-853	Ma`an
+JOR	JOR-854	Irbid
+JOR	JOR-855	Ajlun
+JOR	JOR-856	Jarash
+JOR	JOR-857	Balqa
+JOR	JOR-858	Madaba
+JOR	JOR-859	Karak
+JOR	JOR-860	Zarqa
+JPN	JPN-1821	Hiroshima
+JPN	JPN-1822	Okayama
+JPN	JPN-1824	Shimane
+JPN	JPN-1825	Tottori
+JPN	JPN-1826	Yamaguchi
+JPN	JPN-1827	Saga
+JPN	JPN-1829	Fukuoka
+JPN	JPN-1830	Kumamoto
+JPN	JPN-1831	Miyazaki
+JPN	JPN-1832	Ehime
+JPN	JPN-1833	Kagawa
+JPN	JPN-1834	Kōchi
+JPN	JPN-1835	Ōita
+JPN	JPN-1836	Tokushima
+JPN	JPN-1840	Aichi
+JPN	JPN-1841	Gifu
+JPN	JPN-1842	Ishikawa
+JPN	JPN-1843	Mie
+JPN	JPN-1844	Nagano
+JPN	JPN-1845	Shizuoka
+JPN	JPN-1846	Toyama
+JPN	JPN-1847	Hokkaidō
+JPN	JPN-1848	Fukui
+JPN	JPN-1849	Hyōgo
+JPN	JPN-1850	Kyōto
+JPN	JPN-1851	Nara
+JPN	JPN-1852	Ōsaka
+JPN	JPN-1853	Shiga
+JPN	JPN-1854	Wakayama
+JPN	JPN-1855	Chiba
+JPN	JPN-1856	Ibaraki
+JPN	JPN-1857	Kanagawa
+JPN	JPN-1858	Saitama
+JPN	JPN-1859	Tochigi
+JPN	JPN-1860	Tokyo
+JPN	JPN-1861	Yamanashi
+JPN	JPN-1862	Akita
+JPN	JPN-1863	Aomori
+JPN	JPN-1864	Fukushima
+JPN	JPN-1865	Iwate
+JPN	JPN-1866	Miyagi
+JPN	JPN-1867	Niigata
+JPN	JPN-1868	Yamagata
+JPN	JPN-3500	Nagasaki
+JPN	JPN-3501	Kagoshima
+JPN	JPN-3502	Okinawa
+JPN	JPN-3503	Gunma
+KAZ	KAB+00?	Baykonur lease in Qyzylorda
+KAZ	KAZ-3195	Aqtöbe
+KAZ	KAZ-3196	Qostanay
+KAZ	KAZ-3197	Qyzylorda
+KAZ	KAZ-3198	Atyrau
+KAZ	KAZ-3201	West Kazakhstan
+KAZ	KAZ-3202	Aqmola
+KAZ	KAZ-3203	Qaraghandy
+KAZ	KAZ-3204	North Kazakhstan
+KAZ	KAZ-3205	Pavlodar
+KAZ	KAZ-3206	East Kazakhstan
+KAZ	KAZ-3207	Almaty
+KAZ	KAZ-3236	Mangghystau
+KAZ	KAZ-3251	South Kazakhstan
+KAZ	KAZ-3252	Zhambyl
+KAZ	KAZ-4829	Almaty City
+KAZ	KAZ-4830	Astana
+KEN	KEN-1193	Coast
+KEN	KEN-1195	Central
+KEN	KEN-1196	Nairobi
+KEN	KEN-1197	Nyanza
+KEN	KEN-889	Eastern
+KEN	KEN-890	Rift Valley
+KEN	KEN-891	Western
+KEN	KEN-893	North-Eastern
+KGZ	KGZ-1115	Bishkek
+KGZ	KGZ-1116	Chuy
+KGZ	KGZ-1117	Ysyk-Köl
+KGZ	KGZ-1118	Naryn
+KGZ	KGZ-1119	Batken
+KGZ	KGZ-1120	Jalal-Abad
+KGZ	KGZ-1121	Talas
+KGZ	KGZ-1122	Osh
+KHM	KHM-1777	Bântéay Méanchey
+KHM	KHM-1778	Batdâmbâng
+KHM	KHM-1779	Kaôh Kong
+KHM	KHM-1780	Pouthisat
+KHM	KHM-1781	Siemréab
+KHM	KHM-1782	Otdar Mean Chey
+KHM	KHM-1783	Krong Pailin
+KHM	KHM-1784	Kâmpóng Cham
+KHM	KHM-1785	Kâmpóng Chhnang
+KHM	KHM-1786	Kândal
+KHM	KHM-1787	Kâmpóng Spœ
+KHM	KHM-1788	Kâmpóng Thum
+KHM	KHM-1789	Phnom Penh
+KHM	KHM-1790	Prey Vêng
+KHM	KHM-1791	Preah Vihéar
+KHM	KHM-1792	Stœng Trêng
+KHM	KHM-1793	Krâchéh
+KHM	KHM-1794	Môndól Kiri
+KHM	KHM-1795	Rôtânôkiri
+KHM	KHM-1797	Kâmpôt
+KHM	KHM-1798	Kep
+KHM	KHM-1800	Krong Preah Sihanouk
+KHM	KHM-1801	Svay Rieng
+KHM	KHM-1802	Takêv
+KIR	KIR+00?	Kiribati
+KIR	KIR+99?	KIR+99?
+KNA	KNA-5099	Christ Church Nichola Town
+KNA	KNA-5100	Saint Anne Sandy Point
+KNA	KNA-5101	Saint George Basseterre
+KNA	KNA-5102	Saint George Gingerland
+KNA	KNA-5103	Saint James Windward
+KNA	KNA-5104	Saint John Capesterre
+KNA	KNA-5105	Saint John Figtree
+KNA	KNA-5106	Saint Mary Cayon
+KNA	KNA-5107	Saint Paul Capesterre
+KNA	KNA-5108	Saint Paul Charlestown
+KNA	KNA-5109	Saint Peter Basseterre
+KNA	KNA-5110	Saint Thomas Lowland
+KNA	KNA-5111	Saint Thomas Middle Island
+KNA	KNA-5112	Trinity Palmetto Point
+KOR	KOR-2494	North Chungcheong
+KOR	KOR-2495	Incheon
+KOR	KOR-2496	Gangwon
+KOR	KOR-2497	Seoul
+KOR	KOR-2498	Gyeonggi
+KOR	KOR-2499	North Jeolla
+KOR	KOR-2500	Gwangju
+KOR	KOR-2502	South Chungcheong
+KOR	KOR-2503	Daejeon
+KOR	KOR-2504	Daegu
+KOR	KOR-2505	South Gyeongsang
+KOR	KOR-2506	South Jeolla
+KOR	KOR-2507	Busan
+KOR	KOR-2508	Ulsan
+KOR	KOR-2509	North Gyeongsang
+KOR	KOR-2510	Jeju
+KOR	KOR-5129	Sejong
+KOS	KOS-5886	Peć
+KOS	KOS-5887	Istok
+KOS	KOS-5888	Klina
+KOS	KOS-5889	Dečani
+KOS	KOS-5890	Đakovica
+KOS	KOS-5891	Orahovac
+KOS	KOS-5892	Zvečan
+KOS	KOS-5893	Leposavić
+KOS	KOS-5894	Kosovska Mitrovica
+KOS	KOS-5895	Vučitrn
+KOS	KOS-5896	Srbica
+KOS	KOS-5897	Zubin Potok
+KOS	KOS-5898	Kosovo Polje
+KOS	KOS-5899	Glogovac
+KOS	KOS-5900	Obilić
+KOS	KOS-5901	Podujevo
+KOS	KOS-5902	Priština
+KOS	KOS-5903	Lipljan
+KOS	KOS-5904	Gnjilane
+KOS	KOS-5905	Vitina
+KOS	KOS-5906	Novo Brdo
+KOS	KOS-5907	Kosovska Kamenica
+KOS	KOS-5908	Prizren
+KOS	KOS-5909	Dragaš
+KOS	KOS-5910	Suva Reka
+KOS	KOS-5911	Mališevo
+KOS	KOS-5912	Štimlje
+KOS	KOS-5913	Uroševac
+KOS	KOS-5914	Štrpce
+KOS	KOS-5915	Kačanik
+KWT	KWT-1663	Al Asimah
+KWT	KWT-1664	Al Farwaniyah
+KWT	KWT-1665	Al Ahmadi
+KWT	KWT-1666	Mubarak Al-Kabeer
+KWT	KWT-1667	Al Jahrah
+KWT	KWT-3506	Hawalli
+LAO	LAO-3271	Bokeo
+LAO	LAO-3272	Louang Namtha
+LAO	LAO-3278	Xaignabouri
+LAO	LAO-3280	Champasak
+LAO	LAO-3281	Saravan
+LAO	LAO-3282	Savannakhét
+LAO	LAO-3283	Vientiane [prefecture]
+LAO	LAO-3284	Vientiane
+LAO	LAO-3286	Xiangkhoang
+LAO	LAO-3288	Houaphan
+LAO	LAO-3289	Louangphrabang
+LAO	LAO-3290	Oudômxai
+LAO	LAO-3291	Phôngsali
+LAO	LAO-3292	Bolikhamxai
+LAO	LAO-3293	Khammouan
+LAO	LAO-3294	Attapu
+LAO	LAO-3295	Xékong
+LBN	LBN-3022	Beqaa
+LBN	LBN-3023	North Lebanon
+LBN	LBN-3024	Beirut
+LBN	LBN-3025	Mount Lebanon
+LBN	LBN-3059	An Nabatiyah
+LBN	LBN-3060	South Lebanon
+LBR	LBR-1458	River Gee
+LBR	LBR-1459	Gbapolu
+LBR	LBR-780	Grand Kru
+LBR	LBR-781	Maryland
+LBR	LBR-782	Sinoe
+LBR	LBR-783	Bomi
+LBR	LBR-784	Bong
+LBR	LBR-785	Grand Bassa
+LBR	LBR-786	Grand Cape Mount
+LBR	LBR-787	Lofa
+LBR	LBR-788	Montserrado
+LBR	LBR-789	Margibi
+LBR	LBR-791	Nimba
+LBR	LBR-792	River Cess
+LBR	LBR-793	Grand Gedeh
+LBY	LBY-2882	Ghadamis
+LBY	LBY-2964	Al Jufrah
+LBY	LBY-2965	Al Kufrah
+LBY	LBY-2966	Al Marqab
+LBY	LBY-2967	Ash Shati'
+LBY	LBY-2968	Ghat
+LBY	LBY-2969	Murzuq
+LBY	LBY-2970	Misratah
+LBY	LBY-2971	Sabha
+LBY	LBY-2973	Al Jifarah
+LBY	LBY-2974	An Nuqat al Khams
+LBY	LBY-2975	Az Zawiyah
+LBY	LBY-2976	Mizdah
+LBY	LBY-2978	Tajura' wa an Nawahi al Arba
+LBY	LBY-2981	Al Marj
+LBY	LBY-2982	Al Jabal al Akhdar
+LBY	LBY-2983	Ajdabiya
+LBY	LBY-2984	Benghazi
+LBY	LBY-2985	Surt
+LBY	LBY-2986	Al Qubbah
+LBY	LBY-2987	Al Butnan
+LBY	LBY-5488	Wadi al Hayaa
+LCA	LCA-5076	Anse-la-Raye
+LCA	LCA-5077	Castries
+LCA	LCA-5078	Choiseul
+LCA	LCA-5079	Dauphin
+LCA	LCA-5080	Dennery
+LCA	LCA-5081	Gros Islet
+LCA	LCA-5082	Laborie
+LCA	LCA-5083	Micoud
+LCA	LCA-5084	Praslin
+LCA	LCA-5085	Soufrière
+LCA	LCA-5086	Vieux Fort
+LIE	LIE-4892	Triesenberg
+LIE	LIE-4893	Triesen
+LIE	LIE-4894	Balzers
+LIE	LIE-4895	Vaduz
+LIE	LIE-4896	Schaan
+LIE	LIE-4897	Gamprin
+LIE	LIE-4898	Ruggell
+LIE	LIE-4899	Schellenberg
+LIE	LIE-4900	Mauren
+LIE	LIE-4901	Planken
+LIE	LIE-4902	Eschen
+LKA	LKA-2448	Mahanuvara
+LKA	LKA-2449	Mātale
+LKA	LKA-2450	Nuvara Ĕliya
+LKA	LKA-2451	Ampāra
+LKA	LKA-2452	Maḍakalapuva
+LKA	LKA-2453	Pŏḷŏnnaruva
+LKA	LKA-2454	Trikuṇāmalaya
+LKA	LKA-2455	Anurādhapura
+LKA	LKA-2456	Vavuniyāva
+LKA	LKA-2457	Mannārama
+LKA	LKA-2458	Mulativ
+LKA	LKA-2459	Yāpanaya
+LKA	LKA-2460	Kilinŏchchi
+LKA	LKA-2461	Kuruṇægala
+LKA	LKA-2462	Puttalama
+LKA	LKA-2463	Ratnapura
+LKA	LKA-2464	Gālla
+LKA	LKA-2465	Hambantŏṭa
+LKA	LKA-2466	Mātara
+LKA	LKA-2467	Badulla
+LKA	LKA-2468	Mŏṇarāgala
+LKA	LKA-2469	Kægalla
+LKA	LKA-2470	Kŏḷamba
+LKA	LKA-2471	Gampaha
+LKA	LKA-2472	Kaḷutara
+LSO	LSO-1202	Berea
+LSO	LSO-1203	Maseru
+LSO	LSO-1204	Mohale's Hoek
+LSO	LSO-1205	Quthing
+LSO	LSO-1211	Butha-Buthe
+LSO	LSO-1212	Leribe
+LSO	LSO-1213	Mokhotlong
+LSO	LSO-1214	Qacha's Nek
+LSO	LSO-1215	Thaba-Tseka
+LSO	LSO-3453	Mafeteng
+LTU	LTU-1067	Alytaus
+LTU	LTU-1069	Kauno
+LTU	LTU-1070	Marijampoles
+LTU	LTU-1071	Panevezio
+LTU	LTU-1072	Šiauliai
+LTU	LTU-1073	Taurages
+LTU	LTU-1074	Utenos
+LTU	LTU-1075	Vilniaus
+LTU	LTU-935	Klaipedos
+LTU	LTU-936	Telšiai
+LUX	LUX-906	Diekirch
+LUX	LUX-907	Grevenmacher
+LUX	LUX-908	Luxembourg
+LVA	LVA-1063	Balvu
+LVA	LVA-1064	Kraslavas
+LVA	LVA-1065	Ludzas
+LVA	LVA-1066	Rezeknes
+LVA	LVA-1068	Saldus
+LVA	LVA-1076	Aluksne
+LVA	LVA-1077	Valkas
+LVA	LVA-1079	Bauska
+LVA	LVA-1080	Cesu
+LVA	LVA-1081	Daugavpils
+LVA	LVA-1082	Dobele
+LVA	LVA-1083	Gulbene
+LVA	LVA-1084	Jelgava
+LVA	LVA-1085	Jekabpils
+LVA	LVA-1086	Limbaži
+LVA	LVA-1087	Madona
+LVA	LVA-1088	Ogre
+LVA	LVA-1089	Preilu
+LVA	LVA-1091	Talsi
+LVA	LVA-1092	Tukums
+LVA	LVA-1093	Valmiera
+LVA	LVA-1094	Riga
+LVA	LVA-4848	Liepāja
+LVA	LVA-4849	Jelgava
+LVA	LVA-4850	Daugavpils
+LVA	LVA-4851	Rezekne
+LVA	LVA-4852	Ventspils
+LVA	LVA-5709	Kuldigas
+LVA	LVA-5710	Alsungas
+LVA	LVA-5711	Brocenu
+LVA	LVA-5712	Skrundas
+LVA	LVA-5713	Vainodes
+LVA	LVA-5714	Aizputes
+LVA	LVA-5715	Priekules
+LVA	LVA-5716	Grobinas
+LVA	LVA-5717	Nicas
+LVA	LVA-5718	Rucavas
+LVA	LVA-5719	Pavilostas
+LVA	LVA-5720	Durbes
+LVA	LVA-5721	Dundagas
+LVA	LVA-5722	Rojas
+LVA	LVA-5723	Mersraga
+LVA	LVA-5724	Neretas
+LVA	LVA-5725	Jekabpils
+LVA	LVA-5726	Krustpils
+LVA	LVA-5727	Salas
+LVA	LVA-5728	Plavinu
+LVA	LVA-5729	Kokneses
+LVA	LVA-5730	Aizkraukles
+LVA	LVA-5731	Skriveru
+LVA	LVA-5732	Jaunjelgavas
+LVA	LVA-5733	Viesites
+LVA	LVA-5734	Aknistes
+LVA	LVA-5735	Vecumnieku
+LVA	LVA-5736	Iecavas
+LVA	LVA-5737	Ozolnieku
+LVA	LVA-5738	Rundales
+LVA	LVA-5739	Tervetes
+LVA	LVA-5740	Auces
+LVA	LVA-5741	Rugaju
+LVA	LVA-5742	Vilakas
+LVA	LVA-5743	Baltinavas
+LVA	LVA-5744	Karsavas
+LVA	LVA-5745	Ciblas
+LVA	LVA-5746	Zilupes
+LVA	LVA-5747	Dagdas
+LVA	LVA-5748	Aglonas
+LVA	LVA-5749	Ilukstes
+LVA	LVA-5750	Livanu
+LVA	LVA-5751	Varkavas
+LVA	LVA-5752	Riebinu
+LVA	LVA-5753	Vilanu
+LVA	LVA-5754	Ādaži
+LVA	LVA-5755	Alojas
+LVA	LVA-5756	Babites
+LVA	LVA-5757	Baldones
+LVA	LVA-5758	Carnikavas
+LVA	LVA-5759	Engures
+LVA	LVA-5760	Garkalnes
+LVA	LVA-5761	Ikskiles
+LVA	LVA-5762	Incukalna
+LVA	LVA-5763	Jaunpils
+LVA	LVA-5764	Jurmala
+LVA	LVA-5765	Kandavas
+LVA	LVA-5766	Keguma
+LVA	LVA-5767	Kekavas
+LVA	LVA-5768	Krimuldas
+LVA	LVA-5769	Lielvardes
+LVA	LVA-5770	Malpils
+LVA	LVA-5771	Marupes
+LVA	LVA-5772	Olaines
+LVA	LVA-5773	Ropazu
+LVA	LVA-5774	Salacgrivas
+LVA	LVA-5775	Salaspils
+LVA	LVA-5776	Saulkrastu
+LVA	LVA-5777	Sejas
+LVA	LVA-5778	Siguldas
+LVA	LVA-5780	Stopinu
+LVA	LVA-5781	Amatas
+LVA	LVA-5782	Apes
+LVA	LVA-5783	Beverinas
+LVA	LVA-5784	Burtnieku
+LVA	LVA-5785	Cesvaines
+LVA	LVA-5786	Erglu
+LVA	LVA-5787	Jaunpiebalgas
+LVA	LVA-5788	Kocenu
+LVA	LVA-5789	Ligatnes
+LVA	LVA-5790	Lubanas
+LVA	LVA-5791	Mazsalacas
+LVA	LVA-5792	Nauksenu
+LVA	LVA-5793	Pargaujas
+LVA	LVA-5794	Priekulu
+LVA	LVA-5795	Strencu
+LVA	LVA-5796	Rujienas
+LVA	LVA-5797	Vecpiebalgas
+LVA	LVA-5798	Smiltenes
+LVA	LVA-5799	Raunas
+LVA	LVA-5800	Varaklanu
+LVA	LVA-934	Ventspils
+MAC	MAC+00?	Macau
+MAF	MAF-5145	St. Martin
+MAR	MAR-1445	Tanger - Tétouan
+MAR	MAR-1446	Fès - Boulemane
+MAR	MAR-1447	Taza - Al Hoceima - Taounate
+MAR	MAR-1448	Gharb - Chrarda - Béni Hssen
+MAR	MAR-1449	Chaouia - Ouardigha
+MAR	MAR-1450	Grand Casablanca
+MAR	MAR-1451	Rabat - Salé - Zemmour - Zaer
+MAR	MAR-1452	Meknès - Tafilalet
+MAR	MAR-1453	Tadla - Azilal
+MAR	MAR-1454	Oriental
+MAR	MAR-1455	Souss - Massa - Draâ
+MAR	MAR-1456	Marrakech - Tensift - Al Haouz
+MAR	MAR-1457	Doukkala - Abda
+MAR	MAR-3456	Laâyoune - Boujdour - Sakia El Hamra
+MAR	MAR-3457	Guelmim - Es-Semara
+MAR	MAR-3469	Oued el Dahab
+MCO	MCO+00?	Monaco
+MDA	MDA-1613	Briceni
+MDA	MDA-1614	Donduseni
+MDA	MDA-1615	Edineţ
+MDA	MDA-1616	Ocniţa
+MDA	MDA-1617	Rîşcani
+MDA	MDA-1618	Bălţi
+MDA	MDA-1619	Drochia
+MDA	MDA-1620	Făleşti
+MDA	MDA-1621	Glodeni
+MDA	MDA-1622	Sîngerei
+MDA	MDA-1623	Ungheni
+MDA	MDA-1624	Cahul
+MDA	MDA-1625	Taraclia
+MDA	MDA-1626	Comrat
+MDA	MDA-1627	Chişinău
+MDA	MDA-1628	Stîngă Nistrului
+MDA	MDA-1629	Anenii Noi
+MDA	MDA-1630	Basarabeasca
+MDA	MDA-1631	Cantemir
+MDA	MDA-1632	Călărași
+MDA	MDA-1633	Cimişlia
+MDA	MDA-1634	Criuleni
+MDA	MDA-1635	Floreşti
+MDA	MDA-1637	Grigoriopol
+MDA	MDA-1638	Transnistria
+MDA	MDA-1639	Hîncesti
+MDA	MDA-1640	Ialoveni
+MDA	MDA-1641	Leova
+MDA	MDA-1642	Nisporeni
+MDA	MDA-1643	Orhei
+MDA	MDA-1644	Rezina
+MDA	MDA-1645	Rezina
+MDA	MDA-1646	Şoldăneşti
+MDA	MDA-1647	Străşeni
+MDA	MDA-1648	Teleneşti
+MDA	MDA-1649	Causeni
+MDA	MDA-1650	Bender
+MDA	MDA-1651	Ștefan Vodă
+MDA	MDA-1652	Camenca
+MDA	MDA-1653	Soroca
+MDG	MDG-5860	Alaotra-Mangoro
+MDG	MDG-5861	Amoron'i Mania
+MDG	MDG-5862	Analamanga
+MDG	MDG-5863	Analanjirofo
+MDG	MDG-5864	Androy
+MDG	MDG-5865	Anosy
+MDG	MDG-5866	Atsimo-Andrefana
+MDG	MDG-5867	Atsimo-Atsinanana
+MDG	MDG-5868	Atsinanana
+MDG	MDG-5869	Betsiboka
+MDG	MDG-5870	Boeny
+MDG	MDG-5871	Bongolava
+MDG	MDG-5872	Diana
+MDG	MDG-5873	Haute Matsiatra
+MDG	MDG-5874	Ihorombe
+MDG	MDG-5875	Itasy
+MDG	MDG-5876	Melaky
+MDG	MDG-5878	Menabe
+MDG	MDG-5879	Sava
+MDG	MDG-5880	Sofia
+MDG	MDG-5881	Vakinankaratra
+MDG	MDG-5882	Vatovavy-Fitovinany
+MDV	MDV-5223	Haa Alifu
+MDV	MDV-5224	Haa Dhaalu
+MDV	MDV-5225	Shaviyani
+MDV	MDV-5226	Raa
+MDV	MDV-5227	Noonu
+MDV	MDV-5228	Baa
+MDV	MDV-5229	Lhaviyani
+MDV	MDV-5230	Kaafu
+MDV	MDV-5231	Alifu Alifu
+MDV	MDV-5232	Alifu Dhaalu
+MDV	MDV-5233	Faafu
+MDV	MDV-5234	Malé
+MDV	MDV-5235	Vaavu
+MDV	MDV-5236	Meemu
+MDV	MDV-5237	Dhaalu
+MDV	MDV-5238	Thaa
+MDV	MDV-5239	Laamu
+MDV	MDV-5240	Gaafu Alifu
+MDV	MDV-5241	Gaafu Dhaalu
+MDV	MDV-5242	Gnaviyani
+MDV	MDV-5243	Addu
+MEX	MEX+99?	MEX+99?
+MEX	MEX-2706	Baja California
+MEX	MEX-2707	Baja California Sur
+MEX	MEX-2708	Coahuila
+MEX	MEX-2709	Chihuahua
+MEX	MEX-2710	Durango
+MEX	MEX-2711	Sinaloa
+MEX	MEX-2712	Sonora
+MEX	MEX-2713	Zacatecas
+MEX	MEX-2714	Nuevo León
+MEX	MEX-2715	San Luis Potosí
+MEX	MEX-2716	Tamaulipas
+MEX	MEX-2717	Aguascalientes
+MEX	MEX-2718	Colima
+MEX	MEX-2719	Jalisco
+MEX	MEX-2720	Michoacán
+MEX	MEX-2721	Nayarit
+MEX	MEX-2722	Campeche
+MEX	MEX-2723	Oaxaca
+MEX	MEX-2724	Puebla
+MEX	MEX-2725	Tabasco
+MEX	MEX-2726	Tlaxcala
+MEX	MEX-2727	Distrito Federal
+MEX	MEX-2728	Guanajuato
+MEX	MEX-2729	Guerrero
+MEX	MEX-2730	Hidalgo
+MEX	MEX-2731	México
+MEX	MEX-2732	Morelos
+MEX	MEX-2733	Querétaro
+MEX	MEX-2734	Veracruz
+MEX	MEX-2735	Chiapas
+MEX	MEX-2736	Quintana Roo
+MEX	MEX-2737	Yucatán
+MHL	MHL-4968	Railik Chain
+MHL	MHL-4969	Ratak Chain
+MKD	MKD-2894	Resen
+MKD	MKD-2895	Vevčani
+MKD	MKD-2896	Bitola
+MKD	MKD-2897	Demir Hisar
+MKD	MKD-2898	Ohrid
+MKD	MKD-2899	Debarca
+MKD	MKD-2901	Skopje
+MKD	MKD-2902	Plasnica
+MKD	MKD-2903	Prilep
+MKD	MKD-2904	Probištip
+MKD	MKD-2905	Radoviš
+MKD	MKD-2906	Kriva Palanka
+MKD	MKD-2907	Rosoman
+MKD	MKD-2908	Saraj
+MKD	MKD-2909	Sopište
+MKD	MKD-2910	Staro Nagoričane
+MKD	MKD-2911	Štip
+MKD	MKD-2912	Studeničani
+MKD	MKD-2913	Čair
+MKD	MKD-2914	Sveti Nikole
+MKD	MKD-2915	Veles
+MKD	MKD-2916	Vraneštica
+MKD	MKD-2917	Zelenikovo
+MKD	MKD-2918	Želino
+MKD	MKD-2919	Aračinovo
+MKD	MKD-2920	Lipkovo
+MKD	MKD-2921	Butel
+MKD	MKD-2922	Čaška
+MKD	MKD-2923	Centar
+MKD	MKD-2924	Zrnovci
+MKD	MKD-2925	Češinovo-Obleševo
+MKD	MKD-2926	Čučer Sandevo
+MKD	MKD-2927	Demir Kapija
+MKD	MKD-2928	Dolneni
+MKD	MKD-2929	Gazi Baba
+MKD	MKD-2930	Gradsko
+MKD	MKD-2931	Lozovo
+MKD	MKD-2932	Konče
+MKD	MKD-2933	Ilinden
+MKD	MKD-2934	Karbinci
+MKD	MKD-2935	Karpoš
+MKD	MKD-2936	Kavadartsi
+MKD	MKD-2937	Aerodrom
+MKD	MKD-2938	Kisela Voda
+MKD	MKD-2939	Kočani
+MKD	MKD-2940	Kratovo
+MKD	MKD-2941	Krivogaštani
+MKD	MKD-2942	Kruševo
+MKD	MKD-2943	Kumanovo
+MKD	MKD-2944	Brod
+MKD	MKD-2945	Mogila
+MKD	MKD-2946	Negotino
+MKD	MKD-2947	Novaci
+MKD	MKD-2948	Gjorče Petrov
+MKD	MKD-2950	Zajas
+MKD	MKD-2951	Centar župa
+MKD	MKD-2952	Debar
+MKD	MKD-2953	Drugovo
+MKD	MKD-2954	Kičevo
+MKD	MKD-2955	Mavrovo and Rostusa
+MKD	MKD-2956	Oslomej
+MKD	MKD-2957	Tearce
+MKD	MKD-2958	Tetovo
+MKD	MKD-2959	Vrapcište
+MKD	MKD-2960	Bogovinje
+MKD	MKD-2961	Brvenica
+MKD	MKD-2962	Gostivar
+MKD	MKD-2963	Jegunovce
+MKD	MKD-2993	Strumitsa
+MKD	MKD-2994	Valandovo
+MKD	MKD-2995	Vasilevo
+MKD	MKD-2996	Bogdanci
+MKD	MKD-2997	Bosilovo
+MKD	MKD-2998	Gevgelija
+MKD	MKD-2999	Novo Selo
+MKD	MKD-3000	Dojran
+MKD	MKD-3003	Vinica
+MKD	MKD-3004	Berovo
+MKD	MKD-3005	Delčevo
+MKD	MKD-3006	Makedonska Kamenica
+MKD	MKD-3007	Pehčevo
+MKD	MKD-4845	Struga
+MKD	MKD-4846	Rankovce
+MKD	MKD-5883	Šuto Orizari
+MLI	MLI-2688	Timbuktu
+MLI	MLI-2689	Kidal
+MLI	MLI-2690	Gao
+MLI	MLI-2792	Bamako
+MLI	MLI-2793	Kayes
+MLI	MLI-2794	Sikasso
+MLI	MLI-2809	Mopti
+MLI	MLI-2810	Ségou
+MLI	MLI-4860	Koulikoro
+MLT	MLT-5920	Attard
+MLT	MLT-5921	Mdina
+MLT	MLT-5922	Mtarfa
+MLT	MLT-5923	Rabat
+MLT	MLT-5924	Mġarr
+MLT	MLT-5925	Mellieħa
+MLT	MLT-5926	San Pawl il-Bahar
+MLT	MLT-5927	Mosta
+MLT	MLT-5928	Naxxar
+MLT	MLT-5929	Lija
+MLT	MLT-5930	Balzan
+MLT	MLT-5931	Iklin
+MLT	MLT-5932	Għargħur
+MLT	MLT-5933	Swieqi
+MLT	MLT-5934	Pembroke
+MLT	MLT-5935	San Giljan
+MLT	MLT-5936	Sliema
+MLT	MLT-5937	San Ġwann
+MLT	MLT-5938	Gżira
+MLT	MLT-5939	Birkirkara
+MLT	MLT-5940	Msida
+MLT	MLT-5941	Ta' Xbiex
+MLT	MLT-5942	Pietà
+MLT	MLT-5943	Santa Venera
+MLT	MLT-5944	Ħamrun
+MLT	MLT-5945	Qormi
+MLT	MLT-5946	Żebbuġ
+MLT	MLT-5947	Dingli
+MLT	MLT-5948	Siġġiewi
+MLT	MLT-5949	Valletta
+MLT	MLT-5950	Kalkara
+MLT	MLT-5951	Birgu
+MLT	MLT-5952	Xgħajra
+MLT	MLT-5953	Isla
+MLT	MLT-5954	Floriana
+MLT	MLT-5955	Cospicua
+MLT	MLT-5956	Żabbar
+MLT	MLT-5957	Marsa
+MLT	MLT-5958	Paola
+MLT	MLT-5959	Fgura
+MLT	MLT-5960	Tarxien
+MLT	MLT-5961	Żejtun
+MLT	MLT-5962	Marsaskala
+MLT	MLT-5963	Marsaxlokk
+MLT	MLT-5964	Luqa
+MLT	MLT-5965	Santa Luċija
+MLT	MLT-5966	Gudja
+MLT	MLT-5967	Għaxaq
+MLT	MLT-5968	Birżebbuġa
+MLT	MLT-5969	Mqabba
+MLT	MLT-5970	Kirkop
+MLT	MLT-5971	Safi
+MLT	MLT-5972	Qrendi
+MLT	MLT-5973	Żurrieq
+MLT	MLT-5974	San Lawrenz
+MLT	MLT-5975	Għarb
+MLT	MLT-5976	Għasri
+MLT	MLT-5977	Żebbuġ
+MLT	MLT-5978	Xagħra
+MLT	MLT-5979	Nadur
+MLT	MLT-5980	Qala
+MLT	MLT-5981	Kerċem
+MLT	MLT-5982	Victoria
+MLT	MLT-5983	Fontana, Gozo
+MLT	MLT-5984	Munxar
+MLT	MLT-5985	Sannat
+MLT	MLT-5986	Xewkija
+MLT	MLT-5987	Għajnsielem
+MMR	MMR-2473	Kayah
+MMR	MMR-3266	Kayin
+MMR	MMR-3267	Mandalay
+MMR	MMR-3268	Bago
+MMR	MMR-3269	Yangon
+MMR	MMR-3270	Mon
+MMR	MMR-3273	Rakhine
+MMR	MMR-3274	Chin
+MMR	MMR-3275	Ayeyarwady
+MMR	MMR-3276	Magway
+MMR	MMR-3277	Shan
+MMR	MMR-3279	Tanintharyi
+MMR	MMR-3296	Kachin
+MMR	MMR-3302	Sagaing
+MNG	MNG-3208	Bayan-Ölgiy
+MNG	MNG-3297	Dornogovi
+MNG	MNG-3298	Ömnögovi
+MNG	MNG-3315	Hentiy
+MNG	MNG-3316	Arhangay
+MNG	MNG-3317	Bayanhongor
+MNG	MNG-3318	Dzavhan
+MNG	MNG-3319	Govi-Altay
+MNG	MNG-3320	Hovd
+MNG	MNG-3321	Hövsgöl
+MNG	MNG-3322	Uvs
+MNG	MNG-3323	Bulgan
+MNG	MNG-3324	Orhon
+MNG	MNG-3325	Dundgovi
+MNG	MNG-3326	Selenge
+MNG	MNG-3327	Övörhangay
+MNG	MNG-3328	Darhan-Uul
+MNG	MNG-3329	Töv
+MNG	MNG-3330	Govĭ-Sümber
+MNG	MNG-3331	Ulaanbaatar
+MNG	MNG-3332	Dornod
+MNG	MNG-3333	Sühbaatar
+MNP	MNP-4937	Rota
+MNP	MNP-4938	Tinian
+MNP	MNP-4939	Saipan
+MNP	MNP-4940	Northern Islands
+MOZ	MOZ-1190	Tete
+MOZ	MOZ-1192	Manica
+MOZ	MOZ-1198	Cabo Delgado
+MOZ	MOZ-1199	Niassa
+MOZ	MOZ-1200	Nampula
+MOZ	MOZ-1207	Gaza
+MOZ	MOZ-1905	Sofala
+MOZ	MOZ-1906	Zambezia
+MOZ	MOZ-1925	Inhambane
+MOZ	MOZ-1927	Maputo
+MOZ	MOZ-5854	Maputo
+MRT	MRT-2783	Tiris Zemmour
+MRT	MRT-2784	Brakna
+MRT	MRT-2785	Dakhlet Nouadhibou
+MRT	MRT-2786	Inchiri
+MRT	MRT-2787	Nouakchott
+MRT	MRT-2788	Trarza
+MRT	MRT-2789	Assaba
+MRT	MRT-2790	Guidimaka
+MRT	MRT-2791	Gorgol
+MRT	MRT-2795	Adrar
+MRT	MRT-2796	Hodh ech Chargui
+MRT	MRT-2797	Hodh el Gharbi
+MRT	MRT-2798	Tagant
+MSR	MSR-5087	Saint Anthony
+MSR	MSR-5088	Saint Georges
+MSR	MSR-5089	Saint Peter
+MUS	MUS-5180	Agaléga
+MUS	MUS-5181	Beau Bassin-Rose Hill
+MUS	MUS-5183	Curepipe
+MUS	MUS-5184	Flacq
+MUS	MUS-5185	Grand Port
+MUS	MUS-5186	Moka
+MUS	MUS-5187	Pamplemousses
+MUS	MUS-5188	Plaines Wilhems
+MUS	MUS-5189	Port Louis
+MUS	MUS-5190	Port Louis city
+MUS	MUS-5191	Quatre Bornes
+MUS	MUS-5192	Rivière du Rempart
+MUS	MUS-5193	Rivière Noire
+MUS	MUS-5194	Rodrigues
+MUS	MUS-5195	Savanne
+MUS	MUS-5196	Vacoas-Phoenix
+MWI	MWI-1194	Chitipa
+MWI	MWI-1873	Chitipa
+MWI	MWI-1899	Kasungu
+MWI	MWI-1900	Mzimba
+MWI	MWI-1901	Nkhata Bay
+MWI	MWI-1902	Nkhotakota
+MWI	MWI-1903	Rumphi
+MWI	MWI-1904	Machinga
+MWI	MWI-1907	Dedza
+MWI	MWI-1908	Dowa
+MWI	MWI-1909	Lilongwe
+MWI	MWI-1910	Mangochi
+MWI	MWI-1911	Mchinji
+MWI	MWI-1912	Ntcheu
+MWI	MWI-1913	Ntchisi
+MWI	MWI-1914	Salima
+MWI	MWI-1915	Balaka
+MWI	MWI-1916	Chikwawa
+MWI	MWI-1917	Chiradzulu
+MWI	MWI-1918	Thyolo
+MWI	MWI-1919	Nsanje
+MWI	MWI-1920	Zomba
+MWI	MWI-1921	Blantyre
+MWI	MWI-1922	Mwanza
+MWI	MWI-1923	Mulanje
+MWI	MWI-1924	Phalombe
+MWI	MWI-5509	Likoma
+MWI	MWI-5510	Neno
+MYS	MYS-1137	Perak
+MYS	MYS-1139	Pulau Pinang
+MYS	MYS-1140	Kedah
+MYS	MYS-1141	Perlis
+MYS	MYS-1143	Johor
+MYS	MYS-1144	Kelantan
+MYS	MYS-1145	Melaka
+MYS	MYS-1146	Negeri Sembilan
+MYS	MYS-1147	Pahang
+MYS	MYS-1148	Selangor
+MYS	MYS-1149	Terengganu
+MYS	MYS-1186	Sabah
+MYS	MYS-1187	Sarawak
+MYS	MYS-4831	Kuala Lumpur
+MYS	MYS-4832	Putrajaya
+MYS	MYS-4833	Labuan
+NAM	NAM-3338	Karas
+NAM	NAM-3339	Hardap
+NAM	NAM-3340	Khomas
+NAM	NAM-3347	Kunene
+NAM	NAM-3348	Erongo
+NAM	NAM-3349	Otjozondjupa
+NAM	NAM-3350	Omusati
+NAM	NAM-3351	Oshana
+NAM	NAM-3352	Ohangwena
+NAM	NAM-3353	Omaheke
+NAM	NAM-3354	Kavango
+NAM	NAM-3355	Oshikoto
+NAM	NAM-3356	Caprivi
+NCL	NCL-1258	Îles Loyauté
+NCL	NCL-1259	Sud
+NCL	NCL-559	Nord
+NER	NER-4859	Tillabéri
+NER	NER-796	Diffa
+NER	NER-800	Agadez
+NER	NER-91	Maradi
+NER	NER-92	Zinder
+NER	NER-93	Dosso
+NER	NER-94	Niamey
+NER	NER-95	Tahoua
+NFK	NFK+00?	Norfolk Island
+NGA	NGA-2839	Borno
+NGA	NGA-2841	Abia
+NGA	NGA-2842	Akwa Ibom
+NGA	NGA-2843	Imo
+NGA	NGA-2844	Rivers
+NGA	NGA-2845	Bayelsa
+NGA	NGA-2846	Benue
+NGA	NGA-2847	Cross River
+NGA	NGA-2848	Taraba
+NGA	NGA-2849	Kwara
+NGA	NGA-2850	Lagos
+NGA	NGA-2851	Niger
+NGA	NGA-2852	Ogun
+NGA	NGA-2853	Ondo
+NGA	NGA-2854	Ekiti
+NGA	NGA-2855	Osun
+NGA	NGA-2856	Oyo
+NGA	NGA-2857	Anambra
+NGA	NGA-2858	Bauchi
+NGA	NGA-2859	Gombe
+NGA	NGA-2860	Delta
+NGA	NGA-2861	Edo
+NGA	NGA-2862	Enugu
+NGA	NGA-2863	Ebonyi
+NGA	NGA-2864	Kaduna
+NGA	NGA-2865	Kogi
+NGA	NGA-2866	Plateau
+NGA	NGA-2867	Nassarawa
+NGA	NGA-2868	Jigawa
+NGA	NGA-2869	Kano
+NGA	NGA-2870	Katsina
+NGA	NGA-2871	Sokoto
+NGA	NGA-2872	Zamfara
+NGA	NGA-2873	Yobe
+NGA	NGA-2879	Kebbi
+NGA	NGA-2881	Adamawa
+NGA	NGA-3470	Federal Capital Territory
+NIC	NIC-24	Rivas
+NIC	NIC-4800	Rio San Juan
+NIC	NIC-644	Atlántico Sur
+NIC	NIC-654	Carazo
+NIC	NIC-655	Granada
+NIC	NIC-656	Jinotega
+NIC	NIC-657	Atlántico Norte
+NIC	NIC-658	León
+NIC	NIC-659	Managua
+NIC	NIC-660	Masaya
+NIC	NIC-663	Chinandega
+NIC	NIC-664	Estelí
+NIC	NIC-665	Madriz
+NIC	NIC-666	Matagalpa
+NIC	NIC-667	Nueva Segovia
+NIC	NIC-668	Boaco
+NIC	NIC-669	Chontales
+NIU	NIU-5481	Niue
+NLD	NLD-3483	Noord-Brabant
+NLD	NLD-3484	Utrecht
+NLD	NLD-3485	Zuid-Holland
+NLD	NLD-3486	Noord-Holland
+NLD	NLD-894	Drenthe
+NLD	NLD-895	Friesland
+NLD	NLD-896	Gelderland
+NLD	NLD-897	Groningen
+NLD	NLD-898	Limburg
+NLD	NLD-899	Overijssel
+NLD	NLD-902	Flevoland
+NLD	NLD-903	Zeeland
+NOR	BVT+00?	Bouvet Island
+NOR	NOR-1062	Finnmark
+NOR	NOR-75	Nordland
+NOR	NOR-900	Troms
+NOR	NOR-901	Svalbard
+NOR	NOR-910	Møre og Romsdal
+NOR	NOR-911	Sør-Trøndelag
+NOR	NOR-912	Aust-Agder
+NOR	NOR-913	Hordaland
+NOR	NOR-914	Rogaland
+NOR	NOR-915	Sogn og Fjordane
+NOR	NOR-916	Vest-Agder
+NOR	NOR-917	Akershus
+NOR	NOR-918	Buskerud
+NOR	NOR-919	Hedmark
+NOR	NOR-920	Oppland
+NOR	NOR-921	Oslo
+NOR	NOR-922	Telemark
+NOR	NOR-923	Vestfold
+NOR	NOR-924	Østfold
+NOR	NOR-925	Nord-Trøndelag
+NPL	NPL-1095	Gandaki
+NPL	NPL-1124	Bheri
+NPL	NPL-1125	Dhawalagiri
+NPL	NPL-1126	Karnali
+NPL	NPL-1127	Lumbini
+NPL	NPL-1128	Mahakali
+NPL	NPL-1129	Seti
+NPL	NPL-1130	Bagmati
+NPL	NPL-1131	Janakpur
+NPL	NPL-1132	Narayani
+NPL	NPL-1133	Sagarmatha
+NPL	NPL-1134	Bhojpur
+NPL	NPL-1135	Mechi
+NPL	NPL-373	Rapti
+NRU	NRU-4970	Buada
+NRU	NRU-4971	Boe
+NRU	NRU-4972	Aiwo
+NRU	NRU-4973	Denigomodu
+NRU	NRU-4974	Nibok
+NRU	NRU-4975	Uaboe
+NRU	NRU-4976	Baiti
+NRU	NRU-4977	Ewa
+NRU	NRU-4978	Anetan
+NRU	NRU-4979	Anabar
+NRU	NRU-4980	Ijuw
+NRU	NRU-4981	Anibare
+NRU	NRU-4982	Meneng
+NRU	NRU-4983	Yaren
+NZL	NZL-3334	Manawatu-Wanganui
+NZL	NZL-3396	Gisborne District
+NZL	NZL-3397	Hawke's Bay
+NZL	NZL-3398	Auckland
+NZL	NZL-3399	Bay of Plenty
+NZL	NZL-3400	Canterbury
+NZL	NZL-3401	Marlborough District
+NZL	NZL-3402	Nelson City
+NZL	NZL-3403	Tasman District
+NZL	NZL-3404	Northland
+NZL	NZL-3405	Taranaki
+NZL	NZL-3406	West Coast
+NZL	NZL-3407	Otago
+NZL	NZL-3408	Southland
+NZL	NZL-5468	Waikato
+NZL	NZL-5469	Wellington
+NZL	NZL-5470	Chatham Islands Territory
+NZL	NZL-5471	Kermadec Islands
+NZL	NZL-5472	Tokelau
+NZL	NZL-5476	Three Kings Islands
+NZL	NZL-5477	Antipodes Islands
+NZL	NZL-5478	Campbell Islands
+NZL	NZL-5479	Auckland Islands
+NZL	NZL-5480	The Snares
+OMN	OMN-2404	Ad Dakhliyah
+OMN	OMN-2405	Al Wusta
+OMN	OMN-2406	Ash Sharqiyah South
+OMN	OMN-2411	Dhofar
+OMN	OMN-2414	Al Dhahira
+OMN	OMN-2424	Al Batnah North
+OMN	OMN-2425	Musandam
+OMN	OMN-2426	Muscat
+OMN	OMN-4836	Al Buraymi
+OMN	OMN-5496	Ash Sharqiyah North
+OMN	OMN-5497	Al Batnah South
+PAK	PAK-1108	Baluchistan
+PAK	PAK-1109	Azad Kashmir
+PAK	PAK-1110	F.C.T.
+PAK	PAK-1111	Northern Areas
+PAK	PAK-1112	F.A.T.A.
+PAK	PAK-1113	Punjab
+PAK	PAK-1114	Sind
+PAK	PAK-1123	K.P.
+PAN	PAN-1332	Chiriquí
+PAN	PAN-1336	Coclé
+PAN	PAN-1337	Colón
+PAN	PAN-1338	Herrera
+PAN	PAN-1339	Los Santos
+PAN	PAN-1340	Panama
+PAN	PAN-1341	Veraguas
+PAN	PAN-1418	Darién
+PAN	PAN-1419	Kuna Yala
+PAN	PAN-1958	Bocas del Toro
+PAN	PAN-3454	Ngöbe Buglé
+PAN	PAN-3455	Emberá
+PCN	PCN+00?	Pitcairn Islands
+PER	PER-3505	Callao
+PER	PER-566	Lambayeque
+PER	PER-567	Piura
+PER	PER-568	Tumbes
+PER	PER-569	Apurímac
+PER	PER-570	Arequipa
+PER	PER-571	Cusco
+PER	PER-572	Madre de Dios
+PER	PER-573	Puno
+PER	PER-574	Moquegua
+PER	PER-575	Tacna
+PER	PER-577	Áncash
+PER	PER-578	Cajamarca
+PER	PER-579	Huánuco
+PER	PER-580	La Libertad
+PER	PER-581	Pasco
+PER	PER-582	San Martín
+PER	PER-583	Ucayali
+PER	PER-584	Amazonas
+PER	PER-585	Loreto
+PER	PER-586	Ayacucho
+PER	PER-587	Lima Province
+PER	PER-588	Huancavelica
+PER	PER-589	Ica
+PER	PER-590	Junín
+PER	PER-591	Lima
+PGA	PGA+00?	Spratly Islands
+PHL	PHL-2511	Tawi-Tawi
+PHL	PHL-2513	Bohol
+PHL	PHL-2514	Cebu
+PHL	PHL-2516	Negros Oriental
+PHL	PHL-2517	Siquijor
+PHL	PHL-2518	Negros Occidental
+PHL	PHL-2519	Basilan
+PHL	PHL-2520	Zamboanga del Norte
+PHL	PHL-2521	Zamboanga Sibugay
+PHL	PHL-2522	Zamboanga del Sur
+PHL	PHL-2523	Misamis Occidental
+PHL	PHL-2524	Sulu
+PHL	PHL-2525	Aklan
+PHL	PHL-2526	Antique
+PHL	PHL-2528	Capiz
+PHL	PHL-2529	Iloilo
+PHL	PHL-2530	Guimaras
+PHL	PHL-2534	Palawan
+PHL	PHL-2535	Romblon
+PHL	PHL-2536	Albay
+PHL	PHL-2537	Camarines Norte
+PHL	PHL-2538	Camarines Sur
+PHL	PHL-2539	Catanduanes
+PHL	PHL-2540	Masbate
+PHL	PHL-2541	Sorsogon
+PHL	PHL-2542	Abra
+PHL	PHL-2543	Batanes
+PHL	PHL-2545	Cagayan
+PHL	PHL-2546	Apayao
+PHL	PHL-2547	Ilocos Norte
+PHL	PHL-2548	Ilocos Sur
+PHL	PHL-2549	Aurora
+PHL	PHL-2550	Isabela
+PHL	PHL-2551	Ifugao
+PHL	PHL-2552	Mountain Province
+PHL	PHL-2553	Nueva Vizcaya
+PHL	PHL-2554	Quirino
+PHL	PHL-2555	Bataan
+PHL	PHL-2556	Tarlac
+PHL	PHL-2557	Nueva Ecija
+PHL	PHL-2558	Pampanga
+PHL	PHL-2559	Benguet
+PHL	PHL-2560	Zambales
+PHL	PHL-2561	La Union
+PHL	PHL-2562	Pangasinan
+PHL	PHL-2563	Cavite
+PHL	PHL-2564	Batangas
+PHL	PHL-2565	Bulacan
+PHL	PHL-2566	Laguna
+PHL	PHL-2567	Rizal
+PHL	PHL-2569	Marinduque
+PHL	PHL-2570	Mindoro Occidental
+PHL	PHL-2571	Mindoro Oriental
+PHL	PHL-2572	Quezon
+PHL	PHL-2573	Lanao del Norte
+PHL	PHL-2574	Lanao del Sur
+PHL	PHL-2576	Maguindanao
+PHL	PHL-2579	Cotabato
+PHL	PHL-2580	Sultan Kudarat
+PHL	PHL-2581	Biliran
+PHL	PHL-2582	Eastern Samar
+PHL	PHL-2583	Leyte
+PHL	PHL-2584	Samar
+PHL	PHL-2585	Southern Leyte
+PHL	PHL-2586	Northern Samar
+PHL	PHL-2587	Agusan del Norte
+PHL	PHL-2588	Agusan del Sur
+PHL	PHL-2589	Bukidnon
+PHL	PHL-2590	Camiguin
+PHL	PHL-2591	Davao del Norte
+PHL	PHL-2592	Compostela Valley
+PHL	PHL-2593	Surigao del Norte
+PHL	PHL-2594	Surigao del Sur
+PHL	PHL-2595	Misamis Oriental
+PHL	PHL-2596	Davao del Sur
+PHL	PHL-2597	Davao Oriental
+PHL	PHL-2598	Sarangani
+PHL	PHL-2599	South Cotabato
+PHL	PHL-4931	Kalinga
+PHL	PHL-4932	Zamboanga
+PHL	PHL-5522	Cebu
+PHL	PHL-5523	Mandaue
+PHL	PHL-5524	Lapu-Lapu
+PHL	PHL-5525	Bacolod
+PHL	PHL-5526	Iloilo
+PHL	PHL-5527	Cotabato
+PHL	PHL-5528	Davao
+PHL	PHL-5529	General Santos
+PHL	PHL-5530	Iligan
+PHL	PHL-5531	Cagayan de Oro
+PHL	PHL-5532	Butuan
+PHL	PHL-5533	Puerto Princesa
+PHL	PHL-5534	Ormoc
+PHL	PHL-5535	Tacloban
+PHL	PHL-5536	Naga
+PHL	PHL-5537	Santiago
+PHL	PHL-5538	Angeles
+PHL	PHL-5539	Baguio
+PHL	PHL-5540	Olongapo
+PHL	PHL-5541	Dagupan
+PHL	PHL-5542	Mandaluyong City
+PHL	PHL-5543	Manila
+PHL	PHL-5544	Navotas
+PHL	PHL-5545	Caloocan
+PHL	PHL-5546	Malabon
+PHL	PHL-5547	Valenzuela
+PHL	PHL-5549	Quezon City
+PHL	PHL-5550	Marikina
+PHL	PHL-5551	San Juan
+PHL	PHL-5552	Pasig
+PHL	PHL-5553	Makati
+PHL	PHL-5554	Pasay
+PHL	PHL-5555	Paranaque
+PHL	PHL-5556	Las Pinas
+PHL	PHL-5557	Muntinlupa
+PHL	PHL-5558	Taguig
+PHL	PHL-5559	Pateros
+PHL	PHL-5560	Lucena
+PLW	PLW-5244	Aimeliik
+PLW	PLW-5245	Airai
+PLW	PLW-5246	Angaur
+PLW	PLW-5247	Hatobohei
+PLW	PLW-5248	Kayangel
+PLW	PLW-5249	Koror
+PLW	PLW-5250	Melekeok
+PLW	PLW-5251	Ngaraard
+PLW	PLW-5252	Ngarchelong
+PLW	PLW-5253	Ngardmau
+PLW	PLW-5254	Ngatpang
+PLW	PLW-5255	Ngchesar
+PLW	PLW-5256	Ngeremlengui
+PLW	PLW-5257	Ngiwal
+PLW	PLW-5258	Peleliu
+PLW	PLW-5259	Sonsorol
+PNG	PNG-1238	Enga
+PNG	PNG-1239	East Sepik
+PNG	PNG-1240	Madang
+PNG	PNG-1241	Sandaun
+PNG	PNG-1242	Chimbu
+PNG	PNG-1243	Eastern Highlands
+PNG	PNG-1244	Gulf
+PNG	PNG-1245	North Solomons
+PNG	PNG-1246	Southern Highlands
+PNG	PNG-1247	Western Highlands
+PNG	PNG-1248	Western
+PNG	PNG-1249	Central
+PNG	PNG-1250	East New Britain
+PNG	PNG-1251	Manus
+PNG	PNG-1252	Milne Bay
+PNG	PNG-1253	Morobe
+PNG	PNG-1254	National Capital District
+PNG	PNG-1255	New Ireland
+PNG	PNG-1256	Northern
+PNG	PNG-1257	West New Britain
+POL	POL-3139	Warmian-Masurian
+POL	POL-3140	Pomeranian
+POL	POL-3141	Lower Silesian
+POL	POL-3142	West Pomeranian
+POL	POL-3143	Lubusz
+POL	POL-3144	Greater Poland
+POL	POL-3145	Kuyavian-Pomeranian
+POL	POL-3146	Silesian
+POL	POL-3147	Łódź
+POL	POL-3148	Masovian
+POL	POL-3149	Świętokrzyskie
+POL	POL-3150	Podlachian
+POL	POL-3151	Lublin
+POL	POL-3152	Subcarpathian
+POL	POL-3167	Opole
+POL	POL-3170	Lesser Poland
+PRI	PRI-5260	Puerto Rico
+PRK	PRK-3303	Hwanghae-bukto
+PRK	PRK-3304	Hwanghae-namdo
+PRK	PRK-3305	P'yŏngyang
+PRK	PRK-3307	Hamgyŏng-bukto
+PRK	PRK-3308	Kangwŏn-do
+PRK	PRK-3310	Chagang-do
+PRK	PRK-3311	Hamgyŏng-namdo
+PRK	PRK-3312	P'yŏngan-bukto
+PRK	PRK-3313	P'yŏngan-namdo
+PRK	PRK-3314	Ryanggang
+PRK	PRK-5495	Rasŏn
+PRT	PRT-5498	Setúbal
+PRT	PRT-735	Azores
+PRT	PRT-736	Madeira
+PRT	PRT-739	Aveiro
+PRT	PRT-740	Leiria
+PRT	PRT-741	Viana do Castelo
+PRT	PRT-743	Beja
+PRT	PRT-744	Évora
+PRT	PRT-745	Faro
+PRT	PRT-746	Lisboa
+PRT	PRT-747	Portalegre
+PRT	PRT-748	Santarém
+PRT	PRT-749	Braga
+PRT	PRT-750	Bragança
+PRT	PRT-751	Castelo Branco
+PRT	PRT-752	Coimbra
+PRT	PRT-753	Guarda
+PRT	PRT-754	Porto
+PRT	PRT-755	Viseu
+PRT	PRT-756	Vila Real
+PRY	PRY-4837	Asunción
+PRY	PRY-597	Alto Paraguay
+PRY	PRY-598	Boquerón
+PRY	PRY-603	Concepción
+PRY	PRY-604	Cordillera
+PRY	PRY-605	Presidente Hayes
+PRY	PRY-606	San Pedro
+PRY	PRY-607	Central
+PRY	PRY-608	Guairá
+PRY	PRY-609	Misiones
+PRY	PRY-610	Ñeembucú
+PRY	PRY-611	Paraguarí
+PRY	PRY-615	Amambay
+PRY	PRY-616	Alto Paraná
+PRY	PRY-617	Caaguazú
+PRY	PRY-618	Caazapá
+PRY	PRY-619	Canindeyú
+PRY	PRY-620	Itapúa
+PSX	GAZ+00?	Gaza Strip
+PSX	WEB+00?	West Bank
+PYF	PYF-4963	Windward Islands
+PYF	PYF-4964	Leeward Islands
+PYF	PYF-4965	Tuamotu-Gambier
+PYF	PYF-4966	Austral Islands
+PYF	PYF-4967	Marquesas Islands
+QAT	QAT-1099	Ad Dawhah
+QAT	QAT-1100	Ar Rayyān
+QAT	QAT-1101	Al Wakrah
+QAT	QAT-1105	Al Khawr
+QAT	QAT-1106	Madinat ach Shamal
+QAT	QAT-1107	Umm Salal
+QAT	QAT-5487	Al Daayen
+ROU	ROU-122	Dolj
+ROU	ROU-123	Gorj
+ROU	ROU-124	Mehedinti
+ROU	ROU-126	Olt
+ROU	ROU-127	Teleorman
+ROU	ROU-128	Bucharest
+ROU	ROU-129	Calarasi
+ROU	ROU-130	Dâmbovita
+ROU	ROU-131	Giurgiu
+ROU	ROU-132	Ialomita
+ROU	ROU-133	Constanta
+ROU	ROU-276	Arad
+ROU	ROU-277	Bihor
+ROU	ROU-278	Caras-Severin
+ROU	ROU-280	Timis
+ROU	ROU-287	Botosani
+ROU	ROU-294	Alba
+ROU	ROU-295	Bistrita-Nasaud
+ROU	ROU-296	Cluj
+ROU	ROU-297	Hunedoara
+ROU	ROU-298	Maramures
+ROU	ROU-299	Mures
+ROU	ROU-300	Salaj
+ROU	ROU-301	Satu Mare
+ROU	ROU-302	Arges
+ROU	ROU-303	Sibiu
+ROU	ROU-304	Vâlcea
+ROU	ROU-305	Brasov
+ROU	ROU-306	Covasna
+ROU	ROU-307	Harghita
+ROU	ROU-308	Iasi
+ROU	ROU-309	Neamt
+ROU	ROU-310	Prahova
+ROU	ROU-311	Suceava
+ROU	ROU-312	Bacau
+ROU	ROU-313	Braila
+ROU	ROU-314	Buzau
+ROU	ROU-315	Galati
+ROU	ROU-316	Vaslui
+ROU	ROU-317	Vrancea
+ROU	ROU-4844	Ilfov
+ROU	ROU-4847	Tulcea
+RUS	RUS+99?	RUS+99?
+RUS	RUS-2167	Tomsk
+RUS	RUS-2279	Adygey
+RUS	RUS-2280	Karachay-Cherkess
+RUS	RUS-2303	Ingush
+RUS	RUS-2304	Kabardin-Balkar
+RUS	RUS-2305	North Ossetia
+RUS	RUS-2306	Stavropol'
+RUS	RUS-2321	Chukchi Autonomous Okrug
+RUS	RUS-2324	Kaliningrad
+RUS	RUS-2333	Murmansk
+RUS	RUS-2334	Novgorod
+RUS	RUS-2335	Pskov
+RUS	RUS-2336	Leningrad
+RUS	RUS-2337	City of St. Petersburg
+RUS	RUS-2342	Bryansk
+RUS	RUS-2343	Smolensk
+RUS	RUS-2353	Karelia
+RUS	RUS-2354	Arkhangel'sk
+RUS	RUS-2355	Ivanovo
+RUS	RUS-2356	Kostroma
+RUS	RUS-2357	Nizhegorod
+RUS	RUS-2358	Tver'
+RUS	RUS-2359	Vologda
+RUS	RUS-2360	Yaroslavl'
+RUS	RUS-2361	Kaluga
+RUS	RUS-2362	Kursk
+RUS	RUS-2363	Lipetsk
+RUS	RUS-2364	Moskovskaya
+RUS	RUS-2365	Moskva
+RUS	RUS-2366	Orel
+RUS	RUS-2367	Rostov
+RUS	RUS-2368	Tula
+RUS	RUS-2369	Volgograd
+RUS	RUS-2370	Belgorod
+RUS	RUS-2371	Krasnodar
+RUS	RUS-2372	Mordovia
+RUS	RUS-2373	Penza
+RUS	RUS-2374	Ryazan'
+RUS	RUS-2375	Tambov
+RUS	RUS-2376	Vladimir
+RUS	RUS-2377	Voronezh
+RUS	RUS-2378	Bashkortostan
+RUS	RUS-2379	Chelyabinsk
+RUS	RUS-2380	Kurgan
+RUS	RUS-2381	Nenets
+RUS	RUS-2382	Yamal-Nenets
+RUS	RUS-2383	Komi
+RUS	RUS-2384	Kirov
+RUS	RUS-2385	Mariy-El
+RUS	RUS-2386	Sverdlovsk
+RUS	RUS-2387	Udmurt
+RUS	RUS-2388	Astrakhan'
+RUS	RUS-2389	Chuvash
+RUS	RUS-2390	Kalmyk
+RUS	RUS-2391	Orenburg
+RUS	RUS-2392	Samara
+RUS	RUS-2393	Saratov
+RUS	RUS-2394	Tatarstan
+RUS	RUS-2395	Ul'yanovsk
+RUS	RUS-2396	Khanty-Mansiy
+RUS	RUS-2397	Omsk
+RUS	RUS-2398	Tyumen'
+RUS	RUS-2399	Altay
+RUS	RUS-2400	Gorno-Altay
+RUS	RUS-2401	Kemerovo
+RUS	RUS-2402	Khakass
+RUS	RUS-2403	Novosibirsk
+RUS	RUS-2416	Chechnya
+RUS	RUS-2417	Dagestan
+RUS	RUS-2602	Irkutsk
+RUS	RUS-2603	Krasnoyarsk
+RUS	RUS-2605	Tuva
+RUS	RUS-2606	Buryat
+RUS	RUS-2609	Amur
+RUS	RUS-2610	Chita
+RUS	RUS-2611	Primor'ye
+RUS	RUS-2612	Sakha (Yakutia)
+RUS	RUS-2613	Yevrey
+RUS	RUS-2614	Khabarovsk
+RUS	RUS-2615	Maga Buryatdan
+RUS	RUS-2616	Sakhalin
+RUS	RUS-3200	Perm'
+RUS	RUS-3468	Kamchatka
+RWA	RWA-3491	Southern
+RWA	RWA-3492	Western
+RWA	RWA-3493	Eastern
+RWA	RWA-3494	Northern
+RWA	RWA-3495	Kigali City
+SAH	SAH+00?	Western Sahara
+SAU	SAU-1096	Najran
+SAU	SAU-1097	Ar Riyad
+SAU	SAU-1098	Ash Sharqiyah
+SAU	SAU-845	Al Madinah
+SAU	SAU-846	Al Quassim
+SAU	SAU-847	Ha'il
+SAU	SAU-848	Tabuk
+SAU	SAU-861	Al Hudud ash Shamaliyah
+SAU	SAU-862	Al Jawf
+SAU	SAU-885	Al Bahah
+SAU	SAU-886	`Asir
+SAU	SAU-887	Jizan
+SAU	SAU-888	Makkah
+SDN	SDN-148	Blue Nile
+SDN	SDN-149	Red Sea
+SDN	SDN-5856	Southern Darfur
+SDN	SDN-5857	Eastern Darfur
+SDN	SDN-5858	Western Darfur
+SDN	SDN-5859	Central Darfur
+SDN	SDN-874	Khartoum
+SDN	SDN-875	Gezira
+SDN	SDN-876	Gedarif
+SDN	SDN-877	River Nile
+SDN	SDN-878	Northern
+SDN	SDN-879	White Nile
+SDN	SDN-880	Sennar
+SDN	SDN-881	North Darfur
+SDN	SDN-882	South Kordufan
+SDN	SDN-883	North Kordufan
+SDN	SDN-884	Kassala
+SDN	SDS-147	Northern Bahr el Ghazal
+SDN	SDS-863	Lakes
+SDN	SDS-864	Western Equatoria
+SDN	SDS-865	Central Equatoria
+SDN	SDS-869	Upper Nile
+SDN	SDS-870	Jonglei
+SDN	SDS-871	Unity
+SDN	SDS-872	Warrap
+SDN	SDS-873	Western Bahr el Ghazal
+SDN	SDS-892	Eastern Equatoria
+SEN	SEN-5514	Sédhiou
+SEN	SEN-5515	Kédougou
+SEN	SEN-5516	Kaffrine
+SEN	SEN-5517	Saint-Louis
+SEN	SEN-759	Dakar
+SEN	SEN-763	Diourbel
+SEN	SEN-764	Fatick
+SEN	SEN-765	Kaolack
+SEN	SEN-766	Louga
+SEN	SEN-767	Matam
+SEN	SEN-768	Thiès
+SEN	SEN-774	Kolda
+SEN	SEN-775	Ziguinchor
+SEN	SEN-779	Tambacounda
+SGP	SGP-4871	Central Singapore
+SGP	SGP-4872	South West
+SGP	SGP-4873	North West
+SGP	SGP-4874	North East
+SGP	SGP-4875	South East
+SGS	SGS+00?	South Georgia and the South Sandwich Islands
+SHN	SHN-4863	Ascension
+SHN	SHN-4864	Saint Helena
+SHN	SHN-4865	Tristan da Cunha
+SLB	SLB-1260	Malaita
+SLB	SLB-1261	Rennell and Bellona
+SLB	SLB-1262	Central
+SLB	SLB-1263	Guadalcanal
+SLB	SLB-1264	Isabel
+SLB	SLB-1934	Temotu
+SLB	SLB-3507	Western
+SLB	SLB-3508	Choiseul
+SLB	SLB-3509	Makira
+SLB	SLB-5130	Capital Territory (Honiara)
+SLE	SLE-760	Southern
+SLE	SLE-761	Western
+SLE	SLE-762	Northern
+SLE	SLE-790	Eastern
+SLV	SLV-1343	Ahuachapán
+SLV	SLV-1344	Cabañas
+SLV	SLV-1345	Cuscatlán
+SLV	SLV-1346	La Libertad
+SLV	SLV-1347	La Paz
+SLV	SLV-1348	Sonsonate
+SLV	SLV-1349	San Salvador
+SLV	SLV-1350	La Unión
+SLV	SLV-1351	Morazán
+SLV	SLV-1352	San Miguel
+SLV	SLV-1353	San Vicente
+SLV	SLV-1354	Usulután
+SLV	SLV-1357	Chalatenango
+SLV	SLV-1358	Santa Ana
+SMR	SMR-4883	Borgo Maggiore
+SMR	SMR-4884	San Marino
+SMR	SMR-4885	Acquaviva
+SMR	SMR-4886	Serravalle
+SMR	SMR-4887	Domagnano
+SMR	SMR-4888	Faetano
+SMR	SMR-4889	Montegiardino
+SMR	SMR-4890	Fiorentino
+SMR	SMR-4891	Chiesanuova
+SOL	SOL+00?	Somaliland
+SOM	SOM-1	Bari
+SOM	SOM-2312	Bakool
+SOM	SOM-2313	Bay
+SOM	SOM-2314	Gedo
+SOM	SOM-2315	Jubbada Dhexe
+SOM	SOM-2316	Shabeellaha Hoose
+SOM	SOM-2407	Banaadir
+SOM	SOM-2408	Galguduud
+SOM	SOM-2409	Hiiraan
+SOM	SOM-2410	Shabeellaha Dhexe
+SOM	SOM-2412	Mudug
+SOM	SOM-2413	Nugaal
+SOM	SOM-2645	Jubbada Hoose
+SPM	SPM-4866	Saint-Pierre
+SPM	SPM-4867	Miquelon-Langlade
+STP	STP-4861	São Tomé
+STP	STP-4862	Príncipe
+SUR	SUR-37	Nickerie
+SUR	SUR-66	Brokopondo
+SUR	SUR-67	Marowijne
+SUR	SUR-68	Para
+SUR	SUR-69	Sipaliwini
+SUR	SUR-70	Commewijne
+SUR	SUR-71	Coronie
+SUR	SUR-72	Paramaribo
+SUR	SUR-73	Saramacca
+SUR	SUR-74	Wanica
+SVK	SVK-1051	Bratislavský
+SVK	SVK-1052	Banskobystrický
+SVK	SVK-1053	Žilinský
+SVK	SVK-1054	Nitriansky
+SVK	SVK-1055	Trenciansky
+SVK	SVK-1056	Trnavský
+SVK	SVK-1057	Košický
+SVK	SVK-1058	Prešov
+SVN	SVN-1000	Velike Lašče
+SVN	SVN-1001	Velenje
+SVN	SVN-1002	Vitanje
+SVN	SVN-1003	Vodice
+SVN	SVN-1004	Vrhnika
+SVN	SVN-1005	Vuzenica
+SVN	SVN-1006	Zasavska
+SVN	SVN-1007	Zrece
+SVN	SVN-1008	Bled
+SVN	SVN-1009	Bohinj
+SVN	SVN-1010	Cerkno
+SVN	SVN-1011	Gorenja vas-Poljane
+SVN	SVN-1012	Idrija
+SVN	SVN-1013	Kranj
+SVN	SVN-1014	Kranjska Gora
+SVN	SVN-1015	Naklo
+SVN	SVN-1016	Radovljica
+SVN	SVN-1017	Škofja Loka
+SVN	SVN-1018	Tolmin
+SVN	SVN-1019	Tržič
+SVN	SVN-1020	Železniki
+SVN	SVN-1021	Žiri
+SVN	SVN-1022	Ajdovščina
+SVN	SVN-1023	Bovec
+SVN	SVN-1024	Brda
+SVN	SVN-1025	Divaca
+SVN	SVN-1026	Hrpelje-Kozina
+SVN	SVN-1027	Izola
+SVN	SVN-1028	Kanal
+SVN	SVN-1029	Kobarid
+SVN	SVN-1030	Komen
+SVN	SVN-1031	Koper
+SVN	SVN-1032	Miren-Kostanjevica
+SVN	SVN-1033	Piran
+SVN	SVN-1034	Sežana
+SVN	SVN-1035	Vipava
+SVN	SVN-1039	Beltinci
+SVN	SVN-1040	Dornava
+SVN	SVN-1041	Gorišnica
+SVN	SVN-1042	Juršinci
+SVN	SVN-1043	Kobilje
+SVN	SVN-1044	Moravske Toplice
+SVN	SVN-1045	Murska Sobota
+SVN	SVN-1046	Odranci
+SVN	SVN-1047	Ormož
+SVN	SVN-1048	Sveti Jurij
+SVN	SVN-1049	Turnišče
+SVN	SVN-1050	Zavrc
+SVN	SVN-196	Šalovci
+SVN	SVN-197	Kuzma
+SVN	SVN-198	Cerkvenjak
+SVN	SVN-199	Benedikt
+SVN	SVN-200	Sveta Ana
+SVN	SVN-201	Hodoš
+SVN	SVN-202	Grad
+SVN	SVN-203	Destrnik
+SVN	SVN-204	Dobrova-Polhov Gradec
+SVN	SVN-205	Domžale
+SVN	SVN-206	Kamnik
+SVN	SVN-207	Kocevje
+SVN	SVN-208	Lenart
+SVN	SVN-209	Loška dolina
+SVN	SVN-210	Luce
+SVN	SVN-211	Majšperk
+SVN	SVN-212	Novo Mesto
+SVN	SVN-213	Bistrica ob Sotli
+SVN	SVN-214	Podvelka
+SVN	SVN-215	Preddvor
+SVN	SVN-216	Ptuj
+SVN	SVN-217	Ravne na Koroškem
+SVN	SVN-218	Ribnica
+SVN	SVN-219	Ruše
+SVN	SVN-220	Šentjur pri Celju
+SVN	SVN-221	Slovenska Bistrica
+SVN	SVN-222	Videm
+SVN	SVN-223	Vojnik
+SVN	SVN-224	Žalec
+SVN	SVN-225	Komenda
+SVN	SVN-226	Oplotnica
+SVN	SVN-227	Hajdina
+SVN	SVN-228	Miklavž na Dravskem polju
+SVN	SVN-229	Hoce-Slivnica
+SVN	SVN-230	Trnovska vas
+SVN	SVN-231	Žetale
+SVN	SVN-232	Podlehnik
+SVN	SVN-233	Prevalje
+SVN	SVN-234	Selnica ob Dravi
+SVN	SVN-235	Lovrenc na Pohorju
+SVN	SVN-236	Trzin
+SVN	SVN-237	Jezersko
+SVN	SVN-238	Žužemberk
+SVN	SVN-239	Dobrna
+SVN	SVN-240	Tabor
+SVN	SVN-241	Vransko
+SVN	SVN-242	Mirna Pec
+SVN	SVN-243	Prebold
+SVN	SVN-244	Polzela
+SVN	SVN-245	Kostel
+SVN	SVN-247	Braslovce
+SVN	SVN-248	Sodražica
+SVN	SVN-249	Dolenjske Toplice
+SVN	SVN-250	Horjul
+SVN	SVN-251	Solcava
+SVN	SVN-252	Dobje
+SVN	SVN-253	Dobrepolje
+SVN	SVN-254	Bloke
+SVN	SVN-255	Podcetrtek
+SVN	SVN-256	Maribor
+SVN	SVN-257	Ribnica na Pohorju
+SVN	SVN-258	Jesenice
+SVN	SVN-259	Žirovnica
+SVN	SVN-260	Nova Goriška
+SVN	SVN-261	Šempeter-Vrtojba
+SVN	SVN-263	Črenšovci
+SVN	SVN-264	Lendava
+SVN	SVN-265	Ljutomer
+SVN	SVN-266	Križevci
+SVN	SVN-267	Veržej
+SVN	SVN-268	Sveti Andraž v Slovenskih Goricah
+SVN	SVN-269	Razkrižje
+SVN	SVN-270	Velika Polana
+SVN	SVN-271	Dobrovnik
+SVN	SVN-272	Markovci
+SVN	SVN-5884	Apace
+SVN	SVN-5885	Šmartno in Litiji
+SVN	SVN-926	Cankova
+SVN	SVN-927	Gornja Radgona
+SVN	SVN-928	Gornji Petrovci
+SVN	SVN-929	Puconci
+SVN	SVN-930	Radenci
+SVN	SVN-931	Rogašovci
+SVN	SVN-937	Borovnica
+SVN	SVN-938	Brežice
+SVN	SVN-939	Krsko
+SVN	SVN-940	Brezovica
+SVN	SVN-941	Celje
+SVN	SVN-942	Cerklje na Gorenjskem
+SVN	SVN-943	Cerknica
+SVN	SVN-944	Črna na Koroškem
+SVN	SVN-945	Crnomelj
+SVN	SVN-946	Dol pri Ljubljani
+SVN	SVN-947	Dravograd
+SVN	SVN-948	Duplek
+SVN	SVN-949	Gornji Grad
+SVN	SVN-950	Grosuplje
+SVN	SVN-951	Hrastnik
+SVN	SVN-952	Trbovlje
+SVN	SVN-953	Ig
+SVN	SVN-954	Ilirska Bistrica
+SVN	SVN-955	Ivancna Gorica
+SVN	SVN-956	Kidricevo
+SVN	SVN-957	Kozje
+SVN	SVN-958	Krško
+SVN	SVN-959	Kungota
+SVN	SVN-960	Laško
+SVN	SVN-961	Litija
+SVN	SVN-962	Ljubljana
+SVN	SVN-963	Ljubno
+SVN	SVN-964	Logatec
+SVN	SVN-965	Loški Potok
+SVN	SVN-966	Lukovica
+SVN	SVN-967	Medvode
+SVN	SVN-968	Mengeš
+SVN	SVN-969	Metlika
+SVN	SVN-970	Mežica
+SVN	SVN-971	Mislinja
+SVN	SVN-972	Moravce
+SVN	SVN-973	Mozirje
+SVN	SVN-974	Muta
+SVN	SVN-975	Nazarje
+SVN	SVN-976	Pesnica
+SVN	SVN-977	Pivka
+SVN	SVN-978	Postojna
+SVN	SVN-979	Race-Fram
+SVN	SVN-980	Radece
+SVN	SVN-981	Radlje ob Dravi
+SVN	SVN-982	Rogaška Slatina
+SVN	SVN-983	Rogatec
+SVN	SVN-984	Semic
+SVN	SVN-985	Šenčur
+SVN	SVN-986	Šentilj
+SVN	SVN-987	Šentjernej
+SVN	SVN-988	Sevnica
+SVN	SVN-989	Škocjan
+SVN	SVN-990	Škofljica
+SVN	SVN-991	Slovenj Gradec
+SVN	SVN-992	Slovenske Konjice
+SVN	SVN-993	Šmarje pri Jelšah
+SVN	SVN-994	Šmartno ob Paki
+SVN	SVN-995	Šoštanj
+SVN	SVN-996	Starše
+SVN	SVN-997	Štore
+SVN	SVN-999	Trebnje
+SWE	SWE-178	Gävleborg
+SWE	SWE-179	Jönköping
+SWE	SWE-180	Kalmar
+SWE	SWE-181	Dalarna
+SWE	SWE-182	Kronoberg
+SWE	SWE-183	Orebro
+SWE	SWE-184	Östergötland
+SWE	SWE-185	Södermanland
+SWE	SWE-186	Västmanland
+SWE	SWE-187	Halland
+SWE	SWE-188	Värmland
+SWE	SWE-189	Jämtland
+SWE	SWE-190	Norrbotten
+SWE	SWE-191	Västernorrland
+SWE	SWE-192	Västerbotten
+SWE	SWE-193	Gotland
+SWE	SWE-194	Stockholm
+SWE	SWE-195	Uppsala
+SWE	SWE-262	Blekinge
+SWE	SWE-3428	Västra Götaland
+SWE	SWE-3429	Skåne
+SWZ	SWZ-534	Hhohho
+SWZ	SWZ-535	Lubombo
+SWZ	SWZ-536	Manzini
+SWZ	SWZ-537	Shiselweni
+SYC	SYC-5197	Outer Islands
+SYC	SYC-5198	Anse aux Pins
+SYC	SYC-5199	Anse Boileau
+SYC	SYC-5200	Anse Etoile
+SYC	SYC-5201	Au Cap
+SYC	SYC-5202	Anse Royale
+SYC	SYC-5203	Baie Lazare
+SYC	SYC-5204	Baie Sainte Anne
+SYC	SYC-5205	Beau Vallon
+SYC	SYC-5206	Bel Air
+SYC	SYC-5207	Bel Ombre
+SYC	SYC-5208	Cascade
+SYC	SYC-5209	Glacis
+SYC	SYC-5210	Grand'Anse
+SYC	SYC-5211	Grand'Anse Praslin
+SYC	SYC-5212	La Digue and Inner Islands
+SYC	SYC-5213	English River
+SYC	SYC-5214	Mont Buxton
+SYC	SYC-5215	Mont Fleuri
+SYC	SYC-5216	Plaisance
+SYC	SYC-5217	Pointe La Rue
+SYC	SYC-5218	Port Glaud
+SYC	SYC-5219	Saint Louis
+SYC	SYC-5220	Takamaka
+SYC	SYC-5221	Les Mamelles
+SYC	SYC-5222	Roche Caïman
+SYR	SYR-134	Lattakia
+SYR	SYR-135	Tartus
+SYR	SYR-136	Ar Raqqah
+SYR	SYR-137	Aleppo
+SYR	SYR-138	Hamah
+SYR	SYR-139	Homs (Hims)
+SYR	SYR-140	Idlib
+SYR	SYR-141	Hasaka (Al Haksa)
+SYR	SYR-142	Dayr Az Zawr
+SYR	SYR-143	As Suwayda'
+SYR	SYR-144	Rif Dimashq
+SYR	SYR-145	Quneitra
+SYR	SYR-146	Dar`a
+SYR	SYR-4843	Damascus
+SYR	SYR-5261	UNDOF
+TCA	TCA-5003	Middle Caicos
+TCA	TCA-5004	North Caicos
+TCA	TCA-5005	Providenciales and West Caicos
+TCA	TCA-5006	South Caicos and East Caicos
+TCA	TCA-5007	Grand Turk
+TCA	TCA-5008	Salt Cay
+TCD	TCD-1464	Hadjer-Lamis
+TCD	TCD-1465	Kanem
+TCD	TCD-1466	Lac
+TCD	TCD-1472	Batha
+TCD	TCD-1473	Wadi Fira
+TCD	TCD-1474	Guéra
+TCD	TCD-1475	Ouaddaï
+TCD	TCD-1484	Logone Occidental
+TCD	TCD-1485	Logone Oriental
+TCD	TCD-1486	Mayo-Kebbi Est
+TCD	TCD-1487	Tandjilé
+TCD	TCD-1488	Mandoul
+TCD	TCD-1489	Salamat
+TCD	TCD-4857	Ville de N'Djamena
+TCD	TCD-4858	Mayo-Kebbi Ouest
+TCD	TCD-5577	Borkou
+TCD	TCD-5578	Tibesti
+TCD	TCD-5579	Ennedi
+TCD	TCD-5580	Chari-Baguirmi
+TCD	TCD-5581	Barh El Gazel
+TCD	TCD-5582	Sila
+TCD	TCD-5583	Moyen-Chari
+TGO	TGO-86	Plateaux
+TGO	TGO-87	Maritime
+TGO	TGO-88	Kara
+TGO	TGO-89	Centre
+TGO	TGO-90	Savanes
+THA	THA-374	Mae Hong Son
+THA	THA-375	Chumphon
+THA	THA-376	Nakhon Si Thammarat
+THA	THA-377	Phuket
+THA	THA-378	Phangnga
+THA	THA-379	Ranong
+THA	THA-380	Surat Thani
+THA	THA-382	Krabi
+THA	THA-383	Phatthalung
+THA	THA-385	Satun
+THA	THA-386	Songkhla
+THA	THA-387	Trang
+THA	THA-388	Yala
+THA	THA-389	Chiang Rai
+THA	THA-390	Chiang Mai
+THA	THA-391	Lampang
+THA	THA-392	Lamphun
+THA	THA-393	Nan
+THA	THA-394	Phayao
+THA	THA-395	Phrae
+THA	THA-396	Phitsanulok
+THA	THA-397	Sukhothai
+THA	THA-398	Uttaradit
+THA	THA-399	Kanchanaburi
+THA	THA-400	Kamphaeng Phet
+THA	THA-401	Phichit
+THA	THA-402	Phetchabun
+THA	THA-403	Suphan Buri
+THA	THA-404	Tak
+THA	THA-405	Uthai Thani
+THA	THA-406	Ang Thong
+THA	THA-407	Chai Nat
+THA	THA-408	Lop Buri
+THA	THA-409	Nakhon Nayok
+THA	THA-410	Prachin Buri
+THA	THA-411	Nakhon Sawan
+THA	THA-412	Phra Nakhon Si Ayutthaya
+THA	THA-413	Pathum Thani
+THA	THA-414	Sing Buri
+THA	THA-415	Saraburi
+THA	THA-416	Bangkok Metropolis
+THA	THA-417	Nonthaburi
+THA	THA-418	Nakhon Pathom
+THA	THA-419	Phetchaburi
+THA	THA-420	Prachuap Khiri Khan
+THA	THA-421	Ratchaburi
+THA	THA-422	Samut Prakan
+THA	THA-423	Samut Sakhon
+THA	THA-424	Samut Songkhram
+THA	THA-425	Si Sa Ket
+THA	THA-426	Ubon Ratchathani
+THA	THA-427	Amnat Charoen
+THA	THA-428	Yasothon
+THA	THA-430	Chon Buri
+THA	THA-431	Chachoengsao
+THA	THA-432	Chanthaburi
+THA	THA-433	Sa Kaeo
+THA	THA-434	Rayong
+THA	THA-435	Trat
+THA	THA-436	Buri Ram
+THA	THA-437	Chaiyaphum
+THA	THA-438	Khon Kaen
+THA	THA-439	Kalasin
+THA	THA-440	Maha Sarakham
+THA	THA-441	Nakhon Ratchasima
+THA	THA-442	Roi Et
+THA	THA-443	Surin
+THA	THA-445	Loei
+THA	THA-446	Nong Khai
+THA	THA-447	Sakon Nakhon
+THA	THA-448	Udon Thani
+THA	THA-449	Nong Bua Lam Phu
+THA	THA-472	Nakhon Phanom
+THA	THA-473	Mukdahan
+THA	THA-493	Narathiwat
+THA	THA-494	Pattani
+THA	THA-5499	Bueng Kan
+TJK	TJK-366	Gorno-Badakhshan
+TJK	TJK-367	Khatlon
+TJK	TJK-368	Tadzhikistan Territories
+TJK	TJK-369	Leninabad
+TJK	TJK-5491	Dushanbe
+TKM	TKM-351	Balkan
+TKM	TKM-352	Ahal
+TKM	TKM-353	Tashauz
+TKM	TKM-359	Chardzhou
+TKM	TKM-360	Mary
+TLS	TLS-541	Dili
+TLS	TLS-542	Liquica
+TLS	TLS-543	Ambeno
+TLS	TLS-544	Aileu
+TLS	TLS-545	Ainaro
+TLS	TLS-546	Baucau
+TLS	TLS-547	Bobonaro
+TLS	TLS-548	Cova Lima
+TLS	TLS-549	Ermera
+TLS	TLS-550	Manatuto
+TLS	TLS-551	Manufahi
+TLS	TLS-552	Viqueque
+TLS	TLS-553	Lautém
+TON	TON-4945	Tongatapu
+TON	TON-4946	Vava'u
+TON	TON-4947	Niuas
+TON	TON-4948	Ha'apai
+TON	TON-4949	Eua
+TTO	TTO-50	Eastern Tobago
+TTO	TTO-5090	Western Tobago
+TTO	TTO-51	Diego Martin
+TTO	TTO-52	Siparia
+TTO	TTO-53	Arima
+TTO	TTO-54	Sangre Grande
+TTO	TTO-55	Rio Claro-Mayaro
+TTO	TTO-56	San Juan-Laventille
+TTO	TTO-57	Princes Town
+TTO	TTO-58	Couva-Tabaquite-Talparo
+TTO	TTO-59	Penal-Debe
+TTO	TTO-60	Point Fortin
+TTO	TTO-61	Tunapuna/Piarco
+TTO	TTO-62	San Fernando
+TTO	TTO-63	Chaguanas
+TTO	TTO-64	Port of Spain
+TUN	TUN-101	Tozeur
+TUN	TUN-102	Manubah
+TUN	TUN-103	Béja
+TUN	TUN-104	Ben Arous (Tunis Sud)
+TUN	TUN-105	Bizerte
+TUN	TUN-106	Jendouba
+TUN	TUN-107	Nabeul
+TUN	TUN-108	Tunis
+TUN	TUN-109	Le Kef
+TUN	TUN-110	Kassérine
+TUN	TUN-111	Gabès
+TUN	TUN-112	Gafsa
+TUN	TUN-113	Sidi Bou Zid
+TUN	TUN-114	Sfax
+TUN	TUN-115	Siliana
+TUN	TUN-116	Mahdia
+TUN	TUN-117	Monastir
+TUN	TUN-118	Kairouan
+TUN	TUN-119	Sousse
+TUN	TUN-120	Zaghouan
+TUN	TUN-96	Médenine
+TUN	TUN-97	Kebili
+TUN	TUN-98	Tataouine
+TUR	TUR-2229	Aydin
+TUR	TUR-2230	Izmir
+TUR	TUR-2238	Balikesir
+TUR	TUR-2239	Çanakkale
+TUR	TUR-2240	Edirne
+TUR	TUR-2241	Kirklareli
+TUR	TUR-2242	Tekirdag
+TUR	TUR-2263	Bilecik
+TUR	TUR-2264	Bursa
+TUR	TUR-2265	Istanbul
+TUR	TUR-2266	Kocaeli
+TUR	TUR-2267	Sakarya
+TUR	TUR-2268	Bolu
+TUR	TUR-2269	Eskisehir
+TUR	TUR-2270	Kastamonu
+TUR	TUR-2271	Antalya
+TUR	TUR-2272	Afyonkarahisar
+TUR	TUR-2273	Burdur
+TUR	TUR-2274	Denizli
+TUR	TUR-2275	Isparta
+TUR	TUR-2276	Kütahya
+TUR	TUR-2277	Manisa
+TUR	TUR-2278	Mugla
+TUR	TUR-2281	Adiyaman
+TUR	TUR-2282	Elazig
+TUR	TUR-2283	K. Maras
+TUR	TUR-2284	Malatya
+TUR	TUR-2285	Mersin
+TUR	TUR-2286	Kirsehir
+TUR	TUR-2287	Kayseri
+TUR	TUR-2288	Nevsehir
+TUR	TUR-2289	Hatay
+TUR	TUR-2290	Amasya
+TUR	TUR-2291	Çorum
+TUR	TUR-2292	Giresun
+TUR	TUR-2293	Ordu
+TUR	TUR-2294	Sinop
+TUR	TUR-2295	Sivas
+TUR	TUR-2296	Samsun
+TUR	TUR-2297	Tokat
+TUR	TUR-2298	Artvin
+TUR	TUR-2299	Erzurum
+TUR	TUR-2300	Erzincan
+TUR	TUR-2301	Rize
+TUR	TUR-2302	Trabzon
+TUR	TUR-2307	Agri
+TUR	TUR-2308	Bingöl
+TUR	TUR-2309	Diyarbakir
+TUR	TUR-2310	Mus
+TUR	TUR-2311	Bitlis
+TUR	TUR-3008	Ankara
+TUR	TUR-3009	Çankiri
+TUR	TUR-3010	Zinguldak
+TUR	TUR-3011	Konya
+TUR	TUR-3012	Karaman
+TUR	TUR-3014	Usak
+TUR	TUR-3016	Gaziantep
+TUR	TUR-3017	Sanliurfa
+TUR	TUR-3018	Adana
+TUR	TUR-3019	Kinkkale
+TUR	TUR-3020	Nigde
+TUR	TUR-3021	Aksaray
+TUR	TUR-3026	Yozgat
+TUR	TUR-3031	Gümüshane
+TUR	TUR-3032	Bayburt
+TUR	TUR-3040	Kars
+TUR	TUR-3041	Mardin
+TUR	TUR-3042	Batman
+TUR	TUR-3043	Siirt
+TUR	TUR-3044	Sirnak
+TUR	TUR-3045	Tunceli
+TUR	TUR-3047	Hakkari
+TUR	TUR-3048	Van
+TUR	TUR-4839	Ardahan
+TUR	TUR-4840	Iğdir
+TUR	TUR-4841	Kilis
+TUR	TUR-4842	Osmaniye
+TUR	TUR-5518	Yalova
+TUR	TUR-5519	Düzce
+TUR	TUR-5520	Karabük
+TUR	TUR-5521	Bartın
+TUV	TUV+00?	Tuvalu
+TWN	TWN-1156	Kaohsiung City
+TWN	TWN-1158	Pingtung
+TWN	TWN-1160	Tainan City
+TWN	TWN-1161	Hsinchu City
+TWN	TWN-1162	Hsinchu
+TWN	TWN-1163	Yilan
+TWN	TWN-1164	Keelung City
+TWN	TWN-1165	Miaoli
+TWN	TWN-1166	Taipei City
+TWN	TWN-1167	New Taipei City
+TWN	TWN-1168	Taoyuan
+TWN	TWN-1169	Changhua
+TWN	TWN-1170	Chiayi
+TWN	TWN-1171	Chiayi City
+TWN	TWN-1172	Hualien
+TWN	TWN-1173	Nantou
+TWN	TWN-1174	Taichung City
+TWN	TWN-1176	Yunlin
+TWN	TWN-1177	Taitung
+TWN	TWN-3414	Penghu
+TWN	TWN-3415	Kinmen
+TZA	TZA-3335	Mbeya
+TZA	TZA-3336	Rukwa
+TZA	TZA-3337	Zanzibar South and Central
+TZA	TZA-3357	Mwanza
+TZA	TZA-3358	Shinyanga
+TZA	TZA-3359	Tabora
+TZA	TZA-3360	Kagera
+TZA	TZA-3363	Kigoma
+TZA	TZA-3378	Dar-Es-Salaam
+TZA	TZA-3379	Morogoro
+TZA	TZA-3380	Kaskazini-Pemba
+TZA	TZA-3381	Kusini-Pemba
+TZA	TZA-3382	Pwani
+TZA	TZA-3383	Kaskazini-Unguja
+TZA	TZA-3384	Zanzibar West
+TZA	TZA-3385	Dodoma
+TZA	TZA-3386	Iringa
+TZA	TZA-3387	Lindi
+TZA	TZA-3388	Mtwara
+TZA	TZA-3389	Ruvuma
+TZA	TZA-3390	Singida
+TZA	TZA-3391	Arusha
+TZA	TZA-3392	Manyara
+TZA	TZA-3393	Kilimanjaro
+TZA	TZA-3394	Mara
+TZA	TZA-3395	Tanga
+TZA	TZA-5584	Katavi
+TZA	TZA-5585	Simiyu
+TZA	TZA-5586	Geita
+TZA	TZA-5587	Njombe
+UGA	UGA-2631	Kalangala
+UGA	UGA-3064	Jinja
+UGA	UGA-3065	Kumi
+UGA	UGA-3066	Kaberamaido
+UGA	UGA-3067	Kayunga
+UGA	UGA-3068	Iganga
+UGA	UGA-3069	Kamuli
+UGA	UGA-3070	Amolatar
+UGA	UGA-3071	Kaliro
+UGA	UGA-3073	Namutumba
+UGA	UGA-3074	Soroti
+UGA	UGA-3075	Mukono
+UGA	UGA-3076	Pallisa
+UGA	UGA-3077	Sembabule
+UGA	UGA-3078	Mpigi
+UGA	UGA-3079	Adjumani
+UGA	UGA-3080	Arua
+UGA	UGA-3081	Koboko
+UGA	UGA-3082	Buliisa
+UGA	UGA-3084	Nebbi
+UGA	UGA-3085	Moyo
+UGA	UGA-3086	Yumbe
+UGA	UGA-3087	Maracha
+UGA	UGA-3088	Kampala
+UGA	UGA-3089	Kiboga
+UGA	UGA-3090	Nakasongola
+UGA	UGA-3091	Wakiso
+UGA	UGA-3092	Luweero
+UGA	UGA-3093	Mubende
+UGA	UGA-3094	Mityana
+UGA	UGA-3095	Nakaseke
+UGA	UGA-3096	Kitgum
+UGA	UGA-3098	Gulu
+UGA	UGA-3099	Lira
+UGA	UGA-3100	Dokolo
+UGA	UGA-3101	Pader
+UGA	UGA-3102	Masindi
+UGA	UGA-3103	Oyam
+UGA	UGA-3104	Bundibugyo
+UGA	UGA-3105	Hoima
+UGA	UGA-3106	Kabarole
+UGA	UGA-3107	Kyenjojo
+UGA	UGA-3108	Kibale
+UGA	UGA-3112	Kapchorwa
+UGA	UGA-3113	Bukwa
+UGA	UGA-3114	Sironko
+UGA	UGA-3115	Mbale
+UGA	UGA-3116	Manafwa
+UGA	UGA-3117	Bugiri
+UGA	UGA-3118	Busia
+UGA	UGA-3119	Butaleja
+UGA	UGA-3120	Mayuge
+UGA	UGA-3121	Tororo
+UGA	UGA-3122	Katakwi
+UGA	UGA-3123	Kotido
+UGA	UGA-3124	Amuria
+UGA	UGA-3125	Kaabong
+UGA	UGA-3126	Abim
+UGA	UGA-3127	Moroto
+UGA	UGA-3128	Nakapiripirit
+UGA	UGA-3361	Rakai
+UGA	UGA-3362	Masaka
+UGA	UGA-3366	Bushenyi
+UGA	UGA-3367	Kasese
+UGA	UGA-3368	Kamwenge
+UGA	UGA-3369	Ibanda
+UGA	UGA-3370	Isingiro
+UGA	UGA-3371	Mbarara
+UGA	UGA-3372	Ntungamo
+UGA	UGA-3373	Rukungiri
+UGA	UGA-3374	Mbarara
+UGA	UGA-3375	Kabale
+UGA	UGA-3376	Kisoro
+UGA	UGA-3377	Kanungu
+UGA	UGA-5589	Zombo
+UGA	UGA-5590	Ngora
+UGA	UGA-5591	Bukedea
+UGA	UGA-5592	Luuka
+UGA	UGA-5593	Buyende
+UGA	UGA-5594	Budaka
+UGA	UGA-5595	Kibuku
+UGA	UGA-5596	Serere
+UGA	UGA-5597	Buikwe
+UGA	UGA-5598	Buvuma
+UGA	UGA-5599	Butambala
+UGA	UGA-5600	Gomba
+UGA	UGA-5601	Amuru
+UGA	UGA-5602	Kyankwanzi
+UGA	UGA-5603	Lamwo
+UGA	UGA-5604	Apac
+UGA	UGA-5605	Kole
+UGA	UGA-5606	Alebtong
+UGA	UGA-5607	Otuke
+UGA	UGA-5608	Agago
+UGA	UGA-5609	Kiryandongo
+UGA	UGA-5610	Ntoroko
+UGA	UGA-5611	Kyegegwa
+UGA	UGA-5612	Kween
+UGA	UGA-5613	Bulambuli
+UGA	UGA-5614	Namayingo
+UGA	UGA-5615	Napak
+UGA	UGA-5616	Amudat
+UGA	UGA-5617	Lwengo
+UGA	UGA-5618	Lyantonde
+UGA	UGA-5619	Bukomansimbi
+UGA	UGA-5620	Kalungu
+UGA	UGA-5621	Rubirizi
+UGA	UGA-5622	Mitooma
+UGA	UGA-5623	Sheema
+UGA	UGA-5624	Buhweju
+UGA	UGA-5625	Nwoya
+UGA	UGA-5626	Bududa
+UKR	RUS-283	Crimea
+UKR	RUS-5482	Sevastopol
+UKR	UKR-284	Mykolayiv
+UKR	UKR-285	Chernihiv
+UKR	UKR-286	Rivne
+UKR	UKR-288	Chernivtsi
+UKR	UKR-289	Ivano-Frankivs'k
+UKR	UKR-290	Khmel'nyts'kyy
+UKR	UKR-291	L'viv
+UKR	UKR-292	Ternopil'
+UKR	UKR-293	Transcarpathia
+UKR	UKR-318	Volyn
+UKR	UKR-319	Cherkasy
+UKR	UKR-320	Kirovohrad
+UKR	UKR-321	Kiev
+UKR	UKR-322	Odessa
+UKR	UKR-323	Vinnytsya
+UKR	UKR-324	Zhytomyr
+UKR	UKR-325	Sumy
+UKR	UKR-326	Dnipropetrovs'k
+UKR	UKR-327	Donets'k
+UKR	UKR-328	Kharkiv
+UKR	UKR-329	Luhans'k
+UKR	UKR-330	Poltava
+UKR	UKR-331	Zaporizhzhya
+UKR	UKR-4826	Kiev City
+UKR	UKR-4827	Kherson
+UMI	UMI-5171	Baker Island
+UMI	UMI-5172	Howland Island
+UMI	UMI-5173	Jarvis Island
+UMI	UMI-5174	Johnston Atoll
+UMI	UMI-5176	Midway Islands
+UMI	UMI-5177	Navassa Island
+UMI	UMI-5178	Palmyra Atoll
+UMI	UMI-5179	Wake Atoll
+URY	URY-10	Salto
+URY	URY-11	Soriano
+URY	URY-12	Cerro Largo
+URY	URY-13	Durazno
+URY	URY-14	Rivera
+URY	URY-15	Tacuarembó
+URY	URY-16	Treinta y Tres
+URY	URY-17	Canelones
+URY	URY-18	Florida
+URY	URY-19	Lavalleja
+URY	URY-20	Maldonado
+URY	URY-21	Montevideo
+URY	URY-22	Rocha
+URY	URY-4	Colonia
+URY	URY-5	San José
+URY	URY-6	Artigas
+URY	URY-7	Flores
+URY	URY-8	Paysandú
+URY	URY-9	Río Negro
+USA	USA-3513	Massachusetts
+USA	USA-3514	Minnesota
+USA	USA-3515	Montana
+USA	USA-3516	North Dakota
+USA	USA-3517	Hawaii
+USA	USA-3518	Idaho
+USA	USA-3519	Washington
+USA	USA-3520	Arizona
+USA	USA-3521	California
+USA	USA-3522	Colorado
+USA	USA-3523	Nevada
+USA	USA-3524	New Mexico
+USA	USA-3525	Oregon
+USA	USA-3526	Utah
+USA	USA-3527	Wyoming
+USA	USA-3528	Arkansas
+USA	USA-3529	Iowa
+USA	USA-3530	Kansas
+USA	USA-3531	Missouri
+USA	USA-3532	Nebraska
+USA	USA-3533	Oklahoma
+USA	USA-3534	South Dakota
+USA	USA-3535	Louisiana
+USA	USA-3536	Texas
+USA	USA-3537	Connecticut
+USA	USA-3538	New Hampshire
+USA	USA-3539	Rhode Island
+USA	USA-3540	Vermont
+USA	USA-3541	Alabama
+USA	USA-3542	Florida
+USA	USA-3543	Georgia
+USA	USA-3544	Mississippi
+USA	USA-3545	South Carolina
+USA	USA-3546	Illinois
+USA	USA-3547	Indiana
+USA	USA-3548	Kentucky
+USA	USA-3549	North Carolina
+USA	USA-3550	Ohio
+USA	USA-3551	Tennessee
+USA	USA-3552	Virginia
+USA	USA-3553	Wisconsin
+USA	USA-3554	West Virginia
+USA	USA-3555	Delaware
+USA	USA-3556	District of Columbia
+USA	USA-3557	Maryland
+USA	USA-3558	New Jersey
+USA	USA-3559	New York
+USA	USA-3560	Pennsylvania
+USA	USA-3561	Maine
+USA	USA-3562	Michigan
+USA	USA-3563	Alaska
+UZB	UZB-354	Bukhoro
+UZB	UZB-355	Khorezm
+UZB	UZB-356	Karakalpakstan
+UZB	UZB-357	Navoi
+UZB	UZB-358	Samarkand
+UZB	UZB-361	Kashkadarya
+UZB	UZB-362	Surkhandarya
+UZB	UZB-363	Andijon
+UZB	UZB-364	Ferghana
+UZB	UZB-365	Namangan
+UZB	UZB-370	Jizzakh
+UZB	UZB-371	Sirdaryo
+UZB	UZB-372	Tashkent
+UZB	UZB-4828	Tashkent
+VAT	VAT+00?	Vatican
+VCT	VCT-5063	Charlotte
+VCT	VCT-5064	Grenadines
+VCT	VCT-5065	Saint Andrew
+VCT	VCT-5066	Saint David
+VCT	VCT-5067	Saint George
+VCT	VCT-5068	Saint Patrick
+VEN	VEN+99?	VEN+99?
+VEN	VEN-23	Falcón
+VEN	VEN-25	Apure
+VEN	VEN-26	Barinas
+VEN	VEN-27	Mérida
+VEN	VEN-28	Táchira
+VEN	VEN-29	Trujillo
+VEN	VEN-31	Zulia
+VEN	VEN-32	Cojedes
+VEN	VEN-33	Carabobo
+VEN	VEN-34	Lara
+VEN	VEN-35	Portuguesa
+VEN	VEN-36	Yaracuy
+VEN	VEN-38	Amazonas
+VEN	VEN-39	Bolívar
+VEN	VEN-40	Anzoátegui
+VEN	VEN-41	Aragua
+VEN	VEN-42	Vargas
+VEN	VEN-43	Distrito Capital
+VEN	VEN-44	Dependencias Federales
+VEN	VEN-45	Guárico
+VEN	VEN-46	Monagas
+VEN	VEN-47	Miranda
+VEN	VEN-48	Nueva Esparta
+VEN	VEN-49	Sucre
+VEN	VEN-65	Delta Amacuro
+VGB	VGB+00?	British Virgin Islands
+VIR	VIR-4868	Saint Thomas
+VIR	VIR-4869	Saint John
+VIR	VIR-4870	Saint Croix
+VNM	VNM-429	Quảng Ninh
+VNM	VNM-444	Tây Ninh
+VNM	VNM-450	Điện Biên
+VNM	VNM-451	Đông Bắc
+VNM	VNM-452	Thái Nguyên
+VNM	VNM-453	Lai Chau
+VNM	VNM-454	Lạng Sơn
+VNM	VNM-455	Son La
+VNM	VNM-456	Thanh Hóa
+VNM	VNM-457	Tuyên Quang
+VNM	VNM-458	Yên Bái
+VNM	VNM-459	Hòa Bình
+VNM	VNM-460	Hải Dương
+VNM	VNM-4600	Hải Phòng
+VNM	VNM-461	Đồng Bằng Sông Hồng
+VNM	VNM-462	Ha Noi
+VNM	VNM-463	Bắc Ninh
+VNM	VNM-464	Vĩnh Phúc
+VNM	VNM-466	Ninh Bình
+VNM	VNM-467	Hà Nam
+VNM	VNM-468	Nam Định
+VNM	VNM-469	Phú Thọ
+VNM	VNM-470	Bắc Giang
+VNM	VNM-471	Thái Bình
+VNM	VNM-474	Ha Tinh
+VNM	VNM-475	Nghệ An
+VNM	VNM-476	Quảng Bình
+VNM	VNM-477	Đắk Lắk
+VNM	VNM-478	Gia Lai
+VNM	VNM-479	Khánh Hòa
+VNM	VNM-480	Lâm Đồng
+VNM	VNM-481	Ninh Thuận
+VNM	VNM-482	Phú Yên
+VNM	VNM-483	Bình Dương
+VNM	VNM-4834	Tiền Giang
+VNM	VNM-4835	Đắk Nông
+VNM	VNM-484	Bình Phước
+VNM	VNM-485	Bình Định
+VNM	VNM-486	Kon Tum
+VNM	VNM-487	Quàng Nam
+VNM	VNM-488	Quảng Ngãi
+VNM	VNM-489	Quảng Trị
+VNM	VNM-490	Thừa Thiên - Huế
+VNM	VNM-491	Đà Nẵng
+VNM	VNM-495	Bà Rịa - Vũng Tàu
+VNM	VNM-496	Bình Thuận
+VNM	VNM-497	Đông Nam Bộ
+VNM	VNM-498	An Giang
+VNM	VNM-499	Can Tho
+VNM	VNM-500	Ðong Tháp
+VNM	VNM-501	Hồ Chí Minh city
+VNM	VNM-502	Kiên Giang
+VNM	VNM-503	Long An
+VNM	VNM-504	Bến Tre
+VNM	VNM-505	Hau Giang
+VNM	VNM-506	Bạc Liêu
+VNM	VNM-507	Cà Mau
+VNM	VNM-508	Sóc Trăng
+VNM	VNM-509	Trà Vinh
+VNM	VNM-510	Vĩnh Long
+VNM	VNM-511	Cao Bằng
+VNM	VNM-512	Hà Giang
+VNM	VNM-5483	Lào Cai
+VUT	VUT-560	Torba
+VUT	VUT-561	Sanma
+VUT	VUT-562	Tafea
+VUT	VUT-563	Malampa
+VUT	VUT-564	Penama
+VUT	VUT-565	Shefa
+WLF	WLF-4995	Sigave
+WLF	WLF-4996	`Uvea
+WLF	WLF-4997	Alo
+WSM	WSM-4984	Tuamasaga
+WSM	WSM-4985	A'ana
+WSM	WSM-4986	Aiga-i-le-Tai
+WSM	WSM-4987	Atua
+WSM	WSM-4988	Va'a-o-Fonoti
+WSM	WSM-4989	Fa'asaleleaga
+WSM	WSM-4990	Gaga'emauga
+WSM	WSM-4991	Gaga'ifomauga
+WSM	WSM-4992	Vaisigano
+WSM	WSM-4993	Satupa'itea
+WSM	WSM-4994	Palauli
+YEM	YEM-150	Sa`dah
+YEM	YEM-151	Al Hudaydah
+YEM	YEM-152	Al Mahwit
+YEM	YEM-153	Dhamar
+YEM	YEM-154	Hajjah
+YEM	YEM-155	Amran
+YEM	YEM-156	Ibb
+YEM	YEM-157	Lahij
+YEM	YEM-158	Ta`izz
+YEM	YEM-332	Al Mahrah
+YEM	YEM-333	Al Bayda'
+YEM	YEM-334	Al Dali'
+YEM	YEM-335	Al Jawf
+YEM	YEM-336	Shabwah
+YEM	YEM-337	Ma'rib
+YEM	YEM-3496	Sana'a
+YEM	YEM-3497	Hadramawt
+YEM	YEM-3498	Amanat Al Asimah
+YEM	YEM-3499	Raymah
+YEM	YEM-3510	`Adan
+YEM	YEM-3511	Abyan
+YUG	MNE-1496	Bar
+YUG	MNE-1497	Ulcinj
+YUG	MNE-1499	Budva
+YUG	MNE-1500	Cetinje
+YUG	MNE-1501	Rožaje
+YUG	MNE-1503	Plav
+YUG	MNE-1506	Herceg Novi
+YUG	MNE-1507	Kotor
+YUG	MNE-1508	Andrijevica
+YUG	MNE-1509	Berane
+YUG	MNE-1510	Bijelo Polje
+YUG	MNE-1511	Danilovgrad
+YUG	MNE-1512	Kolašin
+YUG	MNE-1513	Mojkovac
+YUG	MNE-1514	Nikšic
+YUG	MNE-1515	Plužine
+YUG	MNE-1516	Pljevlja
+YUG	MNE-1517	Podgorica
+YUG	MNE-1518	Tivat
+YUG	MNE-1519	Šavnik
+YUG	MNE-1520	Žabljak
+YUG	SRB-1059	Južno-Backi
+YUG	SRB-1060	Južno-Banatski
+YUG	SRB-1061	Srednje-Banatski
+YUG	SRB-121	Pirotski
+YUG	SRB-125	Borski
+YUG	SRB-1505	Zlatiborski
+YUG	SRB-273	Zapadno-Backi
+YUG	SRB-274	Severno-Backi
+YUG	SRB-275	Severno-Banatski
+YUG	SRB-279	Branicevski
+YUG	SRB-281	Sremski
+YUG	SRB-829	Moravicki
+YUG	SRB-830	Nišavski
+YUG	SRB-831	Podunavski
+YUG	SRB-832	Pomoravski
+YUG	SRB-833	Pomoravski
+YUG	SRB-834	Raški
+YUG	SRB-835	Toplicki
+YUG	SRB-836	Grad Beograd
+YUG	SRB-837	Kolubarski
+YUG	SRB-838	Macvanski
+YUG	SRB-839	Šumadijski
+YUG	SRB-841	Pcinjski
+YUG	SRB-843	Jablanicki
+YUG	SRB-844	Zajecarski
+ZAF	ZAF-1188	Northern Cape
+ZAF	ZAF-1189	Western Cape
+ZAF	ZAF-1201	North West
+ZAF	ZAF-1206	Free State
+ZAF	ZAF-1208	Gauteng
+ZAF	ZAF-1209	Mpumalanga
+ZAF	ZAF-1210	Limpopo
+ZAF	ZAF-1216	KwaZulu-Natal
+ZAF	ZAF-1926	Eastern Cape
+ZMB	ZMB-514	Luapula
+ZMB	ZMB-515	Northern
+ZMB	ZMB-516	Central
+ZMB	ZMB-517	Copperbelt
+ZMB	ZMB-518	Eastern
+ZMB	ZMB-520	Lusaka
+ZMB	ZMB-521	North-Western
+ZMB	ZMB-522	Southern
+ZMB	ZMB-523	Western
+ZMB	ZMB-5511	Muchinga
+ZWE	ZWE-524	Mashonaland Central
+ZWE	ZWE-525	Harare
+ZWE	ZWE-526	Matabeleland North
+ZWE	ZWE-527	Midlands
+ZWE	ZWE-528	Mashonaland East
+ZWE	ZWE-529	Manicaland
+ZWE	ZWE-530	Matabeleland South
+ZWE	ZWE-531	Bulawayo
+ZWE	ZWE-532	Masvingo
+ZWE	ZWE-533	Mashonaland West

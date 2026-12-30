@@ -1,0 +1,16 @@
+== the files as they came
+ce564e71882e45d18a617111ebb87685720d958a4b21fab12bcb8473246291bd 120267 geo.tsv
+9c9824080f871bd365c714649333985e505e20a3f210b554aab150d5ece2bacd 5641964 inegi-textil-vestido-2005-cap1.pdf
+c95926ff1b6102c3229a97dee302a95ea927be4410dc5a1616e7ec6bee38573f 3946787 nama_10r_3gva.tsv.gz
+4f59538cae82638ee4c4746b9f56a3071ba9bbea8b8eb4aab1eb062c8e53e8be 268883370 ons-gva-industry-local-authority.csv
+3d3c5bc7bd243138cd4ec07d6f5e862bdb533683a538c3a6db61aa2fbc7085ef 10381511 SAGDP.zip
+== what was taken from them
+Eurostat value added by region: 6653 rows in eurostat-gva-nuts3.tsv
+Eurostat business statistics by region: 6268 rows in eurostat-sbs-nuts2.tsv
+Eurostat region names: 3766 rows in eurostat-geo-names.tsv
+   members: 570 used: SAGDP2__ALL_AREAS_1997_2025.csv
+US states: 5524 rows in bea-gdp-by-state.tsv
+   columns: v4_1 | Data Marking | calendar-years | Time | administrative-geography | Geography | sic-unofficial | UnofficialStandardIndustrialClassification | type-of-prices | Prices
+British local authorities: 3056 rows in ons-gva-local-authority.tsv
+DOSE: 12816 rows in dose-1995-2005.tsv
+provinces of the pack: 4594 rows in provinces.tsv
