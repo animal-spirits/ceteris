@@ -23,10 +23,11 @@ BEFORE=$LOGS/data-1529/pack FIT0=$LOGS/data-1529/fit/epsilon.json CALIB0=$LOGS/d
 mkdir -p "$OUT"
 say() { echo "$(date -u +%H:%M:%SZ) $1"; }
 stop() { say "stopped, nothing pushed: $1"; exit 1; }
-# other runs, by the script's own file name; never this one, its caffeinate or its shells
+# other runs: a shell whose first argument is a script with such a file name. Never this one, its caffeinate, or a shell whose text
+# only names a script
 others() {
-  ps -axo command= | tr ' ' '\n' | grep -E '\.sh$' | sed 's#.*/##' |
-    grep -E '^(mac|p4b|p5b|calib|speed|data|stop|full|explain|province|measure)-.*\.sh$' | sort -u
+  ps -axo command= | awk '$1 ~ /(^|\/)-?(ba|z)?sh$/ && $2 ~ /\.sh$/ {n = split($2, p, "/"); print p[n]}' |
+    grep -E '^(mac|p4b|p5b|calib|speed|data|stop|full|explain|province|measure)-' | sort -u
 }
 # step NAME MINUTES COMMAND...: the command with its log, ended when it is silent or late; a line here every 10 minutes
 step() {
