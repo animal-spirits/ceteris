@@ -510,6 +510,9 @@ fn set_alpha(w: &mut EconWorld, target: &str, op: EditOp, v: f64) -> Result<(), 
     let [c, g] = indices::<2>(target.strip_prefix("econ.").unwrap_or(target), "alpha")
         .map_err(|_| EditError::UnknownTarget(target.to_string()))?;
     let mut weights = w.layout().pigl.clone();
+    for (pw, wants) in weights.iter_mut().zip(w.household_wants()) {
+        pw.within = wants;
+    }
     let pw = weights.get_mut(c).ok_or_else(out)?;
     if g >= pw.within.len() {
         return Err(out());

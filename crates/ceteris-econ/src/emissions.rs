@@ -3,6 +3,7 @@
 //! world after a tick; nothing in the model reads it, so a run is the same with and without the
 //! table it starts from.
 
+use crate::fuel_saving::Fuels;
 use crate::inputs::EconInputs;
 use crate::world::{EconWorld, pop_base_income};
 
@@ -17,14 +18,8 @@ pub type BySource = [[f64; N_GASES]; N_SOURCES];
 
 const MONTHS: f64 = 12.0;
 
-/// The goods whose use or output drives a source, by name.
-const GOODS: [&str; 5] = [
-    "Crude oil, gas and refined fuels",
-    "Coal and other mining",
-    "Chemicals and metals",
-    "Agriculture",
-    "Construction",
-];
+/// The goods whose output drives a source beside the fuels, by name.
+const GOODS: [&str; 2] = ["Chemicals and metals", "Agriculture"];
 
 /// What drives each source of each country: units of fuel burnt, units made or persons. Land use
 /// has no driver until the model has land (1).
@@ -39,7 +34,9 @@ fn activity(
     bought: impl Fn(usize, usize) -> f64,
     people: impl Fn(usize) -> f64,
 ) -> Activity {
-    let [oil, coal, metals, farms, building] = GOODS.map(|name| {
+    let fuels = Fuels::of(inp).expect("emissions: a pack with fuels");
+    let (oil, coal) = (fuels.oil, fuels.coal);
+    let [metals, farms] = GOODS.map(|name| {
         let good = inp.goods.name.iter().position(|g| g == name);
         good.unwrap_or_else(|| panic!("emissions: no good named {name}"))
     });
@@ -51,13 +48,10 @@ fn activity(
         let i = inp.enterprises.province[e] as usize;
         let g = usize::from(inp.enterprises.good[e]);
         let c = &mut out[inp.country_of(i)];
-        // a refinery turns its crude into fuel that others burn
-        if g != oil {
-            c[0] += used(e, oil);
-        }
-        // mines pass their ores on, and builders use stone and sand
-        if g != coal && g != building {
-            c[1] += used(e, coal);
+        for (source, fuel) in [(0, oil), (1, coal)] {
+            if fuels.burnt(g, fuel) {
+                c[source] += used(e, fuel);
+            }
         }
         for (source, good) in [(2, coal), (3, oil), (4, metals), (5, farms)] {
             if g == good {
@@ -112,7 +106,7 @@ impl EconWorld {
 
     /// What each country emitted in the last month, gigagrams by source and gas; `None` in a pack
     /// without `econ_emissions`. A source emits per unit of its activity what it did in
-    /// the state the world opened in: the model's fuels don't get cleaner. One without activity then
+    /// the state the world opened in: the model's fuels don't get cleaner, though `section.fuel_saving` burns less of them. One without activity then
     /// keeps its emissions of then.
     pub fn emissions(&self) -> Option<Vec<BySource>> {
         let inp = self.inputs();

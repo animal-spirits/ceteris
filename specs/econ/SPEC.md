@@ -1099,6 +1099,14 @@ to expected inflation, by country and good, `t_g = v_g (dm_c - dx_s) + sum_k a_g
 the good's cost in the input-output table of 2000. Potential output is `sum_e VA_e(L_e N_c / L_c)`, N_c the country's natural-rate employment and
 L_c its employment. Snapshot tag `SectorGrowth`. Tests: `world/tests/rfc0693.rs`, `half_a_century_of_sectors_apart`.
 
+**Fuel saved (RFC 0695; ADR 1259; `econ::fuel_saving`, `section.fuel_saving`, off by default).** `s_c = P335 (x_c(t) - x_c(t0))`, x_c the log of
+what a worker of country c makes over the opening (`EconWorld::grown`: the world's growth, catching up, the mix of sectors) and t0 the month the
+section goes on. After E0's growth, each month, the input coefficients of fuels that are burnt are `exp(-s_c)` times the recipe's
+(`Fuels::burnt`, the rule of the emissions count: not crude in refineries, nor what mines and builders take of coal and other mining), and so
+are the fuels' weights within their category of what households want, the category's other goods taking up what fuel leaves. Value added per unit
+is as before, so what is saved lowers costs. The snapshot has x_c(t0) and s_c (tag `FuelSaving`); coefficients and weights follow from them.
+Tests: `world/tests/rfc0695.rs`.
+
 **Initial drift (ADR 0103; S23 `EconParams::drift`, P153 `drift_half_life`).** At E0 each
 country's multipliers are set from the tick (`systems::drift_factors`): with fade(t) = 1 -
 2^(-t / h), t = tick / 12 years, ln alpha_c = g_A,c h / ln 2 fade(t) (TFP growing at g_A,c

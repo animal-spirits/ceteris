@@ -435,10 +435,10 @@ fn half_a_century_of_sectors_apart() {
     assert!(missed.is_empty(), "{missed:?}");
 }
 
-/// The run to 2150 of P8's gate, with growth, countries that catch up and sectors that grow apart (RFCs 0681, 0691, 0693 and 0694):
-/// every member finishes, and over the last 50 years what the world makes per worker grows within 0.3 points of P323, the United
-/// States' prices stay within 0.3 points a year of their target and those of the other large economies within 0.5, and four in five
-/// of the world's workers or more have work.
+/// The run to 2150 of P8's gate, with growth, countries that catch up, sectors that grow apart and fuel saved (RFCs 0681, 0691 and
+/// 0693 to 0695): every member finishes, and over the last 50 years what the world makes per worker grows within 0.3 points of P323,
+/// the United States' prices stay within 0.3 points a year of their target and those of the other large economies within 0.5, and
+/// four in five of the world's workers or more have work.
 #[test]
 #[ignore = "report: two members, 150 years, minutes"]
 fn the_run_to_2150() {
@@ -458,10 +458,12 @@ fn the_run_to_2150() {
                     ..EconParams::default()
                 };
                 let mut sim = world_of(inputs, seed, true, params);
-                for s in LASTING
-                    .into_iter()
-                    .chain(["section.catch_up", "section.sector_growth"])
-                {
+                let grow = [
+                    "section.catch_up",
+                    "section.sector_growth",
+                    "section.fuel_saving",
+                ];
+                for s in LASTING.into_iter().chain(grow) {
                     switch(sim.world_mut(), s, 1.0).unwrap();
                 }
                 let made = |w: &EconWorld| {

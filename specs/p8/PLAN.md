@@ -4,7 +4,7 @@
 
 **Gate (spec/21 item 9):**
 
-1. 2000-2010 growth, sector shares and emissions within tolerance (tolerances set in Branch 0).
+1. 2000-2010 growth, sector shares and emissions within tolerance (emissions: the world's CO2 from burnt fuel within 10%, and a smaller miss by country than no change and the trend of the 1990s, ADR 1260; the others set in Branch 0).
 2. Open-ended runs to 2150 stay numerically stable.
 3. Pandemic and chokepoint events emerge from hazards (#222), and with every hazard rate at zero the golden hashes equal the hazard-free run.
 4. spec/21 section 21.2 done: invariants over 100 years, budgets (19.2), the 20% regression gate, the coupling register of ADR 0080 for the modules implemented.
@@ -76,7 +76,8 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 - [x] **E1** Emissions accounting from fuel use, processes, farms and waste, land use held (RFC 0680). Tests: `the_count_changes_nothing`, `emissions_follow_what_is_used_and_made`, `the_first_year_emits_what_the_origin_did`.
 - [x] Sectors that grow at their own speed (`section.sector_growth`, RFC 0693). Tests: `sectors_part_and_the_world_grows_as_before`, `workers_make_more_by_the_speeds_of_their_sectors`, `half_a_century_of_sectors_apart`.
 - [x] Prices on their targets to 2150 while sectors grow apart (`section.moving_parity`, `section.fading_transfers`, RFC 0694, #1987). Tests: `current_accounts_fade_as_transfers_do`, `half_a_century_of_sectors_apart`, `the_run_to_2150`.
-- [ ] **E2** Emissions against the record; learning curves in energy feed back into costs; sector shares of 2010 are held against `ggdc-etd`. Tests: `emissions_2000_2010_match_within_tolerance`; `the_run_to_2150` in `growth_report.rs` (gate item 2; two members on the CI pack, with every section of growth and those of RFC 0694; the full pack on the Mac).
+- [x] Fuel saved as countries grow (`section.fuel_saving`, RFC 0695). Tests: `a_growing_world_saves_fuel`, `a_world_that_saves_fuel_survives_a_snapshot`, `edits_keep_what_is_saved`.
+- [ ] **E2** Emissions against the record; learning curves in energy feed back into costs; sector shares of 2010 are held against `ggdc-etd`. Tests: `emissions_2000_2010_match_within_tolerance` (written, its limits those of ADR 1260; it needs the full pack with `econ_emissions` and PRIMAP-hist's file on the Mac); `the_run_to_2150` in `growth_report.rs` (gate item 2; two members on the CI pack, with every section of growth and those of RFC 0694; the full pack on the Mac).
 
 ## Branch F: `p8/hazards` (ADRs 0051, 0242; #222)
 

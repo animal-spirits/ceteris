@@ -47,6 +47,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || sector_growth_next(d)
         || moving_parity_next(d)
         || transfer_fade_next(d)
+        || fuel_saving_next(d)
         || demand_next(d)
         || crate::money_scale::pending_next(d)
         || crate::events::next(d)
@@ -126,6 +127,10 @@ fn moving_parity_next(d: &Decoder) -> bool {
 
 fn transfer_fade_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(TRANSFER_FADE_TAG as usize)
+}
+
+fn fuel_saving_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::fuel_saving::SNAPSHOT_TAG as usize)
 }
 
 fn contract_shares_next(d: &Decoder) -> bool {
@@ -521,6 +526,12 @@ impl State for EconWorld {
         } else {
             None
         };
+        let fuel_saving = if fuel_saving_next(d) {
+            let n = self.inputs.n_countries();
+            Some(crate::fuel_saving::FuelSaving::decode(d, n)?)
+        } else {
+            None
+        };
         let within = if demand_next(d) {
             d.u32()?;
             let within = (0..self.inputs.n_countries())
@@ -724,6 +735,7 @@ impl State for EconWorld {
             contract_shares,
             moving_parity,
             transfer_fade,
+            fuel_saving,
             disease,
             demand_base: None,
             events: events.unwrap_or_default(),
@@ -793,6 +805,7 @@ impl State for EconWorld {
             (None, Some(base)) => restored.put_household_weights(base.clone()),
             (None, None) => {}
         }
+        restored.restore_fuel(self);
         if restored.trade.partial_adjustment() {
             let mut kernel = (*restored.target).clone();
             if !kernel.set_crossing_k(&lagged) {

@@ -389,6 +389,8 @@ pub struct EconWorld<T: Real = f64> {
     pub moving_parity: bool,
     /// What is left of the transfers of 2000, while `section.fading_transfers` is on (RFC 0694).
     pub transfer_fade: Option<f64>,
+    /// How much fuel each country has come to save, while `section.fuel_saving` is on (RFC 0695).
+    pub fuel_saving: Option<crate::fuel_saving::FuelSaving>,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

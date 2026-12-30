@@ -31,6 +31,7 @@ pub mod fiscal;
 pub mod fiscal_start;
 pub mod fixture;
 pub mod flows;
+pub mod fuel_saving;
 pub mod full_cost;
 pub mod fund;
 pub mod fx;
