@@ -621,7 +621,7 @@ sha256 = "327777938877d613b748d27288701be228a6bad5a45fbda8ded32f52e6a4b7a2"
 bytes = 41527
 url = "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/mineral-pubs/aluminum/alplants2.pdf"
 
-# Manufacturing by region, regional accounts (RFC 0689). Eurostat and BEA revise their files, and the pins break then, by design.
+# Manufacturing by region, regional accounts (RFC 0690). Eurostat and BEA revise their files, and the pins break then, by design.
 [[file]]
 source = "eurostat-regional-accounts"
 name = "eurostat_nama_10r_3gva.tsv.gz"

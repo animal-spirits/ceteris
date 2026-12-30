@@ -1,4 +1,4 @@
-//! Manufacturing by region from regional accounts, one reader per source, each to a table of regions by year (RFC 0689).
+//! Manufacturing by region from regional accounts, one reader per source, each to a table of regions by year (RFC 0690).
 
 use std::collections::BTreeMap;
 use std::fs::File;

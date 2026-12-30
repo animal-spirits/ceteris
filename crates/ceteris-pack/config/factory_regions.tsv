@@ -1,4 +1,4 @@
-# Which regions of a source make up which provinces of the pack, for manufacturing by province (RFC 0689).
+# Which regions of a source make up which provinces of the pack, for manufacturing by province (RFC 0690).
 # Tab-separated: country, source, region codes joined by |, province ids joined by |, province names (for the reader).
 # Source dose: DOSE's own region names. Such a row covers the provinces split from the region, and those that DOSE spells otherwise.
 # Regions are added up; several provinces share their sum by the weight of the build. An empty region field: no source counts factories there.

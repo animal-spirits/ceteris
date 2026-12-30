@@ -58,7 +58,7 @@ except Exception as e:
 PY
 } > "$H/files.txt" 2>&1
 cat > "$H/README.md" <<'MD'
-# Province proxies and Canadian accounts, for the check of RFC 0689
+# Province proxies and Canadian accounts, for the check of RFC 0690
 
 Not for merging. `files.txt` has the digest of the Canadian file as it came.
 
@@ -81,7 +81,7 @@ export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITT
 COMMIT=$(git commit-tree "$(git write-tree)" -p HEAD -F - <<'MSG'
 build(pack): province proxies of 2000, handed over (#1974, #1975)
 
-For the check of RFC 0689. Not for merging.
+For the check of RFC 0690. Not for merging.
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Signed-off-by: Claude <noreply@anthropic.com>

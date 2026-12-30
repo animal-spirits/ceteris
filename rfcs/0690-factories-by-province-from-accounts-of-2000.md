@@ -1,4 +1,4 @@
-# RFC 0689. Factories by province: section C accounts of the origin, then DOSE's industry less what is not factories
+# RFC 0690. Factories by province: section C accounts of the origin, then DOSE's industry less what is not factories
 
 Status: proposed
 Date: 2026-12-30

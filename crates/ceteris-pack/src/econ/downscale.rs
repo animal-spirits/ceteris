@@ -15,7 +15,7 @@
 //!   industry (ISIC sections B to F) of the regions matched to provinces by exact name or by the
 //!   table of regions, then DOSE's output of all sectors, each less the crude oil and gas
 //!   extraction that good 1's proxy places there, then the mean of the shares of gridded GDP and
-//!   population, then population (RFC 0689);
+//!   population, then population (RFC 0690);
 //! - local goods (7 to 9): population, a base point only.
 //!
 //! Provinces below the working-age floor get no VA; theirs follows the same proxy over the other
@@ -163,7 +163,7 @@ pub struct Proxies {
     pub coal: Option<Vec<f64>>,
     /// P1 producing and past-producing mineral sites (USGS MRDS).
     pub sites: Option<Vec<f64>>,
-    /// Manufacturing in the regional accounts near the origin (RFC 0689).
+    /// Manufacturing in the regional accounts near the origin (RFC 0690).
     pub accounts: Option<Accounts>,
     /// DOSE's industry, sections B to F.
     pub dose: Option<Regions>,
@@ -185,7 +185,7 @@ pub struct Regions {
 }
 
 /// By province, the mean of its shares of the country's gridded GDP and population: the best
-/// stand-in for manufacturing where no regional data is (RFC 0689). None without the grid.
+/// stand-in for manufacturing where no regional data is (RFC 0690). None without the grid.
 pub fn stand_in(gdp: Option<&[f64]>, population: &[f64], country: &[String]) -> Option<Vec<f64>> {
     let mut total: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
     let gdp = gdp?;
@@ -398,7 +398,7 @@ impl Chains<'_> {
 
     /// Regional output less the country's extraction of crude oil and gas where good 1's fields
     /// are, not below zero: `w` places the output of `goods`, which holds the extraction. Refining
-    /// stays, since it is manufacturing (RFC 0689). Unchanged where the country's extraction (ICIO)
+    /// stays, since it is manufacturing (RFC 0690). Unchanged where the country's extraction (ICIO)
     /// or its fields are unknown.
     fn less_extraction(
         &self,

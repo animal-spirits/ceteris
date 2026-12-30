@@ -1,5 +1,5 @@
 //! `check_factories PACK CACHE`: how far the pack's manufacturing by province is from the regional accounts it was placed by, for
-//! each country: half the sum of the absolute differences of the shares, in percent. Exits 1 where one is over 1 (RFC 0689, D2).
+//! each country: half the sum of the absolute differences of the shares, in percent. Exits 1 where one is over 1 (RFC 0690, D2).
 use std::path::Path;
 
 use arrow_array::cast::AsArray;

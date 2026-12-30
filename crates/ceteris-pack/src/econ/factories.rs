@@ -1,5 +1,5 @@
 //! Manufacturing placed in provinces by regional accounts: which regions of a source make up which provinces
-//! (`config/factory_regions.tsv`), and the accounts of every country that has them near the origin (RFC 0689).
+//! (`config/factory_regions.tsv`), and the accounts of every country that has them near the origin (RFC 0690).
 
 use std::collections::{BTreeMap, BTreeSet};
 
