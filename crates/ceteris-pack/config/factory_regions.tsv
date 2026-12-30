@@ -1,5 +1,6 @@
 # Which regions of a source make up which provinces of the pack, for manufacturing by province (RFC 0689).
 # Tab-separated: country, source, region codes joined by |, province ids joined by |, province names (for the reader).
+# Source dose: DOSE's own region names. Such a row covers the provinces split from the region, and those that DOSE spells otherwise.
 # Regions are added up; several provinces share their sum by the weight of the build. An empty region field: no source counts factories there.
 # Portugal's districts are not unions of NUTS 3 regions: each region goes to the district that holds most of it.
 country	source	regions	provinces	names
@@ -954,3 +955,77 @@ USA	bea	53000	USA-3519	Washington
 USA	bea	54000	USA-3554	West Virginia
 USA	bea	55000	USA-3553	Wisconsin
 USA	bea	56000	USA-3527	Wyoming
+BOL	dose	Beni	BOL-1293	El Beni
+CHL	dose	Araucania	CHL-2700	La Araucanía
+CHL	dose	Bernardo O Higgins	CHL-2703	Libertador General Bernardo O'Higgins
+CHL	dose	Bio Bio	CHL-2702|CHL-20010	Bío-Bío, Ñuble
+CHL	dose	Magallanes	CHL-2692	Magallanes y Antártica Chilena
+CHN	dose	Inner Mongolia	CHN-1838	Inner Mongol
+CHN	dose	Tibet	CHN-1662	Xizang
+COL	dose	Cundinamarca	COL-1398|COL-1399	Cundinamarca, Bogota
+IDN	dose	Jawa Barat	IDN-1223|IDN-1226	Jawa Barat, Banten
+IDN	dose	Maluku	IDN-554|IDN-538	Maluku, Maluku Utara
+IDN	dose	Papua	IDN-558|IDN-1933	Papua, Papua Barat
+IDN	dose	Riau	IDN-492|IDN-1796	Riau, Kepulauan Riau
+IDN	dose	Sulawesi Selatan	IDN-1236|IDN-1237	Sulawesi Selatan, Sulawesi Barat
+IDN	dose	Sulawesi Utara	IDN-513|IDN-1837	Sulawesi Utara, Gorontalo
+IDN	dose	Sumatera Selatan	IDN-1230|IDN-1231	Sumatera Selatan, Bangka-Belitung
+IND	dose	Andaman Nicobar	IND-2474	Andaman and Nicobar
+IND	dose	Andhra Pradesh	IND-2441|IND-20011	Andhra Pradesh, Telangana
+IND	dose	Chattisgarh	IND-3260	Chhattisgarh
+IND	dose	Jammu & Kashmir	IND-2431|IND-20012|KAS+00?	Jammu and Kashmir, Ladakh, Kashmir
+IRN	dose	Ardabil	IRN-3230	Ardebil
+IRN	dose	Chaharmahal And Bakhtiari	IRN-3218	Chahar Mahall and Bakhtiari
+IRN	dose	Hamedan	IRN-3233	Hamadan
+IRN	dose	Khorasan Razavi	IRN-3245|IRN-3244|IRN-3246	Razavi Khorasan, South Khorasan, North Khorasan
+IRN	dose	Kohgiloyeh Boyerahmad	IRN-3209	Kohgiluyeh and Buyer Ahmad
+IRN	dose	Kurdistan	IRN-3241	Kordestan
+IRN	dose	Sistan And Baluchistan	IRN-3247	Sistan and Baluchestan
+IRN	dose	Tehran	IRN-3216|IRN-5490	Tehran, Alborz
+IRN	dose	West Azarbayejan	IRN-3237	West Azarbaijan
+KAZ	dose	Almaty	KAZ-3207|KAZ-4829	Almaty, Almaty City
+KAZ	dose	Aqmola	KAZ-3202|KAZ-4830	Aqmola, Astana
+KOR	dose	Chungcheongbuk-do	KOR-2494	North Chungcheong
+KOR	dose	Chungcheongnam-do	KOR-2502|KOR-5129	South Chungcheong, Sejong
+KOR	dose	Gangwond-do	KOR-2496	Gangwon
+KOR	dose	Gyeonggi-do	KOR-2498	Gyeonggi
+KOR	dose	Gyeongsangbuk-do	KOR-2509	North Gyeongsang
+KOR	dose	Gyeongsangnam-do	KOR-2505	South Gyeongsang
+KOR	dose	Jeju-do	KOR-2510	Jeju
+KOR	dose	Jeollabuk-do	KOR-2499	North Jeolla
+KOR	dose	Jeollanam-do	KOR-2506	South Jeolla
+NOR	dose	Ãstfold	NOR-924	Østfold
+NZL	dose	Gisborne	NZL-3396	Gisborne District
+NZL	dose	Marlborough	NZL-3401	Marlborough District
+NZL	dose	Tasman/nelson	NZL-3403|NZL-3402	Tasman District, Nelson City
+PAK	dose	Balochistan	PAK-1108	Baluchistan
+PAK	dose	Nwfp	PAK-1123	K.P.
+PAK	dose	Sindh	PAK-1114	Sind
+PER	dose	Lima	PER-591|PER-587	Lima, Lima Province
+PER	dose	Moquequa	PER-574	Moquegua
+PHL	dose	ARMM	PHL-2519|PHL-2574|PHL-2576|PHL-2524|PHL-2511	Basilan, Lanao del Sur, Maguindanao, Sulu, Tawi-Tawi
+PHL	dose	Bicol Region	PHL-2536|PHL-2537|PHL-2538|PHL-2539|PHL-2540|PHL-2541|PHL-5536	Albay, Camarines Norte, Camarines Sur, Catanduanes, Masbate, Sorsogon, Naga
+PHL	dose	Cagayan Valley	PHL-2543|PHL-2545|PHL-2550|PHL-2553|PHL-2554|PHL-5537	Batanes, Cagayan, Isabela, Nueva Vizcaya, Quirino, Santiago
+PHL	dose	Caraga	PHL-2587|PHL-2588|PHL-2593|PHL-2594|PHL-5532	Agusan del Norte, Agusan del Sur, Surigao del Norte, Surigao del Sur, Butuan
+PHL	dose	Central Luzon	PHL-2549|PHL-2555|PHL-2565|PHL-2557|PHL-2558|PHL-2556|PHL-2560|PHL-5538|PHL-5540	Aurora, Bataan, Bulacan, Nueva Ecija, Pampanga, Tarlac, Zambales, Angeles, Olongapo
+PHL	dose	Central Visayas	PHL-2513|PHL-2514|PHL-5522|PHL-2516|PHL-2517|PHL-5523|PHL-5524	Bohol, Cebu, Cebu, Negros Oriental, Siquijor, Mandaue, Lapu-Lapu
+PHL	dose	Cordillera Administrative Region	PHL-2542|PHL-2546|PHL-2559|PHL-2551|PHL-4931|PHL-2552|PHL-5539	Abra, Apayao, Benguet, Ifugao, Kalinga, Mountain Province, Baguio
+PHL	dose	Davao Region	PHL-2591|PHL-2592|PHL-2596|PHL-2597|PHL-5528	Davao del Norte, Compostela Valley, Davao del Sur, Davao Oriental, Davao
+PHL	dose	Eastern Visayas	PHL-2581|PHL-2582|PHL-2583|PHL-2584|PHL-2585|PHL-2586|PHL-5534|PHL-5535	Biliran, Eastern Samar, Leyte, Samar, Southern Leyte, Northern Samar, Ormoc, Tacloban
+PHL	dose	Ilocos Regions	PHL-2547|PHL-2548|PHL-2561|PHL-2562|PHL-5541	Ilocos Norte, Ilocos Sur, La Union, Pangasinan, Dagupan
+PHL	dose	National Capital Region	PHL-5542|PHL-5543|PHL-5544|PHL-5545|PHL-5546|PHL-5547|PHL-5549|PHL-5550|PHL-5551|PHL-5552|PHL-5553|PHL-5554|PHL-5555|PHL-5556|PHL-5557|PHL-5558|PHL-5559	Mandaluyong City, Manila, Navotas, Caloocan, Malabon, Valenzuela, Quezon City, Marikina, San Juan, Pasig, Makati, Pasay, Paranaque, Las Pinas, Muntinlupa, Taguig, Pateros
+PHL	dose	Northern Mindanao	PHL-2589|PHL-2590|PHL-2573|PHL-2523|PHL-2595|PHL-5530|PHL-5531	Bukidnon, Camiguin, Lanao del Norte, Misamis Occidental, Misamis Oriental, Iligan, Cagayan de Oro
+PHL	dose	Soccsksargen	PHL-2579|PHL-5527|PHL-2580|PHL-2598|PHL-2599|PHL-5529	Cotabato, Cotabato, Sultan Kudarat, Sarangani, South Cotabato, General Santos
+PHL	dose	Western Visayas	PHL-2525|PHL-2526|PHL-2528|PHL-2530|PHL-2529|PHL-5526|PHL-2518|PHL-5525	Aklan, Antique, Capiz, Guimaras, Iloilo, Iloilo, Negros Occidental, Bacolod
+PHL	dose	Zamboanga Peninsula	PHL-2520|PHL-2521|PHL-2522|PHL-4932	Zamboanga del Norte, Zamboanga Sibugay, Zamboanga del Sur, Zamboanga
+THA	dose	Kanchanburi	THA-399	Kanchanaburi
+THA	dose	Nong Khai	THA-446|THA-5499	Nong Khai, Bueng Kan
+THA	dose	Phachuap Khiri Khan	THA-420	Prachuap Khiri Khan
+THA	dose	Phra Nakhon Sri Ayuthaya	THA-412	Phra Nakhon Si Ayutthaya
+THA	dose	Sa Kaew	THA-433	Sa Kaeo
+VNM	dose	Bắc Kạn	VNM-451	Đông Bắc
+VNM	dose	Cần Thơ	VNM-499|VNM-505	Can Tho, Hau Giang
+VNM	dose	Hưng Yên	VNM-461	Đồng Bằng Sông Hồng
+VNM	dose	Đắk Lắk	VNM-477|VNM-4835	Đắk Lắk, Đắk Nông
+VNM	dose	Đồng Nai	VNM-497	Đông Nam Bộ
+VNM	dose	Đồng Tháp	VNM-500	Ðong Tháp
