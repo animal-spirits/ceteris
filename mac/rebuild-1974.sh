@@ -12,10 +12,11 @@
 #  7. The new elasticity in the code of wt-1974, a second build, the calibration, and its moves: every row over 5% and the ten largest
 #     of each column.
 #  8. One commit on one new branch, claude/1974-result: small map, elasticity, fetch list, and the reports in handover/.
-#   SHA=<commit> WT=<wt-data1529> OLD=<wt-1529b>/data/packs/2000 nohup caffeinate -imsu bash rebuild-1974.sh > ~/ceteris-logs/rebuild-1974.log 2>&1 &
-# About 15 hours, 13 of them the fit (an estimate from the run of 29 December). A step that prints nothing for QUIET minutes (90) or runs
-# over its limit is stopped. Started again, it keeps the packs and the finished tries. It deletes nothing, changes nothing in WT or OLD,
-# and never touches main. The rest is in ~/ceteris-logs/pack-1974.
+#   SHA=<commit> WT=<wt-data1529> OLD=<wt-1529b>/data/packs/2000 nohup caffeinate -imsu bash rebuild-1974.sh >> ~/ceteris-logs/rebuild-1974.log 2>&1 &
+# About 15 hours from nothing, about 5 after the start of 30 December, which left both packs and the tries (estimates). A step that
+# prints nothing for QUIET minutes (90) or runs over its limit is stopped. Started again, it keeps the packs and the finished tries,
+# also at a commit that changes nothing but the search for the classes' distance scales. It deletes nothing, changes nothing in WT or
+# OLD, and never touches main. The rest is in ~/ceteris-logs/pack-1974.
 set -uo pipefail
 SHA=${SHA:?the commit that holds this script} WT=${WT:?path of the worktree wt-data1529} OLD=${OLD:?pack of 27 December}
 QUIET=${QUIET:-90} NAP=${NAP:-10} LOGS=$HOME/ceteris-logs OUT=$HOME/ceteris-logs/pack-1974 BRANCH=claude/1974-result
@@ -67,10 +68,21 @@ git -C "$WT" fetch --quiet origin claude/project-thread-tx4a6z || stop "cannot f
 TREE=$(cd "$WT/.." && pwd)/wt-1974
 [ -d "$TREE" ] || git -C "$WT" worktree add --quiet --detach "$TREE" "$SHA" || stop "no worktree $TREE"
 cd "$TREE" || exit 1
-[ "$(git rev-parse HEAD)" = "$(git rev-parse "$SHA")" ] || stop "$TREE is not at $SHA"
 # an earlier start leaves the small map, the elasticity and the fetch list; the fit begins from the commit's
 git checkout --quiet HEAD -- tests/fixtures/pack-ci crates/ceteris-trade/src/params.rs crates/ceteris-pack/config/fetch.toml
 [ -z "$(git status --porcelain --untracked-files=no)" ] || stop "uncommitted changes in $TREE"
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse "$SHA")" ]; then
+  # The start of 30 December ended in a false answer of the search for the classes' distance scales. Only that search may differ
+  # here, so the packs and the tries of epsilon stand, and the steps that the old search took are set aside, with its log.
+  ODD=$(git diff --name-only HEAD "$SHA" | grep -vE '^(crates/ceteris-calibrate/(src/epsilon\.rs|tests/.*)|mac/.*|rfcs/.*|specs?/.*|CHANGELOG\.md)$')
+  [ -z "$ODD" ] || stop "$SHA changes more than the search, so nothing can be kept: $(echo "$ODD" | tr '\n' ' ')"
+  ASIDE=$OUT/aside-$(git rev-parse --short HEAD)
+  mkdir -p "$ASIDE"
+  for f in "$OUT"/fit-cache/*.steps "$OUT/fit.log"; do [ ! -f "$f" ] || mv "$f" "$ASIDE/" || stop "cannot set $f aside"; done
+  say "the earlier fit, in $(basename "$ASIDE"):"
+  [ ! -f "$ASIDE/fit.log" ] || grep -E 'trial from the cache|pooled distance|class fit, pass|class [0-9] s_c|no epsilon fit' "$ASIDE/fit.log" | cut -c1-260 | tail -n 60
+  git checkout --quiet --detach "$SHA" || stop "cannot move $TREE to $SHA"
+fi
 say "code $(git log -1 --format='%h %s')"
 if [ ! -e data/cache ]; then
   mkdir -p data && cp -Rc "$(cd "$WT/data/cache" && pwd -P)" data/cache || stop "cannot clone the cache"

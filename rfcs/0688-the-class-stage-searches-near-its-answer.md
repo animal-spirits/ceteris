@@ -64,7 +64,15 @@ The stage also prints a line for each probe, so a log shows what it does.
 1. Met: the 36 tests that were there pass as they were, and two new ones hold the search below the cap and the replay of a stopped stage.
 2. Met as far as the old stage came. On the CI pack at epsilon 0.3903, with class 4 capped by its imports at s_c 0.42, the first three classes end on the same s_c within 1e-12 (1.4399841607885, 0.8001205971959, 0.1029877675676), in 13 data states each instead of 26. In class 3 the old stage was stopped in the search of point 2, unfinished after 354 data states; the new one needed 8, and 101 for all five classes in every pass. With theta_2 fitted too, as on the full pack, the stage finished in 91 data states for the classes and four border fits.
 3. Met on the P2 fixture (`a_stopped_class_fit_goes_on_where_it_was`): the last line of the kept steps cut in the middle, the same bits at the end.
-4. Open until the owner's machine has run it.
+4. Not met by the first full run, 2026-12-30 on the data of #1974: after eight hours it ended on a false root, now mended. Open until the owner's machine has run it again.
+
+### The false root of 2026-12-30
+
+The run stopped at epsilon 0.38991 with class 2 at s_c 8.5e-8 and its distance coefficient at -0.8188, where the data's is -0.8000. The class has no root there: freight alone, at s_c 0, already makes its trade fall with distance more than the data's, and s_c is not below 0 (P179), since a cost that falls with distance is none. Its answer is s_c 0 with nu at its import share, as in the fit of 2026-12-29 (epsilon 0.39030), which missed by -0.0177. The miss is now -0.0188, 0.6 of the data's standard error of 0.0321.
+
+The search did not get there because of a fault in `joint_newton` that the data had only not met before. A Newton step that leaves [0, 4] is halved until it stays inside. Next to 0 each halved step still reduces the residual a little, so s_c creeps towards 0, and once such a step was shorter than SCALE_TOL the search took the place for a root. The check of #1256 then rightly refused it. Now only a full step that short is a root; a short halved step that heads below 0 goes to s_c 0 and solves the nu there, and any other is left to the reduced search. No tolerance changes.
+
+On the small map, with class 2's data coefficient set 0.0159 and 0.0359 above the model's at s_c 0, the old search ends in the same error in both cases (s_c 2.6e-9 and 4.7e-8), and the new one returns s_c 0 with the import share met within 1e-14. `halved_steps_that_creep_to_s_c_zero_take_the_floor` holds it over 200 slopes and three starts; the old search fails it.
 
 ## Spec changes
 

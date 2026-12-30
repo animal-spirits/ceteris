@@ -30,6 +30,7 @@
 ### The last stage of the distance fit finishes (RFC 0688, #1529)
 
 - `calibrate` with the distance fit on gives each class of goods its own scale after the search for epsilon. On the full pack of 2000 that stage ran out of time: it looked for scales at the far end of what is allowed, where trade hardly balances, and threw them away. It now searches outwards from the scale a class has, solves world trade once per look, and prints each look. With `--fit-cache` a fit that was stopped goes on where it was. The fit moves within its own tolerance.
+- A class whose trade falls with distance more than the data's on freight alone takes s_c 0. The search could stop just above 0 on halved steps and end the fit in an error; it now goes to 0 (#1974).
 
 ### Credit while prices run away (RFC 0684, #1904)
 

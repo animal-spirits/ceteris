@@ -1054,6 +1054,8 @@ enum Joint {
 /// its root below the bracket. That solution is the root when the coefficient there is at or
 /// below the data's; otherwise the floor is released once and the whole system solved from it.
 /// A step no larger than [`SCALE_TOL`] that no halving improves is settled where it stands.
+/// A move that small which halving made of a longer step is no root (#1974): where the full step
+/// goes below s_c 0 the floor is taken as above, elsewhere the point is unsettled.
 fn joint_newton(
     residual: impl Fn(&[f64]) -> Result<Vec<f64>, CalibrationError>,
     start: Vec<f64>,
@@ -1113,9 +1115,21 @@ fn joint_newton(
                     .iter()
                     .zip(&x)
                     .fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
+                let leaves = !floor && x[0] + step[0] < 0.0;
                 x = next;
                 r = r_next;
-                moved <= SCALE_TOL
+                if moved > SCALE_TOL {
+                    false
+                } else if lambda == 1.0 || step.iter().all(|d| d.abs() <= SCALE_TOL) {
+                    true
+                } else if leaves && !released {
+                    floor = true;
+                    x[0] = 0.0;
+                    r = residual(&x)?;
+                    continue;
+                } else {
+                    return Ok(Joint::Unsettled(x));
+                }
             }
             None if !floor && !released && x[0] + step[0] < 0.0 => {
                 floor = true;
@@ -2688,6 +2702,29 @@ mod tests {
             };
             assert_eq!(x[0], 0.0, "{start:?}");
             assert!((x[1] - 0.4099).abs() < 1e-9, "{start:?}: {x:?}");
+        }
+    }
+
+    /// #1974: the full map of 2026-12-30 stopped at epsilon 0.3899 on class 2 at s_c 8.5e-8, its coefficient 0.0188 below the
+    /// data's. Each halved step kept s_c above 0 and reduced the residual a little, down to a move under SCALE_TOL, which the
+    /// search took for its root. A step that short only because the bracket cut it goes to the floor.
+    #[test]
+    fn halved_steps_that_creep_to_s_c_zero_take_the_floor() {
+        for k in 0..200 {
+            let slope = 0.05 * libm::pow(1.03, f64::from(k));
+            let residual = |x: &[f64]| -> Result<Vec<f64>, CalibrationError> {
+                Ok(vec![
+                    -0.0188 - slope * x[0] + 0.002 * (x[1] - 0.4026),
+                    0.8 * (0.4026 - x[1]) - 0.05 * x[0],
+                ])
+            };
+            for start in [vec![1.0, 0.1052], vec![0.0474, 0.4], vec![1.5e-6, 0.4026]] {
+                let Joint::Root(x) = joint_newton(residual, start.clone()).unwrap() else {
+                    panic!("{slope} {start:?}");
+                };
+                assert_eq!(x[0], 0.0, "{slope} {start:?}");
+                assert!((x[1] - 0.4026).abs() < 1e-9, "{slope} {start:?}: {x:?}");
+            }
         }
     }
 
