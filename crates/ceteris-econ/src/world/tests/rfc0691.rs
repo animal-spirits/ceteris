@@ -96,3 +96,32 @@ fn a_world_that_catches_up_survives_a_snapshot() {
     let (_, back) = round_trip(&w);
     assert_eq!(back.catch_up, w.catch_up);
 }
+
+/// A country whose people come to be better schooled catches up faster, and no other does.
+#[test]
+fn schooling_speeds_catching_up() {
+    use crate::pop::{N_AGE, N_EDU, N_SEX};
+    let world = || {
+        let w = catches_up(world());
+        let (d, c) = crate::pop::toy(w.inputs.n_provinces(), w.inputs.n_countries());
+        w.with_population(d, c)
+    };
+    let mut schooled = world();
+    let mut counts = schooled.pop.as_ref().unwrap().1.counts().to_vec();
+    let each = N_AGE * N_SEX * N_EDU;
+    for &i in &schooled.layout.country_provinces[2] {
+        for people in counts[i as usize * each..][..each]
+            .as_chunks_mut::<N_EDU>()
+            .0
+        {
+            *people = [0, 0, 0, people.iter().sum()];
+        }
+    }
+    schooled.pop.as_mut().unwrap().1.replace_counts(counts);
+    let years = 10;
+    let level = |w| after(w, 12 * years).catch_up.unwrap().level;
+    let (before, now) = (level(world()), level(schooled));
+    println!("caught up {before:.4?}, with country 2 schooled {now:.4?}");
+    assert!(now[2] > before[2] + 0.01);
+    assert!(before[..2] == now[..2] && before[3] == now[3]);
+}
