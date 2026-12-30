@@ -376,6 +376,8 @@ pub struct EconWorld<T: Real = f64> {
     pub chokepoints: Option<crate::chokepoint::Closures>,
     /// The growth that all countries share, while `section.growth` is on (RFC 0681).
     pub growth: Option<crate::growth::Growth>,
+    /// How far each country has caught up with the United States, while `section.catch_up` is on (RFC 0691).
+    pub catch_up: Option<crate::catch_up::CatchUp>,
     /// What drives each source of emissions in a month of the state the world opens in (RFC 0680), with the pack's
     /// emissions: configuration, not state.
     pub(crate) emissions_base: Option<Arc<crate::emissions::Activity>>,

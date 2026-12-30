@@ -1,7 +1,7 @@
 # Do poorer countries catch up in productivity, and by which rule? A backtest fixed in advance
 
 Date: 2026-12-29. Issue #220. Feeds the RFC that builds ADR 0108's catch-up term. The backtest runs owner-side on PWT 11;
-its result will stand at the end.
+its result is below.
 
 ## Question
 
@@ -37,6 +37,28 @@ written before any run on PWT. Origins every five years from 1960 to 1990, outco
 - The decade 2000 to 2010 is printed for every rule after the choice.
 
 On made-up economies the criterion finds the rule that made the data, and takes none where there is no catch-up.
+
+## Result
+
+The owner's machine, 29 December 2026, commit 5da9bcfe. The criterion takes `linear`: a constant part of the gap, and human capital.
+Root mean square errors of the log of TFP over the United States', unweighted and by GDP. The log of the first line, no change at 10
+years, was not kept; the rule taken beats it by the criterion.
+
+| Rule | 10 years | 20 years | 2000 to 2010, 119 economies, not used for the choice |
+| --- | --- | --- | --- |
+| no change | | 0.309, 0.274 | 0.200, 0.169 |
+| the drift as built | 0.223, 0.163 | 0.331, 0.261 | 0.243, 0.181 |
+| Benhabib and Spiegel's coefficients | 0.193, 0.154 | 0.270, 0.228 | 0.177, 0.136 |
+| the same form refitted | 0.191, 0.159 | 0.264, 0.233 | 0.191, 0.147 |
+| a constant part of the gap | 0.205, 0.172 | 0.310, 0.274 | 0.200, 0.169 |
+| **that and human capital** | 0.184, 0.154 | 0.250, 0.228 | 0.172, 0.130 |
+
+- With the drift that is left on top, every rule is worse unweighted at both horizons and after 2000; by GDP the drift helps the
+  taken rule a little (0.152 against 0.154 and 0.219 against 0.228) before 2000 and hurts after (0.165 against 0.130).
+- Fitted on every origin over 20 years: 0.0126 a year per log unit of the gap and 0.0182 per log unit of human capital. The gap alone
+  gets 0: poor economies gain only as far as their schooling allows.
+- From 2000 to 2010 the rule has the sign of most large economies' change and a fifth of its size: China +0.06 against +0.33, Russia
+  +0.14 against +0.28, Ukraine +0.15 against +0.31, Italy -0.05 against -0.20.
 
 ## Limits
 

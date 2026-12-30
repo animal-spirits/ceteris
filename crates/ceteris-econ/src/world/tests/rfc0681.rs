@@ -6,21 +6,21 @@ use crate::sections::switch;
 
 const YEARS: u32 = 25;
 
-fn with(mut w: EconWorld, sections: &[&str]) -> EconWorld {
+pub(super) fn with(mut w: EconWorld, sections: &[&str]) -> EconWorld {
     for s in sections {
         switch(&mut w, s, 1.0).unwrap();
     }
     w
 }
 
-fn after(w: EconWorld, months: u32) -> EconWorld {
+pub(super) fn after(w: EconWorld, months: u32) -> EconWorld {
     let mut s = Sim::new(w, crate::systems::schedule(), ceteris_core::rng::Seed(1));
     s.run_until(months).unwrap_or_else(|v| panic!("{v}"));
     s.world().clone()
 }
 
 /// Real value added of each country.
-fn made(w: &EconWorld) -> Vec<f64> {
+pub(super) fn made(w: &EconWorld) -> Vec<f64> {
     let mut out = vec![0.0; w.inputs.n_countries()];
     for (e, y) in w.output.iter().enumerate() {
         out[w
@@ -31,7 +31,7 @@ fn made(w: &EconWorld) -> Vec<f64> {
 }
 
 /// The largest gap in logs of `a` over `b`, `less` taken off.
-fn gap(a: &[f64], b: &[f64], less: f64) -> f64 {
+pub(super) fn gap(a: &[f64], b: &[f64], less: f64) -> f64 {
     let far = |(a, b): (&f64, &f64)| (libm::log(a / b) - less).abs();
     a.iter().zip(b).map(far).fold(0.0, f64::max)
 }

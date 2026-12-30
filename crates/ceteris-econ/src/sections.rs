@@ -78,6 +78,8 @@
 //!
 //! `section.growth` has what a worker can make, and money, grow everywhere at the same rate ([`crate::growth`], RFC 0681).
 //!
+//! `section.catch_up` has poorer countries gain on the United States ([`crate::catch_up`], RFC 0691). It needs the pack's `econ_catch_up`.
+//!
 //! `section.epidemics` has new diseases break out by chance and spread over the world ([`crate::epidemic`], RFC 0669).
 //!
 //! `section.outside_option` moves the floor of the wage with what work pays in the country ([`crate::outside_option`], RFC 0661).
@@ -548,6 +550,18 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         "growth" => {
             if on && w.growth.is_none() {
                 w.open_growth(crate::growth::YEARLY);
+            }
+            Ok(())
+        }
+        "catch_up" => {
+            if on && w.catch_up.is_none() {
+                let Some(start) = w.inputs().catch_up.clone() else {
+                    return Err(EditError::NoTable {
+                        target: target.to_string(),
+                        table: "econ_catch_up".into(),
+                    });
+                };
+                w.open_catch_up(&start);
             }
             Ok(())
         }

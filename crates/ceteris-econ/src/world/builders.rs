@@ -157,6 +157,7 @@ impl EconWorld {
             epidemics: None,
             chokepoints: None,
             growth: None,
+            catch_up: None,
             emissions_base: None,
             contract_shares: true,
             disease: None,
@@ -448,10 +449,7 @@ impl EconWorld {
             }],
         ));
         self.capital.as_mut().expect("switched on above").own = own;
-        if let Some(g) = &self.growth {
-            let rate = g.rate;
-            self.grow_capital(rate);
-        }
+        self.grow_capital(vec![0.0; self.inputs.n_countries()]);
         self.stock_investment_goods();
     }
 
@@ -523,24 +521,69 @@ impl EconWorld {
             orders, mixes, &schedules,
         ));
         self.capital.as_mut().expect("switched on above").own = own;
-        if let Some(g) = &self.growth {
-            let rate = g.rate;
-            self.grow_capital(rate);
-        }
+        self.grow_capital(vec![0.0; self.inputs.n_countries()]);
         self.stock_investment_goods();
     }
 
     /// Switches growth of `rate` a year on (RFC 0681).
     pub fn open_growth(&mut self, rate: f64) {
+        let was = self.paces();
         self.growth = Some(crate::growth::Growth::new(rate));
-        if self.capital.is_some() {
-            self.grow_capital(rate);
+        self.grow_capital(was);
+    }
+
+    /// Has each country catch up from the pack's `econ_catch_up` (RFC 0691), or from `start`.
+    pub fn open_catch_up(&mut self, start: &crate::catch_up::Start) {
+        let was = self.paces();
+        let labour = self.labour_shares();
+        let people = crate::catch_up::human_capital(&self.schooling());
+        self.catch_up = Some(crate::catch_up::CatchUp::new(start, labour, &people));
+        self.grow_capital(was);
+    }
+
+    /// The part of labour in what each country makes at the origin.
+    fn labour_shares(&self) -> Vec<f64> {
+        let inp = &*self.inputs;
+        let mut sums = vec![[0.0; 2]; inp.n_countries()];
+        for (e, (&i, &va)) in
+            (inp.enterprises.province.iter().zip(&inp.enterprises.va0)).enumerate()
+        {
+            let of = &mut sums[inp.country_of(i as usize)];
+            of[0] += inp.ent_s_l(e) * va;
+            of[1] += va;
+        }
+        sums.iter().map(|[paid, made]| paid / made).collect()
+    }
+
+    /// The growth a year of what a worker makes in each country at the opening.
+    fn paces(&self) -> Vec<f64> {
+        let world = self.growth.map_or(0.0, |g| g.rate);
+        match &self.catch_up {
+            Some(c) => {
+                let people = crate::catch_up::human_capital(&self.schooling());
+                (0..self.inputs.n_countries())
+                    .map(|k| world + c.yearly(k, &people))
+                    .collect()
+            }
+            None => vec![world; self.inputs.n_countries()],
         }
     }
 
-    fn grow_capital(&mut self, rate: f64) {
-        let capital = self.capital.as_mut().expect("capital on");
-        capital.sustain_growth(rate / 12.0);
+    /// Has capital, sized for countries that grow by `was` a year, be what the countries' growth now needs.
+    fn grow_capital(&mut self, was: Vec<f64>) {
+        let now = self.paces();
+        if was == now {
+            return;
+        }
+        let inp = &*self.inputs;
+        let of = |by_country: Vec<f64>| -> Vec<f64> {
+            let of = |&i: &u32| by_country[inp.country_of(i as usize)] / 12.0;
+            inp.enterprises.province.iter().map(of).collect()
+        };
+        let (was, now) = (of(was), of(now));
+        if let Some(capital) = &mut self.capital {
+            capital.sustain_growth(&was, &now);
+        }
     }
 
     /// Switches the 7.4 order rule on over capital switched on (RFC 0477): the orders now are
@@ -1706,6 +1749,7 @@ impl EconWorld<f64> {
             ("epidemics", self.epidemics.is_some()),
             ("chokepoints", self.chokepoints.is_some()),
             ("growth", self.growth.is_some()),
+            ("catch-up", self.catch_up.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
         ]
@@ -1778,6 +1822,7 @@ impl EconWorld<f64> {
             epidemics: None,
             chokepoints: None,
             growth: None,
+            catch_up: None,
             emissions_base: None,
             contract_shares: self.contract_shares,
             disease: None,

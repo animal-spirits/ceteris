@@ -16,8 +16,8 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    cohorts, currencies, drift, elasticities, emissions, factors, fertility, fiscal, foreign,
-    fuels, goods, headship, icio, internal_moves, migrants, monetary, mortality, people,
+    catch_up, cohorts, currencies, drift, elasticities, emissions, factors, fertility, fiscal,
+    foreign, fuels, goods, headship, icio, internal_moves, migrants, monetary, mortality, people,
     price_level, progression, settlement, shocks, tariffs, transfers,
 };
 use crate::json::Json;
@@ -62,8 +62,8 @@ pub const TABLES: [&str; 18] = [
 
 /// The tables written after [`TABLES`] where their sources are cached (ADRs 0983 and 0988): the
 /// public finances, all or none, the migrants, the settlement classes, the
-/// fuel taxes and the emissions.
-pub const OPTIONAL: [&str; 7] = [
+/// fuel taxes, the emissions and what the catch-up starts from.
+pub const OPTIONAL: [&str; 8] = [
     fiscal::TABLES[0],
     fiscal::TABLES[1],
     fiscal::TABLES[2],
@@ -71,6 +71,7 @@ pub const OPTIONAL: [&str; 7] = [
     settlement::TABLE,
     fuels::TABLE,
     emissions::TABLE,
+    catch_up::TABLE,
 ];
 
 /// Whether the econ build writes `table`: [`TABLES`] and [`OPTIONAL`].
@@ -841,6 +842,7 @@ pub fn build_at(
             emissions::rows(&inputs, &countries, &gdp, &iso, &obs)
         })
         .transpose()?;
+    let behind = catch_up::rows(&countries, &iso, &obs, year)?;
     let moves = cache
         .only_for(&[migrants::TABLE], || {
             migrants::load(cache, &m49_to_iso, year)
@@ -919,6 +921,9 @@ pub fn build_at(
     if let Some((rows, _)) = &greenhouse {
         tables.push(write(out, emissions::TABLE, emissions::columns(rows))?);
     }
+    if let Some((rows, _)) = &behind {
+        tables.push(write(out, catch_up::TABLE, catch_up::columns(rows))?);
+    }
     let lineage = tables
         .iter()
         .map(|(t, _)| {
@@ -956,6 +961,7 @@ pub fn build_at(
         .chain(classes_by_province.map(|(_, report)| report))
         .chain(fuel_taxes.map(|(_, report)| report))
         .chain(greenhouse.map(|(_, report)| report))
+        .chain(behind.map(|(_, report)| report))
         .collect(),
     })
 }

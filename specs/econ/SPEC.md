@@ -1079,6 +1079,16 @@ homes answer incomes through the price of homes and take none. The pipelines
 open as those of orders that always grew: this month's work is what it was without growth, older orders are smaller, and the
 stock is what is finished over delta + g. The level and the rate are state, with a snapshot section of their own.
 
+**Catching up (RFC 0691; ADRs 1246 to 1249; `econ::catch_up`, `section.catch_up`, off by default).** The pack's
+`econ_catch_up` has each country's log of total factor productivity over the United States', `ln R`, and that of human
+capital, `ln (h / h_US)`, in 2000. From the second month on `ln R_c` rises by `P329 ln (h_c / h_US) - P328 ln R_c` a year. The
+human capital of the pack moves by the change of `ln sum_e n_e exp(w_e)`, `n_e` the country's people by level of education in
+the run and `w_e` = 0.587, 1.212 and 1.45 the log pay of 4.5, 12 and 15.5 years of schooling, less the same change for the
+United States. What a worker makes in the country, `x_c`, rises by the gain over `s_c`, the part of labour in the country's
+value added at the origin, and adds to the world's growth: E0, the orders, the money and the opening of capital take it as
+they take that (the paragraph above), by country. Where a country shrinks, its capital opens as if it shrank by at most half
+of what wears out. The drift below is off while countries catch up. `ln R_c` and `x_c` are state, with a snapshot section.
+
 **Initial drift (ADR 0103; S23 `EconParams::drift`, P153 `drift_half_life`).** At E0 each
 country's multipliers are set from the tick (`systems::drift_factors`): with fade(t) = 1 -
 2^(-t / h), t = tick / 12 years, ln alpha_c = g_A,c h / ln 2 fade(t) (TFP growing at g_A,c

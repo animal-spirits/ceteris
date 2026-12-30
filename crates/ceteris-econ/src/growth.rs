@@ -42,12 +42,6 @@ impl Growth {
         libm::exp(self.rate / 12.0)
     }
 
-    /// What productivity is multiplied by for a worker to make as much more, in an enterprise of labour share `s_l`: with
-    /// capital, which grows alike, the labour share of it (Uzawa 1961); without, all of it.
-    pub fn productivity(&self, s_l: f64, capital: bool) -> f64 {
-        libm::exp(self.level * if capital { s_l } else { 1.0 })
-    }
-
     /// Writes the snapshot section.
     pub fn encode(&self, e: &mut Encoder) {
         e.u32(SNAPSHOT_TAG);
