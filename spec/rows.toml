@@ -7546,3 +7546,21 @@ rows = "1263"
 topic = "[P8's gate reads a run from 2000 in which every number of growth, fuel saving and the simple forecasts comes from years up to 2000: shared growth 1.8% a year (Jones 2005), fuel saving estimated on 1970 to 2000, no moving parity and no fading transfers; a run with the model's own numbers is printed beside it (#220, #221)](../rfcs/0696-how-close-growth-and-sectors-of-2010-have-to-come.md)"
 sections = "15.4, 21.1"
 status = "accepted"
+
+[[entry]]
+rows = "1264"
+topic = "[People who keep apart from others during an epidemic lose hours of work with the square of how far they do so: half of the most that they can cut costs a quarter of the hours (amends ADR 1203)](../rfcs/0697-work-lost-to-mild-pandemics.md)"
+sections = "13.3"
+status = "accepted"
+
+[[entry]]
+rows = "1265"
+topic = "[P313 = 0.197: with the toll of 2020 to 2022 the first year loses the 8.8% of its hours of work that the ILO counted in 2020, not the three years together their 13.8% (amends ADR 1203)](../rfcs/0697-work-lost-to-mild-pandemics.md)"
+sections = "13.3, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1266"
+topic = "[Of the people who catch a new disease P336 = 66.9% fall ill (Carrat et al. 2008) and miss work: three weeks where 2.5% of the ill die, a quarter of it where 0.1% do, by a power of that share between and below (P337, P338; Congressional Budget Office 2005)](../rfcs/0697-work-lost-to-mild-pandemics.md)"
+sections = "13.3, 17"
+status = "accepted"

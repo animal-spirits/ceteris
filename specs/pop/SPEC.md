@@ -309,7 +309,8 @@ Each country holds the shares `S`, `E`, `I` of its people and the dying `X`, in 
 `J = (1 - 2 P314) I + 2 P314 I_world`, `b = R / d2 (1 - P315 q_c)`, `w = 1 / 547.5`, and `v = 0.004` from day 365 on. `R`, `d1`, `d2` and the risk by age
 behind the country's mean risk `r_c` are those of one of five pandemics. People react by
 `q_c = f(day) (1 - exp(-P310 / P315 y (D_c + D_world) / 2))`, `D` the deaths of a day, `y` the world's real income per head against 2020's, `f` falling from
-1 to P311 around day 285, and lose `P313 q_c` of their hours. `m` is solved by bisection for a toll of `3 T` in 36 months; where `m r = 0.3` falls
+1 to P311 around day 285, and lose `P313 q_c^2` of their hours (ADR 1264). The part P336 of those who start to pass it on (`E / d1`) falls ill and misses
+`P337 min(1, (m r_c / P336 / 0.025)^P338)` of a month's work, P337 three weeks (ADR 1266). `m` is solved by bisection for a toll of `3 T` in 36 months; where `m r = 0.3` falls
 short, `R` is. After 36 months the epidemic ends. The deaths of a month add to the death chances of system 220 by the risk of each age group, and the
 hours lost take `(1 - lost)^{s_L}` of next month's output of an enterprise with labour share `s_L` (econ SPEC, E0).
 
