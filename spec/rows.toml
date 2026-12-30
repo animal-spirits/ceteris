@@ -7426,3 +7426,15 @@ rows = "1239"
 topic = "[The fit cache keeps each finished border fit, theta_2 and s_c of the class stage under the trial it starts from, and a fit started again replays them bit for bit (amends ADR 0373, #1529)](../rfcs/0688-the-class-stage-searches-near-its-answer.md)"
 sections = "15.3"
 status = "accepted"
+
+[[entry]]
+rows = "1240"
+topic = "[The people who moved between countries in the five years before the origin are worked out in the pack build from the UN's migrant stocks and population prospects by the pseudo-Bayesian demographic accounting of a closed world, the least moves at the weight 0.870 (Azose and Raftery 2019), since the published estimates state no licence (amends ADR 0986, #1977)](../rfcs/0689-moves-from-the-migrant-stocks.md)"
+sections = "6.5, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1241"
+topic = "[The moves count every country and area that the UN's stocks name at both ends and its prospects count; who is not known to be born abroad is a native, and migrants of unknown origin don't move (amends ADR 0988, #1977)](../rfcs/0689-moves-from-the-migrant-stocks.md)"
+sections = "6.5, 16"
+status = "accepted"
