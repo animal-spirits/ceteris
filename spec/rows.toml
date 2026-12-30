@@ -7528,3 +7528,15 @@ rows = "1260"
 topic = "[P8's gate on emissions: from what each country burnt in 2000, the world's CO2 from burnt fuel in 2010 is within 10% of PRIMAP-hist's, and the miss by country, a root mean square of logs by what each burnt in 2000, is smaller than that of no change and of the trend of the 1990s (#221)](../rfcs/0695-fuel-saved-as-countries-grow.md)"
 sections = "13.1, 21.1"
 status = "accepted"
+
+[[entry]]
+rows = "1261"
+topic = "[P8's gate on growth: from what each country made in 2000, the world's real output in 2010 is within 10% of the Penn World Table's, and the miss by country, a root mean square of logs by output in 2000, is smaller than if all countries grew as the world did in the 1990s and than that of each country's own trend of the 1990s (#220)](../rfcs/0696-how-close-growth-and-sectors-of-2010-have-to-come.md)"
+sections = "21.1"
+status = "accepted"
+
+[[entry]]
+rows = "1262"
+topic = "[P8's gate on sectors: the changes from 2000 to 2010 in the parts of farms, industry and services in value added miss those of the World Bank's tables by less than no change and the trend of the 1990s do, as a root mean square by output in 2000 (#220)](../rfcs/0696-how-close-growth-and-sectors-of-2010-have-to-come.md)"
+sections = "21.1"
+status = "accepted"
