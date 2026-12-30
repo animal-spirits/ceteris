@@ -16,7 +16,7 @@ use crate::world::EconWorld;
 pub const SAVED: f64 = 0.3;
 
 /// Marks the section in a snapshot.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F58;
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F59;
 
 /// The goods that are burnt, and who takes them for something else.
 #[derive(Clone, Copy, Debug)]
@@ -50,6 +50,8 @@ impl Fuels {
 /// How much fuel each country has come to save.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FuelSaving {
+    /// The part of a country's growth that its fuel use does not follow, [`SAVED`] unless told otherwise.
+    part: f64,
     /// Log of what a worker made when the section went on, by country.
     from: Vec<f64>,
     /// Log of the fuel burnt for the same work then over that now, by country.
@@ -62,6 +64,7 @@ impl FuelSaving {
     /// Writes the snapshot section.
     pub fn encode(&self, e: &mut Encoder) {
         e.u32(SNAPSHOT_TAG);
+        e.f64(self.part);
         e.f64s(&self.from);
         e.f64s(&self.saved);
     }
@@ -71,14 +74,13 @@ impl FuelSaving {
         if d.u32()? != SNAPSHOT_TAG {
             return Err(DecodeError("fuel saving tag".into()));
         }
-        let (from, saved) = (d.f64s()?, d.f64s()?);
-        if [&from, &saved]
-            .iter()
-            .any(|v| v.len() != n || v.iter().any(|x| !x.is_finite()))
-        {
+        let (part, from, saved) = (d.f64()?, d.f64s()?, d.f64s()?);
+        let fits = |v: &Vec<f64>| v.len() == n && v.iter().all(|x| x.is_finite());
+        if !part.is_finite() || !fits(&from) || !fits(&saved) {
             return Err(DecodeError("fuel saving does not fit".into()));
         }
         Ok(Self {
+            part,
             from,
             saved,
             homes: Vec::new(),
@@ -87,13 +89,14 @@ impl FuelSaving {
 }
 
 impl<T: Real> EconWorld<T> {
-    /// Has every country save fuel from now on as it grows; false where a fuel is not among the goods.
-    pub(crate) fn open_fuel_saving(&mut self) -> bool {
+    /// Has every country save fuel from now on, by `part` of its growth; false where a fuel is not among the goods.
+    pub fn open_fuel_saving(&mut self, part: f64) -> bool {
         if Fuels::of(&self.inputs).is_none() {
             return false;
         }
         let n = self.inputs.n_countries();
         self.fuel_saving = Some(FuelSaving {
+            part,
             from: (0..n).map(|c| self.grown(c)).collect(),
             saved: vec![0.0; n],
             homes: self.household_wants(),
@@ -124,7 +127,7 @@ impl<T: Real> EconWorld<T> {
             return;
         };
         let saved: Vec<f64> = (f.from.iter().enumerate())
-            .map(|(c, from)| SAVED * (self.grown(c) - from))
+            .map(|(c, from)| f.part * (self.grown(c) - from))
             .collect();
         let moved = saved != f.saved;
         f.saved = saved;
@@ -152,6 +155,7 @@ impl<T: Real> EconWorld<T> {
         let on = self.fuel_saving.is_some();
         if on || from.fuel_saving.is_some() {
             let none = FuelSaving {
+                part: 0.0,
                 from: Vec::new(),
                 saved: vec![0.0; homes.len()],
                 homes: Vec::new(),

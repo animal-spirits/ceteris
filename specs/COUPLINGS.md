@@ -2,7 +2,7 @@
 
 Status: draft (#1322)
 ADR: 0080 (RFC 0337)
-As of: main 30766d7, 2026-12-26
+As of: main 841fbf1, 2026-12-30
 
 Every coupling between two modules that runs in the tick, the state that carries it, where the
 reading side reads it, the switch it sits behind and the test whose assertion depends on it. Each
@@ -33,6 +33,8 @@ found at each phase gate by channel shutdown and by reading the systems (ADR 008
 | firms | 244 firms | `section.entry_exit` |
 | housing | 236 housing | `section.housing` (needs `section.investment_rule`) |
 | energy | 233 energy policy; state energy cells inside 209 | `section.energy_policy` (opens fiscal), `section.state_cells` (before fiscal) |
+| growth | the world's growth, catching up, sectors that grow apart and fuel saved, inside 201 | `section.growth`, `section.catch_up`, `section.sector_growth`, `section.fuel_saving` |
+| emissions | counted from the month's use and output, no system of its own | on with the pack's `econ_emissions` |
 | infrastructure | the trade kernel built from the network, distances and wedges (advanced in 201) | always on; `Channel::TradeShares` holds it |
 
 Politics, conflict, climate, water, food and information have no system in the tick, so they have
@@ -90,6 +92,12 @@ no coupling here.
 | 46 | health → economy | domino | hours of work that epidemics take | `systems::tech_at_work` (E2, E3, 232), `EconWorld::wage_bill` | `section.epidemics` | `an_outbreak_takes_lives_and_work` (world/tests/rfc0669.rs) |
 | 47 | economy → health | domino | real income per head: how far people can keep apart | `systems::epidemics` (226) | `section.epidemics` | `people_keep_apart_while_many_die` (epidemic.rs) |
 | 48 | transport → trade | domino | the network that is left as a canal or strait closes | `EconWorld::close_chokepoints` (245), which builds the kernel again | `section.chokepoints` | `a_closure_moves_trade_and_ends` (world/tests/rfc0679.rs), `chokepoints_switch_on` (section_switches.rs) |
+| 49 | growth → economy | domino | what a worker can make and the capital that goes with it, by country and by sector (RFCs 0681, 0691, 0693) | `systems::drift` (E0), `investment::Capital::keep_pace` | the sections of growth; capital with `section.capital` | `each_country_makes_what_it_caught_up`, `capital_keeps_pace_with_a_country_that_catches_up` (world/tests/rfc0691.rs), `workers_make_more_by_the_speeds_of_their_sectors` (world/tests/rfc0693.rs) |
+| 50 | growth → finance | domino | the month's growth of each country's output, by which its money grows | `EconWorld::grow_money` (E0) | the sections of growth | `a_growing_world_keeps_its_prices` (world/tests/rfc0681.rs) |
+| 51 | growth → finance (230) | domino | potential output, counted with the jobs where they are now | `systems::output_and_potential` | the sections of growth, with `section.monetary` | `work_that_moved_is_not_slack` (world/tests/rfc0693.rs) |
+| 52 | demography (220) → growth | domino | the people's schooling, which sets how fast their country catches up | `EconWorld::schooling`, `CatchUp::step` (E0) | `section.catch_up` with `section.population` | `schooling_speeds_catching_up` (world/tests/rfc0691.rs) |
+| 53 | growth → energy | domino | the fuel that firms and households need for the same work (RFC 0695) | `EconWorld::save_fuel` (E0) | `section.fuel_saving` | `a_growing_world_saves_fuel` (world/tests/rfc0695.rs) |
+| 54 | economy, energy and demography → emissions | domino | the fuel burnt, what is made and how many people there are | `EconWorld::emissions` | the pack's `econ_emissions` | `emissions_follow_what_is_used_and_made` (world/tests/rfc0680.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by

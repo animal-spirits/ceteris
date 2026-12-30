@@ -56,6 +56,8 @@ Options:
 
 Recommendation: A.
 
+P335 is the value for play. It rests on years up to 2010, so the gate's run takes one estimated on 1970 to 2000 in its place, and leaves the two sections of RFC 0694 out (RFC 0696, D3).
+
 The run has the world's growth, catching up, sectors that grow apart, people who are born, age and die, fuel saved, and the two sections of RFC 0694, on the full pack. Migration joins it when the pack has its table.
 
 Decision: A, recommended, taken under the same rule, 2026-12-30.
