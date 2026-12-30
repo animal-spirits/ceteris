@@ -81,6 +81,9 @@
 //! `section.sector_growth` has productivity grow fastest on farms and slowest in services ([`crate::sector_growth`], RFC 0693).
 //! `section.catch_up` has poorer countries gain on the United States ([`crate::catch_up`], RFC 0691). It needs the pack's `econ_catch_up`.
 //!
+//! `section.moving_parity` has each currency go back to the average of its own past real rates, not to that of the opening, and
+//! `section.fading_transfers` has the transfers of 2000 fade (RFC 0694).
+//!
 //! `section.epidemics` has new diseases break out by chance and spread over the world ([`crate::epidemic`], RFC 0669).
 //!
 //! `section.outside_option` moves the floor of the wage with what work pays in the country ([`crate::outside_option`], RFC 0661).
@@ -573,6 +576,20 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     table: format!("econ_goods with {}", crate::sector_growth::FARMED),
                 });
             }
+            Ok(())
+        }
+        "moving_parity" => {
+            if on && w.currencies.as_ref().is_none_or(|c| c.fx.is_none()) {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.currencies".into(),
+                });
+            }
+            w.moving_parity = on;
+            Ok(())
+        }
+        "fading_transfers" => {
+            w.transfer_fade = on.then(|| w.transfer_fade.unwrap_or(1.0));
             Ok(())
         }
         "contract_shares" => {

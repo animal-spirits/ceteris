@@ -18,7 +18,7 @@ use ceteris_econ::fixture::united_states_banks;
 use ceteris_econ::growth::YEARLY;
 use ceteris_econ::monetary::{CentralBank, Regime};
 use ceteris_econ::sections::switch;
-use ceteris_econ::systems::price_levels;
+use ceteris_econ::systems::{TRANSFER_HALF_LIFE, price_levels};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
@@ -203,6 +203,39 @@ fn with_banks() -> Option<(EconInputs, Vec<String>)> {
     Some((inputs, benchmark::codes(&dir).unwrap()))
 }
 
+/// P334 is what the record says: over five and over ten years, the part of its current account over GDP that an area keeps, 2000 to
+/// 2024, whichever one of the 32 is left out (RFC 0694).
+#[test]
+fn current_accounts_fade_as_transfers_do() {
+    let Some((inputs, _)) = with_banks() else {
+        return;
+    };
+    let path = &inputs.countries.transfer_path;
+    if path.is_empty() {
+        return;
+    }
+    for years in [5, 10] {
+        let half_life = |left_out: usize| {
+            let (mut both, mut then) = (0.0, 0.0);
+            for c in (0..inputs.n_countries()).filter(|&c| c != left_out) {
+                for (x, y) in path[c].iter().zip(&path[c][years..]) {
+                    both += x * y;
+                    then += x * x;
+                }
+            }
+            -12.0 * years as f64 / (both / then).log2()
+        };
+        eprintln!("over {years} years: {:.1} months", half_life(usize::MAX));
+        for c in 0..inputs.n_countries() {
+            assert!(
+                (half_life(c) - TRANSFER_HALF_LIFE).abs() < 12.0,
+                "without {c}: {}",
+                half_life(c)
+            );
+        }
+    }
+}
+
 /// What a run comes to: its last month, and what each country's prices rose by over the last 20 years, percent a year.
 struct End {
     sim: Sim<EconWorld>,
@@ -211,16 +244,26 @@ struct End {
     pegs: Vec<bool>,
 }
 
-/// `years` of a world that grows, without `section` and with it. Neither has the drift of the years before 2000.
-fn side_by_side(inputs: &Arc<EconInputs>, seed: u64, years: usize, section: &str) -> [End; 2] {
+/// What lets sectors that grow apart run for long: rates that follow lasting changes in prices, and transfers that fade (RFC 0694).
+const LASTING: [&str; 2] = ["section.moving_parity", "section.fading_transfers"];
+
+/// `years` of a world that grows with the sections `both`, without `section` and with it. Neither has the drift of the years
+/// before 2000.
+fn side_by_side(
+    inputs: &Arc<EconInputs>,
+    seed: u64,
+    years: usize,
+    both: &[&str],
+    section: &str,
+) -> [End; 2] {
     let start = [false, true].map(|on| {
         let params = EconParams {
             drift: false,
             ..EconParams::default()
         };
         let mut sim = world_of(inputs, seed, true, params);
-        if on {
-            switch(sim.world_mut(), section, 1.0).unwrap();
+        for s in both.iter().copied().chain(on.then_some(section)) {
+            switch(sim.world_mut(), s, 1.0).unwrap();
         }
         sim
     });
@@ -282,7 +325,7 @@ fn catching_up(seeds: &[u64], years: usize) {
     let inputs = Arc::new(inputs);
     let mut missed = Vec::new();
     for &seed in seeds {
-        let ends = side_by_side(&inputs, seed, years, "section.catch_up");
+        let ends = side_by_side(&inputs, seed, years, &[], "section.catch_up");
         let [still, moved] = ends.each_ref().map(|e| made_by(e.sim.world()));
         let opening = pegged(world_of(&inputs, seed, true, EconParams::default()).world());
         let level = &ends[1].sim.world().catch_up.as_ref().unwrap().level;
@@ -314,8 +357,8 @@ fn half_a_century_of_catching_up() {
     catching_up(&[0, 1], 50);
 }
 
-/// Sectors grow at their own speeds in a world that grows (RFC 0693), beside one in which they grow alike, over 50 years: every run
-/// finishes, prices stay on the target of each currency that floats with a hundredth of the world's output, and work moves to services.
+/// Sectors grow at their own speeds in a world that grows (RFC 0693), beside one in which they grow alike, over 50 years, both with
+/// [`LASTING`]: every run finishes, prices stay on the target of each currency that floats with a hundredth of the world's output, and work moves to services.
 #[test]
 #[ignore = "report: two members, 50 years, minutes"]
 fn half_a_century_of_sectors_apart() {
@@ -325,7 +368,7 @@ fn half_a_century_of_sectors_apart() {
     let inputs = Arc::new(inputs);
     let mut missed = Vec::new();
     for seed in [0, 1] {
-        let ends = side_by_side(&inputs, seed, 50, "section.sector_growth");
+        let ends = side_by_side(&inputs, seed, 50, &LASTING, "section.sector_growth");
         let opening = pegged(world_of(&inputs, seed, true, EconParams::default()).world());
         let jobs = |w: &EconWorld| {
             let mut of = vec![[0.0; 3]; codes.len()];
@@ -392,10 +435,10 @@ fn half_a_century_of_sectors_apart() {
     assert!(missed.is_empty(), "{missed:?}");
 }
 
-/// The run to 2150 of P8's gate, with growth and countries that catch up (RFCs 0681 and 0691): every member finishes, and over the
-/// last 50 years what the world makes per worker grows within 0.3 points of P323, the United States' prices stay within 0.3 points a
-/// year of their target, and four in five of the world's workers or more have work. Sectors that grow apart join once #1987 is
-/// solved: with them one member's prices fall from 2105 on.
+/// The run to 2150 of P8's gate, with growth, countries that catch up and sectors that grow apart (RFCs 0681, 0691, 0693 and 0694):
+/// every member finishes, and over the last 50 years what the world makes per worker grows within 0.3 points of P323, the United
+/// States' prices stay within 0.3 points a year of their target and those of the other large economies within 0.5, and four in five
+/// of the world's workers or more have work.
 #[test]
 #[ignore = "report: two members, 150 years, minutes"]
 fn the_run_to_2150() {
@@ -406,7 +449,6 @@ fn the_run_to_2150() {
         inputs.catch_up = Some(Arc::new(behind(&codes)));
     }
     let inputs = Arc::new(inputs);
-    let usa = codes.iter().position(|c| c == "USA").unwrap();
     let runs = std::thread::scope(|s| {
         let runs = [0, 1].map(|seed| {
             let inputs = &inputs;
@@ -416,7 +458,12 @@ fn the_run_to_2150() {
                     ..EconParams::default()
                 };
                 let mut sim = world_of(inputs, seed, true, params);
-                switch(sim.world_mut(), "section.catch_up", 1.0).unwrap();
+                for s in LASTING
+                    .into_iter()
+                    .chain(["section.catch_up", "section.sector_growth"])
+                {
+                    switch(sim.world_mut(), s, 1.0).unwrap();
+                }
                 let made = |w: &EconWorld| {
                     let of = made_by(w);
                     let sum = |k: usize| of.iter().map(|x| x[k]).sum::<f64>();
@@ -441,17 +488,17 @@ fn the_run_to_2150() {
         });
         runs.map(|r| r.join().unwrap())
     });
+    let large = ["USA", "DEU", "GBR", "JPN", "CHN", "ROW"];
     let mut met = true;
     for (seed, (pace, work, inflation)) in runs.iter().enumerate() {
         let of = |code: &str| inflation[codes.iter().position(|c| c == code).unwrap()];
         eprintln!(
             "member {seed}, 2100 to 2150: per worker {pace:.2}% a year, {:.1}% in work; prices beside their target, points a year: {}",
             100.0 * work,
-            ["USA", "DEU", "GBR", "JPN", "CHN", "ROW"]
-                .map(|c| format!("{c} {:+.2}", of(c)))
-                .join(", ")
+            large.map(|c| format!("{c} {:+.2}", of(c))).join(", ")
         );
-        met &= (pace - 100.0 * YEARLY).abs() < 0.3 && inflation[usa].abs() < 0.3 && *work > 0.8;
+        met &= (pace - 100.0 * YEARLY).abs() < 0.3 && of("USA").abs() < 0.3 && *work > 0.8;
+        met &= large.iter().all(|c| of(c).abs() < 0.5);
     }
     assert!(met);
 }

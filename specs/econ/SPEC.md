@@ -1128,7 +1128,7 @@ discrepancy spread pro rata to income, and a pop spends (1 + rho_c - rho_bar) ti
 positive while |CA_c| < GDP_c (ADR 0315). rho_c(t) is the pack's 2000 ratio
 (`Transfers::FixedShares`, the default), or the observed ratio of the tick's year
 (`Transfers::ObservedPath`, tick t in year 2000 + t / 12, lab profile), which after 2024 fades as
-rho_c(2024) 2^-((t - 299) / 120) (a 10-year half-life, ADR 0100); `Transfers::Off` pays nothing
+rho_c(2024) 2^-((t - 299) / P334) (ADR 1258); `Transfers::Off` pays nothing
 (balanced trade). Exactly: with s_c = D_c / Y, every paying country (s_c < 0) pays
 round_half_even(|s_c| Y) minor units, the account splits their total over the receiving
 countries in proportion to s_c ([`split`], so it pays out exactly what it took in), and each
@@ -1137,6 +1137,9 @@ The account is opened only where the transfers are on and some share is nonzero,
 without transfers keeps its ledger, and the switch enters the static digest and snapshots only
 then (`transfers_net_to_zero_every_tick`, `off_switch_reproduces_balanced_trade`). Pops spend the
 transfer with their money next tick, through the three final demanders (ADRs 0320, 0303).
+Under `section.fading_transfers` (RFC 0694, ADR 1258, off by default) every rho_c is multiplied by what is left of it, 1 in
+the month the section goes on and `2^(-1/P334)` of itself each month after (`EconWorld::transfer_fade`; test
+`transfers_fade_with_their_half_life`).
 
 **Final demand (ADRs 0021, 0705 to 0711).** Each pop spends C of its money balance each month
 (when positive), by the consumption rule of 8.6: `C = B - (1 - a1)(y - ye) - (1 - lambda) A -
@@ -1796,7 +1799,7 @@ New register IDs (Section 17 extension, applied to the design doc with the next 
 | P148 | Loss write-off threshold M (ADR 0112): retained losses an enterprise keeps, in months of its base sales | 3 (literature, band 1.7 to 3.8; ADR 1054) | Literature |
 | P153 | Half-life h of the initial drift (`EconParams::drift_half_life`, ADR 0103), years | 3 to 15, start 7 (not tuned; fitted with the 2000-2010 holdout) | Free |
 | S23 | Initial drift (`EconParams::drift`, ADR 0103): on (default) or off (steady-state tests, P2 gate, benchmark) | on | Switch |
-| S22 | Trade-imbalance transfers (`EconParams::transfers`, ADR 0100): `Off`, `FixedShares` (default) or `ObservedPath` (lab profile; after 2024 a 10-year half-life, ADR 0100's value, not tuned) | `FixedShares` | Switch |
+| S22 | Trade-imbalance transfers (`EconParams::transfers`, ADR 0100): `Off`, `FixedShares` (default) or `ObservedPath` (lab profile; after 2024 with the half-life P334, ADR 1258) | `FixedShares` | Switch |
 
 P149 is a constant of the order rule, not an `EconParams` field, so it is outside the static digest:
 changing it changes the calibrated stocks and needs a recalibration (calibration stage 5 uses the same

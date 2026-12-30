@@ -45,6 +45,8 @@ fn tagged_next(d: &Decoder) -> bool {
         || growth_next(d)
         || catch_up_next(d)
         || sector_growth_next(d)
+        || moving_parity_next(d)
+        || transfer_fade_next(d)
         || demand_next(d)
         || crate::money_scale::pending_next(d)
         || crate::events::next(d)
@@ -116,6 +118,14 @@ fn sector_growth_next(d: &Decoder) -> bool {
 
 fn epidemics_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::epidemic::SNAPSHOT_TAG as usize)
+}
+
+fn moving_parity_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(MOVING_PARITY_TAG as usize)
+}
+
+fn transfer_fade_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(TRANSFER_FADE_TAG as usize)
 }
 
 fn contract_shares_next(d: &Decoder) -> bool {
@@ -497,6 +507,20 @@ impl State for EconWorld {
         } else {
             None
         };
+        let moving_parity = moving_parity_next(d);
+        if moving_parity {
+            d.u32()?;
+        }
+        let transfer_fade = if transfer_fade_next(d) {
+            d.u32()?;
+            let left = d.f64()?;
+            if !(0.0..=1.0).contains(&left) {
+                return Err(DecodeError(format!("{left} of the transfers left")));
+            }
+            Some(left)
+        } else {
+            None
+        };
         let within = if demand_next(d) {
             d.u32()?;
             let within = (0..self.inputs.n_countries())
@@ -698,6 +722,8 @@ impl State for EconWorld {
             sector_growth,
             emissions_base: self.emissions_base.clone(),
             contract_shares,
+            moving_parity,
+            transfer_fade,
             disease,
             demand_base: None,
             events: events.unwrap_or_default(),
