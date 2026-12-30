@@ -10,6 +10,7 @@ use crate::edit::EditError;
 use crate::inputs::{EconInputs, N_EDU};
 use crate::labour::{allocate, clearing_wage, wage_step_at};
 use crate::people::People;
+use crate::systems::NON_EMPLOYMENT_VALUE;
 use crate::world::EconWorld;
 
 /// Leading word of the snapshot section; no length prefix of another section reaches it.
@@ -24,6 +25,9 @@ pub const LEAVING_COST: f64 = 3.48;
 pub const DISPERSION: f64 = 0.574;
 /// P188, the monthly weight of the newest wage in the expected one (ADR 0524).
 pub const EXPECTATION_WEIGHT: f64 = 1.0 / 12.0;
+/// P339, the part of what moves a sector's wage that is its own: how short it is of workers, against how short its province is over all
+/// sectors (ADR 1268).
+pub const OWN: f64 = 0.05;
 
 /// The skill groups: the rest, and tertiary.
 const LOW: usize = 0;
@@ -455,7 +459,15 @@ impl Segments {
             }
         }
         let mut clipped = false;
-        let next = demand(wage)
+        let wanted = demand(wage);
+        // by skill, how many more workers the whole province wants than it has, and demand's slope there
+        let everywhere: Vec<[f64; 2]> = (0..ns)
+            .map(|k| {
+                let of = |v: &[f64]| v.iter().skip(k).step_by(ns).sum::<f64>();
+                [of(&wanted) / of(supply) - 1.0, of(&slope) / of(supply)]
+            })
+            .collect();
+        let next = wanted
             .into_iter()
             .enumerate()
             .map(|(s, d)| {
@@ -464,6 +476,13 @@ impl Segments {
                     ((d - supply[s]) / supply[s], slope[s] / supply[s])
                 } else {
                     (-m.u_star, 0.0)
+                };
+                let [excess, slope] = if self.by_sector() && supply[s] > 0.0 {
+                    let mixed = |own: f64, all: f64| OWN * own + (1.0 - OWN) * all;
+                    let [all, steep] = everywhere[s % ns];
+                    [mixed(excess, all), mixed(slope, steep)]
+                } else {
+                    [excess, slope]
                 };
                 let kappa = if m.kappa_w * slope > 2.0 * m.gain_share {
                     2.0 * m.gain_share / slope
@@ -665,21 +684,45 @@ impl Segments {
         })
     }
 
+    /// The share of each cell's workers whom its enterprises employ; 1 where there are none.
+    pub(crate) fn in_work(&self, inp: &EconInputs) -> Vec<f64> {
+        let nk = self.n_skills;
+        let mut hired = vec![0.0; self.share.len()];
+        let ent = &inp.enterprises;
+        for (e, (&i, &good)) in ent.province.iter().zip(&ent.good).enumerate() {
+            for k in 0..nk {
+                hired[self.cell(i as usize, good, k)] += self.workers[e * nk + k];
+            }
+        }
+        (hired.iter().zip(&self.share).enumerate())
+            .map(|(j, (hired, share))| {
+                let here = share * self.supply[j / (self.n_sectors * nk) * nk + j % nk];
+                if here > 0.0 {
+                    (hired / here).min(1.0)
+                } else {
+                    1.0
+                }
+            })
+            .collect()
+    }
+
     /// A month of moves between sectors on the expected wages. A worker who leaves pays
     /// [`LEAVING_COST`]; at the wages of 2000 as many leave each sector as come.
-    pub(crate) fn switch(&mut self) {
+    pub(crate) fn switch(&mut self, in_work: &[f64]) {
         let (ns, nk) = (self.n_sectors, self.n_skills);
         if ns == 1 {
             return;
         }
         let stay = 1.0 - libm::exp(-LEAVING_COST / DISPERSION);
+        let idle = NON_EMPLOYMENT_VALUE;
         for i in 0..self.supply.len() / nk {
             for k in 0..nk {
                 let at = |s: usize| (i * ns + s) * nk + k;
                 let mut draw = vec![0.0; ns];
                 for (s, b) in draw.iter_mut().enumerate() {
                     let j = at(s);
-                    let now = libm::log(self.wage[j] / self.base_wage[i * nk + k]);
+                    let earned = idle + (1.0 - idle) * in_work[j];
+                    let now = libm::log(self.wage[j] / self.base_wage[i * nk + k] * earned);
                     self.expected[j] += EXPECTATION_WEIGHT * (now - self.expected[j]);
                     *b = self.pull[j] * libm::exp(self.expected[j] / DISPERSION);
                 }
@@ -935,11 +978,11 @@ mod tests {
         let mut first = vec![0.0; 10];
         first[0] = 1.0;
         let mut s = ten(first);
-        (0..12).for_each(|_| s.switch());
+        (0..12).for_each(|_| s.switch(&[1.0; 10]));
         assert!((1.0 - s.share[0] - 0.216).abs() < 2e-3, "{}", s.share[0]);
         let mut s = ten(vec![0.1; 10]);
         s.wage[0] = libm::exp(0.01);
-        (0..2400).for_each(|_| s.switch());
+        (0..2400).for_each(|_| s.switch(&[1.0; 10]));
         let response = libm::log(s.share[0] / s.share[1]) / 0.01;
         assert!((response - 3.45).abs() < 0.02, "{response}");
     }
@@ -950,15 +993,28 @@ mod tests {
         let n = [0.6, 0.25, 0.1499, 0.0001, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
         let mut s = ten(n.to_vec());
         s.pull = pulls(&n);
-        (0..240).for_each(|_| s.switch());
+        (0..240).for_each(|_| s.switch(&[1.0; 10]));
         for (now, was) in s.share.iter().zip(n) {
             assert!((now - was).abs() < 1e-12, "{now} {was}");
         }
         s.wage[0] = 0.9;
-        s.switch();
+        s.switch(&[1.0; 10]);
         assert!(s.share[0] < 0.6 && s.share[1] > 0.25);
         assert!((s.share.iter().sum::<f64>() - 1.0).abs() < 1e-15);
         assert_eq!(s.share[9], 0.0);
+    }
+
+    /// Where half the workers of a sector have no job and pay is the same everywhere, workers leave it, and where jobs are as scarce
+    /// in every sector nobody has reason to.
+    #[test]
+    fn workers_leave_where_jobs_are_missing() {
+        let mut s = ten(vec![0.1; 10]);
+        (0..60).for_each(|_| s.switch(&[0.8; 10]));
+        assert!(s.share.iter().all(|x| (x - 0.1).abs() < 1e-12));
+        let mut in_work = [0.95; 10];
+        in_work[0] = 0.5;
+        (0..60).for_each(|_| s.switch(&in_work));
+        assert!(s.share[0] < 0.07, "{}", s.share[0]);
     }
 
     fn started() -> (EconInputs, Segments) {

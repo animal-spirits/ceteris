@@ -181,7 +181,8 @@ pub fn sector_switching(w: &mut EconWorld) {
         return;
     }
     if let Some(s) = &mut w.segments {
-        s.switch();
+        let in_work = s.in_work(&w.inputs);
+        s.switch(&in_work);
     }
 }
 

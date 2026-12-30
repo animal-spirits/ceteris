@@ -340,7 +340,9 @@ caps it, on the larger of its demand's slopes along a common move of all wages a
 premium: their maximum is the sum of the own and the cross effect. The floor is the province's times
 w0_k / w0. `EconWorld::wage` is the mean of the segment wages by labour supply; the state keeps the
 ratios to it, so what sets or converts the province wage carries the segments with it. Each group's pay
-goes to its own pops by efficiency units (E2, system 232). With frictionless settings the premium at which
+goes to its own pops by efficiency units (E2, system 232). With the split by sector, what moves a segment's wage is
+the part P339 of its own shortage of workers and the rest of its province's over all sectors, by skill, and the
+cap of the speed reads the slope mixed the same way (ADR 1268). With frictionless settings the premium at which
 demand has the proportions of supply and the level at which it is (1 - u*) S are found in turn; the
 sector split is refused there (ADR 1010).
 
@@ -348,8 +350,9 @@ sector split is refused there (ADR 1010).
 
     P_od = a_d e^{x_d / omega} k_od / sum_j a_j e^{x_j / omega} k_oj,  k_oo = 1, k_od = e^{-cost / omega}
 
-with cost and omega P187, x_d the expected log of the sector's wage over the province's against 2000, a
-weighted mean with weight P188 on the newest month, and a_d the sector's pull. The pulls make the shares
+with cost and omega P187, x_d the expected log of what a worker of the sector earns over the province's wage
+against 2000, a weighted mean with weight P188 on the newest month, and a_d the sector's pull. A worker earns the
+sector's wage times `z + (1 - z) h`, h the share of the sector's workers who are employed and z = P192 (ADR 1267). The pulls make the shares
 n of 2000 stationary at x = 0: detailed balance gives a_o (a_o (1 - k) + k A) = n_o, A = sum a, solved for
 a_o at given A and for A by bisection. A sector without workers in 2000 has no pull and stays empty.
 Shares are fractions of the province's labour supply of the skill, which follows the cohorts (ADR 1004).
@@ -519,6 +522,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P186 | Skill CES elasticity s | 1.6 | literature (Katz and Murphy 1992; Ciccone and Peri 2005) |
 | P187 | Sector-switch share m, leaving cost, dispersion omega_s | 1, 3.48, 0.574 at 10 sectors (ADR 0523) | literature |
 | P188 | Expected segment wage weight | 1/12 a month (ADR 0524) | free |
+| P339 | Part of a sector's own shortage in what moves its wage | 0.05 (ADR 1268) | data |
 | Q_d | Admission cap per country, persons a year | none at the start; set by a scenario (ADR 0993) | scenario |
 | z | Irregular share of rejected applicants | 0 at the start; 0 to 0.2 (P170) | calibrated with the first cap |
 | beta, mu_move | Discount factor a month; share reconsidering a month | 0.99^(1/3); 1 (ADR 0990) | literature (Caliendo et al. 2019) |

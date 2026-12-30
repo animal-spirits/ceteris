@@ -11,14 +11,16 @@ use std::sync::Arc;
 
 use ceteris_calibrate::benchmark;
 use ceteris_calibrate::policy_shock::{self, BANKS, SECTIONS};
+use ceteris_core::rng::Seed;
 use ceteris_core::sim::Sim;
 use ceteris_econ::catch_up::Start;
+use ceteris_econ::edit::EditError;
 use ceteris_econ::ensemble::member_sim;
 use ceteris_econ::fixture::united_states_banks;
 use ceteris_econ::growth::YEARLY;
 use ceteris_econ::monetary::{CentralBank, Regime};
 use ceteris_econ::sections::switch;
-use ceteris_econ::systems::{TRANSFER_HALF_LIFE, price_levels};
+use ceteris_econ::systems::{TRANSFER_HALF_LIFE, price_levels, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_econ_io::PackInputs;
 use ceteris_geo::graph::TransportParams;
@@ -503,4 +505,199 @@ fn the_run_to_2150() {
         met &= large.iter().all(|c| of(c).abs() < 0.5);
     }
     assert!(met);
+}
+
+/// Every finished section, in an order in which each finds what it needs. Public budgets come last, sized on what is open by then.
+const EVERY_PART: [&str; 31] = [
+    "population",
+    "skills",
+    "sector_switching",
+    "migration",
+    "settlement",
+    "monetary",
+    "currencies",
+    "fx",
+    "capital",
+    "investment_rule",
+    "consumption",
+    "banks",
+    "housing",
+    "payouts",
+    "dear_money",
+    "risk_appetite",
+    "lending_limits",
+    "entry_exit",
+    "growth",
+    "catch_up",
+    "sector_growth",
+    "fuel_saving",
+    "moving_parity",
+    "fading_transfers",
+    "epidemics",
+    "chokepoints",
+    "state_cells",
+    "local_refill",
+    "full_cost",
+    "contract_shares",
+    "markdowns",
+];
+/// The sections on public budgets, after [`EVERY_PART`].
+const BUDGETS: [&str; 2] = ["fiscal", "energy_policy"];
+/// What a run of every part leaves out, and why.
+const LEFT_OUT: [(&str, &str); 5] = [
+    ("export_prices", "excludes suppliers that change slowly"),
+    ("output_target", "waits for the speed of wages (P39, #1904)"),
+    (
+        "outside_option",
+        "waits for the speed of wages (P39, #1907)",
+    ),
+    ("re_storage", "needs a pack calibrated under it"),
+    ("iceberg_paths", "needs a pack calibrated under it"),
+];
+
+/// A new section joins the run of every part or is left out by name.
+#[test]
+fn every_part_is_named() {
+    let switches = include_str!("../../../specs/SWITCHES.md");
+    let known: BTreeSet<&str> = (switches.lines())
+        .filter_map(|l| l.strip_prefix("| `section.")?.split('`').next())
+        .collect();
+    let left = LEFT_OUT.iter().map(|(name, _)| *name);
+    let named: BTreeSet<&str> = EVERY_PART.into_iter().chain(BUDGETS).chain(left).collect();
+    assert_eq!(known, named);
+}
+
+/// The fewest of the world's workers who may have work at the end of a year (RFC 0698).
+const WORLD_AT_WORK: f64 = 0.90;
+/// The same in any country: Greece in 2013, 27.5% without work.
+const COUNTRY_AT_WORK: f64 = 0.725;
+/// The most that prices of a large economy may miss their target in ten years, points a year: Japan from 1998 to 2012, -0.3 beside 2.
+const TEN_YEAR_MISS: f64 = 2.3;
+/// The most that the world may make less in a year than in the one before: 2020.
+const WORST_YEAR: f64 = 0.031;
+
+/// Every finished section on at once in two worlds, for 40 years or `YEARS`, within limits set before the first run (RFC 0698). `SEEDS`
+/// names other seeds of chance to run each world with, with commas between them.
+#[test]
+fn every_part_together() {
+    let Some((mut inputs, codes)) = with_banks() else {
+        return;
+    };
+    if inputs.catch_up.is_none() && codes.iter().all(|c| BEHIND.iter().any(|(b, ..)| b == c)) {
+        inputs.catch_up = Some(Arc::new(behind(&codes)));
+    }
+    let inputs = Arc::new(inputs);
+    let years = std::env::var("YEARS").map_or(40, |y| y.parse().unwrap());
+    let seeds = std::env::var("SEEDS").ok();
+    let seeds: Option<Vec<u64>> = seeds.map(|s| s.split(',').map(|x| x.parse().unwrap()).collect());
+    let missed = std::thread::scope(|s| {
+        let runs = [0, 1].map(|member| {
+            let (inputs, codes) = (&inputs, &codes);
+            let seeds = seeds.clone().unwrap_or(vec![member]);
+            s.spawn(move || {
+                let start = every_part(inputs, member);
+                let run = |&seed: &u64| together(&start, codes, member, seed, years);
+                seeds.iter().flat_map(run).collect::<Vec<_>>()
+            })
+        });
+        runs.map(|r| r.join().unwrap()).concat()
+    });
+    assert!(missed.is_empty(), "{missed:#?}");
+}
+
+/// The world of `member` with every part on.
+fn every_part(inputs: &Arc<EconInputs>, member: u64) -> EconWorld {
+    let params = EconParams {
+        drift: false,
+        ..EconParams::default()
+    };
+    let base = (params, policy_shock::trade_params(inputs));
+    let mut sim = member_sim(inputs, &base, &register_priors(), member).unwrap();
+    for name in EVERY_PART.into_iter().chain(BUDGETS) {
+        match switch(sim.world_mut(), &format!("section.{name}"), 1.0) {
+            Err(EditError::NoTable { table, .. }) => {
+                eprintln!("member {member}: no {table}, so without {name}");
+            }
+            done => done.unwrap(),
+        }
+    }
+    sim.world().clone()
+}
+
+/// The limits that a run of every part misses, with the chances of `seed`.
+fn together(
+    start: &EconWorld,
+    codes: &[String],
+    member: u64,
+    seed: u64,
+    years: usize,
+) -> Vec<String> {
+    let mut sim = Sim::new(start.clone(), schedule(), Seed(seed));
+    let large = ["USA", "DEU", "GBR", "JPN", "CHN", "ROW"];
+    let large: Vec<usize> = (large.iter())
+        .filter_map(|c| codes.iter().position(|x| x == c))
+        .collect();
+    let mut missed = Vec::new();
+    let world_makes = |w: &EconWorld| made_by(w).iter().map(|x| x[0]).sum::<f64>();
+    let mut made = 12.0 * world_makes(sim.world());
+    let mut prices = vec![price_levels(sim.world())];
+    for year in 1..=years {
+        let (mut now, mut idle) = (0.0, 0.0);
+        for month in 1..=12 {
+            if let Err(e) = sim.step() {
+                missed.push(format!(
+                    "member {member}, seed {seed}, stops in year {year}, month {month}: {e}"
+                ));
+                return missed;
+            }
+            now += world_makes(sim.world());
+            let w = sim.world();
+            let jobs = made_by(w);
+            let lost = w.epidemics.as_ref().map_or(0.0, |e| {
+                (e.idle.iter().zip(&jobs))
+                    .map(|(i, x)| i * x[1])
+                    .sum::<f64>()
+            });
+            idle += lost / jobs.iter().map(|x| x[1]).sum::<f64>() / 12.0;
+        }
+        let w = sim.world();
+        let of = made_by(w);
+        let mut workers = vec![0.0; codes.len()];
+        for (i, n) in w.people.supply.iter().enumerate() {
+            workers[w.inputs().country_of(i)] += n;
+        }
+        let world = of.iter().map(|x| x[1]).sum::<f64>() / workers.iter().sum::<f64>();
+        let (least, who) = (of.iter().zip(&workers).zip(codes))
+            .map(|((x, n), code)| (x[1] / n, code))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .unwrap();
+        let grew = now / made - 1.0;
+        made = now;
+        prices.push(price_levels(w));
+        let misses = year.checked_sub(10).map_or(Vec::new(), |then| {
+            let a_year = |c: usize| 10.0 * (prices[year][c] / prices[then][c]).ln();
+            large.iter().map(|&c| (a_year(c), &codes[c])).collect()
+        });
+        let line = format!(
+            "member {member}, seed {seed}, year {year}: {:.1}% at work, least {:.1}% in {who}; the world makes {:+.1}%, {:.1}% of its hours lost to disease; prices of ten years, points a year: {}",
+            100.0 * world,
+            100.0 * least,
+            100.0 * grew,
+            100.0 * idle,
+            (misses
+                .iter()
+                .map(|(x, c)| format!("{c} {x:+.2}"))
+                .collect::<Vec<_>>())
+            .join(", ")
+        );
+        eprintln!("{line}");
+        if world < WORLD_AT_WORK
+            || least < COUNTRY_AT_WORK
+            || grew < -WORST_YEAR
+            || misses.iter().any(|(x, _)| x.abs() > TEN_YEAR_MISS)
+        {
+            missed.push(line);
+        }
+    }
+    missed
 }
