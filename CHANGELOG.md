@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### A month with banks uses every core (#1942)
+
+- `ceteris run` keeps the threads of its pool awake until the run ends (`ceteris_core::awake`), so they are at full load for that time. Banks' losses and loans, mortgages, transfers, prices and the clearing of markets run on every core. On the CI pack with banks and 4 threads a month takes 35.0 ms, 38.1 before. No result moves.
+
 ### Runs with sections on have stored hashes (#1455)
 
 - `tests/golden/p2-sections.txt` holds the state hashes of the fixture over 20 years with money, banks, people and the remaining sections switched on. Until now only the default run was held to its hashes, so a section could change what it does unseen. No existing hash moves. `p2-as-built-rule.txt`, which nothing read any more, is gone.

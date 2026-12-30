@@ -270,20 +270,44 @@ impl<T: Real> EconWorld<T> {
     /// prices in the area's own currency with the base consumption weights of
     /// [`price_index_weights`], cells whose buyer price is infinite left out; NaN for an area
     /// with no such cell, which has no observation this tick.
-    pub fn area_price_index(&self) -> Vec<f64> {
+    pub fn area_price_index(&self) -> Vec<f64>
+    where
+        T: Send + Sync,
+    {
         let cur = self.currencies.as_ref().expect("areas need currencies");
-        let ng = self.inputs.n_goods();
-        let n = cur.e.len();
-        let (mut num, mut den) = (vec![0.0; n], vec![0.0; n]);
-        let cells = self.layout.index_weights.chunks_exact(ng);
-        for (i, (weights, prices)) in cells.zip(self.price_index.chunks_exact(ng)).enumerate() {
-            let k = cur.of_country[self.inputs.country_of(i)] as usize;
-            for (&a, &p) in weights.iter().zip(prices).filter(|(_, p)| p.is_finite()) {
-                num[k] += a * p.value();
-                den[k] += a;
-            }
+        self.price_levels(&self.provinces_by(&cur.of_country, cur.e.len()))
+    }
+
+    /// The provinces of each of `n` groups of countries, `group` giving each country's, in order.
+    pub(crate) fn provinces_by(&self, group: &[u32], n: usize) -> Vec<Vec<u32>> {
+        let mut provinces = vec![Vec::new(); n];
+        for i in 0..self.inputs.n_provinces() {
+            provinces[group[self.inputs.country_of(i)] as usize].push(i as u32);
         }
-        num.iter().zip(&den).map(|(n, d)| n / d).collect()
+        provinces
+    }
+
+    /// The consumption-weighted mean buyer price of each group of `provinces`, over its cells with a finite price; NaN without one.
+    pub(crate) fn price_levels(&self, provinces: &[Vec<u32>]) -> Vec<f64>
+    where
+        T: Send + Sync,
+    {
+        let ng = self.inputs.n_goods();
+        (provinces.par_iter())
+            .map(|own| {
+                let (mut num, mut den) = (0.0, 0.0);
+                for &i in own {
+                    let row = i as usize * ng..(i as usize + 1) * ng;
+                    let prices = &self.price_index[row.clone()];
+                    let cells = self.layout.index_weights[row].iter().zip(prices);
+                    for (&a, &p) in cells.filter(|(_, p)| p.is_finite()) {
+                        num += a * p.value();
+                        den += a;
+                    }
+                }
+                num / den
+            })
+            .collect()
     }
 
     /// Per currency area, the area whose expected inflation it takes (ADR 0485): its own when
@@ -349,16 +373,20 @@ impl<T: Real> EconWorld<T> {
     /// at the gain g (P45), at [`GAIN_OF_A_FREE_FALL`] while it falls freely, a pegged or following area to its anchor's pi^e after the anchor's
     /// update (RFC 0398, ADRs 0484, 0485). Every area's I is kept, so a regime change keeps
     /// pi^e and switches only the rule.
-    pub fn update_expectation(&mut self) {
-        let level = self.world_price_index();
+    pub fn update_expectation(&mut self)
+    where
+        T: Send + Sync,
+    {
+        let area = || self.currencies.as_ref().map(|_| self.area_price_index());
+        let (level, index) = rayon::join(|| self.world_price_index(), area);
         let inflation = (level / self.price_level).ln();
         self.expected_inflation +=
             T::cst(self.trade.expectation_gain) * (inflation - self.expected_inflation);
         self.price_level = level;
-        if self.currencies.is_none() {
+        let Some(index) = index else {
             return;
-        }
-        let (index, anchor) = (self.area_price_index(), self.area_anchors());
+        };
+        let anchor = self.area_anchors();
         let free: Vec<bool> = (0..index.len()).map(|a| self.falls_freely(a)).collect();
         let cur = self.currencies.as_mut().expect("checked");
         let pi = &mut cur.expected_inflation;
@@ -399,7 +427,10 @@ impl<T: Real> EconWorld<T> {
 
     /// Sets the last index of every expectation to the index at the current prices: the
     /// world's and, with the currencies layer on, each observed area's.
-    pub fn rebase_price_level(&mut self) {
+    pub fn rebase_price_level(&mut self)
+    where
+        T: Send + Sync,
+    {
         self.price_level = self.world_price_index();
         let index = self.currencies.as_ref().map(|_| self.area_price_index());
         if let (Some(cur), Some(index)) = (self.currencies.as_mut(), index) {

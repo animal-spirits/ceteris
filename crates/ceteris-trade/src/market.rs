@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use ceteris_core::real::Real;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encode, Encoder};
+use rayon::prelude::*;
 
 use crate::goods::Goods;
 use crate::params::{PriceAnchor, TradeParams};
@@ -349,65 +350,81 @@ impl<T: Real> Markets<T> {
     /// ([`Rationing::fill`]), S' = S + Q - sales. Writes the fill ratios `[intermediate,
     /// household]` into `fill[i]` for the cells it clears, 1 for a class with no orders; other
     /// cells of `fill` are untouched.
-    pub fn clear(&mut self, rationing: Rationing, fill: &mut [[T; 2]]) {
+    pub fn clear(&mut self, rationing: Rationing, fill: &mut [[T; 2]])
+    where
+        T: Send + Sync,
+    {
         assert_eq!(fill.len(), self.price.len());
         let (ng, nt) = (self.n_goods, self.n_traded);
         let smooth = match rationing {
             Rationing::Priority | Rationing::Mixed => self.smooth,
             Rationing::Proportional => None,
         };
-        for (o, fill) in fill.chunks_exact_mut(ng).enumerate() {
-            let row = o * ng..o * ng + nt;
-            let (active, supply) = (&self.active[row.clone()], &self.supply[row.clone()]);
-            let (d_int, d_hh) = (&self.demand_int[row.clone()], &self.demand_hh[row.clone()]);
-            let (demand, sales) = (&mut self.demand[row.clone()], &mut self.sales[row.clone()]);
-            let inventory = &mut self.inventory[row];
-            for (g, fill) in fill[..nt].iter_mut().enumerate() {
-                if !active[g] {
-                    continue;
+        let rows = (fill.par_chunks_exact_mut(ng))
+            .zip(self.demand.par_chunks_exact_mut(ng))
+            .zip(self.sales.par_chunks_exact_mut(ng))
+            .zip(self.inventory.par_chunks_exact_mut(ng));
+        let (active, supply) = (&self.active, &self.supply);
+        let (d_int, d_hh) = (&self.demand_int, &self.demand_hh);
+        rows.enumerate()
+            .with_min_len(128)
+            .for_each(|(o, (((fill, demand), sales), inventory))| {
+                let row = o * ng..o * ng + nt;
+                let (active, supply) = (&active[row.clone()], &supply[row.clone()]);
+                let (d_int, d_hh) = (&d_int[row.clone()], &d_hh[row]);
+                for (g, fill) in fill[..nt].iter_mut().enumerate() {
+                    if !active[g] {
+                        continue;
+                    }
+                    let (s, q) = (inventory[g], supply[g]);
+                    let d = d_int[g] + d_hh[g];
+                    demand[g] = d;
+                    let avail = s + q;
+                    if let Some(tau) = smooth {
+                        *fill = rationing.fill_soft(avail, d_int[g], d_hh[g], tau);
+                        let sold = d_int[g] * fill[0] + d_hh[g] * fill[1];
+                        sales[g] = sold;
+                        inventory[g] = (avail - sold).max(T::cst(0.0));
+                        continue;
+                    }
+                    *fill = rationing.fill(avail, d_int[g], d_hh[g]);
+                    if d.value() <= avail.value() {
+                        sales[g] = d;
+                        // S + (Q - D) rather than (S + Q) - D keeps S bit for bit when D = Q
+                        inventory[g] = (s + (q - d)).max(T::cst(0.0));
+                    } else {
+                        sales[g] = avail;
+                        inventory[g] = T::cst(0.0);
+                    }
                 }
-                let (s, q) = (inventory[g], supply[g]);
-                let d = d_int[g] + d_hh[g];
-                demand[g] = d;
-                let avail = s + q;
-                if let Some(tau) = smooth {
-                    *fill = rationing.fill_soft(avail, d_int[g], d_hh[g], tau);
-                    let sold = d_int[g] * fill[0] + d_hh[g] * fill[1];
-                    sales[g] = sold;
-                    inventory[g] = (avail - sold).max(T::cst(0.0));
-                    continue;
-                }
-                *fill = rationing.fill(avail, d_int[g], d_hh[g]);
-                if d.value() <= avail.value() {
-                    sales[g] = d;
-                    // S + (Q - D) rather than (S + Q) - D keeps S bit for bit when D = Q
-                    inventory[g] = (s + (q - d)).max(T::cst(0.0));
-                } else {
-                    sales[g] = avail;
-                    inventory[g] = T::cst(0.0);
-                }
-            }
-        }
+            });
     }
 
     /// Clears the active local cells: sales = min(D, Q), the unsold rest perishes and is
     /// written to `spoiled[i]` (0 for every other cell) so the caller can destroy it in the
     /// ledger. Inventory stays 0.
-    pub fn clear_local(&mut self, spoiled: &mut [T]) {
+    pub fn clear_local(&mut self, spoiled: &mut [T])
+    where
+        T: Send + Sync,
+    {
         assert_eq!(spoiled.len(), self.price.len());
-        spoiled.fill(T::cst(0.0));
         let (ng, nt) = (self.n_goods, self.n_traded);
-        let cells = (0..self.price.len()).step_by(ng);
-        for i in cells.flat_map(|row| row + nt..row + ng) {
-            if !self.active[i] {
-                continue;
-            }
-            let (q, d) = (self.supply[i], self.demand[i]);
-            let sold = d.min(q);
-            self.sales[i] = sold;
-            spoiled[i] = q - sold;
-            self.inventory[i] = T::cst(0.0);
-        }
+        let (active, supply, demand) = (&self.active, &self.supply, &self.demand);
+        let rows = (spoiled.par_chunks_exact_mut(ng))
+            .zip(self.sales.par_chunks_exact_mut(ng))
+            .zip(self.inventory.par_chunks_exact_mut(ng));
+        rows.enumerate()
+            .with_min_len(128)
+            .for_each(|(o, ((spoiled, sales), inventory))| {
+                spoiled.fill(T::cst(0.0));
+                for g in (nt..ng).filter(|g| active[o * ng + g]) {
+                    let (q, d) = (supply[o * ng + g], demand[o * ng + g]);
+                    let sold = d.min(q);
+                    sales[g] = sold;
+                    spoiled[g] = q - sold;
+                    inventory[g] = T::cst(0.0);
+                }
+            });
     }
 
     /// Price step of spec 8.2 for every active cell, after clearing, with the merchants'
@@ -423,13 +440,10 @@ impl<T: Real> Markets<T> {
     /// prices. Each cell whose gap terms are clipped counts the tick in `clip_ticks`. The stock
     /// term's gain is `stock_gain[i]`, kappa2_cell ([`TradeParams::inventory_gain`]; `p.kappa2`
     /// in a world without a calibration).
-    pub fn reprice(
-        &mut self,
-        p: &TradeParams,
-        gain: &[T],
-        stock_gain: &[T],
-        expected_inflation: T,
-    ) {
+    pub fn reprice(&mut self, p: &TradeParams, gain: &[T], stock_gain: &[T], expected_inflation: T)
+    where
+        T: Send + Sync,
+    {
         self.reprice_with(p, gain, stock_gain, |_| expected_inflation);
     }
 
@@ -440,8 +454,10 @@ impl<T: Real> Markets<T> {
         p: &TradeParams,
         gain: &[T],
         stock_gain: &[T],
-        expected_inflation: impl Fn(usize) -> T,
-    ) {
+        expected_inflation: impl Fn(usize) -> T + Sync,
+    ) where
+        T: Send + Sync,
+    {
         assert_eq!(gain.len(), self.price.len());
         assert_eq!(stock_gain.len(), self.price.len());
         let floor = self.floors();
@@ -450,50 +466,53 @@ impl<T: Real> Markets<T> {
         let goods: Vec<(f64, f64, bool)> = (0..ng)
             .map(|g| (floor[g], p.coverage[g], p.stores(g)))
             .collect();
-        let (c_max, smooth) = (p.c_max, self.smooth);
-        for o in 0..gain.len() / ng {
-            let row = o * ng..(o + 1) * ng;
-            let drift = expected_inflation(o);
-            let (gain, stock_gain) = (&gain[row.clone()], &stock_gain[row.clone()]);
-            let (active, supply) = (&self.active[row.clone()], &self.supply[row.clone()]);
-            let (demand, inventory) = (&self.demand[row.clone()], &self.inventory[row.clone()]);
-            let storage = &self.storage[row.clone()];
-            let (price, clip_ticks) = (
-                &mut self.price[row.clone()],
-                &mut self.clip_ticks[row.clone()],
-            );
-            let expectation = &mut self.expectation[row];
-            for (g, &(floor, coverage, stores)) in goods.iter().enumerate() {
-                if !active[g] || floor <= 0.0 {
-                    continue;
-                }
-                let stock = if stores {
-                    StockGap::Order(storage[g])
-                } else if coverage > 0.0 {
-                    StockGap::Stock {
-                        inventory: inventory[g],
-                        coverage: T::cst(coverage),
-                        kappa2: stock_gain[g],
+        let (c_max, smooth, markdowns) = (p.c_max, self.smooth, self.markdowns);
+        let adapts = self.re.is_none();
+        let (active, supply, demand) = (&self.active, &self.supply, &self.demand);
+        let (inventory, storage) = (&self.inventory, &self.storage);
+        let rows = (self.price.par_chunks_exact_mut(ng))
+            .zip(self.clip_ticks.par_chunks_exact_mut(ng))
+            .zip(self.expectation.par_chunks_exact_mut(ng));
+        rows.enumerate()
+            .with_min_len(64)
+            .for_each(|(o, ((price, clip_ticks), expectation))| {
+                let row = o * ng..(o + 1) * ng;
+                let drift = expected_inflation(o);
+                let (gain, stock_gain) = (&gain[row.clone()], &stock_gain[row.clone()]);
+                let (active, supply) = (&active[row.clone()], &supply[row.clone()]);
+                let (demand, inventory) = (&demand[row.clone()], &inventory[row.clone()]);
+                let storage = &storage[row];
+                for (g, &(floor, coverage, stores)) in goods.iter().enumerate() {
+                    if !active[g] || floor <= 0.0 {
+                        continue;
                     }
-                } else {
-                    StockGap::None
-                };
-                let (gap, mut step) = price_step_at(
-                    supply[g], demand[g], gain[g], stock, floor, drift, c_max, smooth,
-                );
-                if self.markdowns && !stores {
-                    step = marked_down(step, drift, inventory[g], T::cst(coverage) * demand[g]);
+                    let stock = if stores {
+                        StockGap::Order(storage[g])
+                    } else if coverage > 0.0 {
+                        StockGap::Stock {
+                            inventory: inventory[g],
+                            coverage: T::cst(coverage),
+                            kappa2: stock_gain[g],
+                        }
+                    } else {
+                        StockGap::None
+                    };
+                    let (gap, mut step) = price_step_at(
+                        supply[g], demand[g], gain[g], stock, floor, drift, c_max, smooth,
+                    );
+                    if markdowns && !stores {
+                        step = marked_down(step, drift, inventory[g], T::cst(coverage) * demand[g]);
+                    }
+                    if gap.value().abs() > c_max {
+                        clip_ticks[g] += 1;
+                    }
+                    price[g] = price[g] * step.exp();
+                    if stores && adapts {
+                        let pi = expectation[g];
+                        expectation[g] = pi + T::cst(p.storage_gain) * (step - pi);
+                    }
                 }
-                if gap.value().abs() > c_max {
-                    clip_ticks[g] += 1;
-                }
-                price[g] = price[g] * step.exp();
-                if stores && self.re.is_none() {
-                    let pi = expectation[g];
-                    expectation[g] = pi + T::cst(p.storage_gain) * (step - pi);
-                }
-            }
-        }
+            });
     }
 
     /// l_o and the idle markets of the money-anchored rule, and the means lbar_g and lbar
@@ -897,7 +916,7 @@ mod tests {
     /// generic [`Markets`] from inputs x: S, Q, D_int, D_hh of food (traded), Q and D of
     /// services (local), pi^e or the province's nominal term, and S, Q, D_int, D_hh of good 0
     /// (stored). Returns every price, inventory, sale, fill ratio and expectation.
-    fn market_tick<T: Real>(x: [T; 11], anchored: bool) -> Vec<T> {
+    fn market_tick<T: Real + Send + Sync>(x: [T; 11], anchored: bool) -> Vec<T> {
         let p = rule().with_storage();
         let mut m = Markets::<T>::new(1, &Goods::p2());
         for (g, s, q, d_int, d_hh) in [(G, x[0], x[1], x[2], x[3]), (0, x[7], x[8], x[9], x[10])] {

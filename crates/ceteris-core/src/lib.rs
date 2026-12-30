@@ -6,6 +6,7 @@
 //! (`flatness`), which tests, benchmarks and examples use and no run does (RFC 0507 D4).
 
 pub mod apportion;
+pub mod awake;
 pub mod entity;
 pub mod event;
 #[cfg(feature = "test-support")]

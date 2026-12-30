@@ -374,22 +374,8 @@ pub(crate) fn pay(ledger: &mut Ledger, flow: Flow, from: AccountId, to: AccountI
     }
 }
 
-/// [`pay`] through the financiers where the accounts' currencies differ (RFC 0366); returns
-/// what `to` received.
-fn pay_across(
-    ledger: &mut Ledger,
-    cur: Option<&crate::currency::Currencies>,
-    flow: Flow,
-    from: AccountId,
-    to: AccountId,
-    amount: i64,
-) -> i64 {
-    entries_across(cur, from, to, amount, |from, to, amount| {
-        pay(ledger, flow, from, to, amount);
-    })
-}
-
-/// [`pay_across`] whose payments `pay` makes, in turn and those of 0 too.
+/// A payment through the financiers where the accounts' currencies differ (RFC 0366), its entries made by `pay` in turn, those of 0
+/// too; returns what `to` receives.
 fn entries_across(
     cur: Option<&crate::currency::Currencies>,
     from: AccountId,

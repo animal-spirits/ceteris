@@ -12,8 +12,7 @@ pub fn housing(w: &mut EconWorld) {
     }
     let (inp, rate) = (&*w.inputs, real_mortgage_rate(w));
     let n = inp.n_provinces();
-    let own: Vec<u32> = (0..n as u32).collect();
-    let income = output_and_potential_by(w, &own, n).0;
+    let income = output_by_province(w);
     let persons: Vec<f64> = (0..n)
         .map(|i| (w.layout.pops(i)).fold(0.0, |sum, k| sum + w.people.population[k]))
         .collect();
@@ -31,6 +30,8 @@ pub fn housing(w: &mut EconWorld) {
     let housing = w.housing.as_ref().expect("checked");
     let homes = housing.stock.clone();
     let value: Vec<f64> = (0..n)
+        .into_par_iter()
+        .with_min_len(256)
         .map(|i| libm::exp(housing.price[i]) * homes[i] * level[w.inputs.country_of(i)])
         .collect();
     let mut dearer = vec![0.0; w.inputs.n_countries()];

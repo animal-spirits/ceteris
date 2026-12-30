@@ -9,12 +9,7 @@
 | ADR 0774 | A rise of the policy rate lowers real private credit over months 12 to 36, 32 members, beside the P5a criteria | CI pack: -0.21%, and every other criterion holds with banks on (RFCs 0642, 0643, 0653). Full pack, 32 of 32 members, months 6 to 24 unless said: credit -0.23% over months 12 to 36, output lower by 0.15% on average and lowest in month 22, household purchases lower by 0.18% and lower in all 32, prices 0.17% lower over months 24 to 48, the currency 1.7% dearer in the month of the rise | CI RFC 0653, full 05d3dcd2 | yes |
 | ADR 0080 | Every coupling in the tick has a test (`specs/COUPLINGS.md`) | `cargo run -p ceteris-rows -- check` (#1878) | #1878 | yes |
 | ADR 1081 | How often crises start, reported, no limit before P9 | far too seldom, below | 30766d70 | reported |
-| 19.2 | The tick within its budgets with the P5b sections on | not measured: `section.fiscal` refused the made-up budget on the full pack, at 05d3dcd2 for a tax that no rate collects (#1941) and at dea811a6 for one that needs a rate of 1.46, since the sections that start before it shrink the bases. It is now sized last, on the bases that the section itself reads | dea811a6 | |
-
-Still to come: the budgets, on the owner's machine.
-
-On the CI pack with 4 threads a month with those sections takes about 51 ms, 55 before #1942's second change. The full pack has not
-been measured.
+| 19.2 | The tick within its budgets with the P5b sections on | Full pack, 14 threads: 38.2 ms a month where 35 is asked, finance 7.3 of 8, below | 5da9bcfe | no |
 
 ## Crises (26 December 2026)
 
@@ -49,3 +44,22 @@ Over the 20 years a month grew 12% slower. The threads are in `p5a-gate.md`.
 The month grew slower on the clock (44 to 49.5 ms) while its processor time stayed the same (437 to 443 ms, 1.5%), so it was work of one core
 that grew. The likely cause, to be confirmed on the full pack: banks that call in loans searched every firm of the world for those of their
 own country, once per country, and more banks do so as the run goes on. They look only at their own country's firms now.
+
+At 5da9bcfe, later that day, it is 38.2 ms, and finance 7.3 of 8 (`full-dec30.sh`):
+
+| Threads | 1 | 6 | 10 | 14 |
+|---|---|---|---|---|
+| With banks, ms a month | 182.9 | 44.9 | 38.2 | 37.7 |
+
+Beyond six threads nothing gets faster but the trade in goods. Losses and new loans of banks, mortgages, transfers, prices and the
+clearing of markets still ran on one core in part. They now run on all of them, with every result the same to the bit. The work that
+one core does alone, on the CI pack with banks, falls from 30.9 to 16.1 million instructions a month (callgrind, 5 months).
+
+That alone made no month shorter on 4 threads: the new steps are short, and between two of them the pool puts its threads to sleep. A
+run now keeps them awake until it ends (`ceteris_core::awake`). Best of three runs of 30 months, CI pack, 4 threads, ms a month:
+
+| | Before | Work spread | Spread and awake |
+|---|---|---|---|
+| With banks | 38.1 | 40.0 | 35.0 |
+
+On 2 threads nothing is gained. The full pack has not been timed since.
