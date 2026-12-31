@@ -25,7 +25,7 @@ pub fn awake<R: Send>(f: impl FnOnce() -> R + Send) -> R {
     // and never come back to that step.
     let all_up = || {
         while up.load(Ordering::Acquire) < others {
-            spin_loop();
+            std::thread::yield_now();
         }
     };
     rayon::scope(|s| {
@@ -38,6 +38,8 @@ pub fn awake<R: Send>(f: impl FnOnce() -> R + Send) -> R {
                 while !done.load(Ordering::Acquire) {
                     if rayon::yield_now() != Some(rayon::Yield::Executed) {
                         (0..PAUSES).for_each(|_| spin_loop());
+                        // to another program or thread that waits for this core; back at once if none does
+                        std::thread::yield_now();
                     }
                 }
             });

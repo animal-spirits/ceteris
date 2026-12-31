@@ -376,11 +376,27 @@ pub struct EconWorld<T: Real = f64> {
     pub chokepoints: Option<crate::chokepoint::Closures>,
     /// The growth that all countries share, while `section.growth` is on (RFC 0681).
     pub growth: Option<crate::growth::Growth>,
+    /// How far each country has caught up with the United States, while `section.catch_up` is on (RFC 0691).
+    pub catch_up: Option<crate::catch_up::CatchUp>,
+    /// How far the sectors have grown apart, while `section.sector_growth` is on (RFC 0693).
+    pub sector_growth: Option<crate::sector_growth::SectorGrowth>,
     /// What drives each source of emissions in a month of the state the world opens in (RFC 0680), with the pack's
     /// emissions: configuration, not state.
     pub(crate) emissions_base: Option<Arc<crate::emissions::Activity>>,
     /// Whether scarce local goods are shared by what each enterprise used at the opening (RFC 0667, `section.contract_shares`).
     pub contract_shares: bool,
+    /// Whether the parity that a currency goes back to follows its real rate (RFC 0694, `section.moving_parity`).
+    pub moving_parity: bool,
+    /// Whether farms change their hiring at the speed at which land goes in and out of crops (RFC 0702, `section.slow_farms`).
+    pub slow_farms: bool,
+    /// The reserves that banks keep while lenders pay for deficits, with `section.lent_deficits` on (RFC 0704).
+    pub lent_deficits: Option<crate::lent_deficits::LentDeficits>,
+    /// What people expect their pay to gain on prices, while `section.pay_growth` is on (RFC 0703).
+    pub pay_growth: Option<crate::pay_growth::PayGrowth>,
+    /// What is left of the transfers of 2000, while `section.fading_transfers` is on (RFC 0694).
+    pub transfer_fade: Option<f64>,
+    /// How much fuel each country has come to save, while `section.fuel_saving` is on (RFC 0695).
+    pub fuel_saving: Option<crate::fuel_saving::FuelSaving>,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

@@ -52,7 +52,7 @@ pub enum Transfers {
     /// less its income share of the world discrepancy (ADR 0315), `Countries::transfer` (default).
     FixedShares,
     /// The share of the tick's year, 2000 to 2024, `Countries::transfer_path`, fading with a
-    /// 10-year half-life after it (lab profile; holdout scores are conditional forecasts).
+    /// half-life of P334 after it (lab profile; holdout scores are conditional forecasts).
     ObservedPath,
 }
 

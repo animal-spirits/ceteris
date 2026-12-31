@@ -12,7 +12,9 @@
 //!
 //! What a gate would score with something else on: `POLICY_SHOCK_PRICES=clearing` for clearing prices in place of the price rule
 //! (S01, #207), `POLICY_SHOCK_CRITICAL=1` for critical inputs alone in fixed proportions (S24, #1025), and `POLICY_SHOCK_EXTRA`
-//! for sections beside the gate's own, comma-separated (#1904).
+//! for sections beside the gate's own, comma-separated (#1904), or without one of them where a minus stands in front.
+//! `FAST_TRADE=1` leaves out the slow answer of trade. A run on the defaults is
+//! `POLICY_SHOCK_EXTRA=-section.consumption,-section.dear_money FAST_TRADE=1`.
 
 #[path = "common/data.rs"]
 mod data;
@@ -87,7 +89,12 @@ fn policy_rate_shock_has_plausible_signs_and_lags() {
         critical_inputs: std::env::var("POLICY_SHOCK_CRITICAL").is_ok_and(|v| v == "1"),
         ..EconParams::default()
     };
-    let base = (params, policy_shock::trade_params(&inputs));
+    let trade = if std::env::var_os("FAST_TRADE").is_none() {
+        policy_shock::trade_params(&inputs)
+    } else {
+        inputs.trade_params()
+    };
+    let base = (params, trade);
     let inputs = Arc::new(inputs);
     let stopped: Vec<String> = gates
         .iter()

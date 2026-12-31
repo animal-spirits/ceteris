@@ -968,12 +968,18 @@ fn monetary_sim() -> Sim<EconWorld> {
     )
 }
 
-/// With policy off the run is the status quo; on, the real economy is untouched, each country
-/// gets a rate that moves off its start value, and the section survives a snapshot.
+/// With policy off the run is the status quo; on, with a target of 0, the real economy is untouched, each country
+/// gets a rate that moves off its start value, and the section survives a snapshot. A target above 0 is the trend that
+/// pay is measured against, so fewer changes of it are cuts (RFC 0703).
 #[test]
 fn monetary_off_equals_status_quo_and_on_sets_policy_rates() {
     let mut off = Sim::new(world(), crate::systems::schedule(), crate::systems::SEED);
     let mut on = monetary_sim();
+    for bank in &mut on.world_mut().monetary.as_mut().unwrap().banks {
+        if let crate::monetary::Regime::Float(rule) = &mut bank.regime {
+            rule.pi_star = 0.0;
+        }
+    }
     let start = on.world().monetary.clone().unwrap().rates;
     off.run_until(14).unwrap_or_else(|v| panic!("{v}"));
     on.run_until(14).unwrap_or_else(|v| panic!("{v}"));
@@ -4335,3 +4341,10 @@ mod rfc0679;
 mod rfc0680;
 mod rfc0681;
 mod rfc0684;
+mod rfc0691;
+mod rfc0693;
+mod rfc0695;
+mod rfc0700;
+mod rfc0702;
+mod rfc0703;
+mod rfc0704;

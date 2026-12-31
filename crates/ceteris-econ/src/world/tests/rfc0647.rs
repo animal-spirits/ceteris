@@ -7,10 +7,10 @@ use crate::monetary::Regime;
 use crate::sections::switch;
 use crate::sfc::LedgerView;
 
-const SECTIONS: [&str; 3] = ["section.monetary", "section.currencies", "section.fx"];
+pub(super) const SECTIONS: [&str; 3] = ["section.monetary", "section.currencies", "section.fx"];
 
 /// Four countries with a currency each, the last pegged to the first's, and `sections` on.
-fn pegged(sections: [&str; 3]) -> EconWorld {
+pub(super) fn pegged(sections: [&str; 3]) -> EconWorld {
     pegged_with(sections, None)
 }
 

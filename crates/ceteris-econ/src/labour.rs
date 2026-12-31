@@ -32,11 +32,12 @@ pub fn wage_step(
         p.delta_w,
         c_max,
         None,
+        0.0,
     )
 }
 
 /// [`wage_step`] over [`Real`] (ADR 0096), with `kappa_w` and `delta_w` as inputs so they can
-/// carry tangents. The clip is the soft clamp at temperature `smooth` when set (ADR 0533); a
+/// carry tangents. Pay and prices are measured less `trend` a month, so only what falls below it is a nominal cut (RFC 0703). The clip is the soft clamp at temperature `smooth` when set (ADR 0533); a
 /// binding hard clip and the sign test are held at their primal outcomes.
 #[allow(clippy::too_many_arguments)]
 pub fn wage_step_at<T: Real>(
@@ -48,10 +49,11 @@ pub fn wage_step_at<T: Real>(
     delta_w: T,
     c_max: f64,
     smooth: Option<f64>,
+    trend: f64,
 ) -> T {
     let mut dlnw = expected_inflation + (kappa_w * (excess + u_star)).clip(c_max, smooth);
-    if dlnw.value() < 0.0 {
-        dlnw = dlnw * (T::cst(1.0) - delta_w);
+    if dlnw.value() + trend < 0.0 {
+        dlnw = (dlnw + T::cst(trend)) * (T::cst(1.0) - delta_w) - T::cst(trend);
     }
     w * dlnw.exp()
 }
@@ -210,6 +212,10 @@ mod tests {
         // expected deflation turns full employment into a nominal cut
         let w = wage_step(2.0, 0.0, 0.0, -0.01, &p, 0.1);
         assert!((w - 2.0 * libm::exp(-0.005)).abs() < 1e-15);
+        // against a trend of 0.02, a fall of 0.01 is a rise of 0.01, and one of 0.05 a cut by 0.03, halved
+        let of = |x: f64| wage_step_at(2.0, x, 0.0, 0.0, p.kappa_w, p.delta_w, 0.1, None, 0.02);
+        assert!((of(-0.1) - 2.0 * libm::exp(-0.01)).abs() < 1e-15);
+        assert!((of(-0.5) - 2.0 * libm::exp(-0.035)).abs() < 1e-15);
         // with no excess the wage moves by pi^e; the clip applies to the excess term only
         let w = wage_step(2.0, 0.0, 0.0, 0.03, &p, 0.1);
         assert!((w - 2.0 * libm::exp(0.03)).abs() < 1e-15);
@@ -286,7 +292,7 @@ mod tests {
     ];
 
     fn step_at<T: Real>(x: [T; 6]) -> T {
-        wage_step_at(x[0], x[1], x[2], x[3], x[4], x[5], 0.1, None)
+        wage_step_at(x[0], x[1], x[2], x[3], x[4], x[5], 0.1, None, 0.0)
     }
 
     #[test]

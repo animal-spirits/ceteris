@@ -864,7 +864,7 @@ was reordered on its own shortage. With the effective-demand order rule (Product
 demand for inputs) the own good caps like any traded input and the default run stays at a world
 price index of 1.19 over 1,200 ticks.
 
-Employment moves toward the target: L_t = L_{t-1} + eta (L* - L_{t-1}) (P41). If sum_g L_t
+Employment moves toward the target: L_t = L_{t-1} + eta (L* - L_{t-1}) (P41). Under `section.slow_farms` farms do so at P343 in place of eta (RFC 0702, ADR 1274, off by default; test `low_prices_do_not_empty_the_farms`). If sum_g L_t
 exceeds L^s_i, all are scaled down pro rata.
 
 **Price rule, P5 (ADR 0338; built as `TradeParams::anchor`, off by default).** The money-anchored
@@ -875,8 +875,14 @@ the anchored price level through pi^e and the labour gap.
 rate u*_i (below), expected inflation pi^e (trade SPEC, Origin market; ADR 0019):
 
 ```
-dlnw = pi^e + clip( kappa_w (x_i + u*_i), -c_max, c_max ),  times (1 - delta_w) when negative    (P39, P40)
+dlnw = pi^e + g + clip( kappa_w (x_i + u*_i), -c_max, c_max ),  times (1 - delta_w) when negative    (P39, P40)
 ```
+
+`g` is 0 unless `section.pay_growth` is on (RFC 0703, ADR 1275, off by default): then it is `P345 m + (1 - P345) a`, with `m` last
+month's growth of what a worker of the country can make at its natural rate of employment, capital counted, and `a` the average of past
+gains of its pay on its prices, which moves by `1 - P346^(1/12)` a month and opens at the growth that the country then has (test
+`a_growing_world_needs_no_shortage_of_workers`). With central banks on, prices and pay are measured less the bank's target, so the step
+counts as a cut only below minus a twelfth of it, and only what lies below is damped (ADR 1276).
 
 Unit pass-through of pi^e is a homogeneity restriction, not a parameter; downward rigidity
 applies to nominal cuts, so a real cut that is a nominal rise is not damped. pi^e tracks
@@ -1090,6 +1096,34 @@ homes answer incomes through the price of homes and take none. The pipelines
 open as those of orders that always grew: this month's work is what it was without growth, older orders are smaller, and the
 stock is what is finished over delta + g. The level and the rate are state, with a snapshot section of their own.
 
+**Catching up (RFC 0691; ADRs 1246 to 1249; `econ::catch_up`, `section.catch_up`, off by default).** The pack's
+`econ_catch_up` has each country's log of total factor productivity over the United States', `ln R`, and that of human
+capital, `ln (h / h_US)`, in 2000. From the second month on `ln R_c` rises by `P329 ln (h_c / h_US) - P328 ln R_c` a year. The
+human capital of the pack moves by the change of `ln sum_e n_e exp(w_e)`, `n_e` the country's people by level of education in
+the run and `w_e` = 0.587, 1.212 and 1.45 the log pay of 4.5, 12 and 15.5 years of schooling, less the same change for the
+United States. What a worker makes in the country, `x_c`, rises by the gain over `s_c`, the part of labour in the country's
+value added at the origin, and adds to the world's growth: E0, the orders, the money and the opening of capital take it as
+they take that (the paragraph above), by country. Where a country shrinks, its capital opens as if it shrank by at most half
+of what wears out. The drift below is off while countries catch up. `ln R_c` and `x_c` are state, with a snapshot section.
+
+**Sectors apart (RFC 0693; ADRs 1252 to 1256; `econ::sector_growth`, `section.sector_growth`, off by default).** Each good is of a sector `s`:
+farms (Agriculture), services (category S) or industry. At the start of a month, but the first, `x_s += (g_s - g) / 12`, g_s one of P330 to P332
+and g their mean by what the world makes, each country's parts by its enterprises' wage bills over their labour shares and the countries weighed
+by output at the opening's prices. A country's own mean `m_c` moves by its parts in the same way and joins what grows with the world's growth:
+A by the labour share where capital is on, wage floors, money, orders for capital. An enterprise's A takes `exp(x_s - m_c)` on top. With capital on,
+each sector's orders and their references are multiplied by the month's change of its part in the country's value added, smoothed at P226. T4 adds
+to expected inflation, by country and good, `t_g = v_g (dm_c - dx_s) + sum_k a_gk t_k`, v_g and a_gk the parts of value added and of input k in
+the good's cost in the input-output table of 2000. Potential output is `sum_e VA_e(L_e N_c / L_c)`, N_c the country's natural-rate employment and
+L_c its employment. Snapshot tag `SectorGrowth`. Tests: `world/tests/rfc0693.rs`, `half_a_century_of_sectors_apart`.
+
+**Fuel saved (RFC 0695; ADR 1259; `econ::fuel_saving`, `section.fuel_saving`, off by default).** `s_c = P335 (x_c(t) - x_c(t0))`, x_c the log of
+what a worker of country c makes over the opening (`EconWorld::grown`: the world's growth, catching up, the mix of sectors) and t0 the month the
+section goes on. After E0's growth, each month, the input coefficients of fuels that are burnt are `exp(-s_c)` times the recipe's
+(`Fuels::burnt`, the rule of the emissions count: not crude in refineries, nor what mines and builders take of coal and other mining), and so
+are the fuels' weights within their category of what households want, the category's other goods taking up what fuel leaves. Value added per unit
+is as before, so what is saved lowers costs. The snapshot has x_c(t0) and s_c (tag `FuelSaving`); coefficients and weights follow from them.
+Tests: `world/tests/rfc0695.rs`.
+
 **Initial drift (ADR 0103; S23 `EconParams::drift`, P153 `drift_half_life`).** At E0 each
 country's multipliers are set from the tick (`systems::drift_factors`): with fade(t) = 1 -
 2^(-t / h), t = tick / 12 years, ln alpha_c = g_A,c h / ln 2 fade(t) (TFP growing at g_A,c
@@ -1119,7 +1153,7 @@ discrepancy spread pro rata to income, and a pop spends (1 + rho_c - rho_bar) ti
 positive while |CA_c| < GDP_c (ADR 0315). rho_c(t) is the pack's 2000 ratio
 (`Transfers::FixedShares`, the default), or the observed ratio of the tick's year
 (`Transfers::ObservedPath`, tick t in year 2000 + t / 12, lab profile), which after 2024 fades as
-rho_c(2024) 2^-((t - 299) / 120) (a 10-year half-life, ADR 0100); `Transfers::Off` pays nothing
+rho_c(2024) 2^-((t - 299) / P334) (ADR 1258); `Transfers::Off` pays nothing
 (balanced trade). Exactly: with s_c = D_c / Y, every paying country (s_c < 0) pays
 round_half_even(|s_c| Y) minor units, the account splits their total over the receiving
 countries in proportion to s_c ([`split`], so it pays out exactly what it took in), and each
@@ -1128,6 +1162,9 @@ The account is opened only where the transfers are on and some share is nonzero,
 without transfers keeps its ledger, and the switch enters the static digest and snapshots only
 then (`transfers_net_to_zero_every_tick`, `off_switch_reproduces_balanced_trade`). Pops spend the
 transfer with their money next tick, through the three final demanders (ADRs 0320, 0303).
+Under `section.fading_transfers` (RFC 0694, ADR 1258, off by default) every rho_c is multiplied by what is left of it, 1 in
+the month the section goes on and `2^(-1/P334)` of itself each month after (`EconWorld::transfer_fade`; test
+`transfers_fade_with_their_half_life`). With floating currencies parity moves with what each country loses (ADR 1271, money SPEC).
 
 **Final demand (ADRs 0021, 0705 to 0711).** Each pop spends C of its money balance each month
 (when positive), by the consumption rule of 8.6: `C = B - (1 - a1)(y - ye) - (1 - lambda) A -
@@ -1787,7 +1824,7 @@ New register IDs (Section 17 extension, applied to the design doc with the next 
 | P148 | Loss write-off threshold M (ADR 0112): retained losses an enterprise keeps, in months of its base sales | 3 (literature, band 1.7 to 3.8; ADR 1054) | Literature |
 | P153 | Half-life h of the initial drift (`EconParams::drift_half_life`, ADR 0103), years | 3 to 15, start 7 (not tuned; fitted with the 2000-2010 holdout) | Free |
 | S23 | Initial drift (`EconParams::drift`, ADR 0103): on (default) or off (steady-state tests, P2 gate, benchmark) | on | Switch |
-| S22 | Trade-imbalance transfers (`EconParams::transfers`, ADR 0100): `Off`, `FixedShares` (default) or `ObservedPath` (lab profile; after 2024 a 10-year half-life, ADR 0100's value, not tuned) | `FixedShares` | Switch |
+| S22 | Trade-imbalance transfers (`EconParams::transfers`, ADR 0100): `Off`, `FixedShares` (default) or `ObservedPath` (lab profile; after 2024 with the half-life P334, ADR 1258) | `FixedShares` | Switch |
 
 P149 is a constant of the order rule, not an `EconParams` field, so it is outside the static digest:
 changing it changes the calibrated stocks and needs a recalibration (calibration stage 5 uses the same

@@ -576,10 +576,35 @@ impl Encode for EconWorld {
         if let Some(x) = &self.growth {
             x.encode(e);
         }
+        if let Some(x) = &self.catch_up {
+            x.encode(e);
+        }
+        if let Some(x) = &self.sector_growth {
+            x.encode(e);
+        }
+        if self.moving_parity {
+            e.u32(MOVING_PARITY_TAG);
+        }
+        if self.slow_farms {
+            e.u32(SLOW_FARMS_TAG);
+        }
+        if let Some(x) = &self.pay_growth {
+            x.encode(e);
+        }
+        if let Some(x) = &self.lent_deficits {
+            x.encode(e);
+        }
+        if let Some(left) = self.transfer_fade {
+            e.u32(TRANSFER_FADE_TAG);
+            e.f64(left);
+        }
+        if let Some(x) = &self.fuel_saving {
+            x.encode(e);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
-            for w in &self.layout.pigl {
-                e.f64s(&w.within);
+            for within in self.household_wants() {
+                e.f64s(&within);
             }
         }
         // only between a money scale and the tick that takes its postings over (ADR 0909)
@@ -608,6 +633,12 @@ pub(super) const OUTSIDE_OPTION_TAG: u32 = 0x3A6E_6F4D;
 
 /// Marks a run that shares scarce local goods by contract (RFC 0667).
 pub(super) const CONTRACT_SHARES_TAG: u32 = 0x3A6E_6F4E;
+/// Marks a parity that moves (RFC 0694).
+pub(super) const MOVING_PARITY_TAG: u32 = 0x3A6E_6F56;
+/// Marks farms that change their hiring slowly (RFC 0702).
+pub(super) const SLOW_FARMS_TAG: u32 = 0x3A6E_6F5A;
+/// Marks what is left of transfers that fade (RFC 0694).
+pub(super) const TRANSFER_FADE_TAG: u32 = 0x3A6E_6F57;
 
 pub(super) fn expect_len(what: &str, got: usize, want: usize) -> Result<(), DecodeError> {
     if got == want {

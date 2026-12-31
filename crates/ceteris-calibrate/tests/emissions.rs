@@ -1,5 +1,6 @@
 //! Emissions on the CI pack (RFC 0680). It has no `econ_emissions` yet, so every source of every country gets 12 gigagrams a
-//! year here: a month at the origin's activity emits one, whatever the country.
+//! year here: a month at the origin's activity emits one, whatever the country. The record is held against the full pack in
+//! `decade_report.rs`.
 
 use std::sync::Arc;
 

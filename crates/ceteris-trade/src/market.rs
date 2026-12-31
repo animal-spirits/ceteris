@@ -444,17 +444,18 @@ impl<T: Real> Markets<T> {
     where
         T: Send + Sync,
     {
-        self.reprice_with(p, gain, stock_gain, |_| expected_inflation);
+        self.reprice_with(p, gain, stock_gain, |_, _| expected_inflation);
     }
 
     /// [`Markets::reprice`] with the expected inflation of each market's merchants,
-    /// `expected_inflation(market)`: their currency area's pi^e (RFC 0398, ADR 0484).
+    /// `expected_inflation(market, good)`: their currency area's pi^e (RFC 0398, ADR 0484), and what the good's own cost adds to it
+    /// (RFC 0693).
     pub fn reprice_with(
         &mut self,
         p: &TradeParams,
         gain: &[T],
         stock_gain: &[T],
-        expected_inflation: impl Fn(usize) -> T + Sync,
+        expected_inflation: impl Fn(usize, usize) -> T + Sync,
     ) where
         T: Send + Sync,
     {
@@ -477,7 +478,6 @@ impl<T: Real> Markets<T> {
             .with_min_len(64)
             .for_each(|(o, ((price, clip_ticks), expectation))| {
                 let row = o * ng..(o + 1) * ng;
-                let drift = expected_inflation(o);
                 let (gain, stock_gain) = (&gain[row.clone()], &stock_gain[row.clone()]);
                 let (active, supply) = (&active[row.clone()], &supply[row.clone()]);
                 let (demand, inventory) = (&demand[row.clone()], &inventory[row.clone()]);
@@ -486,6 +486,7 @@ impl<T: Real> Markets<T> {
                     if !active[g] || floor <= 0.0 {
                         continue;
                     }
+                    let drift = expected_inflation(o, g);
                     let stock = if stores {
                         StockGap::Order(storage[g])
                     } else if coverage > 0.0 {

@@ -11,6 +11,13 @@ pub const YEARLY: f64 = 0.0185;
 /// Marks the section in a snapshot.
 pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F51;
 
+impl<T: ceteris_core::real::Real> crate::world::EconWorld<T> {
+    /// Whether what a worker makes grows, by any of the sections that have it grow.
+    pub(crate) fn grows(&self) -> bool {
+        self.growth.is_some() || self.catch_up.is_some() || self.sector_growth.is_some()
+    }
+}
+
 /// The world's growth so far.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Growth {
@@ -40,12 +47,6 @@ impl Growth {
         }
         self.level += self.rate / 12.0;
         libm::exp(self.rate / 12.0)
-    }
-
-    /// What productivity is multiplied by for a worker to make as much more, in an enterprise of labour share `s_l`: with
-    /// capital, which grows alike, the labour share of it (Uzawa 1961); without, all of it.
-    pub fn productivity(&self, s_l: f64, capital: bool) -> f64 {
-        libm::exp(self.level * if capital { s_l } else { 1.0 })
     }
 
     /// Writes the snapshot section.

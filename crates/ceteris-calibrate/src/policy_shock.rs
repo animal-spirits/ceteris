@@ -219,14 +219,33 @@ pub fn trade_params(inputs: &EconInputs) -> TradeParams {
     }
 }
 
-/// The baseline and branch logs of `gate`: [`SECTIONS`] at tick 0 in both, and [`BANKS`] at the P5b
-/// gate, those of `extra` beside them, and in the branch [`P209`] on `country`'s rate at [`SHOCK_MONTH`].
-pub fn logs(country: usize, gate: Gate, extra: &[&str]) -> (Vec<Edit>, Vec<Edit>) {
+/// The sections that `gate` switches on, in order: [`SECTIONS`], [`BANKS`] at the P5b gate and those of `extra`, less the ones
+/// that `extra` names with a minus in front.
+///
+/// # Panics
+///
+/// If `extra` leaves out a section that neither gate has.
+pub fn sections<'a>(gate: Gate, extra: &[&'a str]) -> Vec<&'a str> {
     let banks = (gate == Gate::P5b).then_some(BANKS).into_iter().flatten();
-    let baseline: Vec<Edit> = SECTIONS
+    let mut on: Vec<&str> = SECTIONS.into_iter().chain(banks).collect();
+    for &s in extra {
+        match s.strip_prefix('-') {
+            Some(out) => {
+                let known = SECTIONS.contains(&out) || BANKS.contains(&out);
+                assert!(known, "no gate has {out}");
+                on.retain(|&o| o != out);
+            }
+            None => on.push(s),
+        }
+    }
+    on
+}
+
+/// The baseline and branch logs of `gate`: its [`sections`] at tick 0 in both, and in the branch [`P209`] on `country`'s rate at
+/// [`SHOCK_MONTH`].
+pub fn logs(country: usize, gate: Gate, extra: &[&str]) -> (Vec<Edit>, Vec<Edit>) {
+    let baseline: Vec<Edit> = sections(gate, extra)
         .into_iter()
-        .chain(banks)
-        .chain(extra.iter().copied())
         .map(|s| edit(0, EditKind::Switch, s.into(), 1.0))
         .collect();
     let mut branch = baseline.clone();
@@ -475,6 +494,14 @@ fn sign(x: &[Vec<f64>], w: &RangeInclusive<usize>, seed: Seed, side: f64) -> (f6
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_minus_leaves_a_section_out() {
+        let on = sections(Gate::P5a, &["-section.consumption", "section.growth"]);
+        assert_eq!(on[..7], SECTIONS[..7]);
+        assert_eq!(on[7..], ["section.growth"]);
+        assert_eq!(sections(Gate::P5b, &[]).len(), SECTIONS.len() + BANKS.len());
+    }
 
     /// A textbook response: output troughs at 18 months at -0.5%, prices fall from month 12,
     /// the currency appreciates 1% on impact and decays, credit falls from month 6; members

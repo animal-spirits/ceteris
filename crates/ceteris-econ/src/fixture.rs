@@ -469,6 +469,7 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
         energy: None,
         state_share: None,
         emissions: None,
+        catch_up: None,
         skills: None,
         migrants: None,
         settlement: None,

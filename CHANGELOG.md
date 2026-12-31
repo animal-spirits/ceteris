@@ -13,11 +13,29 @@
 - The pack format goes from 3 to 4 (RFC 0519, ADR 0814), so a build from before the origin year refuses the new packs. The full 2000 pack and the CI pack were built again on 29 December, and every digest of their tables moves with the format. GDP, people, tariffs and output by province change where a 2000 value had come from a later year; 71 countries lose a measured value to an estimate, none is left without one.
 - The trade fit was made again on that pack: `GOOD2_THETA_FITTED` goes from 8.9075 to 8.7511 and epsilon from 0.39019 to 0.39030 (`fits/epsilon-4c06b61.json`; the fit of 19 December, which nothing reads any more, is gone). Only runs on a pack take it, so the fixture's hashes stay (#1555, #1552).
 
+### Sectors that grow at their own speed (RFC 0693, #221)
+
+- `section.sector_growth` (off by default) has what a worker makes grow fastest on farms and slowest in services, as in 29 countries from 1956 to 2000, while the world as a whole grows as before. Food and goods get cheaper beside services, and work moves to services.
+
+### One catch-up rate for every sector (RFC 0692, #536)
+
+- Two kernels that no run used are deleted: a faster catch-up for factories, which the national accounts of 64 countries do not show, and a rule for workers who move between informal and formal work, which had no data. Five free parameters go with them.
+
+### Poorer countries catch up (RFC 0691, #220)
+
+- `section.catch_up` (off by default) has a country gain on the United States in productivity by how far it is behind and by how well its people are schooled. The rule is the one of ten that best predicted 1960 to 2000. It takes the place of the drift of the years before 2000, which predicts worse than no change at all.
+- The pack build writes `econ_catch_up`: each country's productivity and human capital against the United States' in 2000, from the Penn World Table.
+
 ### Who moved between countries, and who lives in cities (RFC 0689, #1977, #949)
 
 - The pack build works out how many people moved from each country to each other one from 1995 to 2000, from the UN's migrant stocks and population prospects. The published estimates it would have used state no licence. `econ_migrants` is written where the UN's workbook is cached.
 - The grids of cities, towns and countryside come from the Joint Research Centre's bucket on AWS as plain GeoTIFFs, since its own server no longer sends them.
 - `cargo test -p ceteris-pack --test optional_tables -- --ignored` reads the real files of these tables, of the public finances and of the fuel taxes.
+- The text of the shadow-economy paper is read as Windows-1252. The reader took it for UTF-8 and stopped on the real file. `scripts/finance-tables.sh` adds the tables of the public finances and the fuel taxes to a finished pack and proves that its other tables stay the same.
+
+### The P5 gate runs from one script (#1188)
+
+- `scripts/p5-gate.sh` runs every line of the P5a gate and times P5b on one commit, with the gate's settings and with the defaults, and prints which lines are within their limits.
 
 ### A month with banks uses every core (#1942)
 

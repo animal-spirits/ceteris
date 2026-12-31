@@ -256,7 +256,14 @@ pub fn reprice_rule<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let pi: Vec<T> = (0..w.inputs.n_provinces())
         .map(|i| w.expected_inflation_at(i))
         .collect();
+    let (inp, trend) = (&*w.inputs, &w.scratch.price_trend);
+    let ng = inp.n_goods();
     w.markets
-        .reprice_with(&w.trade, &gain, &stock_gain, |i| pi[i]);
+        .reprice_with(&w.trade, &gain, &stock_gain, |i, g| {
+            match trend.get(inp.country_of(i) * ng + g) {
+                Some(&x) => pi[i] + T::cst(x),
+                None => pi[i],
+            }
+        });
     w.update_expectation();
 }

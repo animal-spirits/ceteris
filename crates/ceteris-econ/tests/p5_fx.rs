@@ -10,6 +10,7 @@ use ceteris_econ::fixture::small_world;
 use ceteris_econ::fx;
 use ceteris_econ::monetary::{CentralBank, Policy, Regime, Rule};
 use ceteris_econ::redenominate::ZEROS;
+use ceteris_econ::sections::switch;
 use ceteris_econ::world::{GAIN_OF_A_FREE_FALL, MINT, MONEY_SCALE};
 use ceteris_econ::{EconParams, EconWorld};
 use ceteris_trade::TradeParams;
@@ -393,6 +394,79 @@ fn a_currency_settles_when_trade_is_slow() {
     assert!(libm::log(e(&w)[2]).abs() < 1e-3, "{:?}", e(&w));
 }
 
+/// RFC 0694: where parity moves, a currency that starts dear comes back only in part, as what it was dear by counts among the real
+/// rates of the last 20 years.
+#[test]
+fn a_moving_parity_keeps_part_of_a_real_change() {
+    let kept = |on: bool| {
+        let mut w = with_rates(world(1.0), [0.02; 4]);
+        w.moving_parity = on;
+        w.currencies.as_mut().expect("on").m[2] = 1.02;
+        for _ in 0..1200 {
+            fx::step(&mut w);
+        }
+        libm::log(e(&w)[2]) / libm::log(1.02)
+    };
+    // parity goes 1/P333 of the way to the rate a month, and the rate 1 - 2^(-1/P272) of the way to parity
+    let (up, down) = (
+        1.0 / fx::PARITY_AGE,
+        1.0 - libm::exp2(-1.0 / fx::PARITY_HALF_LIFE),
+    );
+    assert!(
+        (kept(true) / (up / (up + down)) - 1.0).abs() < 0.005,
+        "{}",
+        kept(true)
+    );
+    assert!(kept(false).abs() < 1e-6);
+}
+
+/// RFC 0694: a deficit that lasts moves the currency on where parity moves, and by its premium alone where it does not.
+#[test]
+fn a_lasting_deficit_moves_a_moving_parity_on() {
+    let rate = |on: bool, months: u32| {
+        let mut w = with_rates(world(1.0), [0.02; 4]);
+        w.moving_parity = on;
+        short(&mut w, 2, 0.01);
+        for _ in 0..months {
+            fx::step(&mut w);
+        }
+        libm::log(e(&w)[2])
+    };
+    assert!((rate(false, 480) / rate(false, 240) - 1.0).abs() < 0.02);
+    assert!(rate(true, 480) / rate(true, 240) > 1.5);
+}
+
+/// RFC 0694: both sections go on in a restored run as if it had not stopped, and a parity needs currencies.
+#[test]
+fn moving_parity_and_fading_transfers_survive_a_snapshot() {
+    let on = [
+        "section.moving_parity",
+        "section.fading_transfers",
+        "section.slow_farms",
+    ];
+    let mut w = world(1.0);
+    for s in on {
+        switch(&mut w, s, 1.0).unwrap();
+    }
+    w.transfer_fade = Some(0.7);
+    w.currencies.as_mut().expect("on").m[2] = 1.2;
+    fx::step(&mut w);
+    let bytes = canonical(1, &w);
+    let (_, back) = decode_canonical_with(&bytes, |d| w.restore(d)).unwrap();
+    assert!(back.moving_parity && back.slow_farms && back.transfer_fade == Some(0.7));
+    let next = |mut w: EconWorld| {
+        fx::step(&mut w);
+        canonical(2, &w)
+    };
+    assert_eq!(next(w), next(back));
+    let mut bare = EconWorld::new(
+        Arc::new(small_world()),
+        EconParams::default(),
+        TradeParams::default(),
+    );
+    assert!(switch(&mut bare, on[0], 1.0).is_err());
+}
+
 /// Annual base value added Y_c(0) of currency `c`'s countries, from the inputs.
 fn base_output(w: &EconWorld, c: usize) -> f64 {
     let inp = w.inputs();
@@ -587,6 +661,29 @@ fn a_peg_trades_the_position_against_its_reserves_then_breaks() {
     assert_eq!(w.ledger.money_wide(fin), i128::from(4 * moved - reserves));
     assert!(e(&w)[2] < 1.0);
     assert!(balanced(&w));
+}
+
+/// RFC 0701: where parity moves, the market expects a currency whose bank ran out of reserves at P344 below the rate it held, and
+/// prices alone don't bring it back up.
+#[test]
+fn a_peg_that_breaks_starts_its_float_cheaper() {
+    let rate = |moving: bool, months: usize| {
+        let mut w = with_rates(world(1.0), [0.024; 4]);
+        w.moving_parity = moving;
+        peg(&mut w, 0);
+        sell(&mut w, 2, 1);
+        for _ in 0..months {
+            fx::step(&mut w);
+        }
+        e(&w)[2]
+    };
+    for months in [1, 24] {
+        let cheaper = libm::log(rate(false, months) / rate(true, months));
+        assert!(
+            (cheaper - fx::BROKEN_PEG).abs() < 1e-3,
+            "{months}: {cheaper}"
+        );
+    }
 }
 
 /// Near 2^53 a defence the f64 test passes can cost one unit more than the reserves hold: the

@@ -7,6 +7,7 @@
 pub mod banks;
 pub mod block_tables;
 pub mod calibration;
+pub mod catch_up;
 pub mod distance;
 pub mod emissions;
 pub mod equilibrium;

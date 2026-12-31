@@ -99,13 +99,11 @@ impl Pipeline {
         p
     }
 
-    /// Has the pipeline of a [`Pipeline::steady_state`] be that of orders that grow by `g` a month and always did, with
-    /// the work of this month what it was (RFC 0681): older orders are smaller, and capital keeps pace, `done / (delta + g)`.
-    /// Returns this month's order over what it was.
-    fn grow(&mut self, g: f64) -> f64 {
+    /// What one unit that joins the first stage this month stands for where orders grow by `g` a month: the units in each stage,
+    /// those finished this month and the month's work.
+    fn per_order(&self, g: f64) -> (Vec<f64>, f64, f64) {
         let (r, up) = (self.k as f64 / self.mean_time, libm::exp(g));
         let left = up - 1.0 + r;
-        // for one unit that joins the first stage this month
         let mut stages = vec![(1.0 - r) / left; self.k];
         let mut flow = r * up / left;
         let mut work = r * (1.0 + stages[0]);
@@ -114,7 +112,22 @@ impl Pipeline {
             work += r * *w;
             flow = r * *w;
         }
-        let was = self.capital * self.delta;
+        (stages, flow, work)
+    }
+
+    /// Has the pipeline of orders that always grew by `from` a month, 0 for a [`Pipeline::steady_state`], be that of orders
+    /// that grow by `g`, with the work of this month what it was (RFC 0681): older orders are smaller, and capital keeps
+    /// pace, `done / (delta + g)`. Returns this month's order over what it was.
+    fn grow(&mut self, from: f64, g: f64) -> f64 {
+        let up = libm::exp(g);
+        let (stages, flow, work) = self.per_order(g);
+        // this month's work, which is that of a steady state with as many finished a month as `was`
+        let was = if from == 0.0 {
+            self.capital * self.delta
+        } else {
+            let (_, flow, work) = self.per_order(from);
+            self.capital * (libm::exp(from) - 1.0 + self.delta) / flow * work / self.k as f64
+        };
         let joins = was * self.k as f64 / work;
         for (to, w) in self.stages.iter_mut().zip(stages) {
             *to = joins * w;
@@ -123,8 +136,11 @@ impl Pipeline {
             o.size = joins * libm::exp(g * age as f64);
         }
         self.capital = joins * flow / (up - 1.0 + self.delta);
-        if was > 0.0 {
+        if was > 0.0 && from == 0.0 {
             joins * libm::exp(g * self.permit.len() as f64) / was
+        } else if was > 0.0 {
+            let (_, _, before) = self.per_order(from);
+            before / work * libm::exp((g - from) * self.permit.len() as f64)
         } else {
             1.0
         }
@@ -387,11 +403,14 @@ impl Capital {
         Self::new(pipelines, n, order, mix)
     }
 
-    /// Has every pipeline, still in the steady state it opened with, be that of a world that grows by `g` a month (RFC
-    /// 0681): what is ordered has to replace what wears out and keep pace. Neither production nor this month's work moves.
-    pub(crate) fn sustain_growth(&mut self, g: f64) {
+    /// Has every pipeline, as it opened with enterprises that grow by `from` a month, be that of enterprises that grow by `to`
+    /// (RFC 0681): what is ordered has to replace what wears out and keep pace. Neither production nor this month's work moves.
+    pub(crate) fn sustain_growth(&mut self, from: &[f64], to: &[f64]) {
         for (j, p) in self.pipelines.iter_mut().enumerate() {
-            let more = p.grow(g);
+            let e = j / self.classes;
+            // where output shrinks as fast as capital wears out no stock is large enough
+            let bounded = |g: f64| g.max(-0.5 * p.delta);
+            let more = p.grow(bounded(from[e]), bounded(to[e]));
             self.base[j] = p.capital;
             self.order[j] *= more;
             if let Some(rule) = &mut self.rule {
@@ -400,9 +419,23 @@ impl Capital {
         }
     }
 
-    /// The orders of a month in which the world grew by the factor `by`.
-    pub(crate) fn keep_pace(&mut self, by: f64) {
-        self.order.iter_mut().for_each(|o| *o *= by);
+    /// The orders of a month in which each enterprise's country grew by the factor `by`.
+    pub(crate) fn keep_pace(&mut self, by: impl Fn(usize) -> f64) {
+        for (e, orders) in self.order.chunks_mut(self.classes).enumerate() {
+            let by = by(e);
+            orders.iter_mut().for_each(|o| *o *= by);
+        }
+    }
+
+    /// Moves orders for capital between enterprises for good, each to the part `to` of what it was (RFC 0693).
+    pub(crate) fn redirect(&mut self, to: impl Fn(usize) -> f64) {
+        for j in 0..self.order.len() {
+            let to = to(j / self.classes);
+            self.order[j] *= to;
+            if let Some(rule) = &mut self.rule {
+                rule.reference[j] *= to;
+            }
+        }
     }
 
     /// Hands the part `taken` of enterprise `e`'s capital, orders and work in progress to its
@@ -621,7 +654,14 @@ mod tests {
     fn a_growing_pipeline_keeps_its_pace() {
         let (g, mix): (f64, Arc<[f64]>) = (0.0185 / 12.0, Arc::from([0.6, 0.4]));
         let mut p = Pipeline::steady_state(3, 14.0, 0.002, 5, 10.0, &mix);
-        let mut size = 10.0 * p.grow(g);
+        // in two steps as in one
+        let mut again = p.clone();
+        let first = again.grow(0.0, 3.0 * g);
+        let both = first * again.grow(3.0 * g, g);
+        let once = p.grow(0.0, g);
+        assert!((both / once - 1.0).abs() < 1e-12);
+        assert!((again.capital() / p.capital() - 1.0).abs() < 1e-12);
+        let mut size = 10.0 * once;
         let (mut capital, mut want) = (p.capital(), 10.0);
         for _ in 0..60 {
             let paid = p.step(1.0, Some(order(size, 0.0)));

@@ -78,6 +78,24 @@
 //!
 //! `section.growth` has what a worker can make, and money, grow everywhere at the same rate ([`crate::growth`], RFC 0681).
 //!
+//! `section.sector_growth` has productivity grow fastest on farms and slowest in services ([`crate::sector_growth`], RFC 0693).
+//! `section.catch_up` has poorer countries gain on the United States ([`crate::catch_up`], RFC 0691). It needs the pack's `econ_catch_up`.
+//!
+//! `section.fuel_saving` has firms and households burn less fuel for the same work as their country grows ([`crate::fuel_saving`], RFC 0695).
+//! `section.moving_parity` has each currency go back to the average of its own past real rates, not to that of the opening, and
+//! `section.fading_transfers` has the transfers of 2000 fade (RFC 0694).
+//!
+//! `section.own_rates` has a pegged bank set part of its rate itself ([`crate::monetary::ANCHOR_SHARE`], RFC 0701).
+//!
+//! `section.slow_farms` has farms change their hiring no faster than land goes in and out of crops ([`crate::systems::FARM_SPEED`], RFC
+//! 0702).
+//!
+//! `section.lent_deficits` has lenders abroad pay for what the reserves of a pegged currency's bank don't
+//! ([`crate::lent_deficits`], RFC 0704).
+//!
+//! `section.pay_growth` has people ask for the gains on prices that they are used to and for part of what they make more
+//! ([`crate::pay_growth`], RFC 0703).
+//!
 //! `section.epidemics` has new diseases break out by chance and spread over the world ([`crate::epidemic`], RFC 0669).
 //!
 //! `section.outside_option` moves the floor of the wage with what work pays in the country ([`crate::outside_option`], RFC 0661).
@@ -549,6 +567,84 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             if on && w.growth.is_none() {
                 w.open_growth(crate::growth::YEARLY);
             }
+            Ok(())
+        }
+        "catch_up" => {
+            if on && w.catch_up.is_none() {
+                let Some(start) = w.inputs().catch_up.clone() else {
+                    return Err(EditError::NoTable {
+                        target: target.to_string(),
+                        table: "econ_catch_up".into(),
+                    });
+                };
+                w.open_catch_up(&start);
+            }
+            Ok(())
+        }
+        "sector_growth" => {
+            if on && w.sector_growth.is_none() && !w.open_sector_growth() {
+                return Err(EditError::NoTable {
+                    target: target.to_string(),
+                    table: format!("econ_goods with {}", crate::sector_growth::FARMED),
+                });
+            }
+            Ok(())
+        }
+        "fuel_saving" => {
+            if !on {
+                w.close_fuel_saving();
+            } else if w.fuel_saving.is_none() && !w.open_fuel_saving(crate::fuel_saving::SAVED) {
+                return Err(EditError::NoTable {
+                    target: target.to_string(),
+                    table: "econ_goods with fuels".into(),
+                });
+            }
+            Ok(())
+        }
+        "lent_deficits" => {
+            if on && w.currencies.as_ref().is_none_or(|c| c.fx.is_none()) {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.currencies".into(),
+                });
+            }
+            w.lent_deficits = on.then(|| w.lent_deficits.take().unwrap_or_default());
+            Ok(())
+        }
+        "moving_parity" => {
+            if on && w.currencies.as_ref().is_none_or(|c| c.fx.is_none()) {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.currencies".into(),
+                });
+            }
+            w.moving_parity = on;
+            Ok(())
+        }
+        "own_rates" => {
+            let Some(policy) = &mut w.monetary else {
+                return if on {
+                    Err(EditError::NeedsSection {
+                        target: target.to_string(),
+                        needs: "section.monetary".into(),
+                    })
+                } else {
+                    Ok(())
+                };
+            };
+            policy.own_rates = on;
+            Ok(())
+        }
+        "pay_growth" => {
+            w.pay_growth = on.then(|| w.pay_growth.take().unwrap_or_default());
+            Ok(())
+        }
+        "slow_farms" => {
+            w.slow_farms = on;
+            Ok(())
+        }
+        "fading_transfers" => {
+            w.transfer_fade = on.then(|| w.transfer_fade.unwrap_or(1.0));
             Ok(())
         }
         "contract_shares" => {

@@ -4,7 +4,7 @@
 
 **Gate (spec/21 item 9):**
 
-1. 2000-2010 growth, sector shares and emissions within tolerance (tolerances set in Branch 0).
+1. 2000-2010 growth, sector shares and emissions within tolerance (emissions: the world's CO2 from burnt fuel within 10%, and a smaller miss by country than no change and the trend of the 1990s, ADR 1260; growth: the world's output within 10%, and a smaller miss by country than if all grew as the world did in the 1990s and than the trend of the 1990s, ADR 1261; sectors: a smaller miss of the changes in the parts of farms, industry and services than no change and the trend of the 1990s, ADR 1262). The run knows nothing of the years after 2000 (ADR 1263). `scripts/p8-decade.sh` runs them.
 2. Open-ended runs to 2150 stay numerically stable.
 3. Pandemic and chokepoint events emerge from hazards (#222), and with every hazard rate at zero the golden hashes equal the hazard-free run.
 4. spec/21 section 21.2 done: invariants over 100 years, budgets (19.2), the 20% regression gate, the coupling register of ADR 0080 for the modules implemented.
@@ -44,13 +44,14 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ### Task A1: Offline estimates
 
-- [ ] Catch-up speed from PWT 1960-2019 depending on education and the V-Dem institution vector (two interaction parameters) by panel regression, outside the simulation, in the pack builder. Failing test: `catch_up_estimate_reproduces_the_published_benchmark_within_se`.
+- [x] Catch-up speed from PWT 1960-2000 depending on the gap and on human capital, chosen by a backtest against nine other rules (`catch_up_backtest.rs`, RFC 0691). Institutions stay out: what democracy adds is small and gone by 2005 to 2015.
 
 ### Task A2: Frontier growth, technology jumps and the catch-up term
 
 - [x] The growth that all countries share, P323, in productivity, capital, wages and money (`section.growth`, RFC 0681). Tests: `a_growing_world_keeps_its_prices`, `a_growing_world_builds_its_capital`, `a_growing_world_keeps_its_targets`.
-- [ ] Frontier productivity growth with technology jumps registered as hazards (ADR 0242 D6); catch-up term multiplied by the sector-class factor of ADR 0031 (P4); ADR 0103 drifts become the 1995-2000 residuals left after it, so convergence is counted once.
-- [ ] Failing tests: `catch_up_off_equals_status_quo`; `drift_plus_catch_up_do_not_double_count_convergence`; `growth_2000_2010_and_sector_shares_within_tolerance` (reported at the branch, asserted at the gate).
+- [x] The catch-up term (`section.catch_up`, RFC 0691), which takes the place of ADR 0103's drift. Tests: `each_country_makes_what_it_caught_up`, `capital_keeps_pace_with_a_country_that_catches_up`, `half_a_century_of_catching_up`.
+- [ ] Frontier productivity growth with technology jumps registered as hazards (ADR 0242 D6).
+- [ ] `growth_2000_2010_and_sector_shares_within_tolerance` (`decade_report.rs`): written, its limits those of ADRs 1261 and 1262; it needs the full pack and the downloaded files on the Mac.
 
 ## Branch B: `p8/oil-and-gas` (ADRs 0028, 0278)
 
@@ -73,7 +74,11 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 ## Branch E: `p8/emissions-and-structure` (#221)
 
 - [x] **E1** Emissions accounting from fuel use, processes, farms and waste, land use held (RFC 0680). Tests: `the_count_changes_nothing`, `emissions_follow_what_is_used_and_made`, `the_first_year_emits_what_the_origin_did`.
-- [ ] **E2** Emissions against the record; learning curves in energy feed back into costs; structural change reads the P4 sector-class factors. Tests: `emissions_2000_2010_match_within_tolerance`; `run_to_2150_stays_numerically_stable_with_ensembles` (gate item 2; Mac).
+- [x] Sectors that grow at their own speed (`section.sector_growth`, RFC 0693). Tests: `sectors_part_and_the_world_grows_as_before`, `workers_make_more_by_the_speeds_of_their_sectors`, `half_a_century_of_sectors_apart`.
+- [x] Prices on their targets to 2150 while sectors grow apart (`section.moving_parity`, `section.fading_transfers`, RFC 0694, #1987). Tests: `current_accounts_fade_as_transfers_do`, `half_a_century_of_sectors_apart`, `the_run_to_2150`.
+- [x] Pegs that last while their economies grow (`section.lent_deficits`, RFC 0704, #1981). Tests: `lenders_pay_for_the_deficits_of_a_peg`, `lenders_stop_when_a_country_owes_too_much`, `every_part_together`.
+- [x] Fuel saved as countries grow (`section.fuel_saving`, RFC 0695). Tests: `a_growing_world_saves_fuel`, `a_world_that_saves_fuel_survives_a_snapshot`, `edits_keep_what_is_saved`.
+- [ ] **E2** Emissions against the record; learning curves in energy feed back into costs; sector shares of 2010 are held against the World Bank's tables (ADR 1262). Tests: `emissions_2000_2010_match_within_tolerance` (written, its limits those of ADR 1260; it needs the full pack with `econ_emissions` and PRIMAP-hist's file on the Mac); `the_run_to_2150` in `growth_report.rs` (gate item 2; two members on the CI pack, with every section of growth and those of RFC 0694; the full pack on the Mac).
 
 ## Branch F: `p8/hazards` (ADRs 0051, 0242; #222)
 
@@ -87,4 +92,4 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ## Dependencies
 
-B1 needs the 50-goods pack (#206) and the oil and gas split; A needs the P4 sector-class factor (ADR 0031) or builds the catch-up term with that factor at 1; B before C3 and D3 (fuel prices); C before D1 (power classes); D1 and D2 before E; F is independent after Branch 0 and shares the thinning primitive of P3; G last.
+B1 needs the 50-goods pack (#206) and the oil and gas split; A has one rate for all sectors (ADR 1250); B before C3 and D3 (fuel prices); C before D1 (power classes); D1 and D2 before E; F is independent after Branch 0 and shares the thinning primitive of P3; G last.

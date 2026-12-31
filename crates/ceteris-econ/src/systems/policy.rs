@@ -67,6 +67,7 @@ fn made(w: &EconWorld) -> Cow<'_, [[f64; 2]]> {
 pub(super) fn made_by_enterprise(w: &EconWorld) -> Vec<[f64; 2]> {
     let inp = &*w.inputs;
     let r = rho(w.seeds.param::<f64>("econ.sigma_fl", w.params.sigma_fl));
+    let fuller = fuller(w);
     (w.employment.par_iter().enumerate())
         .map(|(e, &l)| {
             let i = inp.enterprises.province[e] as usize;
@@ -74,12 +75,70 @@ pub(super) fn made_by_enterprise(w: &EconWorld) -> Vec<[f64; 2]> {
             let va0 = inp.enterprises.va0[e];
             let at = |l: f64| value_added(a, va0, l0, inp.ent_s_l(e), r, l);
             let (now, base) = (w.labour_supply(i), w.layout.labour_supply[i]);
-            let natural = if now == base {
+            let natural = if let Some(by) = &fuller {
+                at(l * by[inp.country_of(i)])
+            } else if now == base {
                 a * va0
             } else {
                 at(l0 * (now / base))
             };
             [at(l), natural]
+        })
+        .collect()
+}
+
+/// How many times its workers each country has at its natural rate, where its sectors grow apart (RFC 0693): the jobs are then no
+/// longer where they were at the opening, so potential is counted with them where they are.
+fn fuller(w: &EconWorld) -> Option<Vec<f64>> {
+    w.sector_growth.as_ref()?;
+    let sums = by_country(w, |e| {
+        let i = w.inputs.enterprises.province[e] as usize;
+        let natural = tech_at_work(w, e).1 * (w.labour_supply(i) / w.layout.labour_supply[i]);
+        [natural, w.employment[e]]
+    });
+    let by = |[natural, now]: [f64; 2]| if now > 0.0 { natural / now } else { 1.0 };
+    Some(sums.into_iter().map(by).collect())
+}
+
+/// What people expect of their pay from next month on (RFC 0703).
+pub(super) fn pay_growth(w: &mut EconWorld) {
+    let Some(mut x) = w.pay_growth.take() else {
+        return;
+    };
+    let (makes, pay) = (makes(w), w.pay_over_prices());
+    if x.used_to.is_empty() {
+        x = crate::pay_growth::PayGrowth::open(&w.paces(), makes, pay);
+    } else {
+        x.step(makes, pay);
+    }
+    w.pay_growth = Some(x);
+}
+
+/// Log of what a worker can make in each country at its natural rate of employment and full hours.
+fn makes(w: &EconWorld) -> Vec<f64> {
+    let inp = &*w.inputs;
+    let r = rho(w.seeds.param::<f64>("econ.sigma_fl", w.params.sigma_fl));
+    let fuller = fuller(w);
+    let sums = by_country(w, |e| {
+        let i = inp.enterprises.province[e] as usize;
+        let (a, l0) = tech(inp, &w.scratch.drift, &w.scratch.cap, e);
+        let natural = match &fuller {
+            Some(by) => w.employment[e] * by[inp.country_of(i)],
+            None => l0 * (w.labour_supply(i) / w.layout.labour_supply[i]),
+        };
+        [value_added(
+            a,
+            inp.enterprises.va0[e],
+            l0,
+            inp.ent_s_l(e),
+            r,
+            natural,
+        )]
+    });
+    (w.layout.country_provinces.iter().zip(sums))
+        .map(|(own, [made])| {
+            let people: f64 = own.iter().map(|&i| w.labour_supply(i as usize)).sum();
+            libm::log(made / people)
         })
         .collect()
 }
@@ -580,13 +639,16 @@ pub fn investment_order(w: &mut EconWorld) {
     if !warm {
         funded.fill(1.0);
     }
+    let grown = growth_factors(w);
     let c = w.capital.as_mut().expect("checked");
     let rule = c.rule.as_mut().expect("checked");
     rule.refresh(&inflation, &mut c.order);
     // homes follow what people earn through their price, so they take no growth of their own
-    if let Some(g) = &w.growth {
-        let grown = g.productivity(1.0, false);
-        c.order.iter_mut().for_each(|x| *x *= grown);
+    if !grown.is_empty() {
+        for (orders, &i) in (c.order.chunks_mut(c.classes)).zip(&w.inputs.enterprises.province) {
+            let by = grown[w.inputs.country_of(i as usize)];
+            orders.iter_mut().for_each(|x| *x *= by);
+        }
     }
     if let Some(h) = &w.housing {
         for (e, &i) in w.inputs.enterprises.province.iter().enumerate() {
@@ -605,7 +667,7 @@ pub fn investment_order(w: &mut EconWorld) {
 /// What the 7.4 order rule reads at system 234 (RFC 0477): each enterprise's profit in
 /// numeraire, each pipeline's cost of a unit of capital at its province's buyer prices through
 /// its mix (goods without a finite price left out), each country's real value added
-/// ([`output_and_potential`]), over the world's growth (RFC 0681), which orders follow by themselves, and its cost of
+/// ([`output_and_potential`]), over the growth (RFCs 0681 and 0691) that orders follow by themselves, and its cost of
 /// capital ([`cost_of_capital`]).
 pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observation {
     let cost = cost_of_capital(w, loan_premium);
@@ -617,9 +679,8 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
         || capital_prices(w),
         || rayon::join(|| output_and_potential(w).0, || output_prices(w)),
     );
-    if let Some(g) = &w.growth {
-        let grown = g.productivity(1.0, false);
-        output.iter_mut().for_each(|y| *y /= grown);
+    for (y, grown) in output.iter_mut().zip(growth_factors(w)) {
+        *y /= grown;
     }
     crate::investment_rule::Observation {
         profit: w.profit.clone(),
@@ -629,6 +690,17 @@ pub fn investment_observation(w: &EconWorld) -> crate::investment_rule::Observat
         cost,
         premium,
     }
+}
+
+/// What a worker makes in each country over what they made at the opening, by the world's growth, the country's catching up and the sectors it works in;
+/// empty while neither is on.
+fn growth_factors(w: &EconWorld) -> Vec<f64> {
+    if !w.grows() {
+        return Vec::new();
+    }
+    (0..w.inputs.n_countries())
+        .map(|c| libm::exp(w.grown(c)))
+        .collect()
 }
 
 /// Each country's price of what its enterprises make over the data state's, each by its value added there; 1 where it has none.
