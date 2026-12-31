@@ -26,6 +26,11 @@ pub const SUPPLY: f64 = 0.9;
 /// it: 9% for 10 points in Ireland's boom and bust (Lyons 2018).
 pub const CREDIT: f64 = 0.9;
 
+/// The elasticity of house prices to what income a head gains by growth that lasts: with it homes are worth the same part of income
+/// however long a country grows, as people spend the same part of it on them (Davis and Ortalo-Magne 2011; ADR 1302). Prices then
+/// rise by 1 / (1 + P171) for each log unit of income and homes by the rest.
+const LASTING: f64 = (1.0 + STOCK * SUPPLY) / (1.0 + SUPPLY);
+
 /// P240, homes completed in a year over the homes there are, at the base: 1.61 of 112.3 million in the United States in 2000
 /// (HUD, U.S. Housing Market Conditions, winter 2000 and summer 2001).
 pub const RENEWAL: f64 = 0.0143;
@@ -81,9 +86,16 @@ impl Housing {
     }
 
     /// One month, on each province's real income, its people, its real mortgage rate and what a limit takes off the part of
-    /// a home's value that may be lent on it. The
+    /// a home's value that may be lent on it. `grown` is the log of what growth that lasts has added to each province's income a head. The
     /// first month sets the base. A province with no income or people at the base stays there.
-    pub fn step(&mut self, income: &[f64], persons: &[f64], rate: &[f64], limit: &[f64]) {
+    pub fn step(
+        &mut self,
+        income: &[f64],
+        persons: &[f64],
+        rate: &[f64],
+        limit: &[f64],
+        grown: &[f64],
+    ) {
         if self.income.is_empty() {
             self.income = income.to_vec();
             self.persons = persons.to_vec();
@@ -97,7 +109,7 @@ impl Housing {
             }
             let people = persons[r] / heads;
             let earned = (income[r] / base / people).max(FLOOR);
-            let paid = INCOME * libm::log(earned)
+            let paid = INCOME * (libm::log(earned) - grown[r]) + LASTING * grown[r]
                 - STOCK * libm::log(self.stock[r] / people)
                 - RATE * (rate[r] - self.rate[r])
                 - CREDIT * limit[r];
@@ -166,11 +178,11 @@ mod tests {
     /// One province whose people from the second month on would pay `gain` more, in logs, and its log price by month.
     fn after(gain: f64, months: usize) -> (Housing, Vec<f64>) {
         let mut h = Housing::new(0, vec![1.0]);
-        h.step(&[1.0], &[1.0], &[0.0], &[0.0]);
+        h.step(&[1.0], &[1.0], &[0.0], &[0.0], &[0.0]);
         let income = [libm::exp(gain / INCOME)];
         let price = (0..months)
             .map(|_| {
-                h.step(&income, &[1.0], &[0.0], &[0.0]);
+                h.step(&income, &[1.0], &[0.0], &[0.0], &[0.0]);
                 h.price[0]
             })
             .collect();
@@ -212,16 +224,41 @@ mod tests {
         assert!((libm::log(h.stock[0]) - SUPPLY * rest).abs() < 5e-5);
     }
 
+    /// Where income a head grows for as long as the run lasts, homes stay worth the same part of it, and prices rise by a little more than
+    /// half as much as income.
+    #[test]
+    fn homes_keep_their_part_of_a_growing_income() {
+        let mut h = Housing::new(0, vec![1.0]);
+        let year = 0.02;
+        let mut parts = Vec::new();
+        for month in 0..=2400 {
+            let grown = year / 12.0 * f64::from(month);
+            h.step(&[libm::exp(grown)], &[1.0], &[0.0], &[0.0], &[grown]);
+            parts.push(h.price[0] + libm::log(h.stock[0]) - grown);
+        }
+        // homes follow prices with a lag, so the part settles below what it was
+        assert!(
+            (parts[2400] - parts[1200]).abs() < 0.03,
+            "{} {}",
+            parts[1200],
+            parts[2400]
+        );
+        assert!(parts.iter().all(|x| x.abs() < 0.6));
+        let rise = (h.price[0] - year * 200.0 / (1.0 + SUPPLY)) / (year * 200.0);
+        assert!(rise.abs() < 0.1, "{rise}");
+    }
+
     /// People who arrive pay more for the homes there are, dearer mortgages lower prices, and a province at rest stays there.
     #[test]
     fn people_and_rates_move_prices() {
         let mut h = Housing::new(0, vec![1.0; 4]);
-        h.step(&[1.0; 4], &[1.0; 4], &[0.05; 4], &[0.0; 4]);
+        h.step(&[1.0; 4], &[1.0; 4], &[0.05; 4], &[0.0; 4], &[0.0; 4]);
         for _ in 0..24 {
             h.step(
                 &[1.0, 1.1, 1.0, 0.0],
                 &[1.0, 1.1, 1.0, 0.0],
                 &[0.05, 0.05, 0.06, 0.05],
+                &[0.0; 4],
                 &[0.0; 4],
             );
         }

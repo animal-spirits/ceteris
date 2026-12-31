@@ -409,7 +409,7 @@ levers per 9.11 and ADR 0229 state-triggered rules.
 **Housing (9.10; ADRs 0040, 1069 to 1072; `housing.rs`, `systems/housing.rs`).** `section.housing` opens, over the order rule, for each province r a log price `q_r = 0`, its last change `d_r = 0` and homes `H_r = 1`,
 all relative to the base, which the first month sets: real value added `Y_r`, people `N_r` and the real mortgage rate `i + q - pi`, the policy rate with the banks' premium less expected inflation, counted up to P327 as above (ADR 1235). Each month, system 236:
 
-1. `f_r = P237 ln(y_r / n_r) - P238 ln(H_r / n_r) - P239 (rate - rate_0)`, `y_r` and `n_r` over the base, `y_r / n_r` at least 0.01.
+1. `f_r = P237 ln(y_r / n_r) - P238 ln(H_r / n_r) - P239 (rate - rate_0)`, `y_r` and `n_r` over the base, `y_r / n_r` at least 0.01. Of `ln(y_r / n_r)` the part that the growth sections have added, `g_c` in what it buys (ADR 1301), counts at `(1 + P238 P171) / (1 + P171) = 1.05` in place of P237, so homes keep their part of an income that grows for good (ADR 1302).
 2. `d_r = P241 d_r + P242 (f_r - q_r)`, `H_r += P240 / 12 (exp(P171 q_r) - H_r)` at the price before the change, `q_r += d_r`. A province with no value added or people at the base, or no people now, keeps its price.
 3. At system 243, for the enterprise of the good Services in r, the order for structures becomes `(1 - s_r) O + s_r O_0 exp(P171 q_r)` before what it could not pay for comes off, `O` the order rule's, `O_0` its reference and `s_r = min(P243 VA_c / sum O_0, 1)` over the country's Services.
 
