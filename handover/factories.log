@@ -1,0 +1,76 @@
+AUT eurostat 2000: 9 groups, 0.0000%
+BEL eurostat-sbs 2000: 11 groups, 0.0000%
+BGR eurostat 2000: 28 groups, 0.0000%
+CAN statcan 2000: 13 groups, 0.0000%
+CZE eurostat 2000: 14 groups, 0.0000%
+DEU eurostat 2000: 16 groups, 0.0000%
+DNK eurostat 2000: 5 groups, 0.0000%
+ESP eurostat 2000: 52 groups, 0.0000%
+EST eurostat 2000: 5 groups, 0.0000%
+FIN eurostat 2000: 18 groups, 0.0000%
+FRA eurostat 2000: 101 groups, 0.0000%
+GBR ons 2000: 217 groups, 0.0007%
+GRC eurostat 2000: 13 groups, 0.0060%
+HRV eurostat 2000: 21 groups, 0.0000%
+HUN eurostat 2000: 20 groups, 0.0000%
+IRL eurostat 2000: 8 groups, 0.0000%
+ITA eurostat 2000: 106 groups, 0.0000%
+LTU eurostat 2000: 10 groups, 0.0000%
+LVA eurostat 2000: 5 groups, 0.1146%
+MEX inegi 2000: 33 groups, 0.0000%
+MKD eurostat 2000: 8 groups, 0.0393%
+MLT eurostat 2000: 2 groups, 0.5765%
+NLD eurostat 2000: 12 groups, 0.0000%
+POL eurostat 2000: 16 groups, 0.0000%
+PRT eurostat 2000: 20 groups, 0.0000%
+ROU eurostat 2000: 42 groups, 0.0000%
+SVK eurostat 2000: 8 groups, 0.0000%
+SVN eurostat 2000: 12 groups, 0.3176%
+SWE eurostat 2000: 21 groups, 0.0000%
+TUR eurostat 2000: 81 groups, 0.0000%
+USA bea 2000: 51 groups, 0.0000%
+worst of goods 3 to 6: 0.5765%
+39 provinces placed by DOSE with under half or over twice their region's people:
+  EGY-1533 Al Qahirah: 20.8% of the country's factories, 0.2% of its people, DOSE counts 46.00 times these
+  THA-416 Bangkok Metropolis: 20.3% of the country's factories, 4.9% of its people, DOSE counts 2.12 times these
+  NOR-916 Vest-Agder: 4.5% of the country's factories, 1.3% of its people, DOSE counts 2.63 times these
+  COL-1412 Atlántico: 4.9% of the country's factories, 1.8% of its people, DOSE counts 2.82 times these
+  ECU-1410 Imbabura: 2.2% of the country's factories, 0.1% of its people, DOSE counts 25.25 times these
+  ECU-1290 Tungurahua: 2.9% of the country's factories, 0.8% of its people, DOSE counts 4.12 times these
+  JPN-1829 Fukuoka: 2.7% of the country's factories, 0.9% of its people, DOSE counts 4.20 times these
+  COL-1420 Arauca: 1.9% of the country's factories, 0.3% of its people, DOSE counts 2.15 times these
+  VNM-479 Khánh Hòa: 1.9% of the country's factories, 0.4% of its people, DOSE counts 3.69 times these
+  JPN-1850 Kyōto: 2.1% of the country's factories, 0.7% of its people, DOSE counts 3.09 times these
+  EGY-1552 Suhaj: 3.2% of the country's factories, 1.9% of its people, DOSE counts 2.47 times these
+  VNM-491 Đà Nẵng: 1.1% of the country's factories, 0.0% of its people, DOSE counts 55.20 times these
+  VNM-483 Bình Dương: 1.3% of the country's factories, 0.4% of its people, DOSE counts 2.74 times these
+  EGY-1531 Al Isma`iliyah: 1.3% of the country's factories, 0.5% of its people, DOSE counts 2.16 times these
+  KOR-2500 Gwangju: 1.7% of the country's factories, 1.0% of its people, DOSE counts 2.91 times these
+  JPN-1851 Nara: 0.8% of the country's factories, 0.3% of its people, DOSE counts 3.64 times these
+  JPN-3502 Okinawa: 0.4% of the country's factories, 0.2% of its people, DOSE counts 5.58 times these
+  VNM-500 Ðong Tháp: 1.0% of the country's factories, 0.9% of its people, DOSE counts 2.34 times these
+  RUS-2303 Ingush: 0.0% of the country's factories, 0.1% of its people, DOSE counts 2.58 times these
+  IND-3259 Sikkim: 0.1% of the country's factories, 0.1% of its people, DOSE counts 0.43 times these
+  VNM-4834 Tiền Giang: 0.8% of the country's factories, 0.9% of its people, DOSE counts 2.29 times these
+  THA-405 Uthai Thani: 0.1% of the country's factories, 0.2% of its people, DOSE counts 2.24 times these
+  THA-383 Phatthalung: 0.1% of the country's factories, 0.3% of its people, DOSE counts 2.94 times these
+  COL-1427 Vichada: 0.0% of the country's factories, 0.3% of its people, DOSE counts 0.48 times these
+  IND-2489 Meghalaya: 0.2% of the country's factories, 0.5% of its people, DOSE counts 0.40 times these
+  JPN-1853 Shiga: 2.0% of the country's factories, 2.6% of its people, DOSE counts 0.41 times these
+  THA-406 Ang Thong: 0.2% of the country's factories, 0.9% of its people, DOSE counts 0.50 times these
+  ECU-1269 Zamora Chinchipe: 0.6% of the country's factories, 1.4% of its people, DOSE counts 0.41 times these
+  THA-385 Satun: 0.2% of the country's factories, 1.1% of its people, DOSE counts 0.37 times these
+  THA-407 Chai Nat: 0.2% of the country's factories, 1.3% of its people, DOSE counts 0.45 times these
+  VNM-481 Ninh Thuận: 0.2% of the country's factories, 1.4% of its people, DOSE counts 0.49 times these
+  VNM-464 Vĩnh Phúc: 1.3% of the country's factories, 2.9% of its people, DOSE counts 0.49 times these
+  VNM-503 Long An: 1.9% of the country's factories, 3.6% of its people, DOSE counts 0.47 times these
+  JPN-1827 Saga: 0.6% of the country's factories, 3.0% of its people, DOSE counts 0.23 times these
+  ECU-1289 Napo: 0.7% of the country's factories, 3.3% of its people, DOSE counts 0.18 times these
+  VNM-463 Bắc Ninh: 0.6% of the country's factories, 5.1% of its people, DOSE counts 0.24 times these
+  COL-1416 Magdalena: 0.7% of the country's factories, 5.9% of its people, DOSE counts 0.49 times these
+  THA-417 Nonthaburi: 1.6% of the country's factories, 7.8% of its people, DOSE counts 0.17 times these
+  EGY-1544 Al Jizah: 9.0% of the country's factories, 21.9% of its people, DOSE counts 0.33 times these
+moved since OLD, good 3: LVA 57.6% (total +6.7e-16), MKD 71.6% (total -2.2e-16), SVN 21.4% (total +4.4e-16)
+moved since OLD, good 4: LVA 57.6% (total -2.2e-16), MKD 71.6% (total +6.7e-16), SVN 21.4% (total +0.0e0)
+moved since OLD, good 5: LVA 57.6% (total -3.3e-16), MKD 71.6% (total +8.9e-16), SVN 21.4% (total +2.2e-16)
+moved since OLD, good 6: LVA 57.6% (total -1.1e-16), MKD 71.6% (total +0.0e0), SVN 21.4% (total +6.7e-16)

@@ -1,0 +1,10 @@
+econ_goods: no country column, left out
+econ_supply_shocks: no country column, left out
+econ_goods: no country column, left out
+econ_migrants: no country column, left out
+econ_supply_shocks: no country column, left out
+econ_provinces.va_imputed_3: measured before, imputed now: COL EST IDN KAZ PHL SVN (6)
+econ_provinces.va_imputed_4: measured before, imputed now: COL EST IDN KAZ PHL SVN (6)
+econ_provinces.va_imputed_5: measured before, imputed now: COL EST IDN KAZ PHL SVN (6)
+econ_provinces.va_imputed_6: measured before, imputed now: COL EST IDN KAZ PHL SVN (6)
+6 countries lose a value: COL EST IDN KAZ PHL SVN

@@ -1,0 +1,24 @@
+   Compiling ceteris-core v0.0.1 (~/Code/Projects/wt-1529c/crates/ceteris-core)
+   Compiling ceteris-run v0.0.1 (~/Code/Projects/wt-1529c/crates/ceteris-run)
+   Compiling ceteris-pack v0.0.1 (~/Code/Projects/wt-1529c/crates/ceteris-pack)
+   Compiling ceteris-geo v0.0.1 (~/Code/Projects/wt-1529c/crates/ceteris-geo)
+   Compiling ceteris-numerics v0.0.1 (~/Code/Projects/wt-1529c/crates/ceteris-numerics)
+   Compiling ceteris-geos-coverage v0.0.1 (~/Code/Projects/wt-1529c/crates/ceteris-geos-coverage)
+    Finished `release` profile [optimized] target(s) in 52.99s
+     Running tests/optional_tables.rs (~/Code/Projects/wt-data1529/target/release/deps/optional_tables-7a35023e6d5783f0)
+
+running 1 test
+
+thread 'the_finances_of_2000_read' (36342932) panicked at crates/ceteris-pack/tests/optional_tables.rs:109:10:
+called `Result::unwrap()` on an `Err` value: "~/ceteris-logs/pack-1974/files-finances/gmsd_military_burden.csv: one value column expected"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test the_finances_of_2000_read ... FAILED
+
+failures:
+
+failures:
+    the_finances_of_2000_read
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p ceteris-pack --test optional_tables`

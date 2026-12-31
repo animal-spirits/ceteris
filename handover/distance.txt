@@ -1,0 +1,2 @@
+pooled distance coefficient at 0.38991416951752805: -0.751280191, on the rebuild's pack -0.751305096, data -0.751217566
+slope -0.6473 from the try at 0.3894141695175279; the answer on this pack is about -0.000097 away, tolerance 0.001
