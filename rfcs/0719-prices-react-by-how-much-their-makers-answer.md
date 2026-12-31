@@ -56,46 +56,30 @@ Row: ADR 1304
 With every part on and D1 and D2, world 0 shows what that does. A strait closes in year 26, and Japan's one oil market runs dry and then makes too much. Sellers cut its price for 30 months on end, to a third of where it was, although orders come to four times what is made. Buyers from importers follow prices slowly (S12), so they are still coming when the stock is gone. The price then rises fivefold, everyone leaves, and it starts again. By year 39 Japan's factories stand still for want of oil. On main the same swing runs at a steady size of about 1.3 log points, within the limits of the run.
 
 - A. As now.
-- B. Sellers cut the price only for the stock that six months of today's orders leave above twice the target: Kim's two quarters, no new number.
+- B. Sellers cut the price only for the stock above twice the target that is still there after six months at today's orders and output: Kim's two quarters, no new number.
 - C. Sellers stop at 16.5 points below the price that buyers pay on average, the depth that Kim measures.
 - D. No cuts where prices look at warehouses, whose stock term answers a surplus too.
 
-Recommendation: B. In that world the swing stays bounded and the run meets its limits. C lets it grow, since a market that its country turns to is most of that average itself. D calms most, but the runaway of small industries behind borders that RFC 0592 ended needs the cuts: kappa2 is capped by what the small market of 2000 could take.
+Recommendation: B. In that world the swing stays bounded and the run meets its limits. A first version of B counted the orders of six months and left out what is made in them. It met every limit of the run to 2150 in 22 of 28 worlds, but in world 3 Bulgaria's makers fell from 12 billion a year to 2 million after year 50: full warehouses were never far enough above what six months of orders take, so no price came down, the runaway of RFC 0592. With the output counted a market whose orders its makers can meet marks down as before. C lets it grow, since a market that its country turns to is most of that average itself. D calms most, but the runaway of small industries behind borders that RFC 0592 ended needs the cuts: kappa2 is capped by what the small market of 2000 could take.
 
 Decision: B where `section.stocked_prices` is on, under Antonio's standing rule (law 9, ADR 0528). Without it the rule stays, and no stored result moves.
 Row: ADR 1305
 
 ## Limits
 
-Written before any run with D1 had been read. The first version of D1 took the value added of 2000 and had no D2. It met every limit in 6 of the worlds 0 to 7 and then in 2 of 8 to 15, which nobody had run. Both causes above, and the choice of C over B, come from those 16 worlds. The limits stay. Worlds 16 to 23, which nobody had run, were then read once with D1 and D2 (see Results). D3 came after them, from a run with every part on, so the worlds that nobody has run are now 24 to 31, and for every part the chances 811 to 818.
+Written before any run with D1 had been read. The first version of D1 took the value added of 2000 and had no D2. It met every limit in 6 of the worlds 0 to 7 and then in 2 of 8 to 15, which nobody had run. Both causes above, and the choice of C over B, come from those 16 worlds. The limits stay. Worlds 16 to 23, which nobody had run, were then read once with D1 and D2 (see Results). D3 came after them, from a run with every part on, so the worlds that nobody had run were then 24 to 31, and for every part the chances 811 to 818. They were read once with the first version of D3. The version that stands came after them, from world 3, so the worlds that nobody has run are now 32 to 39, and for every part the chances 821 to 828.
 
 1. Without `section.sector_growth` and `section.stocked_prices` no stored result moves, and with them the first month is as it was.
-2. Limit 4 of RFC 0716 as it stands: from 2100 to 2150 the stock of each traded good in each of the six large economies is on average between a half and one and a half of its target. In worlds 0 to 23, which are known, and in worlds 24 to 31.
+2. Limit 4 of RFC 0716 as it stands: from 2100 to 2150 the stock of each traded good in each of the six large economies is on average between a half and one and a half of its target. In worlds 0 to 31, which are known, and in worlds 32 to 39.
 3. The limits of the run to 2150 as they stand, in the same worlds.
 4. In those runs no market of the six economies swings more late than early: the standard deviation of the monthly change of the log price from 2100 to 2150 is at most one and a half times that of 2001 to 2050, or 0.01 where that is more. The source is the record above.
-5. Every line of the P5a and P5b gates is met with both on, and 40 years with every part on pass, in both worlds with their own chances and with the chances 811 to 818.
+5. Every line of the P5a and P5b gates is met with both on, and 40 years with every part on pass, in both worlds with their own chances and with the chances 821 to 828.
+
+6. A border ten times and twice as dear on the CI pack (`border_report`, RFC 0592): with both sections prices are at rest where they are without D3. Added on 2026-12-31 at the review of this RFC.
 
 ## Results
 
-CI pack, 2026-12-31, commit of this PR.
-
-1. Met. The sections are off by default, and the first test of `world/tests/rfc0719.rs` holds the factor at 1 at the opening.
-
-2. to 4. The run to 2150. In every world the world makes 1.81 to 1.84% more a year per worker, 93 to 99% have work, and prices stay within 0.35 points a year of their targets.
-
-The table names every world that misses limit 2 or 4. A weak P03d is a draw under 0.15: the reactions of such a world take less than 15% of what its markets take, so a stock that has left its target is hardly called back. All markets are of the six large economies, 42 to a world.
-
-| Worlds | Decisions on | Read | Meet every limit | Miss limit 2 (stock over target) or 4 |
-|---|---|---|---|---|
-| 0 to 23, known | D1, D2 | 24 | 19 | 3: German oil 3.82, and it swings (P03d 0.31). 9: British farm goods 1.53 and coal 1.61, Japanese farm goods 0.49 and oil 1.66, other countries' oil 0.18 (0.053). 12: British oil 0.12 and coal 1.55, Japanese oil 1.68, other countries' oil 0.31 (0.072). 18: British oil 0.21 and coal 1.75, Japanese oil 1.54 (0.076). 19: British oil 0.23 (0.144) |
-| 24 to 29, new | D1, D2, D3 | 6 | 5 | 27: German coal 1.97 (0.978) |
-| 8 and 9, known | D1, D2, D3 | 2 | 1 | 9: British farm goods 1.60 and coal 1.61, China's food 0.43, British oil swings |
-
-Limit 3 is met in all of them. The other worlds are being read with D3 and are added here.
-
-What is left has three causes. World 3 has the cycle of pay between two countries (#2037). World 27 draws reactions at 98% of what a market takes at the opening, so any later change takes it past. Worlds 9, 12, 18 and 19 draw reactions near zero. None of the three is a reaction that grows with the century, which is what this RFC mends. Before it, eight worlds missed limit 2 in 12 markets, with up to 7.6 times the target.
-
-5. Every line of the P5a and P5b gates is met with both sections on (`policy_shock_ci`). The 40 years with every part on pass in both worlds with their own chances, and with the chances 812 to 818. With 811 the second world falls to 86.9% at work in year 10, where 90% is asked. Without this RFC it falls to 86.8% in the same year: the cause is a swing in the premium that lenders ask (#2190).
+@RESULTS
 
 ## What it does not do
 

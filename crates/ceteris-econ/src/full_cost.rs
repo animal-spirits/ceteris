@@ -96,9 +96,9 @@ fn unfilled<T: Real>(orders: T, made: T, stock: T, target: T, smooth: Option<f64
 }
 
 /// Raises the new price of each market toward its full cost of `costs` by the share of its orders that sellers cannot fill
-/// ([`unfilled`]). Where prices look at warehouses
-/// (`section.stocked_prices`), that term answers a stock below its target, and here all of it counts as goods (ADR 1304). The clip of the price rule does not bound it (RFC 0682): makers that need each other's goods and all rise by the
-/// clip keep the relative prices at which they closed. `costs` come province by province.
+/// ([`unfilled`]). Where prices look at warehouses (`section.stocked_prices`), that term answers a stock below its target, and here
+/// all of it counts as goods (ADR 1304). The clip of the price rule does not bound it (RFC 0682): makers that need each other's
+/// goods and all rise by the clip keep the relative prices at which they closed. `costs` come province by province.
 pub fn raise<T: Real + Send + Sync>(w: &mut EconWorld<T>, costs: &[(usize, T)]) {
     let (ng, stocked) = (w.inputs.n_goods(), w.stocked_prices);
     let (m, unserved) = (&mut w.markets, &w.scratch.unserved);

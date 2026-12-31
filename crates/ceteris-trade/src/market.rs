@@ -79,10 +79,10 @@ pub const MARKDOWN: f64 = 0.0275;
 pub const MARKDOWN_FROM: f64 = 2.0;
 
 /// The months in which the sellers of [`MARKDOWN`]'s source ran down their stock. Where prices look at warehouses
-/// (`section.stocked_prices`), sellers mark down only what their orders don't clear in that time (ADR 1305).
+/// (`section.stocked_prices`), sellers mark down only what their orders beyond what is made don't clear in that time (ADR 1305).
 pub const CLEARED_IN: f64 = 6.0;
 
-/// The price step of a seller holding `stock` against `target` (RFC 0592), `cleared` of it sold at today's orders in time: `step`,
+/// The price step of a seller holding `stock` against `target` (RFC 0592), `cleared` of it gone in time at today's orders and output: `step`,
 /// or the drift of prices less a markdown where that is lower. `step` at a good without a target stock and at a market
 /// without orders.
 fn marked_down<T: Real>(step: T, drift: T, stock: T, target: T, cleared: T) -> T {
@@ -508,7 +508,7 @@ impl<T: Real> Markets<T> {
                     );
                     if markdowns && !stores {
                         let target = T::cst(coverage) * demand[g];
-                        let cleared = T::cst(cleared_in) * demand[g];
+                        let cleared = T::cst(cleared_in) * (demand[g] - supply[g]).max(T::cst(0.0));
                         step = marked_down(step, drift, inventory[g], target, cleared);
                     }
                     if gap.value().abs() > c_max {

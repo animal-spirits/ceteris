@@ -118,7 +118,8 @@ fn sellers_with_goods_in_store_are_not_short() {
 #[test]
 fn sellers_whose_orders_clear_the_stock_do_not_cut_the_price() {
     use ceteris_trade::market::{CLEARED_IN, MARKDOWN, MARKDOWN_FROM};
-    let step = |marks: f64, months: f64, times: f64| {
+    // `part` of the orders made in the month, and the stock: what six months take of it, and `times` the target
+    let step = |marks: f64, part: f64, times: f64| {
         let world = EconWorld::new(
             Arc::new(invest_world()),
             EconParams::default(),
@@ -134,15 +135,22 @@ fn sellers_whose_orders_clear_the_stock_do_not_cut_the_price() {
             .find(|&x| w.trade.coverage[x % ng] > 0.0 && w.markets.active[x])
             .unwrap();
         w.markets.demand[x] = w.markets.supply[x];
-        w.markets.inventory[x] = (months + times * w.trade.coverage[x % ng]) * w.markets.demand[x];
+        w.markets.supply[x] *= part;
+        let taken = CLEARED_IN * (1.0 - part);
+        w.markets.inventory[x] = (taken + times * w.trade.coverage[x % ng]) * w.markets.demand[x];
         let was = w.markets.price[x];
         crate::systems::reprice_rule(&mut w);
         libm::log(w.markets.price[x] / was)
     };
-    let at_most = step(1.0, CLEARED_IN, MARKDOWN_FROM - 0.01);
-    assert_eq!(at_most, step(0.0, CLEARED_IN, MARKDOWN_FROM - 0.01));
-    for (times, part) in [(1.5, 0.5), (2.0, 1.0), (9.0, 1.0)] {
-        let cut = step(1.0, CLEARED_IN, times * MARKDOWN_FROM);
-        assert!((cut + part * MARKDOWN).abs() < 1e-3, "{times}: {cut}");
+    for made in [0.5, 1.0] {
+        let below = MARKDOWN_FROM - 0.01;
+        assert_eq!(step(1.0, made, below), step(0.0, made, below));
+        for (times, part) in [(1.5, 0.5), (2.0, 1.0), (9.0, 1.0)] {
+            let cut = step(1.0, made, times * MARKDOWN_FROM);
+            assert!(
+                (cut + part * MARKDOWN).abs() < 1e-3,
+                "{made} {times}: {cut}"
+            );
+        }
     }
 }
