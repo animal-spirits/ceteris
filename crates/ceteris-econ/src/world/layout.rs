@@ -103,6 +103,8 @@ pub struct Layout {
     pub country_blocks: Vec<(Range<usize>, Range<usize>)>,
     /// Weights of the world price index, [`price_index_weights`].
     pub index_weights: Vec<f64>,
+    /// What each cell bought at the base prices, [`basket`]: the weights of a country's prices.
+    pub basket: Vec<f64>,
     /// Frictionless wage floor of each province at base consumer prices, z w0 / P0
     /// ([`wage_floors`]).
     pub wage_floor: Vec<f64>,
@@ -195,6 +197,7 @@ impl Layout {
                 .collect(),
             wage_floor: wage_floors(inp, params),
             index_weights: price_index_weights(inp, params),
+            basket: basket(inp, params),
             pigl,
             sigma_income,
             accounts,

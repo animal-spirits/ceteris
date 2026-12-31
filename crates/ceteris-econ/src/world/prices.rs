@@ -267,8 +267,8 @@ impl<T: Real> EconWorld<T> {
     }
 
     /// Per currency area, the 12.2 index over its countries' cells (RFC 0398, ADR 0484): buyer
-    /// prices in the area's own currency with the base consumption weights of
-    /// [`price_index_weights`], cells whose buyer price is infinite left out; NaN for an area
+    /// prices in the area's own currency with the base consumption of
+    /// [`basket`], cells whose buyer price is infinite left out; NaN for an area
     /// with no such cell, which has no observation this tick.
     pub fn area_price_index(&self) -> Vec<f64>
     where
@@ -287,7 +287,8 @@ impl<T: Real> EconWorld<T> {
         provinces
     }
 
-    /// The consumption-weighted mean buyer price of each group of `provinces`, over its cells with a finite price; NaN without one.
+    /// What the base consumption ([`basket`]) of each group of `provinces` costs, a unit, over its cells with a finite price; NaN without
+    /// one.
     pub(crate) fn price_levels(&self, provinces: &[Vec<u32>]) -> Vec<f64>
     where
         T: Send + Sync,
@@ -299,7 +300,7 @@ impl<T: Real> EconWorld<T> {
                 for &i in own {
                     let row = i as usize * ng..(i as usize + 1) * ng;
                     let prices = &self.price_index[row.clone()];
-                    let cells = self.layout.index_weights[row].iter().zip(prices);
+                    let cells = self.layout.basket[row].iter().zip(prices);
                     for (&a, &p) in cells.filter(|(_, p)| p.is_finite()) {
                         num += a * p.value();
                         den += a;
