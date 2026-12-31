@@ -442,6 +442,7 @@ fn generate(balance: &[f64; N_GOODS]) -> EconInputs {
     }
 
     let mut inputs = EconInputs {
+        pack_goods: None,
         goods: Goods::p2(),
         network: net,
         weight: WEIGHT.to_vec(),

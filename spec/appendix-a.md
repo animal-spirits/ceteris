@@ -275,7 +275,7 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 0268 | [The ACR criterion graded per province](../rfcs/0268-acr-graded-per-province.md) | 15.2, 21 | accepted |
 | 0269 | [P04 mode cost ratios borrowed from freight rates](../rfcs/0269-p04-mode-cost-ratios-borrowed.md) | 5.3, 17.1, 21 | accepted |
 | 0270 | [Extraction column for crude oil and gas set by rents](../rfcs/0270-extraction-column-for-rent-economies.md) | 16.1, 22.2 | accepted |
-| 0271 | [Goods at the ICIO industry level](../rfcs/0271-full-icio-goods-list.md) | 7.1, 7.2, 8.3, 8.6, 16.1, 19.2 | proposed |
+| 0271 | [Goods at the ICIO industry level](../rfcs/0271-full-icio-goods-list.md) | 7.1, 7.2, 8.3, 8.6, 16.1, 19.2 | accepted |
 | 0272 | [Log-distance trade cost on the border crossing](../rfcs/0272-log-distance-crossing-friction.md) | 5.4, 8.3, 17.1 | accepted |
 | 0273 | [Mining support services are a local good](../rfcs/0273-mining-support-services-local.md) | 7.1, 8.3, 8.6 | accepted |
 | 0274 | [Up to seven theta classes](../rfcs/0274-up-to-seven-theta-classes.md) | 8.3, 17.1, 18 | accepted |
@@ -1264,4 +1264,7 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 1284 | [The run of every part lets the world make 3.1% less than the year before, or 2.98% for each percent of its people that disease kills in that year where that is more, counted up to the 2.1% of 1918 to 1920 (Barro, Ursúa and Weng 2022); amends ADR 1269 (#2011)](../rfcs/0708-what-a-deadlier-pandemic-may-cost.md) | 13.3, 19 | accepted |
 | 1285 | [System 226 writes the month's dead of disease to the event log, per thousand people of the world (#2011)](../rfcs/0708-what-a-deadlier-pandemic-may-cost.md) | 13.3 | accepted |
 | 1286 | [Technology jumps by sector are built in P9 beside their fit to the yearly accounts of industries; until then growth at the frontier is smooth; amends ADR 0242 (D6) in its phase alone (#220)](../rfcs/0710-technology-jumps-wait-for-their-fit.md) | 7.5, 21.1 | accepted |
+| 1287 | [Farms, fuels, ores, processes, power, homes and builders are found by name, in one list that knows the ten goods and the fifty (#206)](../rfcs/0711-the-fifty-goods.md) | 7.1 | accepted |
+| 1288 | [With the fifty goods, oil and gas from rents take the column of extraction alone, coal goes by its mines and other minerals by their sites, the classes of the trade elasticity are those of the rule without ADR 0408's split, and the stored goods and those at the primary tariff follow from their industries (#206)](../rfcs/0711-the-fifty-goods.md) | 7.1, 7.2, 8.3 | accepted |
+| 1289 | [A good of the fifty takes its trade elasticity and its class from the pack and starts with the costs of transit, storage and freight of the good of the ten it was part of; freight goes by a class of its own, no longer by that of the trade elasticity (#206)](../rfcs/0711-the-fifty-goods.md) | 8.3, 17 | accepted |
 <!-- rows:end -->

@@ -4,7 +4,7 @@ Production follows the OECD input-output structure at province level, and techno
 
 ### 7.1 Goods and sectors
 
-The 45 industries of the OECD Inter-Country Input-Output tables define the goods, with a few splits where physical quantities matter for prices, food security or emissions.
+The 50 industries of the OECD Inter-Country Input-Output tables define the goods, with a few splits where physical quantities matter for prices, food security or emissions. 26 are traded; mining services and all from electricity on are local (ADRs 0271, 0273). The pack of 2000 merges them into ten until the fifty are calibrated (RFC 0711).
 
 | Group | Sectors (examples) | Splits |
 | --- | --- | --- |

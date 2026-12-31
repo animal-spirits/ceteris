@@ -188,6 +188,7 @@ fn encode_trade(e: &mut Encoder, trade: &TradeParams) {
         goods: _,
         theta,
         theta_class,
+        freight_class,
         theta_scale,
         coverage,
         kappa1,
@@ -211,8 +212,13 @@ fn encode_trade(e: &mut Encoder, trade: &TradeParams) {
         re_storage,
     } = trade;
     e.f64s(theta);
-    e.count(theta_class.len());
-    theta_class.iter().for_each(|&c| e.u8(c));
+    // the classes of freight follow where they are not those of the trade elasticity, so the ten goods keep their bytes
+    let own_freight = freight_class != theta_class;
+    let classes = theta_class
+        .iter()
+        .chain(own_freight.then_some(freight_class).into_iter().flatten());
+    e.count(theta_class.len() * (1 + usize::from(own_freight)));
+    classes.for_each(|&c| e.u8(c));
     e.f64s(&[
         *theta_scale,
         *kappa1,
@@ -270,7 +276,15 @@ pub(super) fn decode_trade(
     re_storage: bool,
 ) -> Result<TradeParams, DecodeError> {
     let theta = d.f64s()?;
-    let theta_class = (0..d.count()?).map(|_| d.u8()).collect::<Result<_, _>>()?;
+    let mut theta_class = (0..d.count()?)
+        .map(|_| d.u8())
+        .collect::<Result<Vec<_>, _>>()?;
+    let own_freight = theta_class.len() == 2 * theta.len() && !theta.is_empty();
+    let freight_class = if own_freight {
+        theta_class.split_off(theta.len())
+    } else {
+        theta_class.clone()
+    };
     let [
         theta_scale,
         kappa1,
@@ -299,6 +313,7 @@ pub(super) fn decode_trade(
         goods: goods.clone(),
         theta,
         theta_class,
+        freight_class,
         theta_scale,
         coverage,
         kappa1,
@@ -310,9 +325,9 @@ pub(super) fn decode_trade(
         border_nu,
         time_cost,
         theta_r,
-        bulk_sea: decode_array(d, "bulk sea rates")?,
-        bulk_port: decode_array(d, "bulk port rates")?,
-        rho: decode_array(d, "short-run adjustment rates")?,
+        bulk_sea: d.f64s()?,
+        bulk_port: d.f64s()?,
+        rho: d.f64s()?,
         storage_loss,
         storage_cost,
         speculation,
@@ -348,14 +363,6 @@ pub(super) fn decode_trade(
     if let Some(class) = trade.rho.iter().position(|&r| !(r > 0.0 && r <= 1.0)) {
         return Err(DecodeError(format!(
             "invalid short-run adjustment rate for class {class}"
-        )));
-    }
-    if let Some(g) = trade.theta_class[..goods.traded]
-        .iter()
-        .position(|&class| usize::from(class) >= trade.rho.len())
-    {
-        return Err(DecodeError(format!(
-            "invalid trade elasticity class for good {g}"
         )));
     }
     Ok(trade)

@@ -13,7 +13,7 @@ fn burnt(w: &EconWorld) -> [Vec<f64>; 2] {
     let (inp, ng, sc) = (&*w.inputs, w.inputs.n_goods(), &w.scratch);
     let fuels = Fuels::of(inp).unwrap();
     let mut out = [vec![0.0; inp.n_countries()], vec![0.0; inp.n_countries()]];
-    for k in [fuels.oil, fuels.coal] {
+    for k in fuels.all() {
         for (e, &i) in inp.enterprises.province.iter().enumerate() {
             if fuels.burnt(usize::from(inp.enterprises.good[e]), k) {
                 out[0][inp.country_of(i as usize)] += sc.input_used[e * ng + k];
@@ -43,7 +43,7 @@ fn a_growing_world_saves_fuel() {
     let ng = saves.inputs.n_goods();
     for i in 0..saves.inputs.n_provinces() {
         let c = saves.inputs.country_of(i);
-        let cell = i * ng + fuels.oil;
+        let cell = i * ng + fuels.oil[0];
         let cheaper = libm::log(plain.price_index[cell] / saves.price_index[cell]);
         let bought = libm::log(homes[c] / homes_were[c]);
         let due = less + saves.params.sigma_demand * cheaper;
@@ -56,7 +56,7 @@ fn a_growing_world_saves_fuel() {
         let price = vec![1.0; w.inputs.n_goods()];
         let mut out = price.clone();
         (w.layout).pop_demand(&w.inputs, &w.params, 0, &price, 1000.0, &mut out);
-        [fuels.oil, fuels.coal].map(|k| out[k])
+        [fuels.oil[0], fuels.coal[0]].map(|k| out[k])
     };
     let (a, b) = (wants(&saves), wants(&plain));
     for (a, b) in a.iter().zip(b).filter(|x| x.1 > 0.0) {

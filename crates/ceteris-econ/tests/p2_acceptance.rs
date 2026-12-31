@@ -20,7 +20,7 @@ use ceteris_econ_io::export::{write_inputs, write_run};
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::{f64s, read_table, u8s, u32s};
 use ceteris_trade::goods::p2::{N as N_GOODS, TRADED as N_TRADED};
-use ceteris_trade::{Kernel, N_CLASSES, TradeParams};
+use ceteris_trade::{Kernel, TradeParams};
 
 const TICKS: u32 = 1200;
 /// V1's horizon where competitive storage is on (ADR 0091; econ SPEC, P2 gate): from the data
@@ -542,7 +542,7 @@ fn dependent_cells(
         let bulk = n
             .bulk
             .as_ref()
-            .map(|b| (b.classes, cheapest_crossings(n, &b.crossings)));
+            .map(|b| (b.classes.clone(), cheapest_crossings(n, &b.crossings)));
         (cheapest_crossings(n, &n.crossings), bulk)
     };
     let good = |n: &ceteris_trade::Network, g: usize| {
@@ -571,10 +571,8 @@ fn dependent_cells(
     (dependent, all)
 }
 
-type Classes = [bool; N_CLASSES];
-
 /// The bulk costs for a bulk class, else the base ones.
-fn on_legs_of(costs: &(Costs, Option<(Classes, Costs)>), class: u8) -> &Costs {
+fn on_legs_of(costs: &(Costs, Option<(Vec<bool>, Costs)>), class: u8) -> &Costs {
     match &costs.1 {
         Some((classes, bulk)) if classes[usize::from(class)] => bulk,
         _ => &costs.0,

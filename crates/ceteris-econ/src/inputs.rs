@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use ceteris_core::rows::Rows;
 use ceteris_core::snapshot::{Encoder, Hash, state_hash};
+use ceteris_trade::PackGoods;
 use ceteris_trade::{
     BulkLegs, GoodLegs, Goods, Leg, LegSet, LegTaus, Network, PairDistance, ReLoop, ReStorage,
     TradeParams, Wedges,
@@ -328,6 +329,8 @@ pub struct BankStart {
 pub struct EconInputs {
     /// The goods of the pack (`econ_goods`); every goods-indexed field has one entry per good.
     pub goods: Goods,
+    /// What the pack says of goods other than the ten, by which [`EconInputs::trade_params`] picks their parameters.
+    pub pack_goods: Option<PackGoods>,
     pub network: Network,
     /// Weight per value w_g, tonnes per unit.
     pub weight: Vec<f64>,
@@ -469,11 +472,19 @@ impl EconInputs {
         } else {
             base
         };
-        let default = default.for_goods(self.goods.clone());
+        let default = self.for_own_goods(default);
         TradeParams {
             border_nu: self.border_nu.clone().unwrap_or(default.border_nu),
             re_storage: self.re_storage.then(|| self.re_storage_params()),
             ..default
+        }
+    }
+
+    /// `trade`, of the ten goods, mapped onto these inputs' goods: by what the pack says of them, else [`TradeParams::for_goods`].
+    pub fn for_own_goods(&self, trade: TradeParams) -> TradeParams {
+        match &self.pack_goods {
+            Some(of) => trade.for_pack(self.goods.clone(), of),
+            None => trade.for_goods(self.goods.clone()),
         }
     }
 
@@ -664,7 +675,7 @@ impl EconInputs {
         let (weight, n) = (&self.weight, self.n_goods());
         let on_bulk = |g: usize| {
             bulk.as_ref()
-                .is_some_and(|b| b.classes[usize::from(trade.theta_class[g])])
+                .is_some_and(|b| b.classes[usize::from(trade.freight_class[g])])
         };
         let factors = |base: &[Leg], bulk: Option<&Vec<Leg>>, pick: fn(&LegSet) -> &Vec<Leg>| {
             let leg = |i: usize, g: usize| match &good_legs {
@@ -1111,6 +1122,8 @@ impl EconInputs {
         // destructured so a new field cannot be left out of the digest
         let EconInputs {
             goods,
+            // the default trade parameters it picks; the world digests the trade parameters
+            pack_goods: _,
             network,
             weight,
             wedges,

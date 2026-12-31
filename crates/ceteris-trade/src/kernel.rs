@@ -490,7 +490,9 @@ impl Kernel {
         validate(net, np, ng, &p.goods);
         let (want, built) = (
             p.bulk_rate(),
-            net.bulk.as_ref().map(|b| (b.classes, b.sea, b.port)),
+            net.bulk
+                .as_ref()
+                .map(|b| (b.classes.clone(), b.sea, b.port)),
         );
         assert!(
             want == built,
@@ -1180,7 +1182,7 @@ fn good_kernel(
             let s = &gl.sets[usize::from(gl.set[g])];
             (&s.domestic, &s.access, &s.crossings)
         }
-        (None, Some(b)) if b.classes[usize::from(p.theta_class[g])] => {
+        (None, Some(b)) if b.classes[usize::from(p.freight_class[g])] => {
             (&b.domestic, &b.access, &b.crossings)
         }
         _ => (&net.domestic, &net.access, &net.crossings),
@@ -1452,12 +1454,12 @@ mod tests {
         let redraw = |legs: &[Leg], rng: &mut Rng| -> Vec<Leg> {
             legs.iter().map(|l| rng.leg(l.from, l.to)).collect()
         };
-        let mut classes = [false; crate::params::N_CLASSES];
+        let mut classes = vec![false; crate::params::N_CLASSES];
         classes[3] = true;
         classes[4] = true;
         let net = Network {
             bulk: Some(BulkLegs {
-                classes,
+                classes: classes.clone(),
                 sea: 0.5,
                 port: 0.25,
                 domestic: redraw(&base.domestic, &mut rng),
@@ -1536,7 +1538,7 @@ mod tests {
     fn good_legs_price_each_good_on_its_set() {
         let p = TradeParams::default();
         let base = world(&mut Rng(9));
-        let mut classes = [false; crate::params::N_CLASSES];
+        let mut classes = vec![false; crate::params::N_CLASSES];
         classes[3] = true;
         classes[4] = true;
         let net = Network {
@@ -1605,7 +1607,7 @@ mod tests {
         crossings.swap(0, 1);
         let net = Network {
             bulk: Some(BulkLegs {
-                classes: [false, false, false, true, true],
+                classes: vec![false, false, false, true, true],
                 sea: 0.5,
                 port: 0.25,
                 domestic: base.domestic.clone(),
@@ -1621,7 +1623,7 @@ mod tests {
         let base = world(&mut Rng(9));
         Network {
             bulk: Some(BulkLegs {
-                classes: [false, false, false, true, true],
+                classes: vec![false, false, false, true, true],
                 sea,
                 port,
                 domestic: base.domestic.clone(),
@@ -1634,8 +1636,8 @@ mod tests {
 
     fn bulk_params(sea: f64, port: f64) -> TradeParams {
         TradeParams {
-            bulk_sea: [1.0, 1.0, 1.0, sea, sea],
-            bulk_port: [1.0, 1.0, 1.0, port, port],
+            bulk_sea: vec![1.0, 1.0, 1.0, sea, sea],
+            bulk_port: vec![1.0, 1.0, 1.0, port, port],
             ..TradeParams::default().bulk_off()
         }
     }
