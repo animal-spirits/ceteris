@@ -51,10 +51,10 @@ held-out code is missing from section 8, or appears in a calibration section (3 
 | V6 | Gravity distance elasticity near -0.9 (Disdier and Head 2008) | target | Fitted per theta class through the epsilon scale s_c (ADR 0415); a free-moment gate (15.7) |
 | V7 | Gravity distance profile over the six Eaton and Kortum (2002) intervals | held-out test | ADR 0415: the class's pair value on interval dummies, model against data |
 | V8 | Zipf's law for city sizes | not computable | Cities are not agents in 1.0; the province is the finest population unit (23, settlement generation) |
-| V9 | Change in the rank-size slope of urban provinces, 2000 to 2020 | held-out test | The 2000 distribution is an input (GHSL E2000), so only the change is held out; needs settlement classes wired (#732) |
+| V9 | Change in the rank-size slope of urban provinces, 2000 to 2020 | held-out test | The 2000 distribution is an input (GHSL E2000), so only the change is held out; the settlement classes run behind `section.settlement`; the statistic is #2107 |
 | V10 | Engel curves | target | Built in: PIGL with the pooled parameters of Alder, Boppart and Mueller (2022), weights inverted to data shares (ADR 0021) |
 | V11 | Income elasticities by PIGL category against Comin, Lashkari and Mestieri (2021) | held-out test | Different form and sample from the PIGL source; weak as a model test, since the elasticities follow mostly from borrowed parameters |
-| V12 | Pareto firm-size tails within cells (ADR 0026) | target | An input: the shape k of the entry-exit kernel (ADR 0202), which is parked |
+| V12 | Pareto firm-size tails within cells (ADR 0026) | target | An input: the shape k of the entry-exit kernel (ADR 0202), behind `section.entry_exit` |
 | V13 | Okun's law | target | P41 eta, PREREGISTRATION.md section 3 |
 | V14 | Phillips-curve slope | target | P39 kappa_w, PREREGISTRATION.md section 3 |
 | V15 | Beveridge curve | not computable | No vacancies in 1.0: matching (ADR 0177) is in 1.x (RFC 0207); u* is an ILOSTAT wedge |

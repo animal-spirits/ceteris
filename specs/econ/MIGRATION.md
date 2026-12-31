@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Record only.** This plan is done or superseded: nothing in it is planned, and its open boxes are not open work. Route choice is parked (#235).
+
 **Goal:** Move the pack-free P2 core on `p2-econ` (PLAN.md Tasks 1 to 12, 7b) onto the review's model: destination-side gravity with origin markets cleared across ticks, route-choice costs (superseded: see ADR 0017 Deferral), sector thetas, expected inflation, PIGL demand, putty-clay coefficients with a same-tick local chain, and the uniqueness-checked gate; then resume PLAN.md Part D.
 
 **Architecture:** The trade crate keeps the two-level kernel but runs it backwards: destinations spread expenditure over origins (Eaton-Kortum shares on K p_o^-theta), origins clear orders against output and merchant inventory, buyers pay at dispatch and receive after transit through a per-buyer pipeline. Every behaviour change is mirrored in the Python GE reference in the same task, so V1 on the fixture holds after each task. Route choice is a new `ceteris-geo` module whose per-good leg factors the trade network can carry; the fixture keeps direct legs (S05 least-cost).

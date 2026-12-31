@@ -1,6 +1,6 @@
 # Money SPEC
 
-Status: approved (Antonio, 2026-11-10). P5 Branch 0 spec; nothing here is built; ADRs 0025, 0040, 0042, 0043, 0080, 0090, 0168, 0176, 0202 and 0204 accepted by RFC 0337 (2026-11-10)
+Status: approved (Antonio, 2026-11-10). P5 Branch 0 spec; most of it is built behind switches (`specs/SWITCHES.md`, `specs/p5/PLAN.md`); ADRs 0025, 0040, 0042, 0043, 0080, 0090, 0168, 0176, 0202 and 0204 accepted by RFC 0337 (2026-11-10)
 Phase: P5 (P5a money and fiscal, P5b banks, debt and flows)
 Design sections: 7.4, 9.1 to 9.14, 15.3 to 15.5, 17, 19.2, 19.4, 21.1; ADRs 0025, 0040, 0042, 0043, 0080, 0090, 0095, 0100, 0168, 0176, 0202, 0204, 0227 to 0231, 0233, 0236, 0242, 0278, RFC 0286; plan `specs/p5/PLAN.md`
 
@@ -32,7 +32,7 @@ imbalances stay exogenous transfers (9.5, ADR 0100) and profits are owned nation
 | Currency bank, retired flag | currency | country index, `bool` | n/a | The bank fixed when the layer opens, that of its largest country by base nominal GDP; not retired (ADRs 0674, 0676, 0965) |
 | Expected inflation pi^e_a, last index I_a | currency area | `f64` | per month, index | 0 and the area's base index at t0 (ADR 0484) |
 | Policy rate, neutral-rate filter state | central bank | `f64`, small struct | per year | Policy-rate series; initial r* from published HLW estimates (ADRs 0176, 0182) |
-| Reserves | central bank | `i128` | minor units | IMF IFS, COFER |
+| Reserves | central bank | `i128` | minor units | total reserves of December 1999 in wb-gem, else P280 (ADRs 1157, 1158) |
 | Fiscal capacity kappa | (country, revenue instrument) | `f64` | share | Collection efficiency inverted at section load from `econ_revenue` against the run's tick-0 bases (ADR 0884) |
 | Public capital k | country | `f64` | ratio to the path at the opening infrastructure share | 1 (ADR 0977) |
 | Bank archetype book | (country, archetype) | `i128` loans, deposits, equity; `f64` rates, `z_b` | minor units | `econ_banks` at section load (ADR 1023) |
@@ -241,7 +241,7 @@ on the overdraft before system 237 (ADR 0872); households save part of it (econ 
 k^P173`, `k` the stock over the path it would have had at the run's opening infrastructure share, from 1 by
 `k' = k + (P217 / 12)(x - k)` each month, `x` the share (category 5) over that share. The stock's 2000 level and a
 constant efficiency (P174) cancel in `k`; an edit from a zero share is refused. r minus g is
-reported per state.
+not reported yet (#2059).
 
 **Government purchases (ADRs 1014 to 1018; `fiscal::Purchases`).** `section.fiscal` hands each government the
 purchases its pops made for it. Let `F_k` be the final demand pop k pays for in the first tick, `g_c` the government
