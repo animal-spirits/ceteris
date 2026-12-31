@@ -7751,3 +7751,15 @@ rows = "1297"
 topic = "[The cap on that term is a share of the lower of two stability limits, for buyers who react at once and for buyers who follow the price at the rate rho of S12, whose limit is a tenth of the other or less](../rfcs/0716-prices-look-at-warehouses.md)"
 sections = "8.2"
 status = "accepted"
+
+[[entry]]
+rows = "1298"
+topic = "[While sectors grow at their own speed, recipes follow the costs that sellers expect, so that value added and all that a maker buys each keep their part of a good's cost; burnt fuels keep their own rules and no recipe answers a month's prices](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "7.5, 7.6"
+status = "accepted"
+
+[[entry]]
+rows = "1299"
+topic = "[Within what makers buy, goods and services stand in for each other by an elasticity of 0.41 where goods are made (P355) and 0 where services are (P356), and each good keeps its part of what is spent on goods](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "7.6, 17.1"
+status = "accepted"

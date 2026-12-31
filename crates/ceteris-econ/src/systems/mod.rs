@@ -243,6 +243,7 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
                         .unwrap_or_default();
                     by.iter_mut().zip(apart).for_each(|(b, x)| *b *= x);
                     w.scratch.price_trend = costs;
+                    w.fit_recipes();
                     if let (Some(c), Some(s)) = (&mut w.capital, &mut w.sector_growth) {
                         let (inp, to) = (&*w.inputs, s.orders(&parts));
                         c.redirect(|e| {

@@ -1,10 +1,15 @@
 //! Productivity grows at its own speed by sector (RFC 0693, `section.sector_growth`): what a worker makes rises fastest on farms and
-//! slowest in services, as in the record of 29 countries, and the world as a whole grows as it does without the section.
+//! slowest in services, as in the record of 29 countries, and the world as a whole grows as it does without the section. What makers use
+//! follows what it then costs, so that they buy the same part of what they make as in 2000 (RFC 0717).
+
+use std::sync::Arc;
 
 use ceteris_core::real::Real;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
+use crate::fuel_saving::Fuels;
 use crate::named_goods::FARMED;
+use crate::params::Technology;
 use crate::world::EconWorld;
 
 /// Farms, industry and services.
@@ -28,20 +33,69 @@ pub struct Recipes {
     inputs: Vec<f64>,
 }
 
+/// P355 and P356, how far makers put goods from farms and factories in place of services among what they buy, and the other way round:
+/// makers of goods, and of services (Gaggl, Gorry and vom Lehn 2026, the United States from 1947 to 2020; ADR 1299).
+pub const SWAPPED: [f64; 2] = [0.41, 0.0];
+
+/// How a recipe stands to that of the opening, in logs: the good's cost, and how much more of each part goes into a unit.
+struct Now {
+    /// The cost of the good.
+    cost: f64,
+    /// Value added.
+    added: f64,
+    /// The goods bought, by input.
+    bought: Vec<f64>,
+}
+
 impl Recipes {
-    /// The log growth of each good's cost in each country where value added in sector `s` of country `c` grows cheaper by
-    /// `sectors[s] - own[c]`: its own and that of the goods in it.
-    fn costs(&self, own: &[f64], sectors: &[f64; N]) -> Vec<f64> {
+    /// The recipe of the good in place `of` (country and good) where value added costs `added` more in logs than at the opening and
+    /// each input what `costs` says. Value added keeps its part of the cost, and so does all that is bought (ADR 1298). Within that,
+    /// services and goods stand in for each other by [`SWAPPED`], and one good for another so that their parts stay.
+    fn now(&self, of: usize, added: f64, costs: &[f64]) -> Now {
         let ng = self.sector.len();
-        let mut out = vec![0.0; own.len() * ng];
-        for (c, (row, own)) in out.chunks_mut(ng).zip(own).enumerate() {
-            let direct =
-                |g: usize| self.added[c * ng + g] * (own - sectors[usize::from(self.sector[g])]);
+        let parts = &self.inputs[of * ng..(of + 1) * ng];
+        let service = |k: usize| self.sector[k] == 2;
+        let swapped = SWAPPED[usize::from(service(of % ng))];
+        // the cost of the services and of the goods bought, and of both
+        let mut groups = [(0.0, 0.0); 2];
+        for (k, part) in parts.iter().enumerate() {
+            let (sum, cost) = &mut groups[usize::from(service(k))];
+            *sum += part;
+            *cost += part * costs[k];
+        }
+        let groups = groups.map(|(sum, cost)| (sum, if sum > 0.0 { cost / sum } else { 0.0 }));
+        let all = groups[0].0 + groups[1].0;
+        let both = if all > 0.0 {
+            let mean = |(sum, cost): (f64, f64)| sum / all * libm::exp((1.0 - swapped) * cost);
+            libm::log(groups.map(mean).iter().sum::<f64>()) / (1.0 - swapped)
+        } else {
+            0.0
+        };
+        let cost = self.added[of] * added + (1.0 - self.added[of]) * both;
+        let bought = (0..ng)
+            .map(|k| {
+                let group = groups[usize::from(service(k))].1;
+                (cost - both) - swapped * (group - both) + (group - costs[k])
+            })
+            .collect();
+        Now {
+            cost,
+            added: cost - added,
+            bought,
+        }
+    }
+
+    /// The log of each good's cost in each country over that at the opening, by country and good, where a worker of sector `s` makes
+    /// `level[s]` more and the mean one of country `c`, whose pay is everyone's there, `mix[c]`: its own and that of the goods in it.
+    fn costs(&self, mix: &[f64], level: &[f64; N]) -> Vec<f64> {
+        let ng = self.sector.len();
+        let mut out = vec![0.0; mix.len() * ng];
+        for (c, (row, own)) in out.chunks_mut(ng).zip(mix).enumerate() {
             for _ in 0..ROUNDS {
                 let last = row.to_vec();
                 for (g, x) in row.iter_mut().enumerate() {
-                    let of = &self.inputs[(c * ng + g) * ng..(c * ng + g + 1) * ng];
-                    *x = direct(g) + of.iter().zip(&last).map(|(a, x)| a * x).sum::<f64>();
+                    let added = own - level[usize::from(self.sector[g])];
+                    *x = self.now(c * ng + g, added, &last).cost;
                 }
             }
         }
@@ -101,8 +155,7 @@ impl SectorGrowth {
             return (vec![1.0; self.mix.len()], Vec::new());
         }
         let (own, sectors) = Self::yearly(parts, size);
-        let mut costs = self.recipes.costs(&own, &sectors);
-        costs.iter_mut().for_each(|x| *x /= 12.0);
+        let before = self.recipes.costs(&self.mix, &self.level);
         (self.level.iter_mut().zip(sectors)).for_each(|(l, g)| *l += g / 12.0);
         let grown = (self.mix.iter_mut().zip(own))
             .map(|(m, g)| {
@@ -110,7 +163,25 @@ impl SectorGrowth {
                 libm::exp(g / 12.0)
             })
             .collect();
-        (grown, costs)
+        let now = self.recipes.costs(&self.mix, &self.level);
+        let costs = now.iter().zip(before).map(|(now, was)| now - was);
+        (grown, costs.collect())
+    }
+
+    /// What goes into a unit of each good in each country over what did at the opening: value added by country and good, and what is
+    /// bought by country, good and input.
+    pub(crate) fn recipes_now(&self) -> (Vec<f64>, Vec<f64>) {
+        let ng = self.recipes.sector.len();
+        let costs = self.recipes.costs(&self.mix, &self.level);
+        let (mut added, mut bought) = (Vec::new(), Vec::new());
+        for (of, _) in costs.iter().enumerate() {
+            let (c, g) = (of / ng, of % ng);
+            let paid = self.mix[c] - self.level[usize::from(self.recipes.sector[g])];
+            let now = self.recipes.now(of, paid, &costs[c * ng..(c + 1) * ng]);
+            added.push(libm::exp(now.added));
+            bought.extend(now.bought.iter().map(|x| libm::exp(*x)));
+        }
+        (added, bought)
     }
 
     /// How much of each country's orders for capital each sector gets over a month ago, by country and sector: capital goes where
@@ -200,6 +271,35 @@ impl<T: Real> EconWorld<T> {
         })
     }
 
+    /// Sets what goes into a unit of each good by how far the sectors have grown apart, or as at the opening without the section. What is
+    /// burnt follows what each country saves (RFC 0709) and not this.
+    pub(crate) fn fit_recipes(&mut self) {
+        let inp = &*self.inputs;
+        let ent = &inp.enterprises;
+        let ng = inp.n_goods();
+        let recipe = match self.params.technology {
+            Technology::PuttyClay => &ent.coef,
+            Technology::FixedLeontief => &ent.column,
+        };
+        let now = self.sector_growth.as_ref().map(SectorGrowth::recipes_now);
+        let fuels = Fuels::of(inp);
+        let lay = Arc::make_mut(&mut self.layout);
+        for e in 0..inp.n_enterprises() {
+            let g = usize::from(ent.good[e]);
+            let of = inp.country_of(ent.province[e] as usize) * ng + g;
+            let (added, bought) = match &now {
+                Some((added, bought)) => (added[of], &bought[of * ng..(of + 1) * ng]),
+                None => (1.0, &[][..]),
+            };
+            lay.a_va[e] = ent.a_va[e] * added;
+            for k in 0..ng {
+                if !fuels.as_ref().is_some_and(|f| f.burnt(g, k)) {
+                    lay.coef[e][k] = recipe[e][k] * bought.get(k).unwrap_or(&1.0);
+                }
+            }
+        }
+    }
+
     /// The parts of the sectors in what each country makes, at its prices, and what it makes, at the opening's: of the month, or of the
     /// opening before a run has made anything.
     pub(crate) fn sector_parts(&self, sector: &[u8]) -> (Vec<[f64; N]>, Vec<f64>) {
@@ -259,6 +359,44 @@ mod tests {
         let gain = |s: usize| (g.level[s] - g.mix[1]) / 13.0;
         assert!((costs[4] + gain(1)).abs() < 1e-9);
         assert!((costs[3] + 0.5 * (gain(0) + gain(1))).abs() < 1e-9);
+    }
+
+    /// However far the sectors part, value added keeps its part of each good's cost. A maker of services buys as much more of goods as of
+    /// services; one of goods puts goods in the place of services by 0.41 for each part they get cheaper.
+    #[test]
+    fn makers_keep_the_part_of_what_they_buy() {
+        let recipes = Recipes {
+            sector: vec![0, 1, 2],
+            added: vec![0.5, 0.4, 0.6],
+            inputs: vec![0.2, 0.2, 0.1, 0.1, 0.3, 0.2, 0.0, 0.2, 0.2],
+        };
+        let mut g = SectorGrowth::new(recipes, 1);
+        (g.level, g.mix) = ([3.0, 2.0, 0.5], vec![1.0]);
+        let costs = g.recipes.costs(&g.mix, &g.level);
+        let (added, bought) = g.recipes_now();
+        for (of, cost) in costs.iter().enumerate() {
+            let own = g.mix[0] - g.level[of];
+            assert!((libm::log(added[of]) + own - cost).abs() < 1e-4);
+            let parts = &g.recipes.inputs[of * 3..(of + 1) * 3];
+            let paid = |k: usize| parts[k] * bought[of * 3 + k] * libm::exp(costs[k] - cost);
+            let all: f64 = (0..3).map(paid).sum();
+            assert!(
+                (all - parts.iter().sum::<f64>()).abs() < 1e-4,
+                "{of}: {all}"
+            );
+        }
+        // goods as one: what is paid for them, over what they cost
+        let goods = |of: usize| {
+            let parts = &g.recipes.inputs[of * 3..(of + 1) * 3];
+            let price = (parts[0] * costs[0] + parts[1] * costs[1]) / (parts[0] + parts[1]);
+            let k = 1;
+            (libm::log(bought[of * 3 + k]) + costs[k] - price, price)
+        };
+        for (of, swapped) in [(1, SWAPPED[0]), (2, SWAPPED[1])] {
+            let (goods, price) = goods(of);
+            let beside = goods - libm::log(bought[of * 3 + 2]);
+            assert!((beside - swapped * (costs[2] - price)).abs() < 1e-4);
+        }
     }
 
     /// What goods are made of is counted by what it costs: in a country where services are cheap the parts are as they were, and

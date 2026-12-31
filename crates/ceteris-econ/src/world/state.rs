@@ -888,6 +888,9 @@ impl State for EconWorld {
             (None, None) => {}
         }
         restored.restore_fuel(self);
+        if restored.sector_growth.is_some() || self.sector_growth.is_some() {
+            restored.fit_recipes();
+        }
         if restored.stocked_prices || self.stocked_prices {
             restored.fit_stock_gains();
         }

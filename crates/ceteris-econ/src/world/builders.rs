@@ -564,6 +564,14 @@ impl EconWorld {
         true
     }
 
+    /// Has a layout just built, which knows only the opening's recipes, make its goods as they are made now.
+    fn refit_recipes(&mut self) {
+        self.refit_fuel();
+        if self.sector_growth.is_some() {
+            self.fit_recipes();
+        }
+    }
+
     /// The part of labour in what each country makes at the origin.
     fn labour_shares(&self) -> Vec<f64> {
         let inp = &*self.inputs;
@@ -1454,7 +1462,7 @@ impl EconWorld {
         let inputs = Arc::new(inputs);
         let accounts = self.layout.accounts.clone();
         self.layout = Arc::new(Layout::build(&inputs, &self.params, &self.trade, accounts));
-        self.refit_fuel();
+        self.refit_recipes();
         if self.stocked_prices {
             self.fit_stock_gains();
         }
@@ -1683,7 +1691,7 @@ impl EconWorld {
         self.people.weigh(&self.inputs, &self.params.edu_eff);
         self.trade = trade;
         if rebuilt {
-            self.refit_fuel();
+            self.refit_recipes();
             if self.stocked_prices {
                 self.fit_stock_gains();
             }
