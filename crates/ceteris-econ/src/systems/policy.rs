@@ -72,7 +72,7 @@ pub(super) fn made_by_enterprise(w: &EconWorld) -> Vec<[f64; 2]> {
         .map(|(e, &l)| {
             let i = inp.enterprises.province[e] as usize;
             let (a, l0) = tech_at_work(w, e);
-            let va0 = inp.enterprises.va0[e];
+            let va0 = inp.enterprises.va0[e] * worth(w, e);
             let at = |l: f64| value_added(a, va0, l0, inp.ent_s_l(e), r, l);
             let (now, base) = (w.labour_supply(i), w.layout.labour_supply[i]);
             let natural = if let Some(by) = &fuller {
@@ -85,6 +85,16 @@ pub(super) fn made_by_enterprise(w: &EconWorld) -> Vec<[f64; 2]> {
             [at(l), natural]
         })
         .collect()
+}
+
+/// While sectors grow apart, how much of its people's basket a unit of enterprise `e`'s value added buys over what it did at the opening
+/// (ADR 1301).
+fn worth(w: &EconWorld, e: usize) -> f64 {
+    let ent = &w.inputs.enterprises;
+    w.sector_growth.as_ref().map_or(1.0, |x| {
+        let c = w.inputs.country_of(ent.province[e] as usize);
+        x.worth(c, usize::from(ent.good[e])) * libm::exp(-x.dearer[c])
+    })
 }
 
 /// How many times its workers each country has at its natural rate, where its sectors grow apart (RFC 0693): the jobs are then no
@@ -134,7 +144,7 @@ fn makes(w: &EconWorld) -> Vec<f64> {
         };
         [value_added(
             a,
-            inp.enterprises.va0[e],
+            inp.enterprises.va0[e] * worth(w, e),
             l0,
             inp.ent_s_l(e),
             r,

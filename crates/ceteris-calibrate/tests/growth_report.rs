@@ -309,8 +309,12 @@ fn pegged(w: &EconWorld) -> Vec<bool> {
 fn made_by(w: &EconWorld) -> Vec<[f64; 2]> {
     let mut of = vec![[0.0; 2]; w.inputs().n_countries()];
     for (e, &i) in w.inputs().enterprises.province.iter().enumerate() {
-        let sums = &mut of[w.inputs().country_of(i as usize)];
-        sums[0] += w.layout().a_va[e] * w.output[e];
+        let c = w.inputs().country_of(i as usize);
+        let sums = &mut of[c];
+        // a volume, chained while sectors grow apart (ADR 1301)
+        let good = usize::from(w.inputs().enterprises.good[e]);
+        let worth = w.sector_growth.as_ref().map_or(1.0, |x| x.worth(c, good));
+        sums[0] += w.layout().a_va[e] * w.output[e] * worth;
         sums[1] += w.employment[e];
     }
     of

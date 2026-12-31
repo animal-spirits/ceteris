@@ -45,6 +45,33 @@ Recommendation: A. A country's lasting tariff or tax still changes no recipe; th
 Decision: A, under the same rule.
 Row: ADR 1298
 
+### D4. What does a price index count once sectors have grown apart?
+
+The central banks' price index counts what households bought in 2000, for as long as a run lasts. After a century services cost twenty times as much beside farm goods as then, so that basket is nearly all services, and its index rises faster than what people pay. The first runs with D1 to D3 had prices 0.4 (United States) to 1.0 (Japan) points a year over target from 2100 on, and rising.
+
+- A. Leave it.
+- B. Renew the basket as statistics offices do. The System of National Accounts (2008, 15.39 and 15.44) recommends that indices be chained every year, since old weights lose their meaning, and the United States have renewed the weights of the consumer price index every year since 2023 (Bureau of Labor Statistics 2023). P357 = 1/12 of the basket is replaced each month by what households buy in that month, at a cost that leaves the index of each country where it is.
+- C. Weights that stay at the parts of spending of 2000. It needs no memory, but people do come to spend more on services.
+
+Recommendation: B. Sellers expect inflation as that index measures it, so what they add to it for their own good is how much dearer the good gets beside the basket, where ADR 1255 has it beside what the country makes.
+
+Decision: B, under the same rule. It was taken after the first runs, whose misses are in the results.
+Row: ADR 1300
+
+### D5. How is a country's income counted?
+
+Output is summed at the prices of 2000 (ADR 0686). Farm and factory goods, of which most is made, get cheapest, so after a century they count for far more than they are worth. In the first runs what a worker makes rose by 2.6% a year from 2100 to 2150 by that count and by 2.0% as a chained volume. House prices and mortgages follow income (RFCs 0611 and 0612). The mortgages of the rest of the world came to four years of income, and in month 1770 of world 1 they passed what the ledger holds in one number, after which its bank paid its borrowers interest.
+
+- A. Leave it.
+- B. Count each sector's value added at what it is worth now: over what it was in 2000 a unit of a sector's is worth `exp(m_c - x_s)`, as pay is the same in all sectors of a country and a worker of sector s makes `exp(x_s)` more. The sum then grows as a chained volume does (System of National Accounts 2008, 15.44). Divided by how much dearer the people's basket has become beside what the country makes, it is what income buys, which is what homes, credit and pay follow.
+
+Recommendation: B. The money that households hold grows with it too, so that a central bank's target is for the prices of what people buy: machines get cheaper and people do not buy them.
+
+Decision: B, under the same rule, after the first runs as D4.
+Row: ADR 1301
+
+What a worker makes in the runs to 2150 is counted as a chained volume from now on. The limit of 0.3 points around P323 stays.
+
 Fuels that are burnt are left out: `section.fuel_saving` and `section.oil_market` say how much of them a unit takes.
 
 ## Limits
@@ -78,7 +105,9 @@ Written before any run to 2150 with this rule had been read.
 
    No good's makers buy a falling part. What falls is the part of goods in what a country makes: services, whose makers buy least, go from 26 to 67% of it to 59 to 84%.
 
-5. D1 to D3 alone, with RFC 0716: what a worker makes in worlds 0 and 2 grows by 2.6% a year from 2100 to 2150 by the old count, prices run up to 1.0 point a year over target and world 1 stops in month 1797. Income is still counted at the prices of 2000, which this RFC does not change.
+5. D1 to D3 alone, with RFC 0716: what a worker makes in worlds 0 and 2 grows by 2.6% a year from 2100 to 2150 by the old count, prices run up to 1.0 point a year over target and world 1 stops in month 1797. With D4 and D5 the limits of the run are met in worlds 0, 1 and 2 (1.87 or 1.88% a year per worker, 95.5 to 99.3% at work, prices within 0.2 points). In world 3 China's prices run 2.89 points a year over from 2110 on, which RFC 0718 mends.
+
+   P5b and P5a with this, RFC 0716 and growth on meet every line (P5b: output -0.00144, depth 0.00259, prices -0.00226, exchange rate 0.01854, credit -0.00165, purchases -0.00169, trough in month 22; P5a: -0.00100, 0.00217, -0.00158, 0.01856, purchases -0.00022, month 22).
 
 ## What it does not do
 
@@ -87,12 +116,14 @@ Written before any run to 2150 with this rule had been read.
 
 ## Spec changes
 
-- `spec/07` 7.6 and `spec/17` P355 and P356; `specs/econ/SPEC.md` beside `section.sector_growth`; `specs/SWITCHES.md`.
+- `spec/07` 7.6, `spec/12` 12.2 and `spec/17` P355 to P357; `specs/econ/SPEC.md` beside `section.sector_growth`; `specs/SWITCHES.md`.
 
 ## References
 
 - Atalay, E. (2017). How Important Are Sectoral Shocks? American Economic Journal: Macroeconomics 9(4).
+- Bureau of Labor Statistics (2023). Weight (wait) up! Increasing the Relevance of Consumer Price Index Weights.
 - Gaggl, P., Gorry, A. and vom Lehn, C. (2026). Structural Change in Production Networks and Economic Growth. Review of Economic Studies; read as CESifo Working Paper 10460, Table 3.
 - Jones, C. I. (2011). Intermediate Goods and Weak Links in the Theory of Economic Development. American Economic Journal: Macroeconomics 3(2); the author's manuscript.
 - Oberfield, E. and Raval, D. (2014). Micro Data and Macro Technology; as cited by Peter and Ruane.
+- European Commission, IMF, OECD, United Nations and World Bank (2009). System of National Accounts 2008; chapter 15.
 - Peter, A. and Ruane, C. (2019). The Aggregate Importance of Intermediate Input Substitutability. Manuscript.

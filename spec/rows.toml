@@ -7763,3 +7763,15 @@ rows = "1299"
 topic = "[Within what makers buy, goods and services stand in for each other by an elasticity of 0.41 where goods are made (P355) and 0 where services are (P356), and each good keeps its part of what is spent on goods](../rfcs/0717-makers-buy-the-same-part.md)"
 sections = "7.6, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1300"
+topic = "[While sectors grow apart the consumer price indices renew their basket: each month a twelfth of it (P357) becomes what households bought in the month, at a cost that leaves each country's index where it is, and sellers expect their good's price to move with inflation and with its cost beside that basket](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "12.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1301"
+topic = "[While sectors grow apart real value added is a chained volume over the price of the people's basket: a unit of sector s counts exp(m_c - x_s) of what it did at the opening, less how much dearer the basket got beside what the country makes; the money of households grows with it, and house prices, credit and pay read it](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "7.6, 9.2, 9.10"
+status = "accepted"

@@ -227,6 +227,7 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
                 w.people.read(&w.inputs, &w.params.edu_eff, cohorts);
                 w.scratch.output_growth = labour_growth(w, &before);
             }
+            let mut dearer = Vec::new();
             if w.grows() {
                 let world = w.growth.as_mut().map_or(1.0, |g| g.step());
                 let mut by = vec![world; w.inputs.n_countries()];
@@ -242,7 +243,12 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
                         .map(|s| s.step(&parts, &size))
                         .unwrap_or_default();
                     by.iter_mut().zip(apart).for_each(|(b, x)| *b *= x);
+                    let (costs, basket) = w.beside_the_basket(costs);
                     w.scratch.price_trend = costs;
+                    if let Some(s) = &mut w.sector_growth {
+                        (s.dearer.iter_mut().zip(&basket)).for_each(|(sum, x)| *sum += x);
+                    }
+                    dearer = basket;
                     w.fit_recipes();
                     if let (Some(c), Some(s)) = (&mut w.capital, &mut w.sector_growth) {
                         let (inp, to) = (&*w.inputs, s.orders(&parts));
@@ -264,9 +270,10 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
                 (w.scratch.output_growth.iter_mut().zip(by)).for_each(|(x, b)| *x *= b);
                 w.save_fuel();
             }
-            let growth = std::mem::take(&mut w.scratch.output_growth);
+            // what a country makes gets cheaper beside what its people buy, at whose prices central banks aim
+            let mut growth = w.scratch.output_growth.clone();
+            (growth.iter_mut().zip(&dearer)).for_each(|(x, d)| *x *= libm::exp(-d));
             w.grow_money(&growth);
-            w.scratch.output_growth = growth;
             drift(w, ctx.tick);
             deliver(w)
         }),

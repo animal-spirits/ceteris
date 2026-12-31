@@ -333,22 +333,23 @@ impl<T: Real> EconWorld<T> {
     }
 
     /// What the base consumption ([`basket`]) of each group of `provinces` costs, a unit, over its cells with a finite price; NaN without
-    /// one.
+    /// one. While sectors grow apart the basket is renewed as people come to buy other things (ADR 1300).
     pub(crate) fn price_levels(&self, provinces: &[Vec<u32>]) -> Vec<f64>
     where
         T: Send + Sync,
     {
         let ng = self.inputs.n_goods();
+        let (base, basket) = (&self.layout.basket, self.basket());
         (provinces.par_iter())
             .map(|own| {
                 let (mut num, mut den) = (0.0, 0.0);
                 for &i in own {
                     let row = i as usize * ng..(i as usize + 1) * ng;
                     let prices = &self.price_index[row.clone()];
-                    let cells = self.layout.basket[row].iter().zip(prices);
-                    for (&a, &p) in cells.filter(|(_, p)| p.is_finite()) {
+                    let cells = basket[row.clone()].iter().zip(&base[row]).zip(prices);
+                    for ((&a, &unit), &p) in cells.filter(|(_, p)| p.is_finite()) {
                         num += a * p.value();
-                        den += a;
+                        den += unit;
                     }
                 }
                 num / den

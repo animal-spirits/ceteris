@@ -543,7 +543,10 @@ impl State for EconWorld {
             let recipes = (self.recipes())
                 .ok_or_else(|| DecodeError("sector growth where no good is farmed".into()))?;
             let n = self.inputs.n_countries();
-            Some(crate::sector_growth::SectorGrowth::decode(d, recipes, n)?)
+            let cells = self.layout.basket.len();
+            Some(crate::sector_growth::SectorGrowth::decode(
+                d, recipes, n, cells,
+            )?)
         } else {
             None
         };

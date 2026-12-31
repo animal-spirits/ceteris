@@ -1114,7 +1114,13 @@ value added in the good's cost in the input-output table of 2000 and b_g the pri
 exp((1 - r) q_h)` over the two groups h, services and the rest, w_h their parts of what is bought, q_h the mean of t_k over the group's goods by
 their parts, r = P355 for makers of goods and P356 for those of services. After it each month, value added per unit is that of the recipe times
 `exp(t_g - m_c + x_s)` and input k `exp(t_g - b_g - r (q_h - b_g) + q_h - t_k)`, but for fuels that are burnt (RFC 0717, ADRs 1298 and 1299);
-a world read back works them out from x_s and m_c. Potential output is `sum_e VA_e(L_e N_c / L_c)`, N_c the country's natural-rate employment and
+a world read back works them out from x_s and m_c. What
+T4 adds is `t_g` less its mean over the country's basket `b` at this month's prices. The basket opens as the base consumption of 12.2; after T2
+each month `b += P357 (q (b p) / (q p) - b)`, q what households ask for by province and good, p the buyer prices, b p and q p summed over the
+country, so its price level `b p / (b_0 1)` stays (ADR 1300). `d_c` sums
+those means over the months. Real value added is counted as `VA_e exp(m_c - x_s - d_c)` wherever it is read (gaps, house prices, lending limits, the
+pay that people expect), and the countries are weighed by `VA_e exp(m_c - x_s)`; households' money grows by the month's change of `-d_c` on top of
+`m_c` (ADR 1301). Potential output is `sum_e VA_e(L_e N_c / L_c)`, N_c the country's natural-rate employment and
 L_c its employment. Snapshot tag `SectorGrowth`. Tests: `world/tests/rfc0693.rs`, `half_a_century_of_sectors_apart`.
 
 **Fuel saved (RFC 0695; ADR 1259; `econ::fuel_saving`, `section.fuel_saving`, off by default).** `s_c = P335 (x_c(t) - x_c(t0))`, x_c the log of
