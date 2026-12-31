@@ -16,7 +16,8 @@ Scores are report-only until P9 (RFC 0314 D3): a miss is a row in the report, ne
 
 Real-time vintages (ADR 0052 as amended by ADRs 0460 to 0462, RFC 0390), the sealed
 2019-2024 gate flag and Monte Carlo standard errors (ADR 0107) are here; both ADRs are accepted
-(RFC 0375). Not here yet: benchmarks and the log score; origin packs from real-time vintages are
+(RFC 0375). The benchmarks and the log score are here too (RFC 0511); the scorecard does not use
+most of them yet (#2093). Origin packs from real-time vintages are
 built in the pack pipeline (#226).
 
 ## State components
@@ -192,5 +193,5 @@ Pass numbers fixed before the first run.
 - ADB MRIO's real file is not yet pinned (#758; its hosts are not reachable from the cloud
   sessions): the reader's layout, the economy codes and the 62-economy grid are verified at the
   first owner-side fetch.
-- Which benchmarks (random walk, AR(1), small VAR, IMF WEO, ViEWS) land in this crate and which
-  run outside it (BeforeIT.jl is AGPL and never embedded).
+- Closed (ADRs 0793 to 0795 and 0827): which benchmarks land in this crate and which run outside
+  it (BeforeIT.jl is AGPL and never embedded).

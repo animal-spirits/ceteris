@@ -8,7 +8,7 @@ Design sections: [15.2, 15.4 to 15.7](../../spec/15-calibration-estimation-and-v
 
 Calibration and validation tooling, all of it outside the tick loop:
 
-- `ceteris-calibrate::inference`: emulators, history matching, Sobol indices, ABC-SMC,
+- `ceteris-inference::inference`: emulators, history matching, Sobol indices, ABC-SMC,
   simulation-based calibration checks, path-signature summaries, Bayesian stacking, the
   causal-validation runner and regime scans (ADR 0053). They call a simulator closure, own no
   state, are never called by a run and add no kernel (ADR 0353 does not apply).
@@ -17,7 +17,7 @@ Calibration and validation tooling, all of it outside the tick loop:
 - `ceteris-calibrate::speeds`: the moment statistics of PREREGISTRATION.md section 3 (gap
   half-life and Calvo-equivalent frequency, HP-filtered Okun and Phillips slopes, realised
   notional-cut share) with their pass bands; the E2 harness that feeds them is #755.
-- `ceteris-calibrate::inference::loro`: the leave-one-region-out runner of PREREGISTRATION.md
+- `ceteris-inference::inference::loro`: the leave-one-region-out runner of PREREGISTRATION.md
   section 5 (ADR 0431; Leave-one-region-out runner, below).
 - `ceteris-calibrate::face`: the V5 face-validity files, the run's annual country series and
   the blinded review set (protocol in [V5.md](V5.md), #782).

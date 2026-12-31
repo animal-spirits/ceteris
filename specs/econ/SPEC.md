@@ -32,12 +32,12 @@ why P2 is as it is, not that X is unbuilt.
 | Input-output coefficients a_kg as quantities (7.2) | ICIO coefficients are cost shares at base delivered prices: coef_e,k = a_kg p_o / q_k(base), q_k(base) the base delivered unit price of k at the enterprise's province (`ProvinceData::base_price`: the country's price level p_c for local goods (ADR 0098), sourcing at prices 1 for traded goods, tariffs and iceberg included; coefficient 0 where unreachable), under both S09 settings (owner decision, 2026-10-25; ADR 0020 mapping) | At base prices every enterprise's input cost share equals the ICIO share, a_VA = 1 - sum_k a_kg > 0, and the national IO value structure is exact; read as quantities, delivered prices above 1 made inputs cost more than output for 11.5% of traded VA at prices 1 |
 | Within-tick rationing, inventories as the buffer (8.2, 19.4, ADR 0020) | Local goods (utilities, construction, services): a same-tick chain at E2 per province (`local.rs`, Production below): a shortage of a local good cuts its users' output in the tick it happens. Traded goods keep their stocks and transit lags. Departures from the migration brief's chain, each needed for exact Leontief use: (1) a producer's own use of its good comes out of its output first, since cutting the producer pro rata with its users leaves the ratio of output to need unchanged and with empty stocks drives the pair to zero; (2) each user covers its residue from its own stock (the ledger holds stocks per enterprise), so the stock that counts for a good is sum min(b, n), and output is split so that each user's residue fits its stock; (3) one fill per local good, every user of the good at the smallest fill of its local inputs, solved exactly as the limit of the fill iteration (ADR 0093, Amendment), with no clearing step; the passes stop at `local::PASS_CAP` (1,024) at the latest, so input use equals coef Y within the Leontief invariant's allowance (Invariants) | ADR 0020 Mapping (owner, 2026-10-24): local goods have no transit, so their production, input use and rationing run as one pass within the tick |
 | VA over K, effective L by education, land or resources T (7.2) | Normalized CES over one fixed factor F (capital, land and resources together) and effective labour | No investment in P2, so K and T never move separately; one fixed factor keeps the reference model small |
-| Pops keyed by province, ethnic group, education, labour status (6.1) | Province x education (3 levels); labour status as employed and unemployed counts inside each pop | Ethnicity and status transitions are P4 |
+| Pops keyed by province, ethnic group, education, labour status (6.1) | Province x education (3 levels); labour status as employed and unemployed counts inside each pop | Ethnicity is P6 (ADR 0207; #2163); kinds of work and moves between them are after 1.0 (#2155) |
 | Wage posting and matching function (8.7) | Wage moves with excess labour demand, with downward rigidity; employment rationed pro rata | Matching and occupational mobility are P4 |
 | Explicit fiat money through banks (A9) | Numeraire-only mode (A9 alternative); every account may run a negative balance at an interest-free clearing facility. With `section.banks` on, enterprises' debts are bank loans at interest | No banks in P2 |
 | Final demand split into households, government, investment | One final demander per pop, with country shares from all ICIO final demand; where the inputs split it, three demanders (households, government, investment; ADRs 0099, 0301 to 0306, Final demand below) | No state or investment in P2 |
 | Observed 2000 trade imbalances | Exogenous transfers D_c through a world transfer account (ADR 0100 as amended by ADRs 0299, 0300 and 0318 to 0321, Transfers below): pops spend their income plus their share of D_c; balanced trade is the switch's Off setting | Endogenous current accounts need finance (P5) |
-| Agglomeration in productivity (A5, P09) | Off by default | Ablation rule: on only once it improves a test |
+| Agglomeration in productivity (A5, P09) | Not built (#2123) | Ablation rule: on only once it improves a test |
 | Buyers face posted prices (8.6, 7.3) | Traded goods are bought at the buyer price q_d = Gamma_d P_d of the buyer's province, the CES index times a selection constant per cell fixed at the calibration point (trade SPEC, Sourcing; ADR 0200, owner ruling 2026-10-30), in household demand, input orders and the value-added price | Destination sourcing gives no single posted price at a destination; with selection on trade links (Eaton-Kortum) every source delivers at the index, and Gamma keeps q_d at the calibrated point where 1 / alpha_d put it before ADR 0200 (owner decision, 2026-10-24) |
 | Inventory coverage at the market (7.3) | Enterprises order inputs up to an inventory position (stock plus goods on order) of (1 + cover + L) months of capacity use, cover = 1, L the expected months in transit (owner decision, 2026-10-24); an input that caps the enterprise's labour is ordered on its notional output instead (effective demand, owner decision 2026-10-30T22:43Z, ADR 0266) | Goods paid at dispatch and delivered after transit must be counted, and the target must hold them: a two-month position cannot hold a month in transit |
 
@@ -276,8 +276,8 @@ the econ tables; WDI GDP at PPP is held out, R, and opens only through `ceteris_
 TFP: the OLS trend of ln rtfpna of each economy with all six years, less the world's (the mean
 trend weighted by rgdpna 2000), shrunk to its WDI region's mean by empirical Bayes, g = m_r +
 B (g_raw - m_r), B = tau^2 / (tau^2 + se^2), se^2 the trend's squared standard error and tau^2 the
-mean squared deviation from the regional means less the mean se^2 (at least 0). ADR 0108's
-catch-up term is not built, so nothing is netted out of it yet. Capital does not drift: on
+mean squared deviation from the regional means less the mean se^2 (at least 0). Where
+`section.catch_up` runs it takes the place of this drift (ADR 1247), so nothing is netted out. Capital does not drift: on
 1960 to 1990 origins no rule for its gap to a steady state predicts the capital-output ratio 10 or 20 years on better than no change (ADR 1039), so no system reads the column `f_gap`, the log gap to `s / (n + g + delta)` over the labour share. A pack country
 takes the rgdpna-weighted mean over its economies (`parts`); with no TFP trend, its first economy's regional mean g_A
 (`drift_source` `pwt`, `region` or `none`).
@@ -1391,9 +1391,9 @@ PLAN Tasks 18b to 18d). Values are held fixed and prices solved first:
    (or its share at the fitted nu by at most 1e-13 once the spending is retaken). A group whose
    target is below its share at the bracket's upper end in a round stays at that end for the
    round, and is an error only if it is still there once the rounds settle. A target within `MET_REL` of the share's
-   floor is met at target (1 + MET_REL) instead of at the bracket's end (ADR 0635). RFC 0364 (ADRs 0398 to 0402, P183; not yet in code, #664)
-   replaces Brent by a bracketed Newton iteration per group, takes the upper ends in one scaling and
-   seeds later rounds from the previous round's roots. Until it lands: a trial's border fits bracket each nu around the
+   floor is met at target (1 + MET_REL) instead of at the bracket's end (ADR 0635). RFC 0364 (ADRs 0398 to 0402, P183)
+   would replace Brent by a bracketed Newton iteration per group; its spike was a no-go (#664), so
+   Brent stays: a trial's border fits bracket each nu around the
    inputs' own, widened fourfold until the root is inside (ADR 1213), and theta_2 is searched the same
    way; a group whose share lies on its floor, and a fit outside a trial, takes the wide bracket: within a
    round the roots (five on the 2000 pack) are found by Brent's method per group, its bracket narrowed to 1e-9 in
@@ -1867,11 +1867,11 @@ province's labour supply since last month (`systems::labour_growth`, `EconWorld:
 stay near constant as the economy grows; on fixed money they fall for years while expected inflation
 learns. A workforce that shrinks gives money back. The balance the consumption rule carried over and the
 money anchor's M0 grow alike, and the postings are `money_scale`'s (ADR 0909). Productivity joins the
-factor when P8 brings its trend (#220).
+factor with `section.growth` and `section.catch_up` (ADR 1229).
 
 **Wage rule, with P8.** The wage step of the natural-rate rule becomes
 `dlnw = pi^e + g_i + clip( kappa_w (x_i + u*_i), -c_max, c_max )`, times (1 - delta_w) when negative:
-g_i, trend productivity growth, passes the clip beside pi^e (ADR 0106; ADR 0421). Not built (#220).
+g_i, trend productivity growth, passes the clip beside pi^e (ADR 0106; ADR 0421). Built as `section.pay_growth` (RFC 0703, ADR 1275).
 
 **Path solver.** `ceteris-reference::path` also solves the equilibrium along constant growth rates of
 labour (n_i) and productivity (g_i), population growing with the labour force, so that income per person
@@ -2274,7 +2274,7 @@ texture fed from core columns.
   `p2_properties.rs`); AAMNE shares, caps, owners and fallbacks
   (`shares_owners_donors_and_the_rest_of_the_world`, pack crate). Open: the calibration's stability
   blocks (`block.rs`) still treat each country's pool as wholly its own enterprises' (no foreign
-  part, no inflow), to be revisited with the C6 recalibration.
+  part, no inflow) (#2122).
 - Unit per equation: Leontief binding input, normalized CES and the closed-form L* against
   numerical maximization, wage step and clip, rigidity on nominal cuts
   (`wage_rigidity_applies_to_nominal_cuts`), frictionless wage root, income split, rounding of payments. PIGL (`demand.rs`): pop

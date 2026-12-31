@@ -52,8 +52,8 @@ Earlier phases' constraints carry over (determinism, exact money, goldens only r
 ## Branch A: `r/pack-profiles` (ADR 0050; #256, #231)
 
 - [ ] **A1** Release profile: any source with `commercial_use = false` or `closed_source_only = true` fails the build if the pack reads it; the research profile allows it with `use` in validation, complement or fallback. The CLI flag exists; the tests make it the gate. Failing tests: `fixture_manifest_with_an_nc_source_fails_release_and_passes_research`; `release_pack_provenance_lists_no_non_commercial_source`.
-- [ ] **A2** Pack manifest records its profile; the scorecard records which profile produced it. Test: `manifest_profile_is_recorded_and_scorecard_labels_research_only_results`.
-- [ ] **A3** NC audit (#231): a per-source verdict in `sources.toml` for every source the 1.0 pack reads (38 of 123 entries carry `commercial_use = false` today); sources with unverified licences (IEA, Gennaioli and LIS are the known ones) get a verdict or a replacement before `distribution` flips. Test: `every_source_the_release_pack_reads_has_a_verdict_and_a_check_date`.
+- [ ] (#2143) **A2** Pack manifest records its profile; the scorecard records which profile produced it. Test: `manifest_profile_is_recorded_and_scorecard_labels_research_only_results`.
+- [ ] **A3** NC audit (#231): a per-source verdict in `sources.toml` for every source the 1.0 pack reads (46 of 159 entries carry `commercial_use = false` on 2026-12-31; the audit is merged, #613, and the licences are read once more before the release, #2147); sources with unverified licences (IEA, Gennaioli and LIS are the known ones) get a verdict or a replacement before `distribution` flips. Test: `every_source_the_release_pack_reads_has_a_verdict_and_a_check_date`.
 
 ## Branch B: `r/fetch-and-build` (#228)
 
@@ -63,7 +63,7 @@ Earlier phases' constraints carry over (determinism, exact money, goldens only r
 
 ## Branch C: `r/cross-arch-hashes` (ADR 0128)
 
-- [ ] Golden hashes of the 1.0 run equal on macOS arm64, Linux x86_64 and Windows. Failing test first: the cross-platform golden job (a `.github` change, drafted under `docs/ci/` for the owner). Test: `golden_hash_equal_on_all_three_platforms`.
+- [ ] Golden hashes of the 1.0 run equal on macOS arm64, Linux x86_64 and Windows. The weekly job runs the goldens on macOS and Windows, and the nightly one on Linux (`.github/workflows/cross-platform.yml`, `nightly.yml`); the hashes of the 1.0 run itself are left (#228). Test: `golden_hash_equal_on_all_three_platforms`.
 
 ## Branch D: `r/signed-macos` (O3)
 
@@ -71,8 +71,8 @@ Earlier phases' constraints carry over (determinism, exact money, goldens only r
 
 ## Branch E: `r/pedia` (ADR 0158; #229)
 
-- [ ] Terms in tooltips link to concept pages generated from `spec/` and `rfcs/` at build time: the equation, current parameter values with sources and register ids, and the deciding ADRs (the parameter pages of ADR 0127 are the same pages). Failing tests: `every_pedia_page_names_a_source_file_and_commit`; `build_fails_on_a_dangling_term_link`. Acceptance (#229): the pedia ships with the 1.0 app.
-  - Generator, terms file and both tests landed (2026-11-30, #229): `tools/pedia`, `docs/pedia/terms.toml`, `specs/release/SPEC.md` Pedia. Open: bundling the pages in the app and the tooltip links.
+- [x] Terms in tooltips link to concept pages generated from `spec/` and `rfcs/` at build time: the equation, current parameter values with sources and register ids, and the deciding ADRs (the parameter pages of ADR 0127 are the same pages). Failing tests: `every_pedia_page_names_a_source_file_and_commit`; `build_fails_on_a_dangling_term_link`. Acceptance (#229): the pedia ships with the 1.0 app.
+  - Generator, terms file and both tests landed (2026-11-30, #229): `tools/pedia`, `docs/pedia/terms.toml`, `specs/release/SPEC.md` Pedia. The app bundles the pages and links terms in tooltips (`app/src/pedia.rs`).
 
 ## Branch F: `r/open-distribution` (#230)
 

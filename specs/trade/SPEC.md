@@ -1489,7 +1489,7 @@ with the per-cell gain of ADR 0263, M4 Pro on AC, the B scratch pack, criterion 
   US-China records are in the econ SPEC, "Pre-P3 benchmark". H2 distance (-0.45) and the Brexit
   magnitudes were tier-2 misses then; the distance cost of ADR 0272 is built and fitted since. Since 2026-12-03 (#560)
   both Brexit cases are in band (hard -1.617%, soft -0.846%, flagship rescore on #802); the
-  like-for-like shortfall, untraded services and 2000 exposure, is P8's (ADR 0550).
+  like-for-like shortfall, untraded services and 2000 exposure (ADR 0550), is P5b's services trade (#158).
 
 - Gateway count and selection rule are an agent default (22.2); the rule is in the econ SPEC
   pack section. As built (Task 17, controller ruling): 600 gateways (286 ports, 171 airports,
@@ -1513,11 +1513,11 @@ with the per-cell gain of ADR 0263, M4 Pro on AC, the B scratch pack, criterion 
   With the masses and the nu fit (2026-10-30, ADR 0097): the 300 pack fits nu but its calibration
   fails in pass 3's Sinkhorn (100,000 sweeps, residual 4.2e-5); no count is proposed.
 - Expectations are adaptive only (S04); sourcing uses posted prices (naive). Each currency area has its own pi^e,
-  every float at the one gain P45; the gain of the freely falling class, 0.17 a month (ADR 1208), waits for a rule
-  that says when a currency falls freely (`specs/money/SPEC.md`, Expectations; ADRs 0484 to 0487).
+  every float at the one gain P45; the gain of the freely falling class, 0.17 a month (ADR 1208), holds
+  while prices have risen by P325 in a year (ADR 1232; `specs/money/SPEC.md`, Expectations; ADRs 0484 to 0487).
   Heuristic switching (12.2, P19) stays out of 1.0 unless an ablation shows an out-of-sample
   gain (ADR 0488).
-- Freight capacity and endogenous freight rates (8.4) are P8.
+- Freight capacity and endogenous freight rates (8.4) are after 1.0 (ADR 0180).
 - Storage parameters (ADR 0091, DESIGN 17 P56, P144 to P146) are weakly sourced: delta_g and the
   physical part of k_g rest on 1995 and 2017 extension rates, post-2008 tank and warehouse rents
   and judgement for fuels and coal (no 2000-dated storage rates were found); psi_g is derived from
