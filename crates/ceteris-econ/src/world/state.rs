@@ -53,6 +53,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || lent_deficits_next(d)
         || transfer_fade_next(d)
         || fuel_saving_next(d)
+        || oil_market_next(d)
         || demand_next(d)
         || crate::money_scale::pending_next(d)
         || crate::events::next(d)
@@ -156,6 +157,10 @@ fn transfer_fade_next(d: &Decoder) -> bool {
 
 fn fuel_saving_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::fuel_saving::SNAPSHOT_TAG as usize)
+}
+
+fn oil_market_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::oil_market::SNAPSHOT_TAG as usize)
 }
 
 fn contract_shares_next(d: &Decoder) -> bool {
@@ -581,6 +586,11 @@ impl State for EconWorld {
         } else {
             None
         };
+        let oil_market = if oil_market_next(d) {
+            Some(crate::oil_market::OilMarket::decode(d, &self.inputs)?)
+        } else {
+            None
+        };
         let within = if demand_next(d) {
             d.u32()?;
             let within = (0..self.inputs.n_countries())
@@ -790,6 +800,7 @@ impl State for EconWorld {
             lent_deficits,
             transfer_fade,
             fuel_saving,
+            oil_market,
             disease,
             demand_base: None,
             events: events.unwrap_or_default(),

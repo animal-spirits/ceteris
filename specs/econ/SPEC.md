@@ -1121,6 +1121,20 @@ are the fuels' weights within their category of what households want, the catego
 is as before, so what is saved lowers costs. The snapshot has x_c(t0) and s_c (tag `FuelSaving`); coefficients and weights follow from them.
 Tests: `world/tests/rfc0695.rs`.
 
+**Oil (RFC 0712; ADRs 1290 to 1293; `econ::oil_market`, `section.oil_market`, off by default).** For the good g named as crude oil
+(`named_goods::CRUDE`) T4 adds to every seller's step, beside what it expects of inflation,
+`w_g = clip(ln((U_g + P354 (m_g V_g - S_g)) / Q_g) / (P352 + P353 P54), -c_max, c_max)`: U_g the units that the month destroyed (used by firms, bought by
+households, spoilt), `V_g += P190 (U_g - V_g)` the usual month's, Q_g what the month's supply holds as the step reads it, S_g the units in all
+accounts, those on the way included, and m_g = S_g / U_g and V_g = U_g at the first step after the section goes on. The enterprises that make g don't hire by the wage: at E1 the target of field e is
+the labour for the value added `A_e VA0_e exp(x_e)`, with `x_e += P353 (P54 ln(r_e / r_e(t0)) - x_e)` and r_e its posted price over its
+province's consumer price index. Stocks at which sellers mark down, inputs and people still hold it back; what `section.output_target`
+expects to sell does not. A firm
+that burns oil (`Fuels::burnt`, crude or refined) takes `exp(-P352 (q_ik - q_ik(t0)))` of its recipe's amount, on top of what `section.fuel_saving`
+saves, q_ik the log of the buyer price of that oil in its province over the consumer price index there. It refuses the money-anchored rule and prices that clear every market, which set the same price. The snapshot has
+r_e(t0), x_e, V_g, m_g, q_ik(t0) and the log of what is taken (tag `OilMarket`). `EconWorld::scale_fields` and `EconWorld::need_fuel` are shocks for scenarios. Tests:
+`world/tests/rfc0712.rs`; against the record `oil_moves_its_price_as_in_the_record` and `oil_keeps_its_price_in_the_long_run`
+(`ceteris-calibrate/tests/oil_market.rs`, on the CI pack, by hand).
+
 **Initial drift (ADR 0103; S23 `EconParams::drift`, P153 `drift_half_life`).** At E0 each
 country's multipliers are set from the tick (`systems::drift_factors`): with fade(t) = 1 -
 2^(-t / h), t = tick / 12 years, ln alpha_c = g_A,c h / ln 2 fade(t) (TFP growing at g_A,c

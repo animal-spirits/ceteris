@@ -343,6 +343,7 @@ pub fn cap_cuts(target: f64, cap: f64) -> bool {
 /// keeps, per enterprise, the traded inputs whose cap cut its target (`Scratch::short`) and
 /// the employment it would have without the caps (`Scratch::notional`).
 pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
+    w.answer_oil_prices();
     if let Some(s) = &mut w.segments {
         s.read(&w.inputs, &w.people, &w.params.edu_eff);
     }
@@ -411,6 +412,11 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     }
     let slow = slow.contains(&true).then_some(&slow[..]);
     let kept = world.slow_layoffs && !params.frictionless;
+    // what oil fields make goes by their wells, and not by what one more worker would earn (RFC 0712)
+    let wells = match &world.oil_market {
+        Some(m) => m.answers(inp.n_enterprises()),
+        None => vec![None; inp.n_enterprises()],
+    };
     let results: Vec<PerProvince<T>> = (0..inp.n_provinces())
         .into_par_iter()
         .map(|i| {
@@ -442,6 +448,10 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 .collect();
             let wanted = |e: usize, pv: T, w: T| {
                 let (s_l, (a, l0)) = (c(inp.ent_s_l(e)), tech(e));
+                if let Some(x) = wells[e] {
+                    let va = a * c(ent.va0[e] * libm::exp(x));
+                    return labour_for_value_added(va, a, c(ent.va0[e]), l0, s_l, r).min(c(supply));
+                }
                 labour_target(pv, w, a, c(ent.va0[e]), l0, s_l, r, c(supply))
             };
             let wants = |w: T| -> Vec<T> {
@@ -573,7 +583,8 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 });
                 (labour.into_iter().zip(ents.clone()))
                     .map(|(l, e)| {
-                        if params.frictionless && usize::from(ent.good[e]) < nt {
+                        let holds_back = params.frictionless && usize::from(ent.good[e]) < nt;
+                        if holds_back || wells[e].is_some() {
                             c(f64::INFINITY)
                         } else {
                             l

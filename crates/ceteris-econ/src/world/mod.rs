@@ -403,6 +403,8 @@ pub struct EconWorld<T: Real = f64> {
     pub transfer_fade: Option<f64>,
     /// How much fuel each country has come to save, while `section.fuel_saving` is on (RFC 0695).
     pub fuel_saving: Option<crate::fuel_saving::FuelSaving>,
+    /// What oil fields remember of their prices, while `section.oil_market` is on (RFC 0712).
+    pub oil_market: Option<crate::oil_market::OilMarket>,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

@@ -385,6 +385,7 @@ fn set_price_formation(w: &mut EconWorld, target: &str, v: f64) -> Result<(), Ed
         (w.params().fixed_prices, "econ.fixed_prices"),
         (w.trade().re_storage.is_some(), "section.re_storage"),
         (w.forecasts.is_some(), "section.output_target"),
+        (w.oil_market.is_some(), "section.oil_market"),
     ];
     if let Some((_, other)) = taken.iter().find(|(is, _)| on && *is) {
         return Err(EditError::Excludes {

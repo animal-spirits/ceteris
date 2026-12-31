@@ -614,6 +614,9 @@ impl Encode for EconWorld {
         if let Some(x) = &self.fuel_saving {
             x.encode(e);
         }
+        if let Some(x) = &self.oil_market {
+            x.encode(e);
+        }
         if self.demand_base.is_some() {
             e.u32(DEMAND_TAG);
             for within in self.household_wants() {

@@ -169,6 +169,7 @@ impl EconWorld {
             lent_deficits: None,
             transfer_fade: None,
             fuel_saving: None,
+            oil_market: None,
             disease: None,
             demand_base: None,
             events: EventLog::default(),
@@ -1787,6 +1788,7 @@ impl EconWorld<f64> {
             ),
             ("sector growth", self.sector_growth.is_some()),
             ("fuel saving", self.fuel_saving.is_some()),
+            ("oil market", self.oil_market.is_some()),
             ("price anchor", self.trade.anchor.is_some()),
             ("partial adjustment", self.trade.partial_adjustment()),
         ]
@@ -1871,6 +1873,7 @@ impl EconWorld<f64> {
             lent_deficits: None,
             transfer_fade: self.transfer_fade,
             fuel_saving: None,
+            oil_market: None,
             disease: None,
             demand_base: self.demand_base.clone(),
             events: self.events.clone(),
