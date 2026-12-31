@@ -2193,12 +2193,15 @@ fn run_14(w: EconWorld) -> Sim<EconWorld> {
 
 /// One currency for every country is one area, the world: at every tick its expected
 /// inflation, and the world's beside it, is the world-wide rule's without the layer bit for
-/// bit, and so is the real economy (RFC 0398, ADR 0484).
+/// bit, and so is the real economy (RFC 0398, ADR 0484), where the area weighs prices as the world does (ADR 1278).
 #[test]
 fn one_currency_area_expectation_equals_the_p2_rule() {
     let nc = world().inputs().n_countries();
     let sim = |w: EconWorld| Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
-    let (mut on, mut off) = (sim(world().with_currencies(vec![0; nc])), sim(world()));
+    let mut start = world();
+    let lay = Arc::make_mut(&mut start.layout);
+    lay.basket.clone_from(&lay.index_weights);
+    let (mut on, mut off) = (sim(start.with_currencies(vec![0; nc])), sim(world()));
     let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
     for t in 1..=14 {
         on.run_until(t).unwrap_or_else(|v| panic!("{v}"));
@@ -4348,3 +4351,4 @@ mod rfc0700;
 mod rfc0702;
 mod rfc0703;
 mod rfc0704;
+mod rfc0709;

@@ -7630,3 +7630,9 @@ rows = "1277"
 topic = "[Under `section.lent_deficits` the bank of a pegged currency keeps its reserves at the share of output that they had at the opening, and lenders abroad pay for the rest of a deficit until they hold P347 = 0.5 of a year's output (Catão and Milesi-Ferretti 2014); after that the reserves pay until the peg falls; off by default; amends ADR 0629 (#1981)](../rfcs/0704-lenders-pay-for-a-pegs-deficits.md)"
 sections = "9.5, 17"
 status = "accepted"
+
+[[entry]]
+rows = "1278"
+topic = "[The price level of a country or a currency area is what its base consumption costs, spending over the base delivered price of each cell; spending itself was used as the quantity (#2015)](../rfcs/0709-a-price-level-is-what-people-bought.md)"
+sections = "12.2"
+status = "accepted"

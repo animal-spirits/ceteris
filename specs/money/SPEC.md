@@ -341,7 +341,7 @@ report count such a run as stopped. Tests: `dropping_zeros_changes_nothing_real`
 **Expectations (8.2, 12.2; ADRs 0019, 0484 to 0488; RFC 0398).** One expected inflation per
 currency area a of the currencies layer (a country's own currency or its union's), updated
 after T4: `pi^e_a <- pi^e_a + g_a (ln(I_a,t / I_a,t-1) - pi^e_a)`, I_a the 12.2 index over the
-area's countries (buyer prices weighted by base consumption, local goods at p_c, ADR 0284).
+area's countries (what base consumption costs at buyer prices, ADR 1278, local goods at p_c, ADR 0284).
 Price and wage rules in a country read its area's pi^e. The gain follows the area's coarse
 Ilzetzki, Reinhart and Rogoff class at the tick (Regime): classes 3, 4 and 6 take g_f (P45,
 0.013 a month, which others fitted to surveys of expected inflation with this rule, RFC 0671,
@@ -349,7 +349,7 @@ ADR 1207); classes 1 and 2 set
 pi^e_a to the anchor area's pi^e (a basket or an anchor outside the model takes g_f); class 5
 takes 0.17 a month, fitted with this rule to Hungary's prices and money of 1921 to 1925 (Moffatt
 and Salies 2003; P324, ADR 1208). A regime change switches the rule and keeps the current pi^e_a. With the currencies
-layer off there is one area, the world, and the update is the P2 rule bit for bit. Built (#778;
+layer off there is one area, the world, whose index weighs prices by spending, and the update is the P2 rule bit for bit. Built (#778;
 `EconWorld::update_expectation`, `area_price_index`, `expected_inflation_at`): a hard peg or
 follower whose anchor country is in another area takes that area's pi^e, through chains of pegs;
 a peg on its own area or a cycle floats. A currency is in
