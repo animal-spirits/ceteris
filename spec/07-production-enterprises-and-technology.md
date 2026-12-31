@@ -74,7 +74,7 @@ Because growth depends on research effort, a shrinking or aging world population
 
 Built so far (`section.growth`, off by default): the growth that all countries share, P323 a year for as long as a run lasts (ADR 1227). With capital on, an enterprise's productivity rises by the labour share of it and capital brings the rest, so that output, capital and wages grow alike (ADR 1228). Each country's money grows with it (ADR 1229), and its capital opens as that of a country that has grown at this pace all along (ADR 1230). Research effort and the jumps come on top. So does the catch-up (`section.catch_up`, off by default): country by country, productivity gains on the United States' by P328 a year per log unit of the gap and by P329 per log unit of human capital over theirs, the rule that best predicted 1960 to 2000 (ADR 1246). It takes the place of the drift of ADR 0103 (ADR 1247), and schooling moves with the people of the run (ADR 1248). Every sector of a country gains alike: counted with their small and informal firms, factories catch up no faster than the whole economy (ADR 1250).
 
-Initial productivity gaps are backed out from 2000 output, inputs and prices; frontier growth rates per sector are calibrated to productivity accounts. A share of frontier growth arrives as fat-tailed sector jumps with the same mean (ADR 0242).
+Initial productivity gaps are backed out from 2000 output, inputs and prices; frontier growth rates per sector are calibrated to productivity accounts. A share of frontier growth arrives as fat-tailed sector jumps with the same mean (ADR 0242), from P9 on, once they are fitted to the accounts of industries (ADR 1286).
 
 ### 7.6 Structural change
 

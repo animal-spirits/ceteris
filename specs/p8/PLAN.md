@@ -1,6 +1,6 @@
 # P8 Implementation Plan: growth, energy and hazards
 
-**Goal:** Give the economy a long-run engine and an energy system: frontier productivity growth with technology jumps and catch-up, learning curves, structural change, emissions, oil and gas markets, a power sector, technology diffusion under energy policy, and the endogenous pandemic and chokepoint hazards (spec/21 section 21.1 item 9; spec/13; ADRs 0028, 0034, 0035, 0051, 0108, 0242, 0278). The climate emulator, damages and endogenous infrastructure are minors after 1.0 (climate is 1.1, ADR 0207) and are out. This plan is a skeleton at the level of tasks and named tests; each branch's detailed plan is written when it starts, against the kernel signatures P5 leaves.
+**Goal:** Give the economy a long-run engine and an energy system: frontier productivity growth and catch-up, learning curves, structural change, emissions, oil and gas markets, a power sector, technology diffusion under energy policy, and the endogenous pandemic and chokepoint hazards (spec/21 section 21.1 item 9; spec/13; ADRs 0028, 0034, 0035, 0051, 0108, 0242, 0278). The climate emulator, damages and endogenous infrastructure are minors after 1.0 (climate is 1.1, ADR 0207) and are out. This plan is a skeleton at the level of tasks and named tests; each branch's detailed plan is written when it starts, against the kernel signatures P5 leaves.
 
 **Gate (spec/21 item 9):**
 
@@ -11,7 +11,7 @@
 
 **Starts from:** main after the P5b gate. The 50-goods pack (#206) and the physical oil and gas split (ADR 0278 item 5, a split ADR 0271 leaves to its own ADR) must be in the pack before Branch B.
 
-**Spec:** new `specs/growth/SPEC.md` (frontier, catch-up, jumps, estimation windows) and `specs/energy/SPEC.md` (zones, plants, oil and gas, power sector, diffusion, policy, emissions); `specs/core/SPEC.md` (hazard library); spec/07, 13, 15, 17, 19, 21; ADRs 0028, 0031 (the sector-class factor on the catch-up rate), 0034, 0035, 0051, 0103, 0108, 0242, 0278.
+**Spec:** growth in `specs/econ/SPEC.md`; new `specs/energy/SPEC.md` (zones, plants, oil and gas, power sector, diffusion, policy, emissions); `specs/core/SPEC.md` (hazard library); spec/07, 13, 15, 17, 19, 21; ADRs 0028, 0031 (the sector-class factor on the catch-up rate), 0034, 0035, 0051, 0103, 0108, 0242, 0278.
 
 **Out of P8:** the climate emulator and damages (1.1); endogenous infrastructure; earthquakes and volcanoes unless the owner names them (O2); monetary union entry and exit; ADR 0207's 1.x and 2.0 items.
 
@@ -36,9 +36,9 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ## Branch 0: `p8/records` (before code)
 
-- [ ] Write `specs/growth/SPEC.md` and `specs/energy/SPEC.md` from `specs/TEMPLATE.md`, with the tolerances of gate item 1 and the test plan from this plan.
-- [ ] RFC for O1 with the register entries (P54, P66, P68, P32, P69 and those of 0051, 0108 as they are today) checked against `spec/rows.toml`; record O2 and O3 in it.
-- [ ] Commit `docs(energy): p8 spec and accepted p8 adrs`.
+- [x] The spec of growth and the tolerances of gate item 1 (#1497). Growth runs inside the economy's systems, so its equations stand in `specs/econ/SPEC.md` and no SPEC of its own repeats them. The tolerances are ADRs 1260 to 1263.
+- [x] O1. ADR 0051 is accepted (RFC 0669). ADR 0108 stays proposed (RFC 0332 D1); RFC 0691 built its catch-up term in another form and settled what it left open. ADRs 0028, 0034 and 0035 are decided as Branches B, C and D start. O2 and O3 hold at their defaults.
+- [ ] `specs/energy/SPEC.md` from `specs/TEMPLATE.md`, as the first task of Branch B, which waits for the 50-goods pack (#206).
 
 ## Branch A: `p8/growth` (ADR 0108; #220, #173)
 
@@ -50,7 +50,7 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 - [x] The growth that all countries share, P323, in productivity, capital, wages and money (`section.growth`, RFC 0681). Tests: `a_growing_world_keeps_its_prices`, `a_growing_world_builds_its_capital`, `a_growing_world_keeps_its_targets`.
 - [x] The catch-up term (`section.catch_up`, RFC 0691), which takes the place of ADR 0103's drift. Tests: `each_country_makes_what_it_caught_up`, `capital_keeps_pace_with_a_country_that_catches_up`, `half_a_century_of_catching_up`.
-- [ ] Frontier productivity growth with technology jumps registered as hazards (ADR 0242 D6).
+- Technology jumps (ADR 0242 D6) moved to P9, beside their fit (RFC 0710).
 - [ ] `growth_2000_2010_and_sector_shares_within_tolerance` (`decade_report.rs`): written, its limits those of ADRs 1261 and 1262; it needs the full pack and the downloaded files on the Mac.
 
 ## Branch B: `p8/oil-and-gas` (ADRs 0028, 0278)
@@ -82,9 +82,9 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 
 ## Branch F: `p8/hazards` (ADRs 0051, 0242; #222)
 
-- [ ] **F1** Hazard library: each hazard registers a frequency model, a severity model and pooling; next-event times and severities from the run's RNG streams recorded on the shock tape. Tests: `draws_reproduce_fitted_distributions_by_ks_on_1e6_draws`; `draws_are_deterministic_per_seed`; `ensemble_spread_widens_with_tail_index_uncertainty_by_the_analytic_amount`.
+- [x] **F1** Hazards draw by thinning, one draw per place and month whether or not the rate is zero (`ceteris-core::hazard`, ADR 0051 as RFC 0669 D1 accepts it); each hazard brings its own frequency, severity and pooling. Tests: `draw_does_not_depend_on_the_rate`, `zero_rate_hazards_never_fire_and_change_no_other_draw`, `branches_share_events_of_untouched_hazards`; the draws against their record are `tolls_follow_the_record` and `closures_follow_the_record`. Members that differ in the hazards' own rates and tails come with their fit in P9 (B3).
 - [x] What a year with a disease deadlier than that of 2020 may cost in the run of every part (RFC 0708, #2011). Test: `every_part_together`. #2020, #2021 and #2022 stay open.
-- [ ] **F2** Epidemics: arrival and intensity from the Marani et al. distribution, SEIR with endogenous behavioural distancing, vaccine arrival as a stochastic research lag, non-pharmaceutical interventions as policy choices, post-infection labour-supply hazard. Tests: `pandemic_frequency_intensity_matches_the_marani_curve_by_ks`; `pandemics_start_more_often_where_spillover_covariates_are_higher` (rank correlation with lambda_p).
+- [x] **F2** Epidemics (`section.epidemics`, RFC 0669). Tests: `tolls_follow_the_record`, `an_outbreak_kills_what_was_drawn`, `people_keep_apart_while_many_die`, `a_healthy_run_is_unchanged`, `diseases_break_out_by_chance`. Left for later: where a disease starts by livestock, forest edge and wildlife trade (#1930), and closings as a government's choice, which RFC 0669 D4 folds into one response of people and governments.
 - [x] **F3** Chokepoint closures as hazards on the transport network (RFC 0679). Tests: `closures_follow_the_record`, `passages_close_by_chance`, `an_open_sea_changes_nothing`, `chokepoints_switch_on`.
 
 ## Branch G: gate
