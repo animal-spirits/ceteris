@@ -400,12 +400,21 @@ impl Journal {
     }
 
     fn clear(&mut self) {
-        for mut b in self.blocks.drain(..) {
-            b.clear();
-            self.pool.push(b);
-        }
+        // the n-th buffer goes back to the tick's n-th asking, whose block is as large most months;
         // blocks made elsewhere come in every tick, and none of those goes out again
-        self.pool.truncate(self.asked);
+        let kept = self.asked;
+        self.pool.clear();
+        self.pool
+            .extend(self.blocks.drain(..).take(kept).map(|mut b| {
+                let used = b.len();
+                b.clear();
+                // else every buffer grows to the largest block it ever held
+                if b.capacity() > 4 * used {
+                    b.shrink_to(2 * used);
+                }
+                b
+            }));
+        self.pool.reverse();
         self.asked = 0;
         self.open_tail = false;
     }
@@ -1571,6 +1580,29 @@ mod tests {
         }
         assert_eq!(l.journal.blocks.len(), 5);
         assert!(l.journal.pool.len() <= 2, "{}", l.journal.pool.len());
+    }
+
+    /// A large block that comes at another place each tick doesn't leave every buffer large.
+    #[test]
+    fn the_pool_stays_as_large_as_the_blocks_of_a_tick() {
+        let mut l = Ledger::new(1);
+        let (a, b) = (l.open(), l.open());
+        let entry = Entry {
+            flow: Flow(1),
+            from: a,
+            to: b,
+            amount: 1,
+        };
+        let mut scratch = PostScratch::default();
+        for t in 0..64 {
+            l.begin_tick();
+            for i in 0..16 {
+                let n = if i == t % 16 { 10_000 } else { 10 };
+                l.post(&vec![entry; n], &mut scratch);
+            }
+            let held: usize = l.journal.blocks.iter().map(Vec::capacity).sum();
+            assert!(held < 5 * l.journal().len(), "tick {t}: {held}");
+        }
     }
 
     /// With the first accounts tallied only, their tallies are those of a full tally, in serial,
