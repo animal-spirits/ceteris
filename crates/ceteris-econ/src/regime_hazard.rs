@@ -32,7 +32,7 @@ pub const CLASSES: [RegimeClass; 4] = [
     RegimeClass::FreeFloat,
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Covariates {
     pub inflation_24m: f64,
     pub reserve_cover: f64,

@@ -853,7 +853,7 @@ was reordered on its own shortage. With the effective-demand order rule (Product
 demand for inputs) the own good caps like any traded input and the default run stays at a world
 price index of 1.19 over 1,200 ticks.
 
-Employment moves toward the target: L_t = L_{t-1} + eta (L* - L_{t-1}) (P41). Under `section.slow_farms` farms do so at P343 in place of eta (RFC 0702, ADR 1274, off by default; test `low_prices_do_not_empty_the_farms`). If sum_g L_t
+Employment moves toward the target: L_t = L_{t-1} + eta (L* - L_{t-1}) (P41). Under `section.slow_farms` farms do so at P343 in place of eta (RFC 0702, ADR 1274, off by default; test `low_prices_do_not_empty_the_farms`). Under `section.slow_layoffs` the target of any other enterprise is at least L_{t-1} (1 - P350 / eta), so that L_t is at least (1 - P350) L_{t-1} before the scaling below; a frictionless run ignores it (RFC 0706, ADR 1280, off by default; test `a_bad_month_does_not_empty_a_factory`). If sum_g L_t
 exceeds L^s_i, all are scaled down pro rata.
 
 **Price rule, P5 (ADR 0338; built as `TradeParams::anchor`, off by default).** The money-anchored
@@ -870,7 +870,8 @@ dlnw = pi^e + g + clip( kappa_w (x_i + u*_i), -c_max, c_max ),  times (1 - delta
 `g` is 0 unless `section.pay_growth` is on (RFC 0703, ADR 1275, off by default): then it is `P345 m + (1 - P345) a`, with `m` last
 month's growth of what a worker of the country can make at its natural rate of employment, capital counted, and `a` the average of past
 gains of its pay on its prices, which moves by `1 - P346^(1/12)` a month and opens at the growth that the country then has (test
-`a_growing_world_needs_no_shortage_of_workers`). With central banks on, prices and pay are measured less the bank's target, so the step
+`a_growing_world_needs_no_shortage_of_workers`). Under `section.anchored_expectations` a gain is what pay rose by beyond the expected inflation (RFC 0707,
+ADR 1283; test `people_judge_their_pay_by_the_prices_they_expect`). With central banks on, prices and pay are measured less the bank's target, so the step
 counts as a cut only below minus a twelfth of it, and only what lies below is damped (ADR 1276).
 
 Unit pass-through of pi^e is a homogeneity restriction, not a parameter; downward rigidity

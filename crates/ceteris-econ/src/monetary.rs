@@ -176,6 +176,9 @@ pub struct Policy {
     pub hazards: Option<RegimeHazards>,
     /// Step index of each bank's last peg break, `u32::MAX` if none; empty when hazards are off.
     pub peg_break_month: Vec<u32>,
+    /// What each country's currency is worth in its anchor's while it pegs: 1 from the opening, the rate of the day for a peg that
+    /// begins later. Empty when hazards are off.
+    pub pegged_at: Vec<f64>,
     /// How far each country's rate, less a shock in force, stands above its bank's rule at the last step (RFC 0632).
     pub lag: Vec<f64>,
     /// A policy-rate shock in force (ADR 0619), `None` when none was edited in.
@@ -287,11 +290,43 @@ impl RateShock {
 
 /// Monthly regime switching between a hard peg and a free float (ADR 0242 D4). Banks sit in the
 /// classes `HardPeg` and `FreeFloat`; the hazards towards the other classes are ignored because
-/// the bank has no such regime yet, and followers never switch. A new peg pegs to `anchor`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// the bank has no such regime yet, and followers never switch.
+#[derive(Clone, Debug, PartialEq)]
 pub struct RegimeHazards {
     pub model: TransitionHazards,
-    pub anchor: usize,
+    /// The country whose bank each country's pegs to when it pegs, [`NO_ANCHOR`] where it never does.
+    pub anchors: Vec<usize>,
+}
+
+/// The anchor of a bank that never pegs.
+pub const NO_ANCHOR: usize = u32::MAX as usize;
+
+/// P348, how many years a peg lasts on average: pegs of all countries, 1975 to 2001, by the classes that the pack has (Husain, Mody
+/// and Rogoff 2005, table 1; RFC 0705).
+pub const PEG_YEARS: f64 = 23.2;
+
+/// P349, how many years a bank that left its peg floats on average: P348 times the chance that a peg ends in a year over that of a
+/// float to become one, 18.43 and 16.76% (Klein and Shambaugh 2008, table 4; RFC 0705).
+pub const FLOAT_YEARS: f64 = 25.5;
+
+impl RegimeHazards {
+    /// Pegs that last [`PEG_YEARS`] and floats that last [`FLOAT_YEARS`] on average, for the banks of `policy` that peg now.
+    pub fn of_pegs(policy: &Policy) -> Self {
+        let never = [f64::NEG_INFINITY, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let mut beta = [never; 4];
+        beta[RegimeClass::HardPeg.index()][0] = -libm::log(12.0 * FLOAT_YEARS);
+        beta[RegimeClass::FreeFloat.index()][0] = -libm::log(12.0 * PEG_YEARS);
+        let anchors = (policy.banks.iter())
+            .map(|b| match b.regime {
+                Regime::HardPeg { anchor, .. } => anchor,
+                _ => NO_ANCHOR,
+            })
+            .collect();
+        Self {
+            model: TransitionHazards { scale: 1.0, beta },
+            anchors,
+        }
+    }
 }
 
 impl Policy {
@@ -326,6 +361,7 @@ impl Policy {
             quarters: Vec::new(),
             past: Vec::new(),
             hazards: None,
+            pegged_at: Vec::new(),
             peg_break_month: Vec::new(),
             lag: vec![0.0; n_countries],
             shock: None,
@@ -370,11 +406,77 @@ impl Policy {
         });
     }
 
+    /// What country `c`'s currency is worth in its anchor's while it pegs.
+    pub fn parity(&self, c: usize) -> f64 {
+        self.pegged_at.get(c).copied().unwrap_or(1.0)
+    }
+
+    /// Whether country `c`'s bank gave up its peg by chance since the last step.
+    pub fn just_left_peg(&self, c: usize) -> bool {
+        self.peg_break_month.get(c) == Some(&self.months)
+    }
+
+    /// Hands what `country` keeps on pegs to `heir`, whose currency is worth `1 / r` of its own, when it enters a currency union: the
+    /// banks that peg to it, or would, turn to the heir.
+    pub(crate) fn hand_on_pegs(&mut self, country: usize, heir: usize, r: f64) {
+        let Some(h) = &mut self.hazards else {
+            return;
+        };
+        let turned = |a: usize| if a == country { heir } else { a };
+        for (k, a) in h.anchors.iter_mut().enumerate() {
+            if *a == country && k != heir {
+                self.pegged_at[k] *= r;
+            }
+            *a = turned(*a);
+        }
+        if h.anchors[heir] == heir {
+            h.anchors[heir] = h.anchors[country];
+            self.pegged_at[heir] = self.pegged_at[country] / r;
+        }
+        if h.anchors[heir] == heir {
+            h.anchors[heir] = NO_ANCHOR;
+        }
+        h.anchors[country] = NO_ANCHOR;
+    }
+
+    /// Restates what pegs are worth where the currency of the countries that `dropped` names is replaced by one worth `old` of its units.
+    pub(crate) fn restate_pegs(&mut self, dropped: impl Fn(usize) -> bool, old: f64) {
+        let Some(h) = &self.hazards else {
+            return;
+        };
+        for (k, &a) in h.anchors.iter().enumerate() {
+            if dropped(k) {
+                self.pegged_at[k] *= old;
+            }
+            if a != NO_ANCHOR && dropped(a) {
+                self.pegged_at[k] /= old;
+            }
+        }
+    }
+
     /// Switches the monthly regime hazards on.
     pub fn with_hazards(mut self, hazards: RegimeHazards) -> Self {
-        self.peg_break_month = vec![NO_BREAK; self.banks.len()];
-        self.hazards = Some(hazards);
+        self.open_hazards(hazards);
         self
+    }
+
+    /// As [`Policy::with_hazards`], on a policy that runs.
+    pub fn open_hazards(&mut self, hazards: RegimeHazards) {
+        assert_eq!(hazards.anchors.len(), self.banks.len());
+        self.peg_break_month = vec![NO_BREAK; self.banks.len()];
+        self.pegged_at = vec![1.0; self.banks.len()];
+        self.hazards = Some(hazards);
+    }
+
+    /// Switches the regime hazards off: every bank keeps the regime that it has, and a peg what it is worth.
+    pub fn close_hazards(&mut self) {
+        if self.pegged_at.iter().all(|&x| x == 1.0) {
+            self.hazards = None;
+            self.pegged_at.clear();
+            self.peg_break_month.clear();
+        } else if let Some(h) = &mut self.hazards {
+            h.model.scale = 0.0;
+        }
     }
 
     /// One month of regime hazards after [`Policy::step`], with `u[c]` the uniform draw of country
@@ -384,9 +486,14 @@ impl Policy {
     /// the switches applied, `(country, class switched to)` in country order: a drawn class the
     /// bank has no regime for, or a peg to an anchor that does not float, changes nothing and is
     /// not returned. Does nothing before the baseline step.
-    pub fn switch_regimes(&mut self, u: &[f64], reserves: &[f64]) -> Vec<(usize, RegimeClass)> {
+    pub fn switch_regimes(
+        &mut self,
+        u: &[f64],
+        reserves: &[f64],
+        e: &[f64],
+    ) -> Vec<(usize, RegimeClass)> {
         let mut switched = Vec::new();
-        let Some(h) = self.hazards else {
+        let Some(h) = self.hazards.clone() else {
             return switched;
         };
         if self.level.is_empty() {
@@ -418,13 +525,15 @@ impl Policy {
                     }
                 }
                 (RegimeClass::FreeFloat, RegimeClass::HardPeg)
-                    if c != h.anchor && matches!(self.banks[h.anchor].regime, Regime::Float(_)) =>
+                    if h.anchors[c] != NO_ANCHOR
+                        && matches!(self.banks[h.anchors[c]].regime, Regime::Float(_)) =>
                 {
                     if let Regime::Float(rule) = bank.regime {
                         self.banks[c].regime = Regime::HardPeg {
-                            anchor: h.anchor,
+                            anchor: h.anchors[c],
                             fallback: rule,
                         };
+                        self.pegged_at[c] = e[c] / e[h.anchors[c]];
                         if let Some(f) = self.hlw.get_mut(c) {
                             *f = f.clone().freeze();
                         }
@@ -482,6 +591,20 @@ impl Policy {
         let past = self.months.checked_sub(1).map(|m| m as usize % 12);
         let change = past.map_or(0.0, |m| libm::log(self.level[c] / self.past[c][m]));
         self.trend(c) + change
+    }
+
+    /// The most that [`Policy::inflation`] rose in one of its twelve months, a log; at least 0.
+    pub fn largest_rise(&self, c: usize) -> f64 {
+        let Some(first) = self.months.checked_sub(1).map(|m| m as usize % 12) else {
+            return 0.0;
+        };
+        let level = |k: usize| match k {
+            12 => self.level[c],
+            k => self.past[c][(first + k) % 12],
+        };
+        (0..12)
+            .map(|k| libm::log(level(k + 1) / level(k)))
+            .fold(0.0, f64::max)
     }
 
     /// How far the policy rate that country `c`'s bank is heading for ([`Policy::lag`]), less inflation, stands from its neutral
@@ -684,10 +807,12 @@ impl Policy {
         }
         if let Some(h) = &self.hazards {
             e.u32(HAZARD_TAG);
-            let mut v = vec![h.model.scale, h.anchor as f64];
+            let mut v = vec![h.model.scale];
             v.extend(h.model.beta.iter().flatten());
             e.f64s(&v);
+            e.u32s(&h.anchors.iter().map(|&a| a as u32).collect::<Vec<_>>());
             e.u32s(&self.peg_break_month);
+            e.f64s(&self.pegged_at);
         }
         if let Some(k) = &self.shock {
             e.u32(SHOCK_TAG);
@@ -757,22 +882,22 @@ impl Policy {
             }
             quarters.iter().map(Quarters::decode).collect()
         };
-        let (hazards, peg_break_month) = if d.peek_count() != Ok(HAZARD_TAG as usize) {
-            (None, Vec::new())
+        let (hazards, peg_break_month, pegged_at) = if d.peek_count() != Ok(HAZARD_TAG as usize) {
+            (None, Vec::new(), Vec::new())
         } else {
             if d.u32()? != HAZARD_TAG {
                 return Err(DecodeError("monetary hazard tag".into()));
             }
             let v = d.f64s()?;
             let mut beta = [[0.0; 6]; 4];
-            for (row, c) in beta.iter_mut().zip(v[2..].chunks(6)) {
+            for (row, c) in beta.iter_mut().zip(v[1..].chunks(6)) {
                 row.copy_from_slice(c);
             }
             let h = RegimeHazards {
                 model: TransitionHazards { scale: v[0], beta },
-                anchor: v[1] as usize,
+                anchors: d.u32s()?.into_iter().map(|a| a as usize).collect(),
             };
-            (Some(h), d.u32s()?)
+            (Some(h), d.u32s()?, d.f64s()?)
         };
         let shock = if d.peek_count() != Ok(SHOCK_TAG as usize) {
             None
@@ -802,6 +927,7 @@ impl Policy {
             quarters,
             past,
             hazards,
+            pegged_at,
             peg_break_month,
             lag,
             shock,
@@ -1219,13 +1345,14 @@ mod tests {
             .with_hlw(&[estimate(0.02); 2])
             .with_hazards(RegimeHazards {
                 model: TransitionHazards { scale: 1.0, beta },
-                anchor: 0,
+                anchors: vec![NO_ANCHOR, 0],
             });
         p.step(&[1.0; 2], &[1.0; 2], &[1.0; 2]);
         assert_eq!(
-            p.switch_regimes(&[0.0; 2], &[1.0; 2]),
+            p.switch_regimes(&[0.0; 2], &[1.0; 2], &[2.0, 0.5]),
             [(1, RegimeClass::HardPeg)]
         );
+        assert_eq!(p.parity(1), 0.25);
         assert!(matches!(
             p.banks[1].regime,
             Regime::HardPeg { anchor: 0, .. }

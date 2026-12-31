@@ -1068,7 +1068,7 @@ fn hazard_policy(scale: f64) -> crate::monetary::Policy {
     beta[3][0] = 2.0;
     policy.with_hazards(RegimeHazards {
         model: TransitionHazards { scale, beta },
-        anchor: 0,
+        anchors: vec![0; nc],
     })
 }
 
@@ -4351,4 +4351,7 @@ mod rfc0700;
 mod rfc0702;
 mod rfc0703;
 mod rfc0704;
+mod rfc0705;
+mod rfc0706;
+mod rfc0707;
 mod rfc0709;

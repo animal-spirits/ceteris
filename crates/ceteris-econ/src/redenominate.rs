@@ -87,6 +87,11 @@ impl EconWorld {
     /// numeraire amounts stay; the ledger is the caller's. Needs the currency layer.
     pub(crate) fn restate_local(&mut self, country: usize, ex: f64, eu: f64) {
         let r = ex / eu;
+        if self.anchored_expectations
+            && let Some(pay) = (self.pay_growth.as_mut()).and_then(|x| x.pay.get_mut(country))
+        {
+            *pay += libm::log(r);
+        }
         if self.banks.is_some() {
             self.banks = self.restated_banks(country, ex, eu);
         }
@@ -238,6 +243,9 @@ impl EconWorld {
         }
         cur.e[a] *= old;
         cur.m[a] *= old;
+        if let Some(p) = &mut self.monetary {
+            p.restate_pegs(|c| cur.of_country[c] as usize == a, old);
+        }
         if let Some(p) = &mut self.export_prices {
             p.restate(a as u32, 1.0 / old);
         }

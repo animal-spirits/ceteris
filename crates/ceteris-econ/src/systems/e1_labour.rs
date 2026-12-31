@@ -307,6 +307,10 @@ fn slope_with_room(
 /// the land under rice in 32 countries, 1992 to 2010, which changes the fastest of four crops (RFC 0702).
 pub const FARM_SPEED: f64 = 0.0232;
 
+/// P350, the most of its workers that an enterprise lets go in a month under `section.slow_layoffs`: what left all employers of the United
+/// States in March 2020, the most of any month since December 2000 (BLS, JOLTS; RFC 0706).
+pub const MOST_LEAVE: f64 = 0.097;
+
 /// Relative distance from a cap within which [`slope_with_room`] counts an enterprise as on its own demand curve, and from a full
 /// local chain within which it may hold one back.
 const NEAR: f64 = 1e-3;
@@ -404,6 +408,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .then(|| inp.goods.name.iter().position(|n| n == FARMED))
         .flatten())
     .map(|g| g as u8);
+    let kept = world.slow_layoffs && !params.frictionless;
     let results: Vec<PerProvince<T>> = (0..inp.n_provinces())
         .into_par_iter()
         .map(|i| {
@@ -472,15 +477,18 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     Some(lc) => t.iter().zip(lc).map(|(t, &l)| t.min(c(l))).collect(),
                 }
             };
-            // the targets with those of farms so near to last month's jobs that the speed eta moves them by FARM_SPEED (RFC 0702)
-            let farmed = |t: Vec<T>| -> Vec<T> {
-                if slow.is_none() {
+            // the targets with those of farms so near to last month's jobs that the speed eta moves them by FARM_SPEED (RFC 0702), and
+            // no enterprise's so low that eta takes more than MOST_LEAVE of its jobs (RFC 0706)
+            let paced = |t: Vec<T>| -> Vec<T> {
+                if slow.is_none() && !kept {
                     return t;
                 }
                 (t.into_iter().zip(ents.clone()))
                     .map(|(t, e)| {
                         if slow == Some(ent.good[e]) {
                             prev[e] + c(FARM_SPEED) / eta * (t - prev[e])
+                        } else if kept {
+                            t.max(prev[e] * (c(1.0) - c(MOST_LEAVE) / eta))
                         } else {
                             t
                         }
@@ -681,6 +689,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     gain_share,
                     eta: params.eta,
                     slow,
+                    slow_layoffs: kept,
                     rule: if fixed {
                         Rule::Held
                     } else if params.frictionless {
@@ -919,7 +928,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 ));
                 (w1, t, clipped, free)
             };
-            let (t, free) = (farmed(t), farmed(free));
+            let (t, free) = (paced(t), paced(free));
             let mut l = vec![c(0.0); t.len()];
             allocate(&t, &prev[ents.clone()], eta, c(supply), &mut l);
             let mut short = shortage(&free);
@@ -935,7 +944,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 let mut able = vec![c(0.0); l.len()];
                 let wants =
                     posted.unwrap_or_else(|| wants(if params.frictionless { w1 } else { w0 }));
-                let t = farmed(chained(capped(&wants)));
+                let t = paced(chained(capped(&wants)));
                 allocate(&t, &prev[lay.enterprises(i)], eta, c(supply), &mut able);
                 spare(&able, &l)
             } else {

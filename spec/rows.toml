@@ -7636,3 +7636,33 @@ rows = "1278"
 topic = "[The price level of a country or a currency area is what its base consumption costs, spending over the base delivered price of each cell; spending itself was used as the quantity (#2015)](../rfcs/0709-a-price-level-is-what-people-bought.md)"
 sections = "12.2"
 status = "accepted"
+
+[[entry]]
+rows = "1279"
+topic = "[Under `section.peg_spells` a peg of 2000 ends by chance after P348 = 23.2 years on average (Husain, Mody and Rogoff 2005), and its bank floats and pegs again to the same anchor, at the rate of the day, after P349 = 25.5 (Klein and Shambaugh 2008); a currency whose peg lenders paid for is then expected below the rate it held by the part of P344 that what they hold is of P347; the chances depend on nothing else until the fit of P9 B3; off by default; amends ADRs 0242 and 0789 (#2002)](../rfcs/0705-pegs-end-as-often-as-in-the-record.md)"
+sections = "9.2, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1280"
+topic = "[Under `section.slow_layoffs` no enterprise lets more than P350 = 9.7% of its workers go in a month, what left all employers of the United States in the worst month since December 2000 (BLS, JOLTS); farms keep P343; off by default (#2012)](../rfcs/0706-firms-let-workers-go-as-fast-as-in-the-record.md)"
+sections = "8.7, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1281"
+topic = "[Under `section.anchored_expectations` people expect P351 = 0.36 of the inflation of the past to go on and for the rest their central bank's target (Mehrotra and Yetman 2018), at the speed of P45, unless prices run away; off by default; amends ADR 0484 (#2013)](../rfcs/0707-people-expect-the-target-in-part.md)"
+sections = "9.2, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1282"
+topic = "[Under `section.anchored_expectations` the year's rise that makes a free fall (P325) doesn't count the month in which prices rose most, so that one fall of a currency is none; amends ADR 1232 (#2013)](../rfcs/0707-people-expect-the-target-in-part.md)"
+sections = "12.2"
+status = "accepted"
+
+[[entry]]
+rows = "1283"
+topic = "[Under `section.anchored_expectations` people judge the gains of their pay by the prices that they expected, as in the estimate behind ADR 1275 (#2013)](../rfcs/0707-people-expect-the-target-in-part.md)"
+sections = "8.7"
+status = "accepted"

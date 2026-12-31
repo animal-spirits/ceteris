@@ -90,8 +90,17 @@
 //! `section.slow_farms` has farms change their hiring no faster than land goes in and out of crops ([`crate::systems::FARM_SPEED`], RFC
 //! 0702).
 //!
+//! `section.slow_layoffs` has no enterprise let more of its workers go in a month than left in the worst month of the record
+//! ([`crate::systems::MOST_LEAVE`], RFC 0706).
+//!
+//! `section.anchored_expectations` has people expect their central bank's target in part, and not only the inflation of the past
+//! ([`crate::world::PAST_INFLATION`], RFC 0707).
+//!
 //! `section.lent_deficits` has lenders abroad pay for what the reserves of a pegged currency's bank don't
 //! ([`crate::lent_deficits`], RFC 0704).
+//!
+//! `section.peg_spells` has pegs end by chance, and begin again, as often as they did in the record
+//! ([`crate::monetary::RegimeHazards::of_pegs`], RFC 0705).
 //!
 //! `section.pay_growth` has people ask for the gains on prices that they are used to and for part of what they make more
 //! ([`crate::pay_growth`], RFC 0703).
@@ -109,7 +118,7 @@ use crate::edit::EditError;
 use crate::health::Health;
 use crate::inputs::EconInputs;
 use crate::investment::Schedule;
-use crate::monetary::{CentralBank, Policy, Regime, Rule};
+use crate::monetary::{CentralBank, Policy, Regime, RegimeHazards, Rule};
 use crate::pop::{Ageing, Brass, Cohorts, Demography, Drivers, Fertility, N_EDU, Progression};
 use crate::world::EconWorld;
 
@@ -621,6 +630,27 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             w.moving_parity = on;
             Ok(())
         }
+        "peg_spells" => {
+            let Some(policy) = &mut w.monetary else {
+                return if on {
+                    Err(EditError::NeedsSection {
+                        target: target.to_string(),
+                        needs: "section.monetary".into(),
+                    })
+                } else {
+                    Ok(())
+                };
+            };
+            if !on {
+                policy.close_hazards();
+            } else if let Some(h) = &mut policy.hazards {
+                h.model.scale = 1.0;
+            } else {
+                let spells = RegimeHazards::of_pegs(policy);
+                policy.open_hazards(spells);
+            }
+            Ok(())
+        }
         "own_rates" => {
             let Some(policy) = &mut w.monetary else {
                 return if on {
@@ -641,6 +671,20 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "slow_farms" => {
             w.slow_farms = on;
+            Ok(())
+        }
+        "anchored_expectations" => {
+            if on && w.monetary.is_none() {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.monetary".into(),
+                });
+            }
+            w.anchored_expectations = on;
+            Ok(())
+        }
+        "slow_layoffs" => {
+            w.slow_layoffs = on;
             Ok(())
         }
         "fading_transfers" => {

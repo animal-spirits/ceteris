@@ -163,6 +163,8 @@ impl EconWorld {
             contract_shares: true,
             moving_parity: false,
             slow_farms: false,
+            slow_layoffs: false,
+            anchored_expectations: false,
             pay_growth: None,
             lent_deficits: None,
             transfer_fade: None,
@@ -1072,6 +1074,7 @@ impl EconWorld {
             if inherits && !policy.hlw.is_empty() {
                 policy.hlw.swap(country, heir);
             }
+            policy.hand_on_pegs(country, heir, if retired { ex / eu } else { 1.0 });
             let banks = &mut policy.banks;
             let prior = banks[country].regime;
             for (k, b) in banks.iter_mut().enumerate() {
@@ -1862,6 +1865,8 @@ impl EconWorld<f64> {
             contract_shares: self.contract_shares,
             moving_parity: self.moving_parity,
             slow_farms: self.slow_farms,
+            slow_layoffs: self.slow_layoffs,
+            anchored_expectations: self.anchored_expectations,
             pay_growth: None,
             lent_deficits: None,
             transfer_fade: self.transfer_fade,
