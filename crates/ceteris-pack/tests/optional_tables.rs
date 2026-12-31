@@ -124,7 +124,8 @@ fn the_finances_of_2000_read() {
         count(format!("{name}, codes"), codes.len(), 1);
     }
     count("corporate rate".into(), f.corporate_rate.len(), 20);
-    count("VAT rate".into(), f.vat_rate.len(), 50);
+    // the rates of RFC 0578 D2, 28 of the OECD and 8 of the European Commission
+    count("VAT rate".into(), f.vat_rate.len(), 36);
     count("shadow economy".into(), f.shadow.len(), 50);
     count("military spending".into(), f.military.len(), 50);
 

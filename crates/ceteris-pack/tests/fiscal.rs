@@ -305,6 +305,13 @@ fn a_group_nobody_reports_and_a_negative_budget_stop_the_build() {
     set(&mut i.fiscal_space, "FRA", 2000, &[("pby", 60.0)]);
     let e = built(&i).unwrap_err();
     assert!(e.contains("FRA: primary spending"), "{e}");
+    // every country that fails is named
+    set(&mut i.fiscal_space, "AUS", 2000, &[("pby", 60.0)]);
+    let e = built(&i).unwrap_err();
+    assert!(
+        e.contains("FRA: primary spending") && e.contains("AUS: primary spending"),
+        "{e}"
+    );
 }
 
 #[test]

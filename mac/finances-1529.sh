@@ -4,9 +4,11 @@
 # depended on the one it began from.
 #  1. It stops at once if another run of ours or a calibration is still going, or if towns-1529.sh has not pushed its result. It ends none.
 #  2. A new worktree wt-1529d beside WT at commit SHA with a clone of that run's cache; the files checked against their sha256, then read
-#     by the test. If it does not pass, the script ends here.
+#     by the test.
 #  3. The economic tables again, in a clone of that run's pack. Every table there must come out the same byte for byte.
-#  4. The fit at that run's distance cost, with no try taken over. If the distance cost is over 0.001 off, the whole search follows.
+#     If 2 or 3 fails, the rest goes on without the new tables, and the logs say why.
+#  4. The fit on that run's pack, since neither it nor the calibration reads the new tables, at that run's
+#     distance cost, with no try taken over. If the distance cost is over 0.001 off, the whole search follows.
 #  5. The new elasticity in the code of wt-1529d, a second build, the calibration, the small map with its trade gate, and what moves.
 #  6. One commit on one new branch, claude/finances-result: small map, elasticity, fetch list, and the reports in handover/.
 #   SHA=<commit> WT=<wt-data1529> nohup caffeinate -imsu bash finances-1529.sh >> ~/ceteris-logs/finances-1529.log 2>&1 &
@@ -71,10 +73,10 @@ git -C "$WT" fetch --quiet origin claude/project-thread-tx4a6z || stop "cannot f
 TREE=$(cd "$WT/.." && pwd)/wt-1529d
 [ -d "$TREE" ] || git -C "$WT" worktree add --quiet --detach "$TREE" "$SHA" || stop "no worktree $TREE"
 cd "$TREE" || exit 1
-[ "$(git rev-parse HEAD)" = "$(git rev-parse "$SHA")" ] || stop "$TREE is not at $SHA"
 # an earlier start leaves the small map, the elasticity and the fetch list
 git checkout --quiet HEAD -- tests/fixtures/pack-ci crates/ceteris-trade/src/params.rs crates/ceteris-pack/config/fetch.toml
 [ -z "$(git status --porcelain --untracked-files=no)" ] || stop "uncommitted changes in $TREE"
+git checkout --quiet --detach "$SHA" || stop "$TREE cannot go to $SHA"
 say "code $(git log -1 --format='%h %s')"
 if [ ! -e data/cache ]; then
   mkdir -p data && cp -Rc "$(cd "$FROM/data/cache" && pwd -P)" data/cache || stop "cannot clone the cache"
@@ -83,15 +85,20 @@ fi
 export CARGO_TARGET_DIR
 CARGO_TARGET_DIR=$(cd "$WT" && cargo metadata --offline --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 BIN=$CARGO_TARGET_DIR/release/ceteris
+MONEY=yes
+without() { say "going on without the new tables: $1"; MONEY=; }
 while IFS=$'\t' read -r set sha name _; do
   [ "$set" = finances ] || continue
-  [ -f "$FILES/$name" ] && [ "$(sum "$FILES/$name")" = "$sha" ] || stop "$name is missing or has another sha256"
+  [ -f "$FILES/$name" ] && [ "$(sum "$FILES/$name")" = "$sha" ] || without "$name is missing or has another sha256"
 done < mac/files-1974.txt
-step test-finances 60 env CETERIS_FILES="$FILES" cargo test --release -p ceteris-pack --test optional_tables -- --ignored --nocapture finances
-grep -A 2 panicked "$OUT/test-finances.log" | cut -c1-900
-grep -q '^test result: ok. 1 passed' "$OUT/test-finances.log" || stop "the test did not pass"
-grep -E '^(shadow economy|military spending|pump price|fuel used|corporate rate|VAT rate)' "$OUT/test-finances.log"
-PYTHONDONTWRITEBYTECODE=1 python3 - scripts "$FILES" > "$OUT/pins.toml" <<'PY' || stop "no addresses of the OECD"
+if [ -n "$MONEY" ]; then
+  step test-finances 60 env CETERIS_FILES="$FILES" cargo test --release -p ceteris-pack --test optional_tables -- --ignored --nocapture finances
+  grep -A 2 panicked "$OUT/test-finances.log" | cut -c1-900
+  grep -q '^test result: ok. 1 passed' "$OUT/test-finances.log" || without "the test did not pass"
+fi
+if [ -n "$MONEY" ]; then
+  grep -E '^(shadow economy|military spending|pump price|fuel used|corporate rate|VAT rate)' "$OUT/test-finances.log"
+  PYTHONDONTWRITEBYTECODE=1 python3 - scripts "$FILES" > "$OUT/pins.toml" <<'PY' || without "no addresses of the OECD"
 import hashlib, pathlib, sys
 sys.path.insert(0, sys.argv[1])
 import fetch_table_sources as t
@@ -104,26 +111,38 @@ for path in sorted(pathlib.Path(sys.argv[2]).iterdir()):
     print(f'[[file]]\nsource = "{source}"\nname = "{path.name}"\nsha256 = "{hashlib.sha256(data).hexdigest()}"\n'
           f'bytes = {len(data)}\noptional = true\nurl = "{url or t.oecd_url(*t.OECD_FILES[path.name])}"\n')
 PY
-while IFS=$'\t' read -r set _ name _; do
-  if [ "$set" = finances ]; then cp -c "$FILES/$name" "data/cache/$name" || stop "cannot copy $name"; fi
-done < mac/files-1974.txt
-{ echo; echo "# The public finances (RFC 0578) and the fuel taxes (RFC 0582)."; cat "$OUT/pins.toml"; } >> crates/ceteris-pack/config/fetch.toml
+fi
 
 # 3. the economic tables again, in a clone of the pack
-step build 90 cargo build --release --bin ceteris || { last build; stop "the build failed"; }
-NEW=$OUT/pack
-[ -d "$NEW" ] || cp -Rc "$BASE" "$NEW" || stop "cannot clone the pack"
-step tables 150 "$BIN" pack build --econ-only --pack "$NEW" || { last tables; stop "the tables do not build"; }
-ODD=$(for f in "$BASE"/*.arrow; do cmp -s "$f" "$NEW/$(basename "$f")" || basename "$f"; done | tr '\n' ' ')
-ADDED=$(for f in "$NEW"/*.arrow; do [ -f "$BASE/$(basename "$f")" ] || basename "$f"; done | tr '\n' ' ')
-[ -z "$ODD" ] || stop "other tables changed: $ODD"
-[ "$ADDED" = "econ_energy_wedges.arrow econ_fiscal.arrow econ_revenue.arrow econ_spending.arrow " ] || stop "added tables: $ADDED"
-say "added tables: $ADDED; the other $(find "$BASE" -maxdepth 1 -name '*.arrow' | wc -l | tr -d ' ') are the same, byte for byte"
+NEW=$BASE
+if [ -n "$MONEY" ]; then
+  while IFS=$'\t' read -r set _ name _; do
+    if [ "$set" = finances ]; then cp -c "$FILES/$name" "data/cache/$name" || stop "cannot copy $name"; fi
+  done < mac/files-1974.txt
+  { echo; echo "# The public finances (RFC 0578) and the fuel taxes (RFC 0582)."; cat "$OUT/pins.toml"; } >> crates/ceteris-pack/config/fetch.toml
+  step build 90 cargo build --release --bin ceteris || { last build; stop "the build failed"; }
+  NEW=$OUT/pack
+  [ -d "$NEW" ] || cp -Rc "$BASE" "$NEW" || stop "cannot clone the pack"
+  if step tables 150 "$BIN" pack build --econ-only --pack "$NEW"; then
+    ODD=$(for f in "$BASE"/*.arrow; do cmp -s "$f" "$NEW/$(basename "$f")" || basename "$f"; done | tr '\n' ' ')
+    ADDED=$(for f in "$NEW"/*.arrow; do [ -f "$BASE/$(basename "$f")" ] || basename "$f"; done | tr '\n' ' ')
+    if [ -n "$ODD" ]; then without "other tables changed: $ODD"
+    elif [ "$ADDED" != "econ_energy_wedges.arrow econ_fiscal.arrow econ_revenue.arrow econ_spending.arrow " ]; then without "added tables: $ADDED"
+    else say "added tables: $ADDED; the other $(find "$BASE" -maxdepth 1 -name '*.arrow' | wc -l | tr -d ' ') are the same, byte for byte"; fi
+  else
+    last tables; without "the tables do not build"
+  fi
+fi
+if [ -z "$MONEY" ]; then
+  NEW=$BASE
+  git checkout --quiet HEAD -- crates/ceteris-pack/config/fetch.toml
+  step build-plain 90 cargo build --release --bin ceteris || { last build-plain; stop "the build failed"; }
+fi
 
 # 4. the fit at that run's distance cost, and how far that is off; the slope is the rebuild's
 EPS=$(python3 -c 'import json,sys; print(repr(json.load(open(sys.argv[1]))["epsilon"]))' "$TOWNS/fit/epsilon.json")
 FIT=$OUT/fit/epsilon.json
-step fit 600 "$BIN" calibrate --pack "$NEW" --fit-at-epsilon "$EPS" --fit-cache "$OUT/fit-cache" --out "$OUT/fit" || { last fit; stop "no fit"; }
+step fit 600 "$BIN" calibrate --pack "$BASE" --fit-at-epsilon "$EPS" --fit-cache "$OUT/fit-cache" --out "$OUT/fit" || { last fit; stop "no fit"; }
 python3 - "$REBUILD/fit-cache" "$OUT/fit-cache" "$FIT" > "$OUT/distance.txt" <<'PY'
 import json, pathlib, struct, sys
 def tries(folder):
@@ -148,7 +167,7 @@ cat "$OUT/distance.txt"
 case $RC in
   0) say "the distance cost stands" ;;
   3) say "the distance cost moves, so the whole search follows"
-     step fit-search 1080 "$BIN" calibrate --pack "$NEW" --fit-epsilon --fit-cache "$OUT/fit-cache" --out "$OUT/fit-search" || { last fit-search; stop "no fit"; }
+     step fit-search 1080 "$BIN" calibrate --pack "$BASE" --fit-epsilon --fit-cache "$OUT/fit-cache" --out "$OUT/fit-search" || { last fit-search; stop "no fit"; }
      FIT=$OUT/fit-search/epsilon.json ;;
   *) stop "cannot read the tries" ;;
 esac
@@ -159,7 +178,7 @@ say "elasticity of coal and mining $THETA"
 sed -i '' "s/^pub const GOOD2_THETA_FITTED: f64 = .*;/pub const GOOD2_THETA_FITTED: f64 = $THETA;/" crates/ceteris-trade/src/params.rs
 grep -n '^pub const GOOD2_THETA_FITTED' crates/ceteris-trade/src/params.rs
 step rebuild 60 cargo build --release --bin ceteris || { last rebuild; stop "the second build failed"; }
-step calibrate 360 "$BIN" calibrate --pack "$NEW" --epsilon-from "$FIT" --out "$OUT/calib" || { last calibrate; stop "no calibration"; }
+step calibrate 360 "$BIN" calibrate --pack "$BASE" --epsilon-from "$FIT" --out "$OUT/calib" || { last calibrate; stop "no calibration"; }
 step subset 30 "$BIN" pack subset --pack "$NEW" --out tests/fixtures/pack-ci || { last subset; stop "no small map"; }
 step small-map 240 bash scripts/pack-ci.sh "$OUT/pack-ci" "" gate || last small-map
 step programs 60 cargo build --release -p ceteris-pack --example calib_moves || last programs
@@ -172,11 +191,14 @@ cp "$FIT" "$H/epsilon.json"; cp "$NEW/manifest.json" "$H/manifest-new.json"; cp 
 # the headings and the first 40 rows of each column; the whole list stays here
 awk '/^==/ { n = 0 } n++ < 41' "$OUT/moves.txt" | cut -c1-300 > "$H/moves.txt"
 shasum -a 256 "$NEW"/*.arrow "$OUT"/calib/*.arrow | sed -E 's#  .*/#  #' > "$H/full-digests.txt"
-for f in test-finances tables; do cut -c1-600 "$OUT/$f.log" > "$H/$f.log"; done
+for f in test-finances tables; do
+  if [ -f "$OUT/$f.log" ]; then cut -c1-6000 "$OUT/$f.log" > "$H/$f.log"; fi
+done
 {
   echo "== fit"; grep -E 'class [0-9] s_c |theta_2 ' "$OUT/fit.log" | tail -n 24
   echo "== calibration"; grep -E '^(distance cost|border friction|pass )' "$OUT/calibrate.log" | tail -n 4
   echo "== small map"; cat "$OUT/pack-ci/timings.log"
+  echo "== files fetched on"; python3 -c 'import datetime as d,pathlib as p,sys; [print(d.date.fromtimestamp(f.stat().st_mtime), f.name) for f in sorted(p.Path(sys.argv[1]).iterdir())]' "$FILES"
 } 2> /dev/null | cut -c1-600 > "$H/summary.log"
 # the repository is public: no path or name of this Mac goes into it
 mkdir -p "$OUT/kept"
@@ -210,4 +232,4 @@ BAD=$(git diff --name-only HEAD "$COMMIT" | grep -vE '^(tests/fixtures/pack-ci/|
 [ -z "$BAD" ] || stop "the commit holds other files: $BAD"
 git push --quiet origin "$COMMIT:refs/heads/$BRANCH" || stop "the push failed"
 say "pushed $COMMIT to $BRANCH"
-say "done"
+say "done${MONEY:+, with the new tables}"
