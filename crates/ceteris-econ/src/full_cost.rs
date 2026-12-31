@@ -80,8 +80,8 @@ fn above_zero<T: Real>(x: T, smooth: Option<f64>) -> T {
     }
 }
 
-/// The share of the `orders` that sellers cannot fill from what they made and what they hold above their target stock
-/// (RFC 0664), in [0, 1]. Neither part has a kink in the smoothed build.
+/// The share of the `orders` that sellers cannot fill from what they made and what they hold above the stock `target` that they
+/// keep (RFC 0664), in [0, 1]. Neither part has a kink in the smoothed build.
 fn unfilled<T: Real>(orders: T, made: T, stock: T, target: T, smooth: Option<f64>) -> T {
     let zero = T::cst(0.0);
     if orders.value() <= 0.0 {
@@ -96,10 +96,11 @@ fn unfilled<T: Real>(orders: T, made: T, stock: T, target: T, smooth: Option<f64
 }
 
 /// Raises the new price of each market toward its full cost of `costs` by the share of its orders that sellers cannot fill
-/// ([`unfilled`]). The clip of the price rule does not bound it (RFC 0682): makers that need each other's goods and all rise by the
+/// ([`unfilled`]). Where prices look at warehouses
+/// (`section.stocked_prices`), that term answers a stock below its target, and here all of it counts as goods (ADR 1304). The clip of the price rule does not bound it (RFC 0682): makers that need each other's goods and all rise by the
 /// clip keep the relative prices at which they closed. `costs` come province by province.
 pub fn raise<T: Real + Send + Sync>(w: &mut EconWorld<T>, costs: &[(usize, T)]) {
-    let ng = w.inputs.n_goods();
+    let (ng, stocked) = (w.inputs.n_goods(), w.stocked_prices);
     let (m, unserved) = (&mut w.markets, &w.scratch.unserved);
     let (smooth, block) = (m.smooth, 256 * ng);
     let (demand, supply, inventory, active) = (&m.demand, &m.supply, &m.inventory, &m.active);
@@ -108,7 +109,12 @@ pub fn raise<T: Real + Send + Sync>(w: &mut EconWorld<T>, costs: &[(usize, T)]) 
         let first = b * block;
         for &(x, cost) in &costs[by_block(first)..by_block(first + block)] {
             let price = &mut prices[x - first];
-            let target = T::cst(w.trade.coverage[x % ng]) * demand[x];
+            let kept = if stocked {
+                0.0
+            } else {
+                w.trade.coverage[x % ng]
+            };
+            let target = T::cst(kept) * demand[x];
             if active[x]
                 && cost.value().is_finite()
                 && (smooth.is_some() || cost.value() > price.value())

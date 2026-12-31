@@ -78,15 +78,19 @@ pub const MARKDOWN: f64 = 0.0275;
 /// [`MARKDOWN`]. Above every US stock-to-sales ratio since 1992, whose highest is 1.25 times its median.
 pub const MARKDOWN_FROM: f64 = 2.0;
 
-/// The price step of a seller holding `stock` against `target` (RFC 0592): `step`, or the drift of prices
-/// less a markdown where that is lower. `step` at a good without a target stock and at a market
+/// The months in which the sellers of [`MARKDOWN`]'s source ran down their stock. Where prices look at warehouses
+/// (`section.stocked_prices`), sellers mark down only what their orders don't clear in that time (ADR 1305).
+pub const CLEARED_IN: f64 = 6.0;
+
+/// The price step of a seller holding `stock` against `target` (RFC 0592), `cleared` of it sold at today's orders in time: `step`,
+/// or the drift of prices less a markdown where that is lower. `step` at a good without a target stock and at a market
 /// without orders.
-fn marked_down<T: Real>(step: T, drift: T, stock: T, target: T) -> T {
+fn marked_down<T: Real>(step: T, drift: T, stock: T, target: T, cleared: T) -> T {
     if target.value().is_nan() || target.value() <= 0.0 {
         return step;
     }
     let one = T::cst(1.0);
-    let over = stock / (T::cst(MARKDOWN_FROM) * target) - one;
+    let over = (stock - cleared) / (T::cst(MARKDOWN_FROM) * target) - one;
     if over.value().is_nan() || over.value() <= 0.0 {
         return step;
     }
@@ -444,7 +448,7 @@ impl<T: Real> Markets<T> {
     where
         T: Send + Sync,
     {
-        self.reprice_with(p, gain, stock_gain, |_, _| expected_inflation);
+        self.reprice_with(p, gain, stock_gain, 0.0, |_, _| expected_inflation);
     }
 
     /// [`Markets::reprice`] with the expected inflation of each market's merchants,
@@ -455,6 +459,7 @@ impl<T: Real> Markets<T> {
         p: &TradeParams,
         gain: &[T],
         stock_gain: &[T],
+        cleared_in: f64,
         expected_inflation: impl Fn(usize, usize) -> T + Sync,
     ) where
         T: Send + Sync,
@@ -502,7 +507,9 @@ impl<T: Real> Markets<T> {
                         supply[g], demand[g], gain[g], stock, floor, drift, c_max, smooth,
                     );
                     if markdowns && !stores {
-                        step = marked_down(step, drift, inventory[g], T::cst(coverage) * demand[g]);
+                        let target = T::cst(coverage) * demand[g];
+                        let cleared = T::cst(cleared_in) * demand[g];
+                        step = marked_down(step, drift, inventory[g], target, cleared);
                     }
                     if gap.value().abs() > c_max {
                         clip_ticks[g] += 1;
@@ -651,7 +658,7 @@ impl<T: Real> Markets<T> {
                 let mut step = gap.clip(c_max, smooth);
                 if good.marks {
                     let target = T::cst(good.coverage) * demand[g];
-                    step = marked_down(step, -nominal, inventory[g], target);
+                    step = marked_down(step, -nominal, inventory[g], target, T::cst(0.0));
                 }
                 price[g] = price[g] * step.exp();
                 if good.learns {

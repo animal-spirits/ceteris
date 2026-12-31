@@ -355,6 +355,7 @@ dlnp = pi^e - P223 min(1, S' / (M S*) - 1),   P223 = 0.0275 a month
 so sellers with twice M times their target cut by the whole of P223. In the money-anchored rule minus the nominal term stands for pi^e. The rule reads the stock and not the flow:
 a market whose own production has stopped still marks down while months of sales are left, where the gap (D - Q)/Q alone would raise the price. Up to M times the target the
 step is the same bits as with the rule off.
+With `section.stocked_prices` on, `S' - 6 D` stands for `S'` in the formula (`CLEARED_IN`, RFC 0719, ADR 1305): sellers whose orders clear the surplus within half a year have no reason to cut the price further. Cutting it all the same draws in buyers who follow prices slowly, and who are still coming when the stock is gone.
 Makers stop at that stock: E1 caps the output at a market of a good that keeps a stock at what is ordered and missing up to `M S*` (RFC 0670, ADR 1205; econ SPEC, Output target).
 
 **Full cost (RFCs 0626, 0641 and 0682, ADRs 1106, 1107, 1130, 1195 and 1226; `section.full_cost`, on by default but with the money anchor, ADR 1196).** After the step the price of a market with D > H, H = Q + max(0, S - s_g D) its output and its stock S

@@ -66,7 +66,19 @@ impl MarketElasticity {
     /// at a stored cell, its loop `re` ([`TradeParams::re_loop`], RFC 0419): E rho R + a eta eps
     /// / (2 - eta).
     pub fn j(&self, i: usize, eta: f64, trade: &TradeParams, re: Option<ReLoop>) -> f64 {
-        let supply = eta * self.supply[i] / (2.0 - eta);
+        self.j_at(i, self.supply[i], eta, trade, re)
+    }
+
+    /// [`Self::j`] where the largest supply elasticity of the cell's enterprises is `eps`.
+    pub(crate) fn j_at(
+        &self,
+        i: usize,
+        eps: f64,
+        eta: f64,
+        trade: &TradeParams,
+        re: Option<ReLoop>,
+    ) -> f64 {
+        let supply = eta * eps / (2.0 - eta);
         match re {
             Some(lp) => self.demand[i] * lp.demand + lp.supply * supply,
             // under the switch every market of a stored good has its loop, so this cell has none
