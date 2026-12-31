@@ -82,6 +82,8 @@
 //! `section.catch_up` has poorer countries gain on the United States ([`crate::catch_up`], RFC 0691). It needs the pack's `econ_catch_up`.
 //!
 //! `section.fuel_saving` has firms and households burn less fuel for the same work as their country grows ([`crate::fuel_saving`], RFC 0695).
+//! `section.oil_market` has the whole world set the price of oil, and fields answer it slowly ([`crate::oil_market`], RFC 0712).
+//!
 //! `section.moving_parity` has each currency go back to the average of its own past real rates, not to that of the opening, and
 //! `section.fading_transfers` has the transfers of 2000 fade (RFC 0694).
 //!
@@ -605,6 +607,28 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                 return Err(EditError::NoTable {
                     target: target.to_string(),
                     table: "econ_goods with fuels".into(),
+                });
+            }
+            Ok(())
+        }
+        "oil_market" => {
+            // both would set the same price
+            let taken = [
+                (w.trade().anchor.is_some(), "trade.anchor"),
+                (w.params().clearing_prices, "econ.price_formation"),
+            ];
+            if let Some((_, other)) = taken.iter().find(|(is, _)| on && *is) {
+                return Err(EditError::Excludes {
+                    target: target.to_string(),
+                    other: (*other).into(),
+                });
+            }
+            if !on {
+                w.close_oil_market();
+            } else if w.oil_market.is_none() && !w.open_oil_market() {
+                return Err(EditError::NoTable {
+                    target: target.to_string(),
+                    table: "econ_goods with oil".into(),
                 });
             }
             Ok(())

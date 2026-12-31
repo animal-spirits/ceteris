@@ -251,6 +251,7 @@ pub fn reprice_rule<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     if w.params.fixed_prices {
         return;
     }
+    let world = w.world_step();
     let gain = T::csts(&w.layout.price_gain);
     let stock_gain = T::csts(&w.layout.inventory_gain);
     let pi: Vec<T> = (0..w.inputs.n_provinces())
@@ -260,9 +261,13 @@ pub fn reprice_rule<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let ng = inp.n_goods();
     w.markets
         .reprice_with(&w.trade, &gain, &stock_gain, |i, g| {
-            match trend.get(inp.country_of(i) * ng + g) {
+            let step = match trend.get(inp.country_of(i) * ng + g) {
                 Some(&x) => pi[i] + T::cst(x),
                 None => pi[i],
+            };
+            match world {
+                Some((oil, x)) if oil == g => step + T::cst(x),
+                _ => step,
             }
         });
     w.update_expectation();

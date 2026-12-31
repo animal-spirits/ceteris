@@ -952,6 +952,11 @@ impl Ledger {
         self.destroyed[good]
     }
 
+    /// Quantity of `good` in all accounts together, summed in their order.
+    pub fn total(&self, good: usize) -> f64 {
+        self.goods.iter().skip(good).step_by(self.n_goods).sum()
+    }
+
     pub fn journal(&self) -> JournalView<'_> {
         JournalView(&self.journal)
     }

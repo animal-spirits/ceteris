@@ -56,6 +56,7 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 ## Branch B: `p8/oil-and-gas` (ADRs 0028, 0278)
 
 - [ ] **B1** Physical split of B06 into crude oil and natural gas in the pack (the ADR 0271 split), with 2000 gas capacities from the Global Energy Monitor gas trackers.
+- [x] A price of oil that moves with the world's market, and fields that answer it slowly (`section.oil_market`, RFC 0712, #2031). It needs no split goods, so it came before #206. Tests: `what_the_world_lacks_moves_the_price`, `fields_answer_slowly`, `oil_moves_its_price_as_in_the_record`.
 - [ ] **B2** OPEC reaction rule (membership a state attribute, quarterly production on the price relative to a target band and OECD commercial inventories, capacity-bound), non-OPEC supply with short-run elasticity P54 and a long-run response through investment and depletion. Tests: `competitive_s13_equals_status_quo`; `supply_disruption_price_impact_falls_with_spare_capacity`; `oil_price_path_2000_2010_within_calibration_bands` (Baumeister-Hamilton decomposition as a pattern target, not a fit).
 - [ ] **B3** Gas in regional markets linked by pipelines and LNG with capacity limits (liquefaction, regasification and pipeline throughput are capital stocks of ADR 0204; the pipeline mode of 5.3 is built). Tests: `pipeline_and_lng_flows_respect_capacity`; `gas_shock_2021_22_moves_power_prices_where_gas_is_marginal` (shared with Branch C).
 
