@@ -129,6 +129,8 @@ pub struct Scratch<T: Real = f64> {
     /// crossing 1 + lag); 0 for local goods. `[province * ng + g]`, refreshed with
     /// [`EconWorld::price_index`].
     pub lead: Vec<T>,
+    /// The kernel by which held baskets are counted, with the ids of the two kernels that it is made of.
+    pub basket: Option<((u64, u64), Arc<Kernel>)>,
     /// Country-pair flows of the last 12 ticks, for the run export.
     pub flows: FlowWindow,
     /// Per traded good, this tick's T2b: goods it created less goods it destroyed (selection
@@ -137,6 +139,8 @@ pub struct Scratch<T: Real = f64> {
     /// the selection invariant.
     pub dispatch_made: Vec<T>,
     pub dispatch_due: Vec<T>,
+    /// Per traded good, the units its buyers are due under slow sourcing (`ceteris_trade::units_due`); `None` where it is at once.
+    pub units_due: Vec<Option<f64>>,
     pub dispatch_scale: Vec<T>,
     /// Per enterprise, the traded inputs whose cap cut its labour target at E1, a bit per good
     /// (`systems::scarcest_inputs`), and the employment E1 would have allocated on targets
@@ -241,9 +245,11 @@ impl Scratch {
             stock: Vec::new(),
             refresh: Refresh::default(),
             lead: vec![0.0; np * ng],
+            basket: None,
             flows: FlowWindow::new(nc, np, ng, n_traded),
             dispatch_made: vec![0.0; n_traded],
             dispatch_due: vec![0.0; n_traded],
+            units_due: vec![None; n_traded],
             dispatch_scale: vec![0.0; n_traded],
             short: vec![0; n_ent],
             spare: Vec::new(),
@@ -320,9 +326,11 @@ impl Scratch<f64> {
             refresh: Refresh::default(),
             stock: self.stock.clone(),
             lead: c(&self.lead),
+            basket: self.basket.clone(),
             flows: self.flows.clone(),
             dispatch_made: c(&self.dispatch_made),
             dispatch_due: c(&self.dispatch_due),
+            units_due: self.units_due.clone(),
             dispatch_scale: c(&self.dispatch_scale),
             short: self.short.clone(),
             spare: (self.spare.iter())

@@ -276,7 +276,7 @@ pub fn basket(inp: &EconInputs, params: &EconParams) -> Vec<f64> {
 pub(super) fn delivered_prices<T: Real + Send + Sync>(
     full: bool,
     kernel: &Kernel,
-    target: &Kernel,
+    basket: &Kernel,
     price: &[T],
     weight_price: &[T],
     active: &[bool],
@@ -309,7 +309,7 @@ pub(super) fn delivered_prices<T: Real + Send + Sync>(
             col.prices_to_numeraire(rate);
             let sticky = (!weight_price.is_empty()).then_some(Sticky {
                 weight_price: &col.weight_price[..],
-                target,
+                basket,
             });
             source_weighted(
                 kernel,

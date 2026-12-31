@@ -239,16 +239,23 @@ Gamma^-1 (K_od / pi_od)^(1/theta); that is p_o / P_d, without the trade cost; er
 The arrival slots (0 home, 1 domestic or a lag-0 crossing, 2 to 4 a crossing with lag 1 to 3)
 weighted by delivered units, which is by value, give the expected lead L_d,g in months.
 
-**Sourcing inertia (S12; ADRs 0027, 0633, 0634, 1117; built, off by default under ADRs 0590 and
+**Sourcing inertia (S12; ADRs 0027, 0633, 1117, 1294, 1295; built, off by default under ADRs 0590 and
 0638).** Design in spec 8.3. With S12 on, each cross-border source holds a quantity weight, the
-gateway weight per unit delivered K_ab / (tau (1 + nu) (1 + t)) (nu P05) and the origin price, in
-the numeraire at the month's exchange rates (ADR 1117), at power -(theta_g + 1) (theta_g P01), and both move toward the kernel above in logs (ADR 1142) at the
+gateway weight per unit delivered K_ab / (tau (1 + nu) (1 + t)) (nu P05) and the price of the
+origin country's sellers together, (sum_o p_o^-theta_g)^(-1/theta_g), in the numeraire at the month's exchange rates (ADR
+1117), at power -(theta_g + 1) (theta_g P01), and both move toward the kernel above in logs (ADR 1142) at the
 monthly rate rho (P53, one rate for every class, ADR 0588; `TradeParams::rho`,
 `partial_adjustment`, and
-`world::next_smoothed_price`); the spending weight is each times its current cost, and buyers
-pay the current delivered price at once (ADR 0634). At rho = 1, the default, every weight is
+`world::next_smoothed_price`); the spending weight is each times its current cost, every seller of a
+country carries the country's gap, so buyers choose freely among them (ADR 1295), and buyers
+pay the current delivered price at once. What they get for it is the CES aggregate of what the sellers they hold ship them
+(ADR 1294): with s_r = w~_r / Phi~ the spending held on a route and w_r = K_r p_o^-theta that of a free choice, a unit costs
+(sum_r w_r^(1/(theta+1)) s_r^(theta/(theta+1)))^-((theta+1)/theta), a second pass of the low-rank evaluation below over
+`Kernel::held_basket`, whose k is k*^(1/(theta+1)) k^(theta/(theta+1)), at the origin prices p^(1/(theta+1)) p~^(theta/(theta+1)). At rho = 1, the default, every weight is
 its target and the run is the rule above bit for bit. Tests: `sticky_sourcing_runs_through_a_tariff_edit`,
-`sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price`,
+`sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price`, `a_duty_reaches_a_slow_buyer_at_once`,
+`buyers_are_free_within_a_country_and_slow_between_countries`,
+`a_held_basket_brings_what_was_shipped` (every traded good),
 `smoothed_prices_round_trip`, `restore_rejects_invalid_sourcing_state`; V1 does not nest above a
 half-life of 2 to 4 months (#1213).
 

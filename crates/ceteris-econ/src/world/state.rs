@@ -667,7 +667,14 @@ impl State for EconWorld {
             )));
         }
         expect_len("market provinces", markets.n_provinces(), np)?;
-        validate_sourcing_state(&markets, &trade, &smooth_state)?;
+        let country = |i: usize| self.inputs.country_of(i);
+        validate_sourcing_state(
+            &markets,
+            &trade,
+            &smooth_state,
+            self.inputs.n_countries(),
+            country,
+        )?;
         // with government buyers once a purchase was set (ADR 0910)
         if pipeline.n_buyers() != n_pops + n_ent + np {
             expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;

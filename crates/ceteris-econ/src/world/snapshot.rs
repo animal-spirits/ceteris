@@ -372,41 +372,48 @@ pub(super) fn validate_sourcing_state(
     markets: &Markets,
     trade: &TradeParams,
     smooth: &[f64],
+    n_countries: usize,
+    country: impl Fn(usize) -> usize,
 ) -> Result<(), DecodeError> {
     let ng = trade.goods.n();
     let partial = trade.partial_adjustment();
     if !partial || !smooth.is_empty() {
-        let len = if partial { markets.price.len() } else { 0 };
+        let len = if partial { n_countries * ng } else { 0 };
         expect_len("smoothed prices", smooth.len(), len)?;
     }
     if smooth.iter().any(|p| !p.is_finite()) {
         return Err(DecodeError("nonfinite smoothed price".into()));
     }
     for (cell, (&price, &active)) in markets.price.iter().zip(&markets.active).enumerate() {
-        let g = cell % ng;
-        if !active || !trade.goods.is_traded(g) {
-            continue;
-        }
-        if !(price.is_finite() && price > 0.0) {
+        if active && trade.goods.is_traded(cell % ng) && !(price.is_finite() && price > 0.0) {
             return Err(DecodeError(format!(
                 "invalid active traded market price at cell {cell}"
             )));
         }
-        if partial {
-            let theta = trade.theta[g] * trade.theta_scale;
-            if !(theta.is_finite() && theta > 0.0) {
-                return Err(DecodeError(format!(
-                    "invalid trade elasticity for good {g}"
-                )));
-            }
-            let next =
-                next_smoothed_price(price, theta, trade.rho_of(g), smooth.get(cell).copied());
-            let weight = sourcing_weight_price(price, theta, next);
-            if !(next.is_finite() && weight.is_finite() && weight > 0.0) {
-                return Err(DecodeError(format!(
-                    "invalid smoothed price at cell {cell}"
-                )));
-            }
+    }
+    if !partial {
+        return Ok(());
+    }
+    let traded = (0..ng).filter(|&g| trade.goods.is_traded(g));
+    let theta: Vec<f64> = traded.map(|g| trade.theta[g] * trade.theta_scale).collect();
+    if let Some(g) = theta.iter().position(|t| !(t.is_finite() && *t > 0.0)) {
+        return Err(DecodeError(format!(
+            "invalid trade elasticity for good {g}"
+        )));
+    }
+    let index = country_prices(markets, &[], &theta, (n_countries, ng), country);
+    for (at, price) in index.into_iter().enumerate() {
+        let (g, Some(price)) = (at % ng, price) else {
+            continue;
+        };
+        let held = smooth.get(at).copied().filter(|&x| x != NO_SELLER_YET);
+        let next = next_smoothed_price(price, theta[g], trade.rho_of(g), held);
+        let weight = sourcing_weight_price(price, theta[g], next);
+        if !(next.is_finite() && weight.is_finite() && weight > 0.0) {
+            return Err(DecodeError(format!(
+                "invalid smoothed price of good {g} in country {}",
+                at / ng
+            )));
         }
     }
     Ok(())

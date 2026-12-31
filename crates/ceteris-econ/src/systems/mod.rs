@@ -41,7 +41,7 @@ use ceteris_core::timing::{self, NONE};
 use ceteris_run::{ReplayError, check_table_read};
 use ceteris_trade::pipeline::Push;
 use ceteris_trade::source::{HOUSEHOLD, INTERMEDIATE};
-use ceteris_trade::{Kernel, Sourced, dispatch as dispatch_good, source_weighted};
+use ceteris_trade::{Kernel, Sourced, dispatch as dispatch_good, source_weighted, units_due};
 
 use crate::demand::{PiglAt, fixed_shares};
 use crate::inputs::{EconInputs, TRANSFER_YEARS};

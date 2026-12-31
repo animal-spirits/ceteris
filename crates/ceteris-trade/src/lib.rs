@@ -21,4 +21,4 @@ pub use network::{
 };
 pub use params::{N_CLASSES, PackGoods, PriceAnchor, ReLoop, ReStorage, TradeParams};
 pub use pipeline::Pipeline;
-pub use source::{Sourced, Sticky, arrivals, dispatch, source, source_weighted};
+pub use source::{Sourced, Sticky, arrivals, dispatch, source, source_weighted, units_due};

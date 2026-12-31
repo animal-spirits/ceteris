@@ -848,6 +848,44 @@ impl Kernel {
         moved
     }
 
+    /// The kernel by which a basket is counted that is sourced through this one while its buyers would choose through `target`
+    /// (RFC 0715): each crossing's k is `k*^(1 / (theta + 1)) k^(theta / (theta + 1))`, k* the target's. `None` where the two are the same.
+    /// Requires [`Kernel::same_legs`].
+    pub fn held_basket(&self, target: &Kernel) -> Option<Kernel> {
+        debug_assert!(self.same_legs(target));
+        let goods = || {
+            self.goods
+                .iter()
+                .flatten()
+                .zip(target.goods.iter().flatten())
+        };
+        if goods().all(|(a, b)| a.crossings.k == b.crossings.k) {
+            return None;
+        }
+        let mut out = self.clone();
+        out.id = next_id();
+        let thetas = self.goods.iter().enumerate();
+        let thetas: Vec<f64> = (thetas.filter(|(_, gk)| gk.is_some()))
+            .map(|(g, _)| self.theta(g))
+            .collect();
+        for ((gk, t), theta) in (out.goods.iter_mut().flatten())
+            .zip(target.goods.iter().flatten())
+            .zip(thetas)
+        {
+            let own = 1.0 / (theta + 1.0);
+            for (k, &free) in gk.crossings.k.iter_mut().zip(&t.crossings.k) {
+                if *k != free {
+                    *k = if *k > 0.0 && free > 0.0 {
+                        libm::exp(own * libm::log(free) + (1.0 - own) * libm::log(*k))
+                    } else {
+                        0.0
+                    };
+                }
+            }
+        }
+        Some(out)
+    }
+
     /// The k of every crossing of every traded good, in order: the state of a kernel that
     /// [`Kernel::adjust_toward`] has moved off its target.
     pub fn crossing_k(&self) -> Vec<f64> {

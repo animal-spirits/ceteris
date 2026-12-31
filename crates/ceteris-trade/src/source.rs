@@ -128,7 +128,7 @@ pub struct Sourced<T: Real = f64> {
 struct Scratch<T: Real> {
     /// Good of the last `source` call.
     good: Option<usize>,
-    /// Kernel id, the sticky target's id, good, prices and active origins the weights, access
+    /// Kernel id, the sticky basket's id, good, prices and active origins the weights, access
     /// and price index were last computed for: they depend on nothing else, so a repeat call
     /// reuses them. The prices are values, and a gradient run never reuses them, as their
     /// tangents may differ.
@@ -323,14 +323,73 @@ pub fn source<T: Real + Send + Sync>(
 }
 
 /// What sticky sourcing (ADR 0027) adds to a [`source_weighted`] call: the prices the origin
-/// shares read, and the target kernel whose price index the buyer pays (ADR 0634), with the
+/// shares read, and the kernel by which the basket so held is counted (RFC 0715), with the
 /// same legs as the lagged kernel.
 #[derive(Clone, Copy, Debug)]
 pub struct Sticky<'a, T> {
     /// The smoothed `p~` of the short-run adjustment, per province.
     pub weight_price: &'a [T],
-    /// The kernel the lagged one moves toward.
-    pub target: &'a Kernel,
+    /// [`Kernel::held_basket`] of the lagged kernel and the one it moves toward.
+    pub basket: &'a Kernel,
+}
+
+/// Units of good `g` that buyers get for what they `paid` while they hold the shares of `sticky`: the CES aggregate of what
+/// every route ships, `E Phi~^-1 (sum_o w_o^(1/sigma) w~_o^(theta/sigma))^(sigma/theta)` over `gamma`. Worked out from the kernels
+/// and the prices alone, for the check of what [`dispatch`] delivered (RFC 0715).
+pub fn units_due<T: Real + Send + Sync>(
+    k: &Kernel,
+    g: usize,
+    price: &[T],
+    sticky: Sticky<'_, T>,
+    active: &[bool],
+    gamma: &[f64],
+    out: &Sourced<T>,
+) -> f64 {
+    let (theta, sigma) = (k.theta(g), k.theta(g) + 1.0);
+    let export: Vec<T> = out.export_markup.iter().map(|m| m.ln() * -theta).collect();
+    // ln of the sum over a buyer's routes of a source's price to the power -theta times the route's k
+    let reach = |k: &Kernel, price: &[T]| {
+        let (mut ln_w, mut shift, mut access) = (Vec::new(), Vec::new(), Access::default());
+        let least = origin_weights(k, g, price, active, &mut ln_w, &mut shift).value();
+        let weight: Vec<T> = ln_w.iter().map(|&x| x.exp()).collect();
+        k.export_access_into(g, &weight, &shift, &export, &mut access);
+        let of = k.province_country().iter().map(|&c| usize::from(c));
+        (of.enumerate())
+            .map(|(d, c)| access.ln_phi(d, c).value() - theta * libm::log(least))
+            .collect::<Vec<f64>>()
+    };
+    let mixed: Vec<T> = (price.iter().zip(sticky.weight_price).zip(active))
+        .map(|((&p, &held), &on)| {
+            if on {
+                ((p.ln() + held.ln() * theta) / T::cst(sigma)).exp()
+            } else {
+                p
+            }
+        })
+        .collect();
+    let (held, mixed) = (reach(k, sticky.weight_price), reach(sticky.basket, &mixed));
+    (out.paid.iter().zip(gamma).zip(held.iter().zip(&mixed)))
+        .filter(|((paid, _), _)| paid.value() > 0.0)
+        .map(|((paid, gamma), (held, mixed))| {
+            paid.value() * libm::exp(mixed * sigma / theta - held) / gamma
+        })
+        .sum()
+}
+
+/// Price per unit of what a buyer gets who holds the shares s_o = w~_o / Phi~ while the shares of a free choice would be
+/// w_o / Phi: with sigma = theta + 1 its units are `E (sum_o w_o^(1/sigma) s_o^(theta/sigma))^(sigma/theta)`, the CES aggregate of what
+/// was shipped (RFC 0715). `held` is ln Phi~ and `mixed` ln sum_o w_o^(1/sigma) w~_o^(theta/sigma), each relative to the lowest of its
+/// prices to the power -theta. At w~ = w it is [`price_index`].
+fn held_index<T: Real>(held: (T, T), mixed: (T, T), theta: f64) -> T {
+    let ((p_held, ln_held), (p_mixed, ln_mixed)) = (held, mixed);
+    if ln_held.value() > f64::NEG_INFINITY && ln_mixed.value() > f64::NEG_INFINITY {
+        let sigma = theta + 1.0;
+        let ln_p =
+            p_mixed.ln() * sigma - ln_mixed * (sigma / theta) + ln_held - p_held.ln() * theta;
+        ln_p.exp()
+    } else {
+        T::cst(f64::INFINITY)
+    }
 }
 
 /// Weights, access, price index, buyer price and reach of one call, reused when the inputs repeat.
@@ -366,7 +425,7 @@ fn prepare<T: Real + Send + Sync>(
                 .all(|(a, b)| a.to_bits() == b.value().to_bits())
     };
     let wp = sticky.map_or(price, |st| st.weight_price);
-    let key = (k.id(), sticky.map(|st| st.target.id()), g);
+    let key = (k.id(), sticky.map(|st| st.basket.id()), g);
     if T::TANGENTS
         || s.prepared != Some(key)
         || s.active != active
@@ -382,27 +441,37 @@ fn prepare<T: Real + Send + Sync>(
         s.weight.clear();
         s.weight.extend(s.ln_w.iter().map(|&x| x.exp()));
         k.export_access_into(g, &s.weight, &s.shift, &s.export, &mut s.access);
-        let mut index_p_min = p_min;
+        let destinations = k
+            .province_country()
+            .iter()
+            .map(|&c| usize::from(c))
+            .enumerate();
+        s.price_index.clear();
         if let Some(st) = sticky {
-            debug_assert!(k.same_legs(st.target));
-            let t = st.target;
-            index_p_min = origin_weights(t, g, price, active, &mut s.ln_w2, &mut s.shift2);
+            debug_assert!(k.same_legs(st.basket));
+            let own = 1.0 / (theta + 1.0);
+            let mixed: Vec<T> = (price.iter().zip(wp).zip(active))
+                .map(|((&p, &held), &on)| {
+                    if on && p.value() != held.value() {
+                        (p.ln() * own + held.ln() * (1.0 - own)).exp()
+                    } else {
+                        p
+                    }
+                })
+                .collect();
+            let p_mixed = origin_weights(st.basket, g, &mixed, active, &mut s.ln_w2, &mut s.shift2);
             s.weight2.clear();
             s.weight2.extend(s.ln_w2.iter().map(|&x| x.exp()));
-            t.export_access_into(g, &s.weight2, &s.shift2, &s.export, &mut s.access2);
-        }
-        let acc = if sticky.is_some() {
-            &s.access2
+            (st.basket).export_access_into(g, &s.weight2, &s.shift2, &s.export, &mut s.access2);
+            s.price_index.extend(destinations.map(|(d, c)| {
+                let (held, mixed) = (s.access.ln_phi(d, c), s.access2.ln_phi(d, c));
+                held_index((p_min, held), (p_mixed, mixed), theta)
+            }));
         } else {
-            &s.access
-        };
-        s.price_index.clear();
-        s.price_index.extend(
-            k.province_country()
-                .iter()
-                .enumerate()
-                .map(|(d, &c)| price_index(index_p_min, acc.ln_phi(d, usize::from(c)), k.theta(g))),
-        );
+            s.price_index.extend(
+                destinations.map(|(d, c)| price_index(p_min, s.access.ln_phi(d, c), theta)),
+            );
+        }
         s.price.clear();
         s.price.extend(price.iter().map(|p| p.value()));
         s.markup.clear();
@@ -435,10 +504,10 @@ fn prepare<T: Real + Send + Sync>(
 }
 
 /// [`source`] with sticky sourcing (ADR 0027): with `sticky` the shares of the origins follow
-/// its `weight_price` through the lagged kernel `k`, while the delivered price index and the
-/// buyer price are the target kernel's at the posted `price` (ADR 0634), and the units ordered
-/// follow the posted `price`. The price index then takes a second origin-access pass, over the
-/// target.
+/// its `weight_price` through the lagged kernel `k`, the units ordered follow the posted `price`,
+/// and the delivered price index and the buyer price are what the units got from those orders
+/// cost (RFC 0715). The price index then takes a second origin-access pass, over the basket's
+/// kernel.
 #[allow(clippy::too_many_arguments)]
 pub fn source_weighted<T: Real + Send + Sync>(
     k: &Kernel,
@@ -1656,6 +1725,99 @@ mod tests {
         out
     }
 
+    /// RFC 0715: a buyer who still holds the shares of old prices and old duties gets the CES aggregate of what each route
+    /// brings them, for every good, and never more than one who chooses anew.
+    #[test]
+    fn a_held_basket_brings_what_was_shipped() {
+        const GONE: f64 = 0.3;
+        let mut most = 0.0_f64;
+        for seed in 0..6 {
+            let (net, old) = random_world(seed);
+            let mut r = rng(seed + 700);
+            let mut new = old.clone();
+            (new.tariff.iter_mut()).for_each(|t| *t += 0.5 * r.next() as f32);
+            let target = kernel(&net, &new);
+            let mut held = kernel(&net, &old);
+            held.adjust_toward(&target, |_| GONE);
+            let basket = held.held_basket(&target).expect("the duties moved");
+            let n = net.n_provinces();
+            let price = draw(&mut r, n, 0.5, 2.0);
+            let then = draw(&mut r, n, 0.5, 2.0);
+            let active: Vec<bool> = (0..n).map(|o| o % 4 != 3).collect();
+            for g in Goods::p2().traded_goods() {
+                let theta = target.theta(g);
+                let sticky = Sticky {
+                    weight_price: &then[..],
+                    basket: &basket,
+                };
+                let (spend, mut out) = (vec![[1.0, 0.0]; n], Sourced::new());
+                source_weighted(
+                    &held,
+                    g,
+                    &price,
+                    Some(sticky),
+                    &active,
+                    &vec![1.0; n],
+                    &spend,
+                    &mut out,
+                );
+                let mut free = Sourced::new();
+                source(
+                    &target,
+                    g,
+                    &price,
+                    &active,
+                    &vec![1.0; n],
+                    &spend,
+                    &mut free,
+                );
+                // the tick's check counts the same, and the index of a free choice fails it (ADR 0634)
+                dispatch(&held, g, &price, &vec![[1.0; 2]; n], &mut out);
+                let due = units_due(&held, g, &price, sticky, &active, &vec![1.0; n], &out);
+                let got: f64 = out.arrive.iter().flatten().flatten().sum();
+                assert!(close(got, due, 1e-11), "good {g}: {got} for {due}");
+                let paid = out.paid.iter().zip(&free.buyer_price);
+                let choosing: f64 = paid.filter(|(x, _)| **x > 0.0).map(|(x, q)| x / q).sum();
+                most = most.max(choosing / due);
+                for d in 0..n {
+                    // each route's delivered cost and the spending held on it, up to one factor
+                    let mut routes = Vec::new();
+                    for o in (0..n).filter(|&o| active[o]) {
+                        let [was, is] = [&old, &new].map(|w| hops(&net, w, g, o, d, theta));
+                        for (a, b) in was.iter().zip(&is) {
+                            let units = |h: &Hop| (h.k / (1.0 + h.tariff)).ln();
+                            let k = ((1.0 - GONE) * units(a) + GONE * units(b)).exp();
+                            let cost = price[o] * b.k.powf(-1.0 / theta);
+                            routes.push((cost, k * (1.0 + b.tariff) * then[o].powf(-theta)));
+                        }
+                    }
+                    let all: f64 = routes.iter().map(|x| x.1).sum();
+                    if all == 0.0 {
+                        continue;
+                    }
+                    let part = theta / (theta + 1.0);
+                    let got = (routes.iter())
+                        .map(|(cost, w)| (w / all / cost).powf(part))
+                        .sum::<f64>()
+                        .powf(1.0 / part);
+                    let (index, least) = (out.price_index[d], free.price_index[d]);
+                    assert!(
+                        close(1.0 / index, got, 1e-9),
+                        "good {g} at {d}: {index} for {got}"
+                    );
+                    assert!(
+                        index >= least * (1.0 - 1e-12),
+                        "good {g} at {d}: {index} < {least}"
+                    );
+                }
+            }
+        }
+        assert!(
+            most > 1.01,
+            "a free choice would bring {most} times as much"
+        );
+    }
+
     /// Every output of `source`, `dispatch` and `arrivals` flattened, `Real::value` of each.
     fn flat<T: Real>(full: &Sourced<T>, arr: &Sourced<T>) -> Vec<T> {
         let mut v: Vec<T> = full.orders.iter().flatten().copied().collect();
@@ -1730,7 +1892,7 @@ mod tests {
             let at = |p: &[f64], sp: &[[f64; 2]], f: &[[f64; 2]], sticky: bool, g: usize| {
                 let st = sticky.then_some(Sticky {
                     weight_price: &weight_price[..],
-                    target: &k,
+                    basket: &k,
                 });
                 sourced_flat(&k, g, p, st, &active, sp, f)
             };
@@ -1746,7 +1908,7 @@ mod tests {
                     let wt: Vec<D> = weight_price.iter().map(|&x| D::cst(x)).collect();
                     let sk = sticky.then_some(Sticky {
                         weight_price: &wt[..],
-                        target: &k,
+                        basket: &k,
                     });
                     let dual = sourced_flat(&k, g, &pt, sk, &active, &st, &ft);
                     assert_eq!(dual.len(), release.len());
