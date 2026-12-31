@@ -822,6 +822,17 @@ pending B8 and an owner ruling (ADR 0263, As built). Frictionless it slows the t
 above 20 (298 on the 0256 pack) and removes the São Tomé cycle below. J2 bounds one market only: coupled modes
 across goods (Albania g5 to g1 and g2) are bounded by the block gain below (ADR 0267).
 
+Stock term of the record (`section.stocked_prices`, RFC 0716, off by default; `econ::world::stocked_gains`). While a gap closes slowly
+the price is near where the rule's two terms cancel, kappa1 (D - Q) / Q = kappa2 (S - S*) / S*, so the part of the gap that goes in a
+month is kappa2 / (kappa1 s_g). That of P261 a quarter is r = -ln(1 - P261) / 3 = 0.0445 a month, and kappa2_cell = r kappa1_cell s_g
+(ADR 1296), at most the share m = P03d of the cell's limit and of its block's, as below. The cell's limit is the lower of two (ADR
+1297): L^k2 of the region above, and `slow_stability::kappa2_limit_slow`, where the orders are -E z with z' = z + rho (x' - z) (S12,
+P53), a fourth state. With a = 1 - eta and b = 1 - rho its polynomial is (l - 1)^2 (l - a)(l - b) + (l - 1) kappa2 E rho l (l - a) +
+((l - 1) kappa1 + l kappa2 / s_g)(E rho l (l - a) + eta eps l (l - b)), tested by Schur-Cohn. At rho = 1 it is l times that of the region
+above. The money-anchored rule keeps its own stock term. Tests: `slow_buyers_at_rate_one_react_at_once`,
+`slow_buyers_leave_less_room_for_the_stock_term`, `stocks_go_back_to_their_target`, `the_stock_term_comes_and_goes_with_the_section`,
+`slow_buyers_hold_the_stock_term_back`.
+
 Per-market inventory gain (ADR 0506). Each stocked cell's inventory gain is kappa2_cell =
 min(kappa2, m L2_cell), m = P03d, where L2_cell is the cell's kappa2 limit at its own gain
 kappa1_cell: the first kappa2 on the 0.0005 grid of the table above at which the cell's

@@ -7739,3 +7739,15 @@ rows = "1295"
 topic = "[Under S12 the lag is between countries, on the price of a country's sellers together: every seller of a country carries the same gap, so a buyer chooses freely among them, as ADR 0027 decided](../rfcs/0715-slow-buyers-get-what-was-shipped.md)"
 sections = "8.3"
 status = "accepted"
+
+[[entry]]
+rows = "1296"
+topic = "[Under `section.stocked_prices` the stock term of the price rule closes the gap between a market's stock and its target at the pace of the record, P261 a quarter: kappa2 = 0.0445 kappa1 s_g in each market; off by default, on in the run to 2150](../rfcs/0716-prices-look-at-warehouses.md)"
+sections = "8.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1297"
+topic = "[The cap on that term is a share of the lower of two stability limits, for buyers who react at once and for buyers who follow the price at the rate rho of S12, whose limit is a tenth of the other or less](../rfcs/0716-prices-look-at-warehouses.md)"
+sections = "8.2"
+status = "accepted"

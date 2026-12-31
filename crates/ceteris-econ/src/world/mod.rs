@@ -49,6 +49,7 @@ mod prices;
 mod scratch;
 mod snapshot;
 mod state;
+mod stocked;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests;
@@ -61,6 +62,7 @@ pub use prices::{FREE_FALL, GAIN_OF_A_FREE_FALL, PAST_INFLATION};
 pub use scratch::*;
 use snapshot::*;
 pub(crate) use state::place_in;
+pub use stocked::stocked_gains;
 
 /// Buyers per block of the good-major spending arrays (`Scratch::pop_spend_t`).
 pub(crate) const SPEND_BLOCK: usize = 512;
@@ -390,6 +392,8 @@ pub struct EconWorld<T: Real = f64> {
     /// Whether no enterprise lets more of its workers go in a month than left in the worst month of the record (RFC 0706,
     /// `section.slow_layoffs`).
     pub slow_layoffs: bool,
+    /// Whether sellers' prices look at what their market has in stock (RFC 0716, `section.stocked_prices`).
+    pub stocked_prices: bool,
     /// Whether people expect their central bank's target in part, and not only the inflation of the past (RFC 0707,
     /// `section.anchored_expectations`).
     pub anchored_expectations: bool,

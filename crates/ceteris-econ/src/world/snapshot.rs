@@ -605,6 +605,9 @@ impl Encode for EconWorld {
         if self.slow_layoffs {
             e.u32(SLOW_LAYOFFS_TAG);
         }
+        if self.stocked_prices {
+            e.u32(STOCKED_TAG);
+        }
         if self.anchored_expectations {
             e.u32(ANCHORED_TAG);
         }
@@ -662,6 +665,8 @@ pub(super) const MOVING_PARITY_TAG: u32 = 0x3A6E_6F56;
 pub(super) const SLOW_FARMS_TAG: u32 = 0x3A6E_6F5A;
 /// Marks a world whose enterprises let no more of their workers go in a month than left in the worst month of the record.
 pub(super) const SLOW_LAYOFFS_TAG: u32 = 0x3A6E_6F5D;
+/// Marks a world whose sellers' prices look at their stock (RFC 0716).
+pub(super) const STOCKED_TAG: u32 = 0x3A6E_6F62;
 /// Marks a world whose people expect their central bank's target in part.
 pub(super) const ANCHORED_TAG: u32 = 0x3A6E_6F5E;
 /// Marks what is left of transfers that fade (RFC 0694).

@@ -95,6 +95,9 @@
 //! `section.slow_layoffs` has no enterprise let more of its workers go in a month than left in the worst month of the record
 //! ([`crate::systems::MOST_LEAVE`], RFC 0706).
 //!
+//! `section.stocked_prices` has a seller's price look at the stock of its market, at the pace at which such gaps close in the record
+//! ([`crate::world::stocked_gains`], RFC 0716).
+//!
 //! `section.anchored_expectations` has people expect their central bank's target in part, and not only the inflation of the past
 //! ([`crate::world::PAST_INFLATION`], RFC 0707).
 //!
@@ -708,6 +711,10 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "slow_layoffs" => {
             w.slow_layoffs = on;
+            Ok(())
+        }
+        "stocked_prices" => {
+            w.set_stocked_prices(on);
             Ok(())
         }
         "fading_transfers" => {

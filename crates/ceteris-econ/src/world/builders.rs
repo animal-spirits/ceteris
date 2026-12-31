@@ -164,6 +164,7 @@ impl EconWorld {
             moving_parity: false,
             slow_farms: false,
             slow_layoffs: false,
+            stocked_prices: false,
             anchored_expectations: false,
             pay_growth: None,
             lent_deficits: None,
@@ -1454,6 +1455,9 @@ impl EconWorld {
         let accounts = self.layout.accounts.clone();
         self.layout = Arc::new(Layout::build(&inputs, &self.params, &self.trade, accounts));
         self.refit_fuel();
+        if self.stocked_prices {
+            self.fit_stock_gains();
+        }
         self.configure(
             inputs,
             self.network_digest,
@@ -1680,6 +1684,9 @@ impl EconWorld {
         self.trade = trade;
         if rebuilt {
             self.refit_fuel();
+            if self.stocked_prices {
+                self.fit_stock_gains();
+            }
         }
     }
 
@@ -1868,6 +1875,7 @@ impl EconWorld<f64> {
             moving_parity: self.moving_parity,
             slow_farms: self.slow_farms,
             slow_layoffs: self.slow_layoffs,
+            stocked_prices: self.stocked_prices,
             anchored_expectations: self.anchored_expectations,
             pay_growth: None,
             lent_deficits: None,

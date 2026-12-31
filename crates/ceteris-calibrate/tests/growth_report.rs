@@ -443,7 +443,9 @@ fn half_a_century_of_sectors_apart() {
 /// 0693 to 0695), and lenders who pay for a peg's deficits (RFC 0704), since reserves that stay as they were in 2000 run out while an
 /// economy grows: every member finishes, and over the last 50 years what the world makes per worker grows within 0.3 points of P323,
 /// the United States' prices stay within 0.3 points a year of their target and those of the other large economies within 0.5, and
-/// four in five of the world's workers or more have work.
+/// four in five of the world's workers or more have work. Prices look at warehouses (RFC 0716), whose stocks would otherwise run dry in
+/// fast growers and fill up elsewhere: over those years the stock of each good in each large economy is between a half and one and a
+/// half of its target. `SEEDS` names other members, with commas between them.
 #[test]
 #[ignore = "report: two members, 150 years, minutes"]
 fn the_run_to_2150() {
@@ -454,8 +456,12 @@ fn the_run_to_2150() {
         inputs.catch_up = Some(Arc::new(behind(&codes)));
     }
     let inputs = Arc::new(inputs);
-    let runs = std::thread::scope(|s| {
-        let runs = [0, 1].map(|seed| {
+    let large = ["USA", "DEU", "GBR", "JPN", "CHN", "ROW"];
+    let at = large.map(|code| codes.iter().position(|c| c == code).unwrap());
+    let seeds = std::env::var("SEEDS").unwrap_or("0,1".into());
+    let seeds: Vec<u64> = seeds.split(',').map(|x| x.parse().unwrap()).collect();
+    let runs: Vec<_> = std::thread::scope(|s| {
+        let start = |&seed: &u64| {
             let inputs = &inputs;
             s.spawn(move || {
                 let params = EconParams {
@@ -468,6 +474,7 @@ fn the_run_to_2150() {
                     "section.sector_growth",
                     "section.fuel_saving",
                     "section.lent_deficits",
+                    "section.stocked_prices",
                 ];
                 for s in LASTING.into_iter().chain(grow) {
                     switch(sim.world_mut(), s, 1.0).unwrap();
@@ -478,10 +485,26 @@ fn the_run_to_2150() {
                     (sum(0) / sum(1)).ln()
                 };
                 let mut then = (0.0, Vec::new());
+                // what each large economy has of each good over the last 50 years, and what it should have
+                let traded = sim.world().inputs().goods.traded;
+                let mut stocks = vec![[0.0; 2]; large.len() * traded];
                 for month in 1..=1800 {
                     (sim.step()).unwrap_or_else(|e| panic!("member {seed}, month {month}: {e}"));
                     if month == 1200 {
                         then = (made(sim.world()), price_levels(sim.world()));
+                    }
+                    let w = sim.world();
+                    let ng = w.inputs().n_goods();
+                    for i in (0..w.inputs().n_provinces()).filter(|_| month > 1200) {
+                        let Some(c) = at.iter().position(|&c| c == w.inputs().country_of(i)) else {
+                            continue;
+                        };
+                        for g in 0..traded {
+                            let cell = i * ng + g;
+                            let sum = &mut stocks[c * traded + g];
+                            sum[0] += w.markets.inventory[cell];
+                            sum[1] += w.trade().coverage[g] * w.markets.demand[cell];
+                        }
                     }
                 }
                 let w = sim.world();
@@ -491,20 +514,41 @@ fn the_run_to_2150() {
                     .map(|(p, q)| a_year(p.ln(), q.ln()))
                     .collect::<Vec<_>>();
                 let work = w.employment.iter().sum::<f64>() / w.people.supply.iter().sum::<f64>();
-                (a_year(made(w), then.0), work, inflation)
+                let stocks = stocks.iter().map(|[has, wants]| has / wants);
+                (
+                    a_year(made(w), then.0),
+                    work,
+                    inflation,
+                    stocks.collect::<Vec<_>>(),
+                )
             })
+        };
+        // two at a time
+        let pairs = seeds.chunks(2).map(|pair| {
+            let runs: Vec<_> = pair.iter().map(start).collect();
+            runs.into_iter()
+                .map(|r| r.join().unwrap())
+                .collect::<Vec<_>>()
         });
-        runs.map(|r| r.join().unwrap())
+        pairs.flatten().collect()
     });
-    let large = ["USA", "DEU", "GBR", "JPN", "CHN", "ROW"];
     let mut met = true;
-    for (seed, (pace, work, inflation)) in runs.iter().enumerate() {
+    for (seed, (pace, work, inflation, stocks)) in seeds.iter().zip(&runs) {
         let of = |code: &str| inflation[codes.iter().position(|c| c == code).unwrap()];
         eprintln!(
             "member {seed}, 2100 to 2150: per worker {pace:.2}% a year, {:.1}% in work; prices beside their target, points a year: {}",
             100.0 * work,
             large.map(|c| format!("{c} {:+.2}", of(c))).join(", ")
         );
+        let traded = stocks.len() / large.len();
+        for (code, has) in large.iter().zip(stocks.chunks_exact(traded)) {
+            let has: Vec<String> = has.iter().map(|x| format!("{x:.2}")).collect();
+            eprintln!(
+                "  {code}, stock of each good over its target: {}",
+                has.join(" ")
+            );
+        }
+        met &= stocks.iter().all(|x| (0.5..=1.5).contains(x));
         met &= (pace - 100.0 * YEARLY).abs() < 0.3 && of("USA").abs() < 0.3 && *work > 0.8;
         met &= large.iter().all(|c| of(c).abs() < 0.5);
     }
@@ -512,7 +556,7 @@ fn the_run_to_2150() {
 }
 
 /// Every finished section, in an order in which each finds what it needs. Public budgets come last, sized on what is open by then.
-const EVERY_PART: [&str; 37] = [
+const EVERY_PART: [&str; 38] = [
     "population",
     "skills",
     "sector_switching",
@@ -550,6 +594,7 @@ const EVERY_PART: [&str; 37] = [
     "full_cost",
     "contract_shares",
     "markdowns",
+    "stocked_prices",
 ];
 /// The sections on public budgets, after [`EVERY_PART`].
 const BUDGETS: [&str; 2] = ["fiscal", "energy_policy"];

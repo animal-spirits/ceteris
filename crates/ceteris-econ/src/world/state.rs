@@ -48,6 +48,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || moving_parity_next(d)
         || slow_farms_next(d)
         || slow_layoffs_next(d)
+        || stocked_next(d)
         || anchored_next(d)
         || pay_growth_next(d)
         || lent_deficits_next(d)
@@ -137,6 +138,10 @@ fn slow_farms_next(d: &Decoder) -> bool {
 
 fn slow_layoffs_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(SLOW_LAYOFFS_TAG as usize)
+}
+
+fn stocked_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(STOCKED_TAG as usize)
 }
 
 fn anchored_next(d: &Decoder) -> bool {
@@ -554,6 +559,10 @@ impl State for EconWorld {
         if slow_layoffs {
             d.u32()?;
         }
+        let stocked_prices = stocked_next(d);
+        if stocked_prices {
+            d.u32()?;
+        }
         let anchored_expectations = anchored_next(d);
         if anchored_expectations {
             d.u32()?;
@@ -802,6 +811,7 @@ impl State for EconWorld {
             moving_parity,
             slow_farms,
             slow_layoffs,
+            stocked_prices,
             anchored_expectations,
             pay_growth,
             lent_deficits,
@@ -878,6 +888,9 @@ impl State for EconWorld {
             (None, None) => {}
         }
         restored.restore_fuel(self);
+        if restored.stocked_prices || self.stocked_prices {
+            restored.fit_stock_gains();
+        }
         if restored.trade.partial_adjustment() {
             let mut kernel = (*restored.target).clone();
             if !kernel.set_crossing_k(&lagged) {
