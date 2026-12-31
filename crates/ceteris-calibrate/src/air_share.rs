@@ -541,7 +541,7 @@ fn legs(pack: &Path, p: &Transport, weight: &[f64], trade: &TradeParams) -> Resu
     let key = |g: usize| {
         let on_bulk = bulk
             .as_ref()
-            .is_some_and(|b| b.0[usize::from(trade.theta_class[g])]);
+            .is_some_and(|b| b.0[usize::from(trade.freight_class[g])]);
         (on_bulk, kappa(weight[g], trade.time_cost[g]).to_bits())
     };
     let mut keys: Vec<(bool, u64)> = Vec::new();

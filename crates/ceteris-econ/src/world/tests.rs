@@ -2591,7 +2591,7 @@ fn cross_rate_world(shared: bool) -> (EconWorld, usize, usize) {
     };
     let unit = MINOR_PER_UNIT as i128 / 20 + 1;
     let mut trade = TradeParams::default();
-    trade.rho = trade.rho.map(|_| 0.5);
+    trade.rho.fill(0.5);
     trade.anchor = Some(ceteris_trade::PriceAnchor {
         e3: true,
         ..Default::default()
@@ -3236,12 +3236,11 @@ fn restore_rejects_invalid_sourcing_state() {
         rejects(&w, "active traded market price");
     }
     w.markets.price[cell] = posted;
-    let rates = w.trade.rho;
     for rate in [-0.1, 0.0, 1.1, f64::NAN, f64::INFINITY] {
         w.trade.rho[0] = rate;
         rejects(&w, "short-run adjustment rate");
     }
-    w.trade.rho = rates.map(|_| 0.5);
+    w.trade.rho.fill(0.5);
     w.advance_smoothing();
     for smooth in [f64::NAN, f64::NEG_INFINITY, f64::MAX] {
         w.smooth[cell] = smooth;
@@ -3283,7 +3282,7 @@ fn encode_restore_round_trip() {
 
 fn slow_world(rho: f64) -> EconWorld {
     let trade = TradeParams {
-        rho: [rho; ceteris_trade::N_CLASSES],
+        rho: vec![rho; ceteris_trade::N_CLASSES],
         ..TradeParams::default()
     };
     EconWorld::new(Arc::new(small_world()), EconParams::default(), trade)
@@ -3488,7 +3487,7 @@ fn sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price() {
 #[test]
 fn sticky_sourcing_runs_through_a_tariff_edit() {
     let trade = TradeParams {
-        rho: [0.2; ceteris_trade::N_CLASSES],
+        rho: vec![0.2; ceteris_trade::N_CLASSES],
         ..TradeParams::default()
     };
     let mut sim = EconWorld::sim(Arc::new(small_world()), EconParams::default(), trade);
@@ -3506,7 +3505,7 @@ fn sticky_sourcing_runs_through_a_tariff_edit() {
 #[test]
 fn smoothed_prices_round_trip() {
     let trade = TradeParams {
-        rho: [0.2; ceteris_trade::N_CLASSES],
+        rho: vec![0.2; ceteris_trade::N_CLASSES],
         ..TradeParams::default()
     };
     let mut sim = EconWorld::sim(Arc::new(small_world()), EconParams::default(), trade);

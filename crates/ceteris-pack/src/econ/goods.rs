@@ -353,6 +353,19 @@ impl Goods {
         g < self.traded && self.list[g].industries.iter().all(primary)
     }
 
+    /// The good of the ten that good `g` was part of, whose parameters it takes where the pack has none of its own (RFC 0711).
+    pub fn part_of_ten(&self, g: usize) -> u8 {
+        let part = self.list[g].industries[0];
+        let good = TEN.made_by(part).expect("the ten hold every industry");
+        // mining services shared a traded good and are local now, as other work done where it is used
+        let good = if g >= self.traded && good < TEN.traded {
+            TEN.len() - 1
+        } else {
+            good
+        };
+        u8::try_from(good).expect("ten goods")
+    }
+
     /// Whether good `g` can be stored for years (ADR 0091).
     pub fn storable(&self, g: usize) -> bool {
         let stored = |i: &&str| {

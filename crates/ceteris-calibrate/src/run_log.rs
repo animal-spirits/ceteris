@@ -6,7 +6,6 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use crate::border;
 use crate::epsilon::Trial;
 use crate::json::Json;
 
@@ -84,7 +83,7 @@ pub fn trial_json(t: &Trial, data_pooled: f64) -> Json {
             "floored",
             Json::List(t.floored().iter().map(|&c| Json::Int(c as i64)).collect()),
         ),
-        ("n_classes", Json::Int(border::N_CLASSES as i64)),
+        ("n_classes", Json::Int(t.scale.len() as i64)),
         (
             "theta_surrogates",
             crate::epsilon::surrogates_json(&t.theta_surrogates),

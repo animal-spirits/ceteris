@@ -366,6 +366,7 @@ fn goods_columns(
                 of(&|g| u8::from(!goods.primary(g) && g < goods.traded)),
             ),
             ("category".into(), of(&|g| goods.category(g))),
+            ("part_of".into(), of(&|g| goods.part_of_ten(g))),
         ]);
     }
     columns

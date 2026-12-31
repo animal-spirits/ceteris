@@ -186,7 +186,7 @@ impl CalibrationFiles for EconInputs {
             }
         })
         .or_else(|| {
-            (found == digest(&TradeParams::default().for_goods(self.goods.clone())))
+            (found == digest(&self.for_own_goods(TradeParams::default())))
                 .then_some((false, false, false))
         })
     }
@@ -197,7 +197,7 @@ impl CalibrationFiles for EconInputs {
             let want = hex(&static_digest(
                 self,
                 &EconParams::default(),
-                &TradeParams::default().for_goods(self.goods.clone()),
+                &self.for_own_goods(TradeParams::default()),
             ));
             err(format!(
                 "the calibration in {} belongs to other inputs (static digest {found}, these \

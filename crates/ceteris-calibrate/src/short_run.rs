@@ -12,7 +12,7 @@ use ceteris_econ::ensemble::run_pair_path;
 use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_run::ensemble::ParamPrior;
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
-use ceteris_trade::{N_CLASSES, TradeParams};
+use ceteris_trade::TradeParams;
 
 /// P198: BLP-N's one-year over ten-year elasticity, 0.76 / 2.12 (Figure 2, labelled in the text).
 pub const P198: f64 = 0.76 / 2.12;
@@ -42,7 +42,7 @@ pub fn rho_of_half_life(months: f64) -> f64 {
 /// `trade` with every class adjusting at `rho`.
 pub fn with_rho(trade: &TradeParams, rho: f64) -> TradeParams {
     TradeParams {
-        rho: [rho; N_CLASSES],
+        rho: vec![rho; trade.rho.len()],
         ..trade.clone()
     }
 }

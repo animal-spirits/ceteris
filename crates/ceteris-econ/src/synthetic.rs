@@ -200,6 +200,7 @@ impl Plan {
             goods: self.goods(&t.goods),
             theta: self.pick(&t.theta),
             theta_class: self.pick(&t.theta_class),
+            freight_class: self.pick(&t.freight_class),
             coverage: self.pick(&t.coverage),
             border_nu: self.pick(&t.border_nu),
             time_cost: self.pick(&t.time_cost),
