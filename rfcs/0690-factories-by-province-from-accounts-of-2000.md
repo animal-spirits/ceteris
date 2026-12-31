@@ -173,10 +173,21 @@ region holds, checked against the people DOSE gives it.
 
 ### What has no accounts yet
 
-Russia's Goskomstat printed industry by region for 2000, but no licence for it was found. Slovenia, North Macedonia,
-Latvia and Serbia are in Eurostat's table for 2000 and not in the table of regions: their provinces are municipalities, and
-together they hold under 0.1% of world manufacturing. Åland is no province of the pack. Portugal's districts are not unions
-of NUTS 3 regions, so each region goes to the district that holds most of it.
+Russia's Goskomstat printed industry by region for 2000, but no licence for it was found. Yugoslavia stays on the stand-in:
+Eurostat has Serbia's regions for 2000 but none of Montenegro's or Kosovo's. Åland is no province of the pack. Portugal's
+districts are not unions of NUTS 3 regions, so each region goes to the district that holds most of it.
+
+### Countries whose provinces are municipalities, found in the first rebuild, 2026-12-30
+
+Latvia, Slovenia and North Macedonia were left out of the table at first, since their provinces are municipalities. But a
+DOSE region that has the name of a town, or an alias of it, then stood on that one town: Cēsis had 9.5% of Latvia's
+factories with 0.1% of its people, and Krško 12.9% of Slovenia's with 1.1%. The table now says which of the 25
+statistical regions each of their 396 municipalities is in, as the offices of statistics list them (Latvia as of 2024,
+as Eurostat's codes LV00A to LV00C are; Slovenia as of 2015; North Macedonia with its towns before 2013). Their people add
+up to those of the regions. Section C of 2000 places the factories by region, and gridded GDP inside one.
+
+`check_factories` lists every region of DOSE whose value stands on provinces with less than half or more than twice the
+people that DOSE gives it, so that such a match is seen.
 
 ## Spec changes
 

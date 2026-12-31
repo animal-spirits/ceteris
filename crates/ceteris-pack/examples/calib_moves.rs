@@ -1,5 +1,5 @@
-//! `calib_moves A B PACK`: where two calibrations of one map differ, by province and good: every row over 5% and the ten largest of
-//! each column (#1529).
+//! `calib_moves A B PACK`: where two calibrations of one map differ, by province and good: the rows that only one
+//! has, every row over 5% and the ten largest of each column (#1529).
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::Path;
@@ -62,14 +62,54 @@ fn main() {
             read(&old.join(format!("{table}.arrow"))),
             read(&new.join(format!("{table}.arrow"))),
         );
-        let (prov, good) = (text(&x, "province"), text(&x, "good"));
+        // one side may hold a province and good that the other lacks: factories went there or left
+        let keys = |t: &[RecordBatch]| -> Vec<(String, String)> {
+            text(t, "province")
+                .into_iter()
+                .zip(text(t, "good"))
+                .collect()
+        };
+        let place = |k: &[(String, String)]| -> BTreeMap<(String, String), usize> {
+            k.iter().cloned().zip(0..).collect()
+        };
+        let (left, right) = (keys(&x), keys(&y));
+        let (in_left, in_right) = (place(&left), place(&right));
         assert!(
-            prov == text(&y, "province") && good == text(&y, "good"),
-            "{table}: other rows"
+            in_left.len() == left.len() && in_right.len() == right.len(),
+            "{table}: a province and good twice"
         );
+        for (what, own, other) in [("left", &left, &in_right), ("new", &right, &in_left)] {
+            let mut by: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+            for (p, g) in own.iter().filter(|k| !other.contains_key(k)) {
+                let of = (
+                    country[p.parse::<usize>().unwrap()].as_str(),
+                    goods[g.parse::<usize>().unwrap()].as_str(),
+                );
+                *by.entry(of).or_default() += 1;
+            }
+            let all: usize = by.values().sum();
+            let by: Vec<String> = by
+                .iter()
+                .map(|((c, g), n)| format!("{c} {g} {n}"))
+                .collect();
+            println!("== {table}: rows {what}: {all}: {}", by.join(", "));
+        }
+        let both: Vec<(usize, usize)> = left
+            .iter()
+            .enumerate()
+            .filter_map(|(i, k)| Some((i, *in_right.get(k)?)))
+            .collect();
+        let (prov, good): (Vec<&str>, Vec<&str>) = both
+            .iter()
+            .map(|&(i, _)| (left[i].0.as_str(), left[i].1.as_str()))
+            .unzip();
         for c in columns {
             // rows that hold a number above 0 on both sides, with the change in percent
-            let (u, v) = (text(&x, c), text(&y, c));
+            let (all_u, all_v) = (text(&x, c), text(&y, c));
+            let (u, v): (Vec<&str>, Vec<&str>) = both
+                .iter()
+                .map(|&(i, j)| (all_u[i].as_str(), all_v[j].as_str()))
+                .unzip();
             let mut moves: Vec<(f64, usize)> = Vec::new();
             for i in 0..u.len() {
                 let (m, n): (f64, f64) = (
