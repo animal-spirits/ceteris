@@ -83,6 +83,7 @@ P3 to P5's constraints carry over (determinism at 1, 3 and all threads with `fix
 ## Branch F: `p8/hazards` (ADRs 0051, 0242; #222)
 
 - [ ] **F1** Hazard library: each hazard registers a frequency model, a severity model and pooling; next-event times and severities from the run's RNG streams recorded on the shock tape. Tests: `draws_reproduce_fitted_distributions_by_ks_on_1e6_draws`; `draws_are_deterministic_per_seed`; `ensemble_spread_widens_with_tail_index_uncertainty_by_the_analytic_amount`.
+- [x] What a year with a disease deadlier than that of 2020 may cost in the run of every part (RFC 0708, #2011). Test: `every_part_together`. #2020, #2021 and #2022 stay open.
 - [ ] **F2** Epidemics: arrival and intensity from the Marani et al. distribution, SEIR with endogenous behavioural distancing, vaccine arrival as a stochastic research lag, non-pharmaceutical interventions as policy choices, post-infection labour-supply hazard. Tests: `pandemic_frequency_intensity_matches_the_marani_curve_by_ks`; `pandemics_start_more_often_where_spillover_covariates_are_higher` (rank correlation with lambda_p).
 - [x] **F3** Chokepoint closures as hazards on the transport network (RFC 0679). Tests: `closures_follow_the_record`, `passages_close_by_chance`, `an_open_sea_changes_nothing`, `chokepoints_switch_on`.
 
