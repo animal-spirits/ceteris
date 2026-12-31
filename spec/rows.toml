@@ -1698,7 +1698,7 @@ status = "accepted"
 rows = "0271"
 topic = "[Goods at the ICIO industry level](../rfcs/0271-full-icio-goods-list.md)"
 sections = "7.1, 7.2, 8.3, 8.6, 16.1, 19.2"
-status = "proposed"
+status = "accepted (RFC 0711)"
 
 [[entry]]
 rows = "0272"
@@ -7683,4 +7683,16 @@ status = "accepted"
 rows = "1286"
 topic = "[Technology jumps by sector are built in P9 beside their fit to the yearly accounts of industries; until then growth at the frontier is smooth; amends ADR 0242 (D6) in its phase alone (#220)](../rfcs/0710-technology-jumps-wait-for-their-fit.md)"
 sections = "7.5, 21.1"
+status = "accepted"
+
+[[entry]]
+rows = "1287"
+topic = "[Farms, fuels, ores, processes, power, homes and builders are found by name, in one list that knows the ten goods and the fifty (#206)](../rfcs/0711-the-fifty-goods.md)"
+sections = "7.1"
+status = "accepted"
+
+[[entry]]
+rows = "1288"
+topic = "[With the fifty goods, oil and gas from rents take the column of extraction alone, coal goes by its mines and other minerals by their sites, the classes of the trade elasticity are those of the rule without ADR 0408's split, and the stored goods and those at the primary tariff follow from their industries (#206)](../rfcs/0711-the-fifty-goods.md)"
+sections = "7.1, 7.2, 8.3"
 status = "accepted"

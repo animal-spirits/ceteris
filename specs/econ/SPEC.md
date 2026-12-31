@@ -60,6 +60,13 @@ prices, per country.
 | 8 | Construction | F | no (P2) |
 | 9 | Services | G to T | no (P2) |
 
+**The fifty (ADRs 0271, 0273, RFC 0711).** A pack can be built with one good per industry of the 2025 edition instead
+(`ceteris_pack::econ::goods::FIFTY`): 26 traded in the order of ICIO, then 24 local with mining services (B09) first. The builder
+takes the list as a value. The parts of the model that look for a good do so by name, in one list for both
+(`ceteris_econ::named_goods`, ADR 1287): farms are A01 to A03, soils and herds A01, processes C20, C23, C24A and C24B, fuels B06, C19
+and B05, royalties B05 to B08, energy wedges B06, C19 and D, the state's part B06 and D, homes L. The ten stay the default until the
+pack of 2000 with the fifty is calibrated.
+
 ## Pack additions (pack format 3)
 
 Built by the pipeline after the P1 tables; same rules as P1 (pinned inputs in `fetch.toml`,

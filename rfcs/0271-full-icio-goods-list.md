@@ -1,6 +1,6 @@
 # 0271. Goods at the ICIO industry level
 
-Status: proposed
+Status: accepted (RFC 0711)
 Date: 2026-10-31
 Design sections: 7.1, 7.2, 8.3, 8.6, 16.1, 19.2; amends ADRs 0023, 0092, 0256
 
