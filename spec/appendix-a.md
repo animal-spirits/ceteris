@@ -1263,4 +1263,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 1283 | [Under `section.anchored_expectations` people judge the gains of their pay by the prices that they expected, as in the estimate behind ADR 1275 (#2013)](../rfcs/0707-people-expect-the-target-in-part.md) | 8.7 | accepted |
 | 1284 | [The run of every part lets the world make 3.1% less than the year before, or 2.98% for each percent of its people that disease kills in that year where that is more, counted up to the 2.1% of 1918 to 1920 (Barro, Ursúa and Weng 2022); amends ADR 1269 (#2011)](../rfcs/0708-what-a-deadlier-pandemic-may-cost.md) | 13.3, 19 | accepted |
 | 1285 | [System 226 writes the month's dead of disease to the event log, per thousand people of the world (#2011)](../rfcs/0708-what-a-deadlier-pandemic-may-cost.md) | 13.3 | accepted |
+| 1286 | [Technology jumps by sector are built in P9 beside their fit to the yearly accounts of industries; until then growth at the frontier is smooth; amends ADR 0242 (D6) in its phase alone (#220)](../rfcs/0710-technology-jumps-wait-for-their-fit.md) | 7.5, 21.1 | accepted |
 <!-- rows:end -->

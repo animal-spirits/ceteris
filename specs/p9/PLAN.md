@@ -58,6 +58,7 @@ P3 to P8's constraints carry over (determinism at 1, 3 and all threads with `fix
 - [x] Pegs that end and begin again at published lengths until B3 (`section.peg_spells`, RFC 0705, #2002). Tests: `spells_last_as_long_as_in_the_record`, `a_peg_begins_again_at_the_rate_of_the_day`. The run of every part takes it in once P39 and P41 are fitted (#2018).
 - [x] Firms that shrink no faster than in the record (`section.slow_layoffs`, RFC 0706, #2012) and people who expect the target in part (`section.anchored_expectations`, RFC 0707, #2013). Tests: `a_bad_month_does_not_empty_a_factory`, `people_expect_the_target_in_part`, `a_step_is_no_free_fall`, `people_judge_their_pay_by_the_prices_they_expect`, `every_part_together`.
 - [ ] **B3** Hazard fits outside the simulation (ADR 0242): the Marani frequency-intensity curve and the IRR regime-transition panel since 1970, fitted offline into the pack. Test: `fitted_hazards_reproduce_their_published_benchmarks_within_se`.
+- [ ] **B4** Technology jumps by sector (ADR 0242 D6, RFC 0710, #2026): how often, how large, what tail and how long they take to spread, fitted offline to the yearly accounts of industries (BEA-BLS from 1947, EU KLEMS), then `section.technology_jumps`, off by default. Tests: `jumps_leave_mean_growth_as_it_is`; `jumps_give_the_slow_swings_of_the_record`; the hindcast's score with and without them decides the default.
 
 ## Branch C: `p9/scorer` (ADRs 0052, 0107; #246)
 
