@@ -490,6 +490,7 @@ fn the_run_to_2150() {
                     ..EconParams::default()
                 };
                 let mut sim = world_of(inputs, seed, true, params);
+                sim.stop_snapshots();
                 let grow = [
                     "section.catch_up",
                     "section.sector_growth",
@@ -794,6 +795,7 @@ fn together(
     years: usize,
 ) -> Vec<String> {
     let mut sim = Sim::new(start.clone(), schedule(), Seed(seed));
+    sim.stop_snapshots();
     let large = ["USA", "DEU", "GBR", "JPN", "CHN", "ROW"];
     let large: Vec<usize> = (large.iter())
         .filter_map(|c| codes.iter().position(|x| x == c))
