@@ -27,13 +27,12 @@ pub fn read_pair_distance(
         f64s(&classes, "scale")?,
     );
     let epsilon = *epsilon.first().ok_or_else(|| bad("no epsilon".into()))?;
-    let mut d0 = [0.0; ceteris_trade::params::N_CLASSES];
-    let mut s = [1.0; ceteris_trade::params::N_CLASSES];
+    let last = class.iter().max().map_or(0, |&c| usize::from(c) + 1);
+    let n = last.max(ceteris_trade::params::N_CLASSES);
+    let (mut d0, mut s) = (vec![0.0; n], vec![1.0; n]);
     for ((c, v), sc) in class.iter().zip(&ln_d0).zip(&scale) {
         let c = usize::from(*c);
-        *d0.get_mut(c)
-            .ok_or_else(|| bad(format!("distance class {c}")))? = *v;
-        s[c] = *sc;
+        (d0[c], s[c]) = (*v, *sc);
     }
     let pairs = read_table(&dir.join("econ_calib_distance.arrow"))?;
     let (a, b, ln_d) = (

@@ -73,6 +73,11 @@ fn an_outbreak_takes_lives_and_work() {
     let dead = 1.0 - persons(&ill) / persons(&well);
     assert!((0.014..0.026).contains(&dead), "{dead} dead");
     assert!(idle > 0.05 && lost > 0.3 * idle, "{idle} idle, {lost} lost");
+    let told: f64 = (ill.world().events().events().iter())
+        .filter(|e| e.kind == crate::events::DISEASE_DEATHS)
+        .map(|e| e.value / 1000.0)
+        .sum();
+    assert!((told / dead - 1.0).abs() < 0.05, "{told} told, {dead} dead");
     let state = ill.world().epidemics.as_ref().unwrap();
     assert!(state.running.is_empty() && state.idle.is_empty());
 }

@@ -19,7 +19,7 @@ const TOL: f64 = 0.01;
 fn world(params: EconParams, half_life: Option<f64>) -> Sim<EconWorld> {
     let rho = half_life.map_or(1.0, |h| 1.0 - libm::pow(0.5, 1.0 / h));
     let trade = TradeParams {
-        rho: [rho; N_CLASSES],
+        rho: vec![rho; N_CLASSES],
         ..TradeParams::default()
     };
     let mut w = EconWorld::new(Arc::new(small_world()), params, trade);

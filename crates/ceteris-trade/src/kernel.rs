@@ -490,7 +490,9 @@ impl Kernel {
         validate(net, np, ng, &p.goods);
         let (want, built) = (
             p.bulk_rate(),
-            net.bulk.as_ref().map(|b| (b.classes, b.sea, b.port)),
+            net.bulk
+                .as_ref()
+                .map(|b| (b.classes.clone(), b.sea, b.port)),
         );
         assert!(
             want == built,
@@ -846,6 +848,44 @@ impl Kernel {
         moved
     }
 
+    /// The kernel by which a basket is counted that is sourced through this one while its buyers would choose through `target`
+    /// (RFC 0715): each crossing's k is `k*^(1 / (theta + 1)) k^(theta / (theta + 1))`, k* the target's. `None` where the two are the same.
+    /// Requires [`Kernel::same_legs`].
+    pub fn held_basket(&self, target: &Kernel) -> Option<Kernel> {
+        debug_assert!(self.same_legs(target));
+        let goods = || {
+            self.goods
+                .iter()
+                .flatten()
+                .zip(target.goods.iter().flatten())
+        };
+        if goods().all(|(a, b)| a.crossings.k == b.crossings.k) {
+            return None;
+        }
+        let mut out = self.clone();
+        out.id = next_id();
+        let thetas = self.goods.iter().enumerate();
+        let thetas: Vec<f64> = (thetas.filter(|(_, gk)| gk.is_some()))
+            .map(|(g, _)| self.theta(g))
+            .collect();
+        for ((gk, t), theta) in (out.goods.iter_mut().flatten())
+            .zip(target.goods.iter().flatten())
+            .zip(thetas)
+        {
+            let own = 1.0 / (theta + 1.0);
+            for (k, &free) in gk.crossings.k.iter_mut().zip(&t.crossings.k) {
+                if *k != free {
+                    *k = if *k > 0.0 && free > 0.0 {
+                        libm::exp(own * libm::log(free) + (1.0 - own) * libm::log(*k))
+                    } else {
+                        0.0
+                    };
+                }
+            }
+        }
+        Some(out)
+    }
+
     /// The k of every crossing of every traded good, in order: the state of a kernel that
     /// [`Kernel::adjust_toward`] has moved off its target.
     pub fn crossing_k(&self) -> Vec<f64> {
@@ -1180,7 +1220,7 @@ fn good_kernel(
             let s = &gl.sets[usize::from(gl.set[g])];
             (&s.domestic, &s.access, &s.crossings)
         }
-        (None, Some(b)) if b.classes[usize::from(p.theta_class[g])] => {
+        (None, Some(b)) if b.classes[usize::from(p.freight_class[g])] => {
             (&b.domestic, &b.access, &b.crossings)
         }
         _ => (&net.domestic, &net.access, &net.crossings),
@@ -1452,12 +1492,12 @@ mod tests {
         let redraw = |legs: &[Leg], rng: &mut Rng| -> Vec<Leg> {
             legs.iter().map(|l| rng.leg(l.from, l.to)).collect()
         };
-        let mut classes = [false; crate::params::N_CLASSES];
+        let mut classes = vec![false; crate::params::N_CLASSES];
         classes[3] = true;
         classes[4] = true;
         let net = Network {
             bulk: Some(BulkLegs {
-                classes,
+                classes: classes.clone(),
                 sea: 0.5,
                 port: 0.25,
                 domestic: redraw(&base.domestic, &mut rng),
@@ -1536,7 +1576,7 @@ mod tests {
     fn good_legs_price_each_good_on_its_set() {
         let p = TradeParams::default();
         let base = world(&mut Rng(9));
-        let mut classes = [false; crate::params::N_CLASSES];
+        let mut classes = vec![false; crate::params::N_CLASSES];
         classes[3] = true;
         classes[4] = true;
         let net = Network {
@@ -1605,7 +1645,7 @@ mod tests {
         crossings.swap(0, 1);
         let net = Network {
             bulk: Some(BulkLegs {
-                classes: [false, false, false, true, true],
+                classes: vec![false, false, false, true, true],
                 sea: 0.5,
                 port: 0.25,
                 domestic: base.domestic.clone(),
@@ -1621,7 +1661,7 @@ mod tests {
         let base = world(&mut Rng(9));
         Network {
             bulk: Some(BulkLegs {
-                classes: [false, false, false, true, true],
+                classes: vec![false, false, false, true, true],
                 sea,
                 port,
                 domestic: base.domestic.clone(),
@@ -1634,8 +1674,8 @@ mod tests {
 
     fn bulk_params(sea: f64, port: f64) -> TradeParams {
         TradeParams {
-            bulk_sea: [1.0, 1.0, 1.0, sea, sea],
-            bulk_port: [1.0, 1.0, 1.0, port, port],
+            bulk_sea: vec![1.0, 1.0, 1.0, sea, sea],
+            bulk_port: vec![1.0, 1.0, 1.0, port, port],
             ..TradeParams::default().bulk_off()
         }
     }

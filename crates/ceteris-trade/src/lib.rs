@@ -9,6 +9,7 @@ pub mod network;
 pub mod params;
 pub mod pipeline;
 pub mod re_storage;
+pub mod slow_stability;
 pub mod source;
 pub mod stability;
 
@@ -19,6 +20,6 @@ pub use network::{
     BulkLegs, GoodLegs, Leg, LegSet, LegTaus, Network, PairDistance, SeaLegs, SeaPaths, Wedges,
     ZoneKm, equal_gateway_mass, kappa,
 };
-pub use params::{N_CLASSES, PriceAnchor, ReLoop, ReStorage, TradeParams};
+pub use params::{N_CLASSES, PackGoods, PriceAnchor, ReLoop, ReStorage, TradeParams};
 pub use pipeline::Pipeline;
-pub use source::{Sourced, Sticky, arrivals, dispatch, source, source_weighted};
+pub use source::{Sourced, Sticky, arrivals, dispatch, source, source_weighted, units_due};

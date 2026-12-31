@@ -249,6 +249,7 @@ pub fn demand<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     if w.contract_shares {
         unserved(w);
     }
+    w.renew_basket();
 }
 
 /// The units of each local good that enterprises would have used this month, and could not get (`Scratch::unserved`, per market;

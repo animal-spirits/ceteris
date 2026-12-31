@@ -443,6 +443,7 @@ fn moving_parity_and_fading_transfers_survive_a_snapshot() {
         "section.moving_parity",
         "section.fading_transfers",
         "section.slow_farms",
+        "section.slow_layoffs",
     ];
     let mut w = world(1.0);
     for s in on {
@@ -453,7 +454,8 @@ fn moving_parity_and_fading_transfers_survive_a_snapshot() {
     fx::step(&mut w);
     let bytes = canonical(1, &w);
     let (_, back) = decode_canonical_with(&bytes, |d| w.restore(d)).unwrap();
-    assert!(back.moving_parity && back.slow_farms && back.transfer_fade == Some(0.7));
+    assert!(back.moving_parity && back.slow_farms && back.slow_layoffs);
+    assert_eq!(back.transfer_fade, Some(0.7));
     let next = |mut w: EconWorld| {
         fx::step(&mut w);
         canonical(2, &w)

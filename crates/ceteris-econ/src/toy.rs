@@ -295,6 +295,7 @@ impl ToyWorld {
         }
 
         let mut inputs = EconInputs {
+            pack_goods: None,
             goods: self.goods.clone(),
             network: net,
             weight: self.weight.clone(),

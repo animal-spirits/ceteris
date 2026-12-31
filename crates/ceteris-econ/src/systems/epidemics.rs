@@ -76,6 +76,7 @@ pub fn epidemics(w: &mut EconWorld, ctx: &Ctx) {
             np * N_AGE
         }
     ];
+    let mut dead = 0.0;
     for o in &mut state.running {
         let risk = risk(o.past);
         let month = o.month(Setting {
@@ -83,6 +84,9 @@ pub fn epidemics(w: &mut EconWorld, ctx: &Ctx) {
             risk: &risk,
             income,
         });
+        dead += (month.deaths.iter().zip(&persons))
+            .map(|(d, n)| d * n)
+            .sum::<f64>();
         for (left, idle) in working.iter_mut().zip(&month.idle) {
             *left *= 1.0 - idle;
         }
@@ -92,6 +96,15 @@ pub fn epidemics(w: &mut EconWorld, ctx: &Ctx) {
                 *q += (month.deaths[c] / risk[c] * PAST[o.past].risk(k % N_AGE)).min(1.0);
             }
         }
+    }
+    if dead > 0.0 {
+        w.events.push(Event {
+            tick: ctx.tick,
+            system: ctx.system,
+            kind: crate::events::DISEASE_DEATHS,
+            subject: EntityId(0),
+            value: 1000.0 * dead / world,
+        });
     }
     state.idle = if state.running.is_empty() {
         Vec::new()

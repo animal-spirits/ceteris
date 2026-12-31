@@ -372,12 +372,15 @@ pub struct PostScratch {
 struct Journal {
     blocks: Vec<Vec<Entry>>,
     pool: Vec<Vec<Entry>>,
+    /// How many buffers the tick has asked `pool` for.
+    asked: usize,
     /// Whether the last block takes single transfers.
     open_tail: bool,
 }
 
 impl Journal {
     fn buffer(&mut self) -> Vec<Entry> {
+        self.asked += 1;
         self.pool.pop().unwrap_or_default()
     }
 
@@ -401,6 +404,9 @@ impl Journal {
             b.clear();
             self.pool.push(b);
         }
+        // blocks made elsewhere come in every tick, and none of those goes out again
+        self.pool.truncate(self.asked);
+        self.asked = 0;
         self.open_tail = false;
     }
 
@@ -950,6 +956,11 @@ impl Ledger {
     /// Quantity of `good` destroyed this tick (the tally the goods identity checks).
     pub fn destroyed(&self, good: usize) -> f64 {
         self.destroyed[good]
+    }
+
+    /// Quantity of `good` in all accounts together, summed in their order.
+    pub fn total(&self, good: usize) -> f64 {
+        self.goods.iter().skip(good).step_by(self.n_goods).sum()
     }
 
     pub fn journal(&self) -> JournalView<'_> {
@@ -1539,6 +1550,27 @@ mod tests {
         l.begin_tick_carrying(Flow(1), l.journal().len());
         assert!(l.journal().is_empty());
         assert_eq!((l.money(a), l.money(b)), (-6, 6));
+    }
+
+    /// Blocks made elsewhere don't pile up in the pool from tick to tick.
+    #[test]
+    fn the_pool_keeps_what_a_tick_asks_for() {
+        let mut l = Ledger::new(1);
+        let (a, b) = (l.open(), l.open());
+        let entry = Entry {
+            flow: Flow(1),
+            from: a,
+            to: b,
+            amount: 1,
+        };
+        for _ in 0..100 {
+            l.begin_tick();
+            l.transfer(Flow(2), a, b, 1);
+            (0..3).for_each(|_| l.post_block(vec![entry; 8]));
+            l.transfer(Flow(2), b, a, 1);
+        }
+        assert_eq!(l.journal.blocks.len(), 5);
+        assert!(l.journal.pool.len() <= 2, "{}", l.journal.pool.len());
     }
 
     /// With the first accounts tallied only, their tallies are those of a full tally, in serial,

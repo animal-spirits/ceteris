@@ -1068,7 +1068,7 @@ fn hazard_policy(scale: f64) -> crate::monetary::Policy {
     beta[3][0] = 2.0;
     policy.with_hazards(RegimeHazards {
         model: TransitionHazards { scale, beta },
-        anchor: 0,
+        anchors: vec![0; nc],
     })
 }
 
@@ -2193,12 +2193,15 @@ fn run_14(w: EconWorld) -> Sim<EconWorld> {
 
 /// One currency for every country is one area, the world: at every tick its expected
 /// inflation, and the world's beside it, is the world-wide rule's without the layer bit for
-/// bit, and so is the real economy (RFC 0398, ADR 0484).
+/// bit, and so is the real economy (RFC 0398, ADR 0484), where the area weighs prices as the world does (ADR 1278).
 #[test]
 fn one_currency_area_expectation_equals_the_p2_rule() {
     let nc = world().inputs().n_countries();
     let sim = |w: EconWorld| Sim::new(w, crate::systems::schedule(), crate::systems::SEED);
-    let (mut on, mut off) = (sim(world().with_currencies(vec![0; nc])), sim(world()));
+    let mut start = world();
+    let lay = Arc::make_mut(&mut start.layout);
+    lay.basket.clone_from(&lay.index_weights);
+    let (mut on, mut off) = (sim(start.with_currencies(vec![0; nc])), sim(world()));
     let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
     for t in 1..=14 {
         on.run_until(t).unwrap_or_else(|v| panic!("{v}"));
@@ -2588,7 +2591,7 @@ fn cross_rate_world(shared: bool) -> (EconWorld, usize, usize) {
     };
     let unit = MINOR_PER_UNIT as i128 / 20 + 1;
     let mut trade = TradeParams::default();
-    trade.rho = trade.rho.map(|_| 0.5);
+    trade.rho.fill(0.5);
     trade.anchor = Some(ceteris_trade::PriceAnchor {
         e3: true,
         ..Default::default()
@@ -2681,7 +2684,8 @@ fn union_entry_at_a_cross_rate_converts_the_entrant() {
                     assert_eq!(after.price_index[cell], before.price_index[cell] * s);
                     let g = cell % ng;
                     if g < nt {
-                        assert_eq!(after.smooth[cell], before.smooth[cell]);
+                        let at = inp.country_of(i) * ng + g;
+                        assert_eq!(after.smooth[at], before.smooth[at]);
                         let weight = before.weight_price[cell] * s;
                         assert_eq!(after.weight_price[cell], weight);
                     }
@@ -3233,15 +3237,14 @@ fn restore_rejects_invalid_sourcing_state() {
         rejects(&w, "active traded market price");
     }
     w.markets.price[cell] = posted;
-    let rates = w.trade.rho;
     for rate in [-0.1, 0.0, 1.1, f64::NAN, f64::INFINITY] {
         w.trade.rho[0] = rate;
         rejects(&w, "short-run adjustment rate");
     }
-    w.trade.rho = rates.map(|_| 0.5);
+    w.trade.rho.fill(0.5);
     w.advance_smoothing();
     for smooth in [f64::NAN, f64::NEG_INFINITY, f64::MAX] {
-        w.smooth[cell] = smooth;
+        w.smooth[w.inputs.country_of(cell / ng) * ng + cell % ng] = smooth;
         rejects(&w, "smoothed price");
     }
 }
@@ -3280,7 +3283,7 @@ fn encode_restore_round_trip() {
 
 fn slow_world(rho: f64) -> EconWorld {
     let trade = TradeParams {
-        rho: [rho; ceteris_trade::N_CLASSES],
+        rho: vec![rho; ceteris_trade::N_CLASSES],
         ..TradeParams::default()
     };
     EconWorld::new(Arc::new(small_world()), EconParams::default(), trade)
@@ -3428,23 +3431,56 @@ fn tariff_elasticity_path_matches_closed_form() {
     }
 }
 
-/// ADR 0634: under S12 the buyer pays the target kernel's price index at the posted
-/// prices, so a tariff reaches it at once while sourcing lags.
+/// RFC 0715: a duty reaches the buyer at once under S12, at the shares that they still hold: the first month's price rises by at
+/// least as much as that of buyers who have already changed, and by no more than the duty.
 #[test]
-fn sticky_buyer_price_is_the_targets_from_the_first_tick() {
+fn a_duty_reaches_a_slow_buyer_at_once() {
     let (mut slow, mut fast) = (slow_world(0.2), world());
+    slow.refresh_price_index();
+    let before = slow.price_index.clone();
     tariffs_up(&mut slow);
     tariffs_up(&mut fast);
     slow.advance_kernel();
     fast.advance_kernel();
-    assert_ne!(
-        slow.kernel().crossing_k(),
-        slow.target.crossing_k(),
-        "sourcing lags"
-    );
     slow.refresh_price_index();
     fast.refresh_price_index();
-    assert_eq!(slow.price_index, fast.price_index);
+    let mut above = 0;
+    for ((&was, &pays), &least) in before.iter().zip(&slow.price_index).zip(&fast.price_index) {
+        if was.is_finite() {
+            assert!(pays >= least * (1.0 - 1e-12) && pays <= 1.25 * was * (1.0 + 1e-12));
+            above += usize::from(pays > least * (1.0 + 1e-9));
+        }
+    }
+    assert!(above > 0);
+}
+
+/// ADR 1295: under S12 buyers choose among a country's sellers by their posted prices, and hold what they buy from the country:
+/// after one of its sellers has become dearer, all of them weigh the same part less than their prices say.
+#[test]
+fn buyers_are_free_within_a_country_and_slow_between_countries() {
+    let mut w = slow_world(0.1);
+    let (inp, ng) = (Arc::clone(&w.inputs), w.inputs.n_goods());
+    let sellers = |c: usize| {
+        let own = (0..inp.n_provinces()).filter(|&i| inp.country_of(i) == c);
+        own.filter(|&i| w.markets.active[i * ng])
+            .collect::<Vec<_>>()
+    };
+    let own = (0..inp.n_countries())
+        .map(sellers)
+        .find(|own| own.len() > 1);
+    let own = own.expect("a country with two sellers");
+    w.advance_kernel();
+    w.markets.price[own[0] * ng] *= 1.5;
+    w.advance_kernel();
+    let gap = |i: usize| w.weight_price[i * ng] / w.markets.price[i * ng];
+    assert!(gap(own[0]) < 1.0 - 1e-6, "{}", gap(own[0]));
+    for &i in &own {
+        assert!((gap(i) / gap(own[0]) - 1.0).abs() < 1e-12);
+    }
+    let others = (0..inp.n_provinces()).filter(|&i| inp.country_of(i) != inp.country_of(own[0]));
+    for i in others.filter(|&i| w.markets.active[i * ng]) {
+        assert_eq!(gap(i), 1.0);
+    }
 }
 
 /// Sourcing answers a fall of an exchange rate as it does the same cut of every price of the country: the shares read the
@@ -3466,14 +3502,15 @@ fn sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price() {
     price.advance_kernel();
     assert_eq!(rate.smooth, price.smooth);
     let mut seen = 0;
-    for (cell, &before) in held.smooth.iter().enumerate() {
+    for cell in 0..held.markets.price.len() {
         let g = cell % ng;
         if g >= inp.goods.traded || !held.markets.active[cell] || !mine(cell) {
             continue;
         }
         assert_eq!(rate.weight_price[cell] * 0.5, price.weight_price[cell]);
         let whole = (held.kernel.theta(g) + 1.0) * libm::log(2.0);
-        let moved = rate.smooth[cell] - before;
+        let at = inp.country_of(cell / ng) * ng + g;
+        let moved = rate.smooth[at] - held.smooth[at];
         assert!((moved - 0.1 * whole).abs() < 1e-9 * whole, "{moved}");
         seen += 1;
     }
@@ -3485,7 +3522,7 @@ fn sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price() {
 #[test]
 fn sticky_sourcing_runs_through_a_tariff_edit() {
     let trade = TradeParams {
-        rho: [0.2; ceteris_trade::N_CLASSES],
+        rho: vec![0.2; ceteris_trade::N_CLASSES],
         ..TradeParams::default()
     };
     let mut sim = EconWorld::sim(Arc::new(small_world()), EconParams::default(), trade);
@@ -3503,7 +3540,7 @@ fn sticky_sourcing_runs_through_a_tariff_edit() {
 #[test]
 fn smoothed_prices_round_trip() {
     let trade = TradeParams {
-        rho: [0.2; ceteris_trade::N_CLASSES],
+        rho: vec![0.2; ceteris_trade::N_CLASSES],
         ..TradeParams::default()
     };
     let mut sim = EconWorld::sim(Arc::new(small_world()), EconParams::default(), trade);
@@ -4348,3 +4385,10 @@ mod rfc0700;
 mod rfc0702;
 mod rfc0703;
 mod rfc0704;
+mod rfc0705;
+mod rfc0706;
+mod rfc0707;
+mod rfc0709;
+mod rfc0711;
+mod rfc0712;
+mod rfc0716;

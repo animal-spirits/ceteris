@@ -36,14 +36,14 @@ P3's constraints carry over (determinism at 1, 3 and all threads with `fixed_sum
 
 ## Branch 0: `p4/records` (before code)
 
-- [ ] Write `specs/pop/SPEC.md` from `specs/TEMPLATE.md`: cohort cells (province, age band, sex, education), equations of ADRs 0032 and 0033, migration of 0109 and 0074, bounds, test plan from this plan.
-- [ ] RFC for O1 with the tolerances of gate item 1, UN WPP and DESA series named, and the register entries (P62, P63 and those of 0105, 0109, 0031, 0074, 0167 as they are today in the register) checked against `spec/rows.toml`.
-- [ ] Commit `docs(pop): p4 spec and accepted p4 adrs`.
+- [x] Write `specs/pop/SPEC.md` from `specs/TEMPLATE.md`: cohort cells (province, age band, sex, education), equations of ADRs 0032 and 0033, migration of 0109 and 0074, bounds, test plan from this plan.
+- [x] (RFC 0335) RFC for O1 with the tolerances of gate item 1, UN WPP and DESA series named, and the register entries (P62, P63 and those of 0105, 0109, 0031, 0074, 0167 as they are today in the register) checked against `spec/rows.toml`.
+- [x] Commit `docs(pop): p4 spec and accepted p4 adrs`.
 
 ## Branch F: `p4/moving-reference` (ADR 0243, #211)
 
 - [x] **F1, F2** (RFC 0585; `ceteris-cli/tests/moving_reference.rs`) The reference takes the run's own labour force and heads of each month, and each country's money grows with the output its workforce adds. No trend columns and no change to the calibration. Tests: `growing_countries_stay_within_one_percent_of_the_moving_reference`; `no_burn_in_against_the_moving_reference`.
-- [ ] The wage step's trend productivity `g_i` (ADR 0421) comes with P8 (#220).
+- [x] The wage step's trend productivity `g_i` (ADR 0421) is `section.pay_growth` (RFC 0703, ADR 1275), off by default (#2062).
 - [ ] **F3** (ADR 0106, #1787) Full-width accounts for pops and enterprises; it moves every golden once.
 
 ## Branch A: `p4/demography` (ADR 0032, #209)
@@ -52,22 +52,22 @@ P3's constraints carry over (determinism at 1, 3 and all threads with `fixed_sum
 
 **Interfaces:** pop state by (province, age band, sex, education), integers; ageing shifts bands each year; the 2000 initial state from the Wittgenstein reconstruction (`wic-reconstruction`) and UN WPP.
 
-- [ ] Failing tests: `population_is_conserved_by_cohort_cell` (births, deaths and moves net to zero); `ageing_shifts_bands_once_per_year`. Implement, commit.
+- [x] Tests: `population_is_conserved_by_cohort_cell` (births, deaths and moves net to zero); `ageing_moves_at_most_one_group_a_month`, since ageing is monthly (ADR 0918).
 
 ### Task A2: Brass mortality and fertility with tempo
 
-- [ ] Mortality: Brass level and slope by education from WCDE life tables. Fertility: quantum and tempo separate; age-specific schedule shifted by tempo (P63).
-- [ ] Failing tests: `postponement_lowers_period_tfr_and_not_cohort_fertility` (Bongaarts and Feeney); `mortality_off_equals_status_quo`. Commit.
+- [~] (built on each country's WPP table, ADR 0895, with yearly moves, RFCs 0657 and 0662; the tempo rule P165 and the income and city effects P14 wait, #2045; old-age rates #2056) Mortality: Brass level and slope by education from WCDE life tables. Fertility: quantum and tempo separate; age-specific schedule shifted by tempo (P63).
+- [x] Tests: `postponement_lowers_period_tfr_and_not_cohort_fertility` (Bongaarts and Feeney); `mortality_off_equals_status_quo`.
 
 ### Task A3: Education transitions and households
 
-- [ ] Progression ratios for cohorts 15 to 34 respond to education spending and household income (P62); headship rates by age, sex and education.
-- [ ] Failing test: `wcde_ssp2_nesting` (population by age, sex and education to 2100 within tolerance with WCDE inputs held fixed). Commit.
+- [~] (progression and headship are built, ADRs 0721, 0730 and 0731; the response is zero, #2044, and nothing reads the households, #2075) Progression ratios for cohorts 15 to 34 respond to education spending and household income (P62); headship rates by age, sex and education.
+- [ ] (#2046) Failing test: `wcde_ssp2_nesting` (population by age, sex and education to 2100 within tolerance with WCDE inputs held fixed). Commit.
 
 ## Branch B: `p4/mortality-causes` (ADRs 0033, 0167)
 
-- [ ] **B1** Cause-group Brass components (communicable, non-communicable, injuries) initialised from the cause shares of the research pack. Tests: `added_hazards_at_zero_equal_the_brass_level`; `cause_shares_by_age_2000_2019_within_tolerance`.
-- [~] **B2** (kernel in `disease.rs`; prevalence step and excess deaths are in the demography system behind `EconWorld::with_disease`, off by default, snapshot section after demography; `disease_off_equals_status_quo_and_on_adds_deaths` passes in `world.rs`; the labour-factor feed, the WPP-band test and the initial prevalence wait on WPP data) Endemic disease state (HIV, malaria, TB prevalence by province and age band) with ART, bednet and TB coverage levers funded from the health budget. Tests: `zero_prevalence_equals_the_cause_group_path`; `hiv_life_expectancy_falls_and_recovers_in_the_wpp_band` (Botswana, South Africa, Zimbabwe, Malawi, historical coverage fed); `art_scale_up_raises_labour_supply_in_a_toy_province`.
+- Moved after 1.0 (RFC 0425 D1; #2153): **B1** Cause-group Brass components (communicable, non-communicable, injuries) initialised from the cause shares of the research pack. Tests: `added_hazards_at_zero_equal_the_brass_level`; `cause_shares_by_age_2000_2019_within_tolerance`.
+- [~] **B2** (kernel in `disease.rs`; prevalence step and excess deaths are in the demography system behind `EconWorld::with_disease`, off by default, snapshot section after demography; `disease_off_equals_status_quo_and_on_adds_deaths` passes in `world.rs`; the labour-factor feed, the fitted rates and the WPP-band test are #2043; the initial prevalence and the coverage wait on the pack, #949) Endemic disease state (HIV, malaria, TB prevalence by province and age band) with ART, bednet and TB coverage levers funded from the health budget. Tests: `zero_prevalence_equals_the_cause_group_path`; `hiv_life_expectancy_falls_and_recovers_in_the_wpp_band` (Botswana, South Africa, Zimbabwe, Malawi, historical coverage fed); `art_scale_up_raises_labour_supply_in_a_toy_province`.
 
 ## Branch C: `p4/skills` (ADR 0105)
 
@@ -76,9 +76,9 @@ P3's constraints carry over (determinism at 1, 3 and all threads with `fixed_sum
 
 ## Branch D: `p4/migration` (ADRs 0109, 0074)
 
-- [ ] **D1** Internal migration: dynamic discrete choice over provinces on real wages net of bilateral costs. Acceptance (#210): 2000-2010 bilateral stocks within tolerance.
-- [ ] **D2** International admission caps Q_d, proportional rationing with diaspora weights, irregular share z. Tests: `infinite_caps_equal_the_pure_logit`; `admissions_never_exceed_the_cap_and_shares_sum_to_one`; PPML pseudo-R2 against Abel and Cohen reported.
-- [~] **D3** (kernel in `settlement.rs`, in the tick as system 229 behind `EconWorld::with_settlement`, off by default, snapshot section after migration; `settlement_off_equals_status_quo` passes in `world.rs`; the out-of-sample urban-share and Zipf tests wait on GHSL class shares) Settlement classes per province (rural, town, city), urban growth with agglomeration and congestion, slum share. Tests: `settlements_off_equals_status_quo`; `urban_shares_2000_2020_out_of_sample_after_2010`; `city_sizes_stay_close_to_zipf_in_ensembles`.
+- [~] (in the tick behind `section.migration`, RFC 0580, #730; the comparison with 2000-2010 is #210; pay net of prices is #2049) **D1** Internal migration: dynamic discrete choice over provinces on real wages net of bilateral costs. Acceptance (#210): 2000-2010 bilateral stocks within tolerance.
+- [~] (caps are built and none is set at the start, ADR 0993; an edit for them is #2048) **D2** International admission caps Q_d, proportional rationing with diaspora weights, irregular share z. Tests: `infinite_caps_equal_the_pure_logit`; `admissions_never_exceed_the_cap_and_shares_sum_to_one`; PPML pseudo-R2 against the flows worked out from the UN's migrant stocks reported (RFC 0689, ADR 1240: the estimates of Abel and Cohen state no licence).
+- [~] **D3** (kernel in `settlement.rs`, in the tick as system 229 behind `EconWorld::with_settlement`, off by default, snapshot section after migration; `settlement_off_equals_status_quo` passes in `world.rs`; the class table is built from WorldPop, RFC 0581, and waits for a pack with it, #949; the urban-share test is #2040; Zipf's law gave way to V9, spec 15.3, #2107; no system reads the classes yet, #2047) Settlement classes per province (rural, town, city), urban growth with agglomeration and congestion, slum share. Tests: `settlements_off_equals_status_quo`; `urban_shares_2000_2020_out_of_sample_after_2010`; `city_sizes_stay_close_to_zipf_in_ensembles`.
 
 ## Branch E: `p4/structural-change` (ADR 0031)
 
@@ -92,7 +92,7 @@ P3's constraints carry over (determinism at 1, 3 and all threads with `fixed_sum
 ## Branch H: gate
 
 - [ ] UN 2000-2010 comparison table (fertility, mortality, urbanization), conservation over 100 years, budgets against 19.2, result recorded in `tests/perf/p4-gate.md` and the spec. Mac and the full pack.
-- [ ] Literature benchmark rerun (ADR 0257). `scripts/flagship.sh` on the P4 full pack, recalibrated from the gate commit; large steps on a CPU pod through the Mac session. For each case of its `result.md`: the value, the change since the P3 gate's rerun and the tier. A tier 1 miss blocks the gate; a tier 2 miss blocks it unless an ADR traces it to a mechanism not yet built, and for a free moment of RFC 0350 that ADR is accepted and names the mechanism's phase; tier 3 and 4 changes are reported. Recorded in `tests/perf/p4-gate.md` with the run stamp, commit and pack hash.
+- [ ] (#2042) Literature benchmark rerun (ADR 0257). `scripts/flagship.sh` on the P4 full pack, recalibrated from the gate commit; large steps on a CPU pod through the Mac session. For each case of its `result.md`: the value, the change since the P3 gate's rerun and the tier. A tier 1 miss blocks the gate; a tier 2 miss blocks it unless an ADR traces it to a mechanism not yet built, and for a free moment of RFC 0350 that ADR is accepted and names the mechanism's phase; tier 3 and 4 changes are reported. Recorded in `tests/perf/p4-gate.md` with the run stamp, commit and pack hash.
 - [~] (register and rulings at main 43e0f46, #1469: 18 switches, 16 dated, S23 drift on, frictionless an instrument; none becomes the default, none is deleted) Off-by-default switch review (ADR 0354, law 9b). The review is the switch register [`specs/SWITCHES.md`](../SWITCHES.md) (ADRs 0784, 0785): every switch of the code's switch surfaces (the switch fields of `EconParams`, `TradeParams` and `TransportParams`, the section targets of `crates/ceteris-econ/src/sections.rs`, the export's `StorageMode`) with its default, owning ADR and ruling (dated issue, delete, on, instrument), which `ceteris-rows check` keeps complete on every PR. Each switch off by default becomes the default (a named golden move), keeps a dated issue, or is deleted. The sections whose tests in `crates/ceteris-calibrate/tests/section_switches.rs` are ignored (RFC 0373) have no switch and are counted under ADR 0353 with their wiring issues (ADR 0783). `rows check` reads no issue tracker, so at sign-off the reviewer confirms each cited issue is open, in the named milestone with that due date, and each instrument's named run still exercises it. At the gate commit the register's table, with the ADR 0353 unwired count against its cap of three (order: #1094), is copied into `tests/perf/p4-gate.md` with the commit.
 
 ## Dependencies

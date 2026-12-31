@@ -72,7 +72,7 @@ pub(super) fn made_by_enterprise(w: &EconWorld) -> Vec<[f64; 2]> {
         .map(|(e, &l)| {
             let i = inp.enterprises.province[e] as usize;
             let (a, l0) = tech_at_work(w, e);
-            let va0 = inp.enterprises.va0[e];
+            let va0 = inp.enterprises.va0[e] * worth(w, e);
             let at = |l: f64| value_added(a, va0, l0, inp.ent_s_l(e), r, l);
             let (now, base) = (w.labour_supply(i), w.layout.labour_supply[i]);
             let natural = if let Some(by) = &fuller {
@@ -85,6 +85,16 @@ pub(super) fn made_by_enterprise(w: &EconWorld) -> Vec<[f64; 2]> {
             [at(l), natural]
         })
         .collect()
+}
+
+/// While sectors grow apart, how much of its people's basket a unit of enterprise `e`'s value added buys over what it did at the opening
+/// (ADR 1301).
+fn worth(w: &EconWorld, e: usize) -> f64 {
+    let ent = &w.inputs.enterprises;
+    w.sector_growth.as_ref().map_or(1.0, |x| {
+        let c = w.inputs.country_of(ent.province[e] as usize);
+        x.worth(c, usize::from(ent.good[e])) * libm::exp(-x.dearer[c])
+    })
 }
 
 /// How many times its workers each country has at its natural rate, where its sectors grow apart (RFC 0693): the jobs are then no
@@ -101,15 +111,21 @@ fn fuller(w: &EconWorld) -> Option<Vec<f64>> {
 }
 
 /// What people expect of their pay from next month on (RFC 0703).
-pub(super) fn pay_growth(w: &mut EconWorld) {
+pub(crate) fn pay_growth(w: &mut EconWorld) {
     let Some(mut x) = w.pay_growth.take() else {
         return;
     };
-    let (makes, pay) = (makes(w), w.pay_over_prices());
+    let (makes, pay) = (makes(w), w.pay_judged());
     if x.used_to.is_empty() {
         x = crate::pay_growth::PayGrowth::open(&w.paces(), makes, pay);
     } else {
-        x.step(makes, pay);
+        let expected: Vec<f64> = (w.layout.country_provinces.iter())
+            .map(|own| match own.first() {
+                Some(&i) if w.anchored_expectations => w.expected_inflation_at(i as usize),
+                _ => 0.0,
+            })
+            .collect();
+        x.step(makes, pay, &expected);
     }
     w.pay_growth = Some(x);
 }
@@ -128,7 +144,7 @@ fn makes(w: &EconWorld) -> Vec<f64> {
         };
         [value_added(
             a,
-            inp.enterprises.va0[e],
+            inp.enterprises.va0[e] * worth(w, e),
             l0,
             inp.ent_s_l(e),
             r,
@@ -206,7 +222,14 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
                         .uniform()
                 })
                 .collect();
-            for (c, class) in policy.switch_regimes(&u, &reserves) {
+            let e: Vec<f64> = (0..nc)
+                .map(|c| {
+                    w.currencies
+                        .as_ref()
+                        .map_or(1.0, |cur| cur.e[cur.of_country[c] as usize])
+                })
+                .collect();
+            for (c, class) in policy.switch_regimes(&u, &reserves, &e) {
                 w.events.push(Event {
                     tick: ctx.tick,
                     system: ctx.system,

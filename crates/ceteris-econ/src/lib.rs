@@ -52,6 +52,8 @@ pub mod migration;
 pub mod migration_start;
 pub mod monetary;
 mod money_scale;
+pub mod named_goods;
+pub mod oil_market;
 pub mod output_target;
 pub mod outside_option;
 pub mod params;

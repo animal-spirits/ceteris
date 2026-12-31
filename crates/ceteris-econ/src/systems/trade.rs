@@ -105,7 +105,8 @@ pub fn source<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
 
 /// The sourcing kernel of every traded good, one task per good.
 pub(crate) fn source_kernel<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
-    let (lay, kernel, target) = (&*w.layout, &*w.kernel, &*w.target);
+    let basket = w.held_basket();
+    let (lay, kernel, basket) = (&*w.layout, &*w.kernel, &*basket);
     let sc = &mut w.scratch;
     let weight_price = &w.weight_price;
     sc.sourced
@@ -115,7 +116,7 @@ pub(crate) fn source_kernel<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .for_each(|(g, (sourced, col))| {
             let sticky = (!weight_price.is_empty()).then_some(ceteris_trade::Sticky {
                 weight_price: &col.weight_price[..],
-                target,
+                basket,
             });
             source_weighted(
                 kernel,
@@ -537,11 +538,12 @@ pub(crate) fn dispatch_gather<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let sc = &mut w.scratch;
     transpose_spend(&sc.pop_spend, ng, &mut sc.pop_spend_t);
     transpose_spend(&sc.ent_spend, ng, &mut sc.ent_spend_t);
-    let (fill, markets) = (&sc.fill, &w.markets);
+    let (fill, markets, weight_price) = (&sc.fill, &w.markets, &w.weight_price);
     let rate = province_rates(&w.currencies, &w.inputs);
     let rate = &rate[..];
     sc.columns.par_iter_mut().enumerate().for_each(|(g, col)| {
         col.gather(&markets.price, &markets.active, g, ng);
+        col.gather_weight(weight_price, g, ng);
         col.prices_to_numeraire(rate);
         col.fill.clear();
         col.fill.extend((0..np).map(|o| fill[o * ng + g]));
@@ -550,15 +552,24 @@ pub(crate) fn dispatch_gather<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
 
 /// The dispatch kernel of every traded good, one task per good.
 pub(crate) fn dispatch_kernel<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
-    let kernel = &*w.kernel;
+    let basket = w.held_basket();
+    let (lay, kernel, basket) = (&*w.layout, &*w.kernel, &*basket);
+    let held = !w.weight_price.is_empty();
     let sc = &mut w.scratch;
-    sc.sourced
-        .par_iter_mut()
+    (sc.sourced.par_iter_mut())
         .zip(&sc.columns)
+        .zip(sc.units_due.par_iter_mut())
         .enumerate()
-        .for_each(|(g, (r, col))| {
+        .for_each(|(g, ((r, col), due))| {
             let _span = timing::span("t2b.kernel", g as u32);
             dispatch_good(kernel, g, &col.price, &col.fill, r);
+            *due = held.then(|| {
+                let sticky = ceteris_trade::Sticky {
+                    weight_price: &col.weight_price[..],
+                    basket,
+                };
+                units_due(kernel, g, &col.price, sticky, &col.active, &lay.gamma[g], r)
+            });
         });
 }
 
@@ -672,7 +683,7 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .map(|g| {
             net.bulk
                 .as_ref()
-                .is_some_and(|b| b.classes[usize::from(w.trade.theta_class[g])])
+                .is_some_and(|b| b.classes[usize::from(w.trade.freight_class[g])])
         })
         .collect();
     let sourced = std::mem::take(&mut w.scratch.sourced);
@@ -731,7 +742,11 @@ fn post_dispatch<T: Real + Send + Sync>(
             w.scratch.dispatched[d * ng + g] = r.shipped[d];
         }
         w.scratch.dispatch_made[g] = legs.made;
-        w.scratch.dispatch_due[g] = r.selected - r.lost;
+        let due = r.selected - r.lost;
+        // buyers whose shares lag are due what those sellers shipped, counted anew (ADR 1294)
+        w.scratch.dispatch_due[g] = w.scratch.units_due[g].map_or(due, |units| {
+            due.with_value(units - r.shipped.iter().map(|x| x.value()).sum::<f64>())
+        });
         w.scratch.dispatch_scale[g] = r.shipped.iter().copied().sum::<T>()
             + r.arrive.iter().flatten().map(|a| a[0] + a[1]).sum::<T>();
     }

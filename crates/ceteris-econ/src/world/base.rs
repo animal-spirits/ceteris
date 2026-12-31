@@ -250,6 +250,15 @@ pub(crate) fn adjust_stock(ledger: &mut Ledger, account: AccountId, good: usize,
     }
 }
 
+/// What was bought at the base prices, a quantity (RFC 0709): [`price_index_weights`] is what was spent, and this over the base
+/// delivered price of each cell. 0 where nothing arrived.
+pub fn basket(inp: &EconInputs, params: &EconParams) -> Vec<f64> {
+    let price = inp.provinces.base_price.iter().flatten();
+    (price_index_weights(inp, params).iter().zip(price))
+        .map(|(spent, price)| spent / price)
+        .collect()
+}
+
 /// Buyer prices of every cell, `[province * ng + g]`, with origins posting `price` on
 /// `active` markets: a traded good's buyer price q_d = Gamma_d P_d (ADR 0200; `gamma` one
 /// column per traded good; infinite where no active origin is reachable) and the expected
@@ -267,7 +276,7 @@ pub(crate) fn adjust_stock(ledger: &mut Ledger, account: AccountId, good: usize,
 pub(super) fn delivered_prices<T: Real + Send + Sync>(
     full: bool,
     kernel: &Kernel,
-    target: &Kernel,
+    basket: &Kernel,
     price: &[T],
     weight_price: &[T],
     active: &[bool],
@@ -300,7 +309,7 @@ pub(super) fn delivered_prices<T: Real + Send + Sync>(
             col.prices_to_numeraire(rate);
             let sticky = (!weight_price.is_empty()).then_some(Sticky {
                 weight_price: &col.weight_price[..],
-                target,
+                basket,
             });
             source_weighted(
                 kernel,

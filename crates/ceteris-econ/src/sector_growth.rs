@@ -1,9 +1,15 @@
 //! Productivity grows at its own speed by sector (RFC 0693, `section.sector_growth`): what a worker makes rises fastest on farms and
-//! slowest in services, as in the record of 29 countries, and the world as a whole grows as it does without the section.
+//! slowest in services, as in the record of 29 countries, and the world as a whole grows as it does without the section. What makers use
+//! follows what it then costs, so that they buy the same part of what they make as in 2000 (RFC 0717).
+
+use std::sync::Arc;
 
 use ceteris_core::real::Real;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
+use crate::fuel_saving::Fuels;
+use crate::named_goods::FARMED;
+use crate::params::Technology;
 use crate::world::EconWorld;
 
 /// Farms, industry and services.
@@ -13,11 +19,8 @@ pub(crate) const N: usize = 3;
 /// 2010). Only how far they are apart counts.
 pub const YEARLY: [f64; N] = [0.041, 0.031, 0.013];
 
-/// The good that farms make, by its name in the pack; the others are services where demand counts them so, else industry.
-pub const FARMED: &str = "Agriculture";
-
-/// Marks the section in a snapshot.
-pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F55;
+/// Marks the section in a snapshot, 0x3A6E_6F55 before it held the basket.
+pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F63;
 
 /// What goods are made of, by country and good at the opening.
 #[derive(Clone, Debug, PartialEq)]
@@ -30,20 +33,73 @@ pub struct Recipes {
     inputs: Vec<f64>,
 }
 
+/// P355 and P356, how far makers put goods from farms and factories in place of services among what they buy, and the other way round:
+/// makers of goods, and of services (Gaggl, Gorry and vom Lehn 2026, the United States from 1947 to 2020; ADR 1299).
+pub const SWAPPED: [f64; 2] = [0.41, 0.0];
+
+/// P357, the part of the consumer price indices' basket that is renewed in a month: at the pace of a renewal every year (System of
+/// National Accounts 2008, chapter 15; ADR 1300).
+pub const RENEWED: f64 = 1.0 / 12.0;
+
+/// How a recipe stands to that of the opening, in logs: the good's cost, and how much more of each part goes into a unit.
+struct Now {
+    /// The cost of the good.
+    cost: f64,
+    /// Value added.
+    added: f64,
+    /// The goods bought, by input.
+    bought: Vec<f64>,
+}
+
 impl Recipes {
-    /// The log growth of each good's cost in each country where value added in sector `s` of country `c` grows cheaper by
-    /// `sectors[s] - own[c]`: its own and that of the goods in it.
-    fn costs(&self, own: &[f64], sectors: &[f64; N]) -> Vec<f64> {
+    /// The recipe of the good in place `of` (country and good) where value added costs `added` more in logs than at the opening and
+    /// each input what `costs` says. Value added keeps its part of the cost, and so does all that is bought (ADR 1298). Within that,
+    /// services and goods stand in for each other by [`SWAPPED`], and one good for another so that their parts stay.
+    fn now(&self, of: usize, added: f64, costs: &[f64]) -> Now {
         let ng = self.sector.len();
-        let mut out = vec![0.0; own.len() * ng];
-        for (c, (row, own)) in out.chunks_mut(ng).zip(own).enumerate() {
-            let direct =
-                |g: usize| self.added[c * ng + g] * (own - sectors[usize::from(self.sector[g])]);
+        let parts = &self.inputs[of * ng..(of + 1) * ng];
+        let service = |k: usize| self.sector[k] == 2;
+        let swapped = SWAPPED[usize::from(service(of % ng))];
+        // the cost of the services and of the goods bought, and of both
+        let mut groups = [(0.0, 0.0); 2];
+        for (k, part) in parts.iter().enumerate() {
+            let (sum, cost) = &mut groups[usize::from(service(k))];
+            *sum += part;
+            *cost += part * costs[k];
+        }
+        let groups = groups.map(|(sum, cost)| (sum, if sum > 0.0 { cost / sum } else { 0.0 }));
+        let all = groups[0].0 + groups[1].0;
+        let both = if all > 0.0 {
+            let mean = |(sum, cost): (f64, f64)| sum / all * libm::exp((1.0 - swapped) * cost);
+            libm::log(groups.map(mean).iter().sum::<f64>()) / (1.0 - swapped)
+        } else {
+            0.0
+        };
+        let cost = self.added[of] * added + (1.0 - self.added[of]) * both;
+        let bought = (0..ng)
+            .map(|k| {
+                let group = groups[usize::from(service(k))].1;
+                (cost - both) - swapped * (group - both) + (group - costs[k])
+            })
+            .collect();
+        Now {
+            cost,
+            added: cost - added,
+            bought,
+        }
+    }
+
+    /// The log of each good's cost in each country over that at the opening, by country and good, where a worker of sector `s` makes
+    /// `level[s]` more and the mean one of country `c`, whose pay is everyone's there, `mix[c]`: its own and that of the goods in it.
+    fn costs(&self, mix: &[f64], level: &[f64; N]) -> Vec<f64> {
+        let ng = self.sector.len();
+        let mut out = vec![0.0; mix.len() * ng];
+        for (c, (row, own)) in out.chunks_mut(ng).zip(mix).enumerate() {
             for _ in 0..ROUNDS {
                 let last = row.to_vec();
                 for (g, x) in row.iter_mut().enumerate() {
-                    let of = &self.inputs[(c * ng + g) * ng..(c * ng + g + 1) * ng];
-                    *x = direct(g) + of.iter().zip(&last).map(|(a, x)| a * x).sum::<f64>();
+                    let added = own - level[usize::from(self.sector[g])];
+                    *x = self.now(c * ng + g, added, &last).cost;
                 }
             }
         }
@@ -68,6 +124,11 @@ pub struct SectorGrowth {
     seen: Vec<f64>,
     /// Whether the first month, which is the opening's, has gone by.
     begun: bool,
+    /// What the consumer price indices count, by province and good, renewed as people come to buy other things (ADR 1300); empty
+    /// before the first month.
+    pub(crate) basket: Vec<f64>,
+    /// Log of how much dearer that basket has become beside what each country makes, by what its goods cost.
+    pub(crate) dearer: Vec<f64>,
 }
 
 impl SectorGrowth {
@@ -79,6 +140,8 @@ impl SectorGrowth {
             mix: vec![0.0; countries],
             seen: Vec::new(),
             begun: false,
+            basket: Vec::new(),
+            dearer: vec![0.0; countries],
         }
     }
 
@@ -103,8 +166,7 @@ impl SectorGrowth {
             return (vec![1.0; self.mix.len()], Vec::new());
         }
         let (own, sectors) = Self::yearly(parts, size);
-        let mut costs = self.recipes.costs(&own, &sectors);
-        costs.iter_mut().for_each(|x| *x /= 12.0);
+        let before = self.recipes.costs(&self.mix, &self.level);
         (self.level.iter_mut().zip(sectors)).for_each(|(l, g)| *l += g / 12.0);
         let grown = (self.mix.iter_mut().zip(own))
             .map(|(m, g)| {
@@ -112,7 +174,32 @@ impl SectorGrowth {
                 libm::exp(g / 12.0)
             })
             .collect();
-        (grown, costs)
+        let now = self.recipes.costs(&self.mix, &self.level);
+        let costs = now.iter().zip(before).map(|(now, was)| now - was);
+        (grown, costs.collect())
+    }
+
+    /// What goes into a unit of each good in each country over what did at the opening: value added by country and good, and what is
+    /// bought by country, good and input.
+    pub(crate) fn recipes_now(&self) -> (Vec<f64>, Vec<f64>) {
+        let ng = self.recipes.sector.len();
+        let costs = self.recipes.costs(&self.mix, &self.level);
+        let (mut added, mut bought) = (Vec::new(), Vec::new());
+        for (of, _) in costs.iter().enumerate() {
+            let (c, g) = (of / ng, of % ng);
+            let paid = self.mix[c] - self.level[usize::from(self.recipes.sector[g])];
+            let now = self.recipes.now(of, paid, &costs[c * ng..(c + 1) * ng]);
+            added.push(libm::exp(now.added));
+            bought.extend(now.bought.iter().map(|x| libm::exp(*x)));
+        }
+        (added, bought)
+    }
+
+    /// What a unit of the value added of a sector is worth in country `c` over what it was at the opening, beside the mean of what the
+    /// country makes: workers earn the same in all, so it falls as they make more of it than others. Value added times this grows as
+    /// a chained volume does, where at the opening's prices the goods that get cheapest count for most in the end (ADR 1301).
+    pub fn worth(&self, c: usize, good: usize) -> f64 {
+        libm::exp(self.mix[c] - self.level[usize::from(self.recipes.sector[good])])
     }
 
     /// How much of each country's orders for capital each sector gets over a month ago, by country and sector: capital goes where
@@ -140,23 +227,35 @@ impl SectorGrowth {
         e.f64s(&self.mix);
         e.f64s(&self.seen);
         e.bools(&[self.begun]);
+        e.f64s(&self.basket);
+        e.f64s(&self.dearer);
     }
 
-    /// Reads the section `encode` writes, for goods of `recipes` in `countries` countries.
+    /// Reads the section `encode` writes, for goods of `recipes` in `countries` countries and `cells` pairs of a province and a good.
     pub fn decode(
         d: &mut Decoder,
         recipes: Recipes,
         countries: usize,
+        cells: usize,
     ) -> Result<Self, DecodeError> {
         if d.u32()? != SNAPSHOT_TAG {
             return Err(DecodeError("sector growth tag".into()));
         }
         let (level, mix, seen, begun) = (d.f64s()?, d.f64s()?, d.f64s()?, d.bools()?);
+        let (basket, dearer) = (d.f64s()?, d.f64s()?);
         match (<[f64; N]>::try_from(level), &begun[..]) {
             (Ok(level), &[begun])
                 if mix.len() == countries
+                    && dearer.len() == countries
                     && (seen.is_empty() || seen.len() == N * countries)
-                    && level.iter().chain(&mix).chain(&seen).all(|x| x.is_finite()) =>
+                    && (basket.is_empty() || basket.len() == cells)
+                    && (level
+                        .iter()
+                        .chain(&mix)
+                        .chain(&seen)
+                        .chain(&basket)
+                        .chain(&dearer))
+                    .all(|x| x.is_finite()) =>
             {
                 Ok(Self {
                     recipes,
@@ -164,6 +263,8 @@ impl SectorGrowth {
                     mix,
                     seen,
                     begun,
+                    basket,
+                    dearer,
                 })
             }
             _ => Err(DecodeError("sector growth does not fit".into())),
@@ -172,11 +273,12 @@ impl SectorGrowth {
 }
 
 impl<T: Real> EconWorld<T> {
-    /// What goods are made of, or `None` where no good is farmed.
+    /// What goods are made of, or `None` where no good is farmed. A good that no farm makes is a service where demand counts it so, else
+    /// one of industry.
     pub(crate) fn recipes(&self) -> Option<Recipes> {
         let goods = &self.inputs.goods;
         let of = |(name, &category): (&String, &u8)| match (name.as_str(), category) {
-            (FARMED, _) => 0,
+            (name, _) if FARMED.contains(&name) => 0,
             (_, 2) => 2,
             _ => 1,
         };
@@ -201,6 +303,104 @@ impl<T: Real> EconWorld<T> {
         })
     }
 
+    /// Sets what goes into a unit of each good by how far the sectors have grown apart, or as at the opening without the section. What is
+    /// burnt follows what each country saves (RFC 0709) and not this.
+    pub(crate) fn fit_recipes(&mut self) {
+        let inp = &*self.inputs;
+        let ent = &inp.enterprises;
+        let ng = inp.n_goods();
+        let recipe = match self.params.technology {
+            Technology::PuttyClay => &ent.coef,
+            Technology::FixedLeontief => &ent.column,
+        };
+        let now = self.sector_growth.as_ref().map(SectorGrowth::recipes_now);
+        let fuels = Fuels::of(inp);
+        let lay = Arc::make_mut(&mut self.layout);
+        for e in 0..inp.n_enterprises() {
+            let g = usize::from(ent.good[e]);
+            let of = inp.country_of(ent.province[e] as usize) * ng + g;
+            let (added, bought) = match &now {
+                Some((added, bought)) => (added[of], &bought[of * ng..(of + 1) * ng]),
+                None => (1.0, &[][..]),
+            };
+            lay.a_va[e] = ent.a_va[e] * added;
+            for k in 0..ng {
+                if !fuels.as_ref().is_some_and(|f| f.burnt(g, k)) {
+                    lay.coef[e][k] = recipe[e][k] * bought.get(k).unwrap_or(&1.0);
+                }
+            }
+        }
+    }
+
+    /// `costs`, how much dearer each good gets by country and good, beside the basket of the country's consumer price index: what sellers
+    /// add to the inflation of that index, which is the one that they expect (ADR 1300).
+    pub(crate) fn beside_the_basket(&self, mut costs: Vec<f64>) -> (Vec<f64>, Vec<f64>) {
+        let ng = self.inputs.n_goods();
+        let basket = self.basket();
+        let mut baskets = Vec::with_capacity(self.inputs.n_countries());
+        for (own, costs) in (self.layout.country_provinces.iter()).zip(costs.chunks_exact_mut(ng)) {
+            let (mut dearer, mut all) = (0.0, 0.0);
+            for &i in own {
+                for (g, cost) in costs.iter().enumerate() {
+                    let cell = i as usize * ng + g;
+                    let price = self.price_index[cell].value();
+                    if price.is_finite() {
+                        dearer += basket[cell] * price * cost;
+                        all += basket[cell] * price;
+                    }
+                }
+            }
+            let mean = if all > 0.0 { dearer / all } else { 0.0 };
+            costs.iter_mut().for_each(|x| *x -= mean);
+            baskets.push(mean);
+        }
+        (costs, baskets)
+    }
+
+    /// What the consumer price indices count, by province and good.
+    pub(crate) fn basket(&self) -> &[f64] {
+        let renewed = self.sector_growth.as_ref().map(|s| &s.basket[..]);
+        (renewed.filter(|b| !b.is_empty())).unwrap_or(&self.layout.basket)
+    }
+
+    /// Has the consumer price indices count more of what households buy this month and less of what they used to, while no index moves:
+    /// what goes in costs, by country, what comes out does.
+    pub(crate) fn renew_basket(&mut self) {
+        let Some(growth) = &mut self.sector_growth else {
+            return;
+        };
+        let inp = &*self.inputs;
+        let ng = inp.n_goods();
+        let basket = &mut growth.basket;
+        if basket.is_empty() {
+            basket.clone_from(&self.layout.basket);
+        }
+        let mut bought = vec![0.0; basket.len()];
+        let demands = self.scratch.pop_demand.chunks_exact(ng);
+        for (&i, demand) in inp.pops.province.iter().zip(demands) {
+            let row = &mut bought[i as usize * ng..][..ng];
+            (row.iter_mut().zip(demand)).for_each(|(b, x)| *b += x.value());
+        }
+        let cost = |of: &[f64], cell: usize| {
+            let price = self.price_index[cell].value();
+            if price.is_finite() {
+                of[cell] * price
+            } else {
+                0.0
+            }
+        };
+        for own in &self.layout.country_provinces {
+            let cells = || (own.iter()).flat_map(|&i| (0..ng).map(move |g| i as usize * ng + g));
+            let old: f64 = cells().map(|cell| cost(basket, cell)).sum();
+            let new: f64 = cells().map(|cell| cost(&bought, cell)).sum();
+            if new > 0.0 {
+                for cell in cells() {
+                    basket[cell] += RENEWED * (bought[cell] * old / new - basket[cell]);
+                }
+            }
+        }
+    }
+
     /// The parts of the sectors in what each country makes, at its prices, and what it makes, at the opening's: of the month, or of the
     /// opening before a run has made anything.
     pub(crate) fn sector_parts(&self, sector: &[u8]) -> (Vec<[f64; N]>, Vec<f64>) {
@@ -212,7 +412,11 @@ impl<T: Real> EconWorld<T> {
             let c = inp.country_of(i as usize);
             let s = usize::from(sector[usize::from(inp.enterprises.good[e])]);
             let (paid, made) = if begun {
-                let made = self.layout.a_va[e] * self.output[e].value();
+                let worth = self
+                    .sector_growth
+                    .as_ref()
+                    .map_or(1.0, |x| x.worth(c, usize::from(inp.enterprises.good[e])));
+                let made = self.layout.a_va[e] * self.output[e].value() * worth;
                 (self.wage_bill(e) / inp.ent_s_l(e), made)
             } else {
                 (inp.enterprises.va0[e], inp.enterprises.va0[e])
@@ -260,6 +464,44 @@ mod tests {
         let gain = |s: usize| (g.level[s] - g.mix[1]) / 13.0;
         assert!((costs[4] + gain(1)).abs() < 1e-9);
         assert!((costs[3] + 0.5 * (gain(0) + gain(1))).abs() < 1e-9);
+    }
+
+    /// However far the sectors part, value added keeps its part of each good's cost. A maker of services buys as much more of goods as of
+    /// services; one of goods puts goods in the place of services by 0.41 for each part they get cheaper.
+    #[test]
+    fn makers_keep_the_part_of_what_they_buy() {
+        let recipes = Recipes {
+            sector: vec![0, 1, 2],
+            added: vec![0.5, 0.4, 0.6],
+            inputs: vec![0.2, 0.2, 0.1, 0.1, 0.3, 0.2, 0.0, 0.2, 0.2],
+        };
+        let mut g = SectorGrowth::new(recipes, 1);
+        (g.level, g.mix) = ([3.0, 2.0, 0.5], vec![1.0]);
+        let costs = g.recipes.costs(&g.mix, &g.level);
+        let (added, bought) = g.recipes_now();
+        for (of, cost) in costs.iter().enumerate() {
+            let own = g.mix[0] - g.level[of];
+            assert!((libm::log(added[of]) + own - cost).abs() < 1e-4);
+            let parts = &g.recipes.inputs[of * 3..(of + 1) * 3];
+            let paid = |k: usize| parts[k] * bought[of * 3 + k] * libm::exp(costs[k] - cost);
+            let all: f64 = (0..3).map(paid).sum();
+            assert!(
+                (all - parts.iter().sum::<f64>()).abs() < 1e-4,
+                "{of}: {all}"
+            );
+        }
+        // goods as one: what is paid for them, over what they cost
+        let goods = |of: usize| {
+            let parts = &g.recipes.inputs[of * 3..(of + 1) * 3];
+            let price = (parts[0] * costs[0] + parts[1] * costs[1]) / (parts[0] + parts[1]);
+            let k = 1;
+            (libm::log(bought[of * 3 + k]) + costs[k] - price, price)
+        };
+        for (of, swapped) in [(1, SWAPPED[0]), (2, SWAPPED[1])] {
+            let (goods, price) = goods(of);
+            let beside = goods - libm::log(bought[of * 3 + 2]);
+            assert!((beside - swapped * (costs[2] - price)).abs() < 1e-4);
+        }
     }
 
     /// What goods are made of is counted by what it costs: in a country where services are cheap the parts are as they were, and

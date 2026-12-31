@@ -154,6 +154,11 @@ impl<T: Real> EconWorld<T> {
             + self.catch_up.as_ref().map_or(0.0, |x| x.level[c])
             + self.sector_growth.as_ref().map_or(0.0, |x| x.mix[c])
     }
+
+    /// The same in what it buys of the people's basket (ADR 1301).
+    pub(crate) fn grown_in_goods(&self, c: usize) -> f64 {
+        self.grown(c) - self.sector_growth.as_ref().map_or(0.0, |x| x.dearer[c])
+    }
 }
 
 #[cfg(test)]

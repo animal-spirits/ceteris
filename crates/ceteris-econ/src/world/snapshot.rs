@@ -188,6 +188,7 @@ fn encode_trade(e: &mut Encoder, trade: &TradeParams) {
         goods: _,
         theta,
         theta_class,
+        freight_class,
         theta_scale,
         coverage,
         kappa1,
@@ -211,8 +212,13 @@ fn encode_trade(e: &mut Encoder, trade: &TradeParams) {
         re_storage,
     } = trade;
     e.f64s(theta);
-    e.count(theta_class.len());
-    theta_class.iter().for_each(|&c| e.u8(c));
+    // the classes of freight follow where they are not those of the trade elasticity, so the ten goods keep their bytes
+    let own_freight = freight_class != theta_class;
+    let classes = theta_class
+        .iter()
+        .chain(own_freight.then_some(freight_class).into_iter().flatten());
+    e.count(theta_class.len() * (1 + usize::from(own_freight)));
+    classes.for_each(|&c| e.u8(c));
     e.f64s(&[
         *theta_scale,
         *kappa1,
@@ -270,7 +276,15 @@ pub(super) fn decode_trade(
     re_storage: bool,
 ) -> Result<TradeParams, DecodeError> {
     let theta = d.f64s()?;
-    let theta_class = (0..d.count()?).map(|_| d.u8()).collect::<Result<_, _>>()?;
+    let mut theta_class = (0..d.count()?)
+        .map(|_| d.u8())
+        .collect::<Result<Vec<_>, _>>()?;
+    let own_freight = theta_class.len() == 2 * theta.len() && !theta.is_empty();
+    let freight_class = if own_freight {
+        theta_class.split_off(theta.len())
+    } else {
+        theta_class.clone()
+    };
     let [
         theta_scale,
         kappa1,
@@ -299,6 +313,7 @@ pub(super) fn decode_trade(
         goods: goods.clone(),
         theta,
         theta_class,
+        freight_class,
         theta_scale,
         coverage,
         kappa1,
@@ -310,9 +325,9 @@ pub(super) fn decode_trade(
         border_nu,
         time_cost,
         theta_r,
-        bulk_sea: decode_array(d, "bulk sea rates")?,
-        bulk_port: decode_array(d, "bulk port rates")?,
-        rho: decode_array(d, "short-run adjustment rates")?,
+        bulk_sea: d.f64s()?,
+        bulk_port: d.f64s()?,
+        rho: d.f64s()?,
         storage_loss,
         storage_cost,
         speculation,
@@ -350,14 +365,6 @@ pub(super) fn decode_trade(
             "invalid short-run adjustment rate for class {class}"
         )));
     }
-    if let Some(g) = trade.theta_class[..goods.traded]
-        .iter()
-        .position(|&class| usize::from(class) >= trade.rho.len())
-    {
-        return Err(DecodeError(format!(
-            "invalid trade elasticity class for good {g}"
-        )));
-    }
     Ok(trade)
 }
 
@@ -365,41 +372,48 @@ pub(super) fn validate_sourcing_state(
     markets: &Markets,
     trade: &TradeParams,
     smooth: &[f64],
+    n_countries: usize,
+    country: impl Fn(usize) -> usize,
 ) -> Result<(), DecodeError> {
     let ng = trade.goods.n();
     let partial = trade.partial_adjustment();
     if !partial || !smooth.is_empty() {
-        let len = if partial { markets.price.len() } else { 0 };
+        let len = if partial { n_countries * ng } else { 0 };
         expect_len("smoothed prices", smooth.len(), len)?;
     }
     if smooth.iter().any(|p| !p.is_finite()) {
         return Err(DecodeError("nonfinite smoothed price".into()));
     }
     for (cell, (&price, &active)) in markets.price.iter().zip(&markets.active).enumerate() {
-        let g = cell % ng;
-        if !active || !trade.goods.is_traded(g) {
-            continue;
-        }
-        if !(price.is_finite() && price > 0.0) {
+        if active && trade.goods.is_traded(cell % ng) && !(price.is_finite() && price > 0.0) {
             return Err(DecodeError(format!(
                 "invalid active traded market price at cell {cell}"
             )));
         }
-        if partial {
-            let theta = trade.theta[g] * trade.theta_scale;
-            if !(theta.is_finite() && theta > 0.0) {
-                return Err(DecodeError(format!(
-                    "invalid trade elasticity for good {g}"
-                )));
-            }
-            let next =
-                next_smoothed_price(price, theta, trade.rho_of(g), smooth.get(cell).copied());
-            let weight = sourcing_weight_price(price, theta, next);
-            if !(next.is_finite() && weight.is_finite() && weight > 0.0) {
-                return Err(DecodeError(format!(
-                    "invalid smoothed price at cell {cell}"
-                )));
-            }
+    }
+    if !partial {
+        return Ok(());
+    }
+    let traded = (0..ng).filter(|&g| trade.goods.is_traded(g));
+    let theta: Vec<f64> = traded.map(|g| trade.theta[g] * trade.theta_scale).collect();
+    if let Some(g) = theta.iter().position(|t| !(t.is_finite() && *t > 0.0)) {
+        return Err(DecodeError(format!(
+            "invalid trade elasticity for good {g}"
+        )));
+    }
+    let index = country_prices(markets, &[], &theta, (n_countries, ng), country);
+    for (at, price) in index.into_iter().enumerate() {
+        let (g, Some(price)) = (at % ng, price) else {
+            continue;
+        };
+        let held = smooth.get(at).copied().filter(|&x| x != NO_SELLER_YET);
+        let next = next_smoothed_price(price, theta[g], trade.rho_of(g), held);
+        let weight = sourcing_weight_price(price, theta[g], next);
+        if !(next.is_finite() && weight.is_finite() && weight > 0.0) {
+            return Err(DecodeError(format!(
+                "invalid smoothed price of good {g} in country {}",
+                at / ng
+            )));
         }
     }
     Ok(())
@@ -588,6 +602,15 @@ impl Encode for EconWorld {
         if self.slow_farms {
             e.u32(SLOW_FARMS_TAG);
         }
+        if self.slow_layoffs {
+            e.u32(SLOW_LAYOFFS_TAG);
+        }
+        if self.stocked_prices {
+            e.u32(STOCKED_TAG);
+        }
+        if self.anchored_expectations {
+            e.u32(ANCHORED_TAG);
+        }
         if let Some(x) = &self.pay_growth {
             x.encode(e);
         }
@@ -599,6 +622,9 @@ impl Encode for EconWorld {
             e.f64(left);
         }
         if let Some(x) = &self.fuel_saving {
+            x.encode(e);
+        }
+        if let Some(x) = &self.oil_market {
             x.encode(e);
         }
         if self.demand_base.is_some() {
@@ -637,6 +663,12 @@ pub(super) const CONTRACT_SHARES_TAG: u32 = 0x3A6E_6F4E;
 pub(super) const MOVING_PARITY_TAG: u32 = 0x3A6E_6F56;
 /// Marks farms that change their hiring slowly (RFC 0702).
 pub(super) const SLOW_FARMS_TAG: u32 = 0x3A6E_6F5A;
+/// Marks a world whose enterprises let no more of their workers go in a month than left in the worst month of the record.
+pub(super) const SLOW_LAYOFFS_TAG: u32 = 0x3A6E_6F5D;
+/// Marks a world whose sellers' prices look at their stock (RFC 0716).
+pub(super) const STOCKED_TAG: u32 = 0x3A6E_6F62;
+/// Marks a world whose people expect their central bank's target in part.
+pub(super) const ANCHORED_TAG: u32 = 0x3A6E_6F5E;
 /// Marks what is left of transfers that fade (RFC 0694).
 pub(super) const TRANSFER_FADE_TAG: u32 = 0x3A6E_6F57;
 

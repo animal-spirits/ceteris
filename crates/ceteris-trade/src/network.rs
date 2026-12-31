@@ -5,8 +5,6 @@ use std::sync::Arc;
 
 use ceteris_core::rows::Rows;
 
-use crate::params::N_CLASSES;
-
 /// A least-cost path summary between two nodes. `cost_per_t` is USD per tonne at the
 /// reference price level, `hours` the travel time along the same path.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -222,7 +220,7 @@ pub fn kappa(weight: f64, time_cost: f64) -> f64 {
 /// the kernel refuses parameters that give these classes another rate.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BulkLegs {
-    pub classes: [bool; N_CLASSES],
+    pub classes: Vec<bool>,
     pub sea: f64,
     pub port: f64,
     pub domestic: Vec<Leg>,

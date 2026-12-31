@@ -288,7 +288,7 @@ The full procedure is in [CLAUDE.md](../CLAUDE.md), "Decisions, specs and resear
 | 0268 | [The ACR criterion graded per province](0268-acr-graded-per-province.md) | accepted | ADR 0268 |
 | 0269 | [P04 mode cost ratios borrowed from freight rates](0269-p04-mode-cost-ratios-borrowed.md) | accepted | ADR 0269 |
 | 0270 | [Extraction column for crude oil and gas set by rents](0270-extraction-column-for-rent-economies.md) | accepted | ADR 0270 |
-| 0271 | [Goods at the ICIO industry level](0271-full-icio-goods-list.md) | proposed | ADR 0271 |
+| 0271 | [Goods at the ICIO industry level](0271-full-icio-goods-list.md) | accepted | ADR 0271 |
 | 0272 | [Log-distance trade cost on the border crossing](0272-log-distance-crossing-friction.md) | accepted | ADR 0272 |
 | 0273 | [Mining support services are a local good](0273-mining-support-services-local.md) | accepted | ADR 0273 |
 | 0274 | [Up to seven theta classes](0274-up-to-seven-theta-classes.md) | accepted | ADR 0274 |

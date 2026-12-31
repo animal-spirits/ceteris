@@ -87,7 +87,7 @@ state, in the snapshot after the population section.
 **Run switch (RFC 0373, ADRs 0417, 0418; #729).** The tick-0 module-switch edit
 `section.population` builds the section from these tables (`ceteris_econ_io::population`); a
 pack without `econ_cohorts` refuses it by name, and one with it needs every table above but
-`econ_headship`, which is read where the pack has it (the CI pack has not, #1604). A run's
+`econ_headship`, which is read where the pack has it (the CI pack has it). A run's
 provinces are the economy's (pack provinces with value added, `specs/econ/SPEC.md`): each
 takes its pack province's `econ_cohorts` counts, and the persons of pack provinces outside the
 economy are not carried, as their econ pops are not; band 0 is split between ages 0 and 1 to 4
@@ -108,7 +108,7 @@ shortcut, #1673);
 fertility at its country's `econ_fertility` TFR and mu by education, with tempo drift
 `mu_rate` zero (P165 is not built); progression at its country's `econ_progression` rates and
 entry split, with P164's elasticities at zero, the register's prior (the fitted rates at
-f = 1), until Branch A calibrates the response (marked shortcut, #209). From the second year alpha and the
+f = 1), until Branch A calibrates the response (marked shortcut, #2044). From the second year alpha and the
 TFR move once a year (ADRs 1175 to 1177 and 1189 to 1191). Nothing reads households yet.
 
 **Bounds (ADR 0236).** With 4,594 provinces: 4,594 x 22 x 2 x 4 = 808,544 cells (ADR 0919), 6.5 MB as `u64`
@@ -311,7 +311,7 @@ behind the country's mean risk `r_c` are those of one of five pandemics. People 
 `q_c = f(day) (1 - exp(-P310 / P315 y (D_c + D_world) / 2))`, `D` the deaths of a day, `y` the world's real income per head against 2020's, `f` falling from
 1 to P311 around day 285, and lose `P313 q_c^2` of their hours (ADR 1264). The part P336 of those who start to pass it on (`E / d1`) falls ill and misses
 `P337 min(1, (m r_c / P336 / 0.025)^P338)` of a month's work, P337 three weeks (ADR 1266). `m` is solved by bisection for a toll of `3 T` in 36 months; where `m r = 0.3` falls
-short, `R` is. After 36 months the epidemic ends. The deaths of a month add to the death chances of system 220 by the risk of each age group, and the
+short, `R` is. After 36 months the epidemic ends. The log gets the month's dead per thousand people of the world, over all epidemics (`DISEASE_DEATHS`, ADR 1285). The deaths of a month add to the death chances of system 220 by the risk of each age group, and the
 hours lost take `(1 - lost)^{s_L}` of next month's output of an enterprise with labour share `s_L` (econ SPEC, E0).
 
 **Skills and switching (Branch C, ADRs 0105, 0519 to 0524, 1007 to 1010; `segments.rs`).**
@@ -592,5 +592,5 @@ prevalence, mortality equals the cause-group path; with added hazards at zero, t
 3. Cells for provinces of under 1,000 inhabitants: pool with the parent country's smallest
    province or keep a floor of one person per band. Default: keep, no pooling; the D1 spike
    reports the cost.
-4. The 21-band, 4-level cell count (771,792) rests on 4,594 provinces; a 50-goods pack
+4. The 22-group, 4-level cell count (808,544) rests on 4,594 provinces; a 50-goods pack
    (#206) does not change it.

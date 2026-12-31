@@ -4,7 +4,19 @@ use crate::goods::{Goods, p2};
 use crate::re_storage::Steady;
 use ceteris_core::real::Real;
 
-/// Theta classes of P01 (ADR 0023, Amendment 2026-10-29).
+/// What a pack with goods other than the ten says of each: the good of the ten it was part of, whose parameters it takes where the pack
+/// has none of its own, and its trade elasticity with its class (RFC 0711).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PackGoods {
+    /// The good of the ten that each good was part of.
+    pub part_of: Vec<u8>,
+    /// The class of trade elasticity of each good, 0 for a local good.
+    pub theta_class: Vec<u8>,
+    /// The trade elasticity of that class, 0 for a local good.
+    pub theta: Vec<f64>,
+}
+
+/// Theta classes of P01 among the ten goods (ADR 0023, Amendment 2026-10-29), whose defaults the parameters by class start with.
 pub const N_CLASSES: usize = 5;
 /// P01 theta of good 2 (coal and other mining), class 3, between machinery-class 7.68 and fuels' 16.91 (class 4; RFC 0355 draft): fitted so its share of
 /// cross-border use at nu 0 meets its ICIO 2000 target; a 3-point estimate (theta 16.91, 13.53 and
@@ -41,6 +53,9 @@ pub struct TradeParams {
     /// (unused). Kernels stay per good, since weight classes are goods in P2 (ADR 0018); the
     /// map lets goods of one class share kernels once weight classes merge.
     pub theta_class: Vec<u8>,
+    /// The class of freight of each good, by which `bulk_sea` and `bulk_port` go. The theta class among the ten; a pack with other goods
+    /// gives each that of the good of the ten it was part of ([`PackGoods`]).
+    pub freight_class: Vec<u8>,
     /// P150 theta scale: the kernel is built at theta_g times this (ADR 0101). Tariff
     /// experiments report the lane {0.6, 1, 1.4}.
     pub theta_scale: f64,
@@ -107,16 +122,16 @@ pub struct TradeParams {
     /// `Network::route_taus` stays `None`.
     pub theta_r: f64,
     /// P154 bulk freight rate (ADR 0247): multiplier on the sea cost per tonne-km (P04c, sea and
-    /// canal edges) for the legs of each theta class. 1 for classes 0 to 2; classes 3 (coal and
+    /// canal edges) for the legs of each class of freight. 1 for classes 0 to 2; classes 3 (coal and
     /// other mining) and 4 (fuels) 0.017, the slope of 2000 tanker and dry-bulk voyage rates per tonne against sea
     /// km, 2.05e-4 USD (UNCTAD Review of Maritime Transport 2001 and 2002; trade SPEC,
     /// Parameters), over P04c's 0.0121 (ADR 0269, owner ruling 2026-10-31). On by default by
     /// owner ruling (2026-10-30). It reaches the kernel only through `Network::bulk`.
-    pub bulk_sea: [f64; N_CLASSES],
+    pub bulk_sea: Vec<f64>,
     /// P155 bulk freight rate (ADR 0247): multiplier on the listed and minor port fees (P04m)
-    /// per theta class. 1 for classes 0 to 2; classes 3 and 4 0.40, half the fixed part of the same
+    /// per class of freight. 1 for classes 0 to 2; classes 3 and 4 0.40, half the fixed part of the same
     /// rates over the listed-port fee (on by default, as P154).
-    pub bulk_port: [f64; N_CLASSES],
+    pub bulk_port: Vec<f64>,
     /// P56 physical storage loss delta_g per month at the origin markets of the storable goods
     /// (ADR 0091; `Goods::storable`, 0 elsewhere). Competitive storage is off by default (owner
     /// ruling 2026-10-31: the approved values destabilize the fixture, ADR 0091 As built), so
@@ -156,7 +171,7 @@ pub struct TradeParams {
     /// (theta + 1)(1 - (1 - rho)^n) after n months. 1 is instant adjustment, the S12 switch
     /// off and the default until ADR 0590's test passes (ADR 0639); prior half-life 12 to 48
     /// months, rho = 1 - 2^(-1/half-life).
-    pub rho: [f64; N_CLASSES],
+    pub rho: Vec<f64>,
 }
 
 impl TradeParams {
@@ -174,7 +189,7 @@ impl TradeParams {
         }
     }
 
-    /// Refuses a per-good field without one entry per good of `goods`, a traded good's theta
+    /// Refuses a per-good field without one entry per good of `goods`, a field by class without one for each class in use, a traded good's theta
     /// that is not finite and positive, and a border friction or transit cost that is not
     /// finite and non-negative (#1449): a negative one makes tau < 1, which creates goods.
     pub fn check_goods(&self) -> Result<(), String> {
@@ -182,6 +197,7 @@ impl TradeParams {
         let lens = [
             ("theta", self.theta.len()),
             ("theta_class", self.theta_class.len()),
+            ("freight_class", self.freight_class.len()),
             ("coverage", self.coverage.len()),
             ("border_nu", self.border_nu.len()),
             ("time_cost", self.time_cost.len()),
@@ -192,6 +208,21 @@ impl TradeParams {
         ];
         if let Some((field, l)) = lens.iter().find(|(_, l)| *l != n) {
             return Err(format!("trade parameter {field} has {l} goods, not {n}"));
+        }
+        for (field, class, by_class) in [
+            ("rho", &self.theta_class, &self.rho),
+            ("bulk_sea", &self.freight_class, &self.bulk_sea),
+            ("bulk_port", &self.freight_class, &self.bulk_port),
+        ] {
+            if let Some(g) =
+                (self.goods.traded_goods()).find(|&g| usize::from(class[g]) >= by_class.len())
+            {
+                return Err(format!(
+                    "invalid class {} of good {g}: trade parameter {field} has {} classes",
+                    class[g],
+                    by_class.len()
+                ));
+            }
         }
         if let Some(g) = (self.goods.traded_goods())
             .find(|&g| !(self.theta[g].is_finite() && self.theta[g] > 0.0))
@@ -226,12 +257,13 @@ impl TradeParams {
     /// The bulk freight rate (ADR 0247) as the theta classes that use it and their (sea, port)
     /// multipliers, or `None` when every class is at 1. Panics when two classes use different
     /// rates: the network carries one set of bulk legs.
-    pub fn bulk_rate(&self) -> Option<([bool; N_CLASSES], f64, f64)> {
-        let classes: [bool; N_CLASSES] =
-            std::array::from_fn(|c| self.bulk_sea[c] != 1.0 || self.bulk_port[c] != 1.0);
+    pub fn bulk_rate(&self) -> Option<(Vec<bool>, f64, f64)> {
+        let classes: Vec<bool> = (self.bulk_sea.iter().zip(&self.bulk_port))
+            .map(|(&sea, &port)| sea != 1.0 || port != 1.0)
+            .collect();
         let c = classes.iter().position(|&b| b)?;
         let rate = (self.bulk_sea[c], self.bulk_port[c]);
-        for k in (0..N_CLASSES).filter(|&k| classes[k]) {
+        for k in (0..classes.len()).filter(|&k| classes[k]) {
             let r = (self.bulk_sea[k], self.bulk_port[k]);
             assert!(
                 r.0 > 0.0 && r.1 >= 0.0 && r.0.is_finite() && r.1.is_finite(),
@@ -243,6 +275,51 @@ impl TradeParams {
             );
         }
         Some((classes, rate.0, rate.1))
+    }
+
+    /// These parameters, of the ten goods, for the goods of a pack that says what each was part of and how elastic its trade is.
+    ///
+    /// # Panics
+    ///
+    /// Where `of` has another number of goods than `goods`, or a part of a good that these parameters don't have.
+    #[must_use]
+    pub fn for_pack(self, goods: Goods, of: &PackGoods) -> Self {
+        assert_eq!(of.part_of.len(), goods.n(), "a good's part of the ten");
+        let src = || of.part_of.iter().map(|&s| usize::from(s));
+        let pick = |v: &[f64]| src().map(|s| v[s]).collect::<Vec<_>>();
+        let freight_class: Vec<u8> = src().map(|s| self.freight_class[s]).collect();
+        let classes = (goods.traded_goods()).map(|g| usize::from(of.theta_class[g]) + 1);
+        // a class adjusts as fast as its first good did among the ten
+        let rho = (0..classes.max().unwrap_or(0))
+            .map(|c| {
+                let first = (goods.traded_goods()).find(|&g| usize::from(of.theta_class[g]) == c);
+                first.map_or(1.0, |g| self.rho_of(usize::from(of.part_of[g])))
+            })
+            .collect();
+        Self {
+            // a local good's is not read
+            theta: (0..goods.n())
+                .map(|g| {
+                    if goods.is_traded(g) {
+                        of.theta[g]
+                    } else {
+                        self.theta[usize::from(of.part_of[g])]
+                    }
+                })
+                .collect(),
+            theta_class: of.theta_class.clone(),
+            freight_class,
+            rho,
+            coverage: pick(&self.coverage),
+            border_nu: pick(&self.border_nu),
+            time_cost: pick(&self.time_cost),
+            storage_loss: pick(&self.storage_loss),
+            storage_cost: pick(&self.storage_cost),
+            speculation: pick(&self.speculation),
+            convenience: pick(&self.convenience),
+            goods,
+            ..self
+        }
     }
 
     /// These parameters for the goods table `goods`: each good takes the value of a good of the
@@ -275,6 +352,7 @@ impl TradeParams {
         Self {
             theta: pick(&self.theta),
             theta_class: src.iter().map(|&s| self.theta_class[s]).collect(),
+            freight_class: src.iter().map(|&s| self.freight_class[s]).collect(),
             coverage: pick(&self.coverage),
             border_nu: pick(&self.border_nu),
             time_cost: pick(&self.time_cost),
@@ -292,8 +370,8 @@ impl TradeParams {
     #[must_use]
     pub fn bulk_off(self) -> Self {
         Self {
-            bulk_sea: [1.0; N_CLASSES],
-            bulk_port: [1.0; N_CLASSES],
+            bulk_sea: vec![1.0; N_CLASSES],
+            bulk_port: vec![1.0; N_CLASSES],
             ..self
         }
     }
@@ -319,6 +397,27 @@ impl TradeParams {
             Some(limit) => self.kappa2.min(self.gain_share * limit),
             None => self.kappa2,
         }
+    }
+
+    /// [`Self::inventory_gain`] for buyers who follow the posted price at the monthly rate `rho` (ADR 1297): kappa2 capped at the
+    /// share m of [`crate::slow_stability::kappa2_limit_slow`].
+    pub fn slow_inventory_gain(
+        &self,
+        k1: f64,
+        e: f64,
+        rho: f64,
+        eta: f64,
+        eps: f64,
+        cover: f64,
+    ) -> f64 {
+        if self.kappa2 == 0.0 || self.gain_share <= 0.0 {
+            return 0.0;
+        }
+        let upto = self.kappa2 / self.gain_share;
+        crate::slow_stability::kappa2_limit_slow(e, rho, eta, eps, cover, k1, upto)
+            .map_or(self.kappa2, |limit| {
+                self.kappa2.min(self.gain_share * limit)
+            })
     }
 
     /// These parameters with competitive storage on at the owner-approved values (2026-10-30,
@@ -466,6 +565,7 @@ impl Default for TradeParams {
                 0.0,
             ],
             theta_class: vec![2, 4, 3, 0, 2, 0, 1, 0, 0, 0],
+            freight_class: vec![2, 4, 3, 0, 2, 0, 1, 0, 0, 0],
             theta_scale: 1.0,
             coverage: vec![3.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0, 0.0, 0.0, 0.0],
             kappa1: 0.05,
@@ -479,8 +579,8 @@ impl Default for TradeParams {
                 0.002, 0.002, 0.002, 0.005, 0.010, 0.010, 0.010, 0.0, 0.0, 0.0,
             ],
             theta_r: 111.5,
-            bulk_sea: [1.0, 1.0, 1.0, 0.017, 0.017],
-            bulk_port: [1.0, 1.0, 1.0, 0.40, 0.40],
+            bulk_sea: vec![1.0, 1.0, 1.0, 0.017, 0.017],
+            bulk_port: vec![1.0, 1.0, 1.0, 0.40, 0.40],
             storage_loss: vec![0.0; p2::N],
             storage_cost: vec![0.009, 0.011, 0.007, 0.0, 0.0, 0.0067, 0.0, 0.0, 0.0, 0.0],
             speculation: vec![0.0; p2::N],
@@ -488,7 +588,7 @@ impl Default for TradeParams {
             storage_gain: 0.006,
             anchor: None,
             re_storage: None,
-            rho: [1.0; N_CLASSES],
+            rho: vec![1.0; N_CLASSES],
         }
     }
 }
@@ -589,7 +689,10 @@ mod tests {
     #[test]
     fn check_goods_refuses_a_value_that_creates_goods_or_divides_by_zero() {
         assert!(TradeParams::default().check_goods().is_ok());
-        let bad: [fn(&mut TradeParams); 6] = [
+        let bad: [fn(&mut TradeParams); 9] = [
+            |p| p.theta_class[2] = 5,
+            |p| p.rho.truncate(4),
+            |p| p.bulk_sea.truncate(4),
             |p| p.theta[0] = f64::NAN,
             |p| p.theta[0] = 0.0,
             |p| p.border_nu[3] = -0.1,
@@ -610,7 +713,7 @@ mod tests {
     fn bulk_rate_is_on_for_class_3_by_default() {
         assert_eq!(
             TradeParams::default().bulk_rate(),
-            Some(([false, false, false, true, true], 0.017, 0.40))
+            Some((vec![false, false, false, true, true], 0.017, 0.40))
         );
     }
 
@@ -700,7 +803,7 @@ mod tests {
     #[should_panic(expected = "bulk freight rate (NaN, 1.0) of class 3")]
     fn bulk_rate_rejects_nan() {
         TradeParams {
-            bulk_sea: [1.0, 1.0, 1.0, f64::NAN, 1.0],
+            bulk_sea: vec![1.0, 1.0, 1.0, f64::NAN, 1.0],
             ..TradeParams::default().bulk_off()
         }
         .bulk_rate();

@@ -618,7 +618,7 @@ mod tests {
             for list in [false, true] {
                 let on = |g: usize| {
                     let bulk = inputs.network.bulk.as_ref();
-                    bulk.is_some_and(|b| b.classes[usize::from(base().1.theta_class[g])]) == list
+                    bulk.is_some_and(|b| b.classes[usize::from(base().1.freight_class[g])]) == list
                 };
                 let goods: Vec<usize> = (0..sourced.len()).filter(|&g| on(g)).collect();
                 let crossing: Vec<f64> = (0..legs.crossings.legs as usize)

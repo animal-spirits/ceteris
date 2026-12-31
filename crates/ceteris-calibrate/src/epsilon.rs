@@ -214,7 +214,7 @@ fn pair_of(inp: &Inputs, j: usize) -> (usize, usize) {
 /// one of the class's goods links, so every such crossing has `D >= 1`; NaN without such a pair.
 pub fn class_offsets(inp: &Inputs, theta_class: &[usize], ln_d: &[f64]) -> Vec<f64> {
     let n_c = inp.n_countries();
-    let mut min = vec![f64::NAN; border::N_CLASSES];
+    let mut min = vec![f64::NAN; border::n_classes(theta_class)];
     for j in 0..inp.crossing.good.len() {
         let g = inp.crossing.good[j];
         if g < theta_class.len() && inp.crossing.k[j] > 0.0 {
@@ -490,7 +490,7 @@ fn check_short_at_zero(
     limits: Limits,
 ) -> Result<(), CalibrationError> {
     let groups = border::friction_groups(t.theta_class);
-    for c in (0..border::N_CLASSES).filter(|&c| scale[c] == 0.0) {
+    for c in (0..border::n_classes(t.theta_class)).filter(|&c| scale[c] == 0.0) {
         let short: Vec<usize> = (0..groups.len())
             .filter(|&k| t.theta_class[groups[k][0]] == c && !fit.target[k].is_nan())
             .filter(|&k| fit.clamped[k] || fit.nu[k] <= PIN_NU)
@@ -616,7 +616,7 @@ pub fn model_coefficients(
         Some(_) => f64::NAN,
         None => coefficient(&(0..t.theta_class.len()).collect::<Vec<_>>())?,
     };
-    let classes = (0..border::N_CLASSES)
+    let classes = (0..border::n_classes(t.theta_class))
         .map(|c| match only {
             Some(o) if o != c => Ok(f64::NAN),
             _ => coefficient(&class_goods(t, c)),
@@ -1430,7 +1430,7 @@ pub fn fit_class_scales(
     let (n_c, n_t) = (inp.n_countries(), t.theta_class.len());
     // a class whose data coefficient the flows do not identify has no target: its s_c stays
     // where the trial put it, as a class without goods (#1211)
-    let data = (0..border::N_CLASSES)
+    let data = (0..border::n_classes(t.theta_class))
         .map(|c| {
             let goods = class_goods(t, c);
             if goods.is_empty() {
@@ -1474,7 +1474,7 @@ pub fn fit_class_scales(
     // scales it returns (#1426)
     let mut settled = false;
     // per class, the nu its coefficient root used in the settling pass, where it has an interior one
-    let mut rooted: Vec<Option<Vec<f64>>> = vec![None; border::N_CLASSES];
+    let mut rooted: Vec<Option<Vec<f64>>> = vec![None; border::n_classes(t.theta_class)];
     loop {
         let at = at_epsilon(&inp, t.theta_class, t.ln_d, &ln_d0, &scale, epsilon)?;
         let first = trial_fit.is_some();
@@ -1570,7 +1570,7 @@ pub fn fit_class_scales(
             });
         }
         let mut moved = false;
-        for c in (0..border::N_CLASSES).filter(|&c| fitted(c)) {
+        for c in (0..border::n_classes(t.theta_class)).filter(|&c| fitted(c)) {
             let (s, root_nu) = match steps.next() {
                 Some(v) => {
                     progress(&format!(
@@ -1783,7 +1783,7 @@ fn trial(
             t,
             epsilon,
             &ln_d0,
-            &[1.0; border::N_CLASSES],
+            &vec![1.0; border::n_classes(t.theta_class)],
             &inp.border_nu,
             limits,
             &mut theta_surrogates,
@@ -1798,8 +1798,8 @@ fn trial(
         ));
     }
     let inp = &mut inp;
-    let mut scale = vec![1.0; border::N_CLASSES];
-    let mut scaled = [false; border::N_CLASSES];
+    let mut scale = vec![1.0; border::n_classes(t.theta_class)];
+    let mut scaled = vec![false; border::n_classes(t.theta_class)];
     let mut passes = 0;
     let own = own_nu(inp, &groups);
     loop {
@@ -1854,7 +1854,7 @@ fn trial(
         // refitted nu of the other groups until it settles.
         let mut moved = false;
         // epsilon 0 has no distance cost to scale
-        for c in (0..border::N_CLASSES).filter(|_| epsilon > 0.0) {
+        for c in (0..border::n_classes(t.theta_class)).filter(|_| epsilon > 0.0) {
             let pinned: Vec<usize> = (0..groups.len())
                 .filter(|&k| t.theta_class[groups[k][0]] == c && !fit.target[k].is_nan())
                 .filter(|&k| is_pinned(fit.clamped[k], fit.nu[k], scaled[c].then_some(scale[c])))
@@ -2009,7 +2009,7 @@ pub fn preflight(inp: &Inputs, t: &Targets) -> Result<Vec<String>, String> {
             t.theta_class,
             t.ln_d,
             &ln_d0,
-            &[1.0; border::N_CLASSES],
+            &vec![1.0; border::n_classes(t.theta_class)],
             eps,
         )
         .map_err(|e| format!("preflight: inputs at epsilon {eps}: {e}"))?;
@@ -2198,7 +2198,7 @@ fn fit_epsilon_inner(
     }
     // a class whose data coefficient is not identified has no target, so no check (ADR 0645)
     let mut held_out = vec![];
-    for c in (0..border::N_CLASSES).filter(|&c| !best.classes[c].is_nan()) {
+    for c in (0..border::n_classes(t.theta_class)).filter(|&c| !best.classes[c].is_nan()) {
         let flows = sums(t.data_flows, n_c * n_c, n_t, &class_goods(t, c));
         if !t.gravity.identification(&flows)?.identified {
             continue;
@@ -2255,7 +2255,7 @@ pub fn held_out_checks(
             data.tariff[(m * n_c + e) * 2 + data.tariff_group[g]]
         })
         .collect();
-    let theta_c: Vec<f64> = (0..border::N_CLASSES)
+    let theta_c: Vec<f64> = (0..border::n_classes(t.theta_class))
         .map(|c| class_goods(t, c).first().map_or(f64::NAN, |&g| at.theta[g]))
         .collect();
     let ln_distw = t.gravity.ln_distw_matrix();

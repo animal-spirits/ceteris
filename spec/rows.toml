@@ -1698,7 +1698,7 @@ status = "accepted"
 rows = "0271"
 topic = "[Goods at the ICIO industry level](../rfcs/0271-full-icio-goods-list.md)"
 sections = "7.1, 7.2, 8.3, 8.6, 16.1, 19.2"
-status = "proposed"
+status = "accepted"
 
 [[entry]]
 rows = "0272"
@@ -3763,7 +3763,8 @@ status = "accepted"
 rows = "0634"
 topic = "[Under S12 the delivered price index and the buyer price are the target kernel's at posted prices, so a cost change reaches the buyer at once; to first order the cost of the held basket, exact in the steady state, with no state (Amiti, Redding and Weinstein 2019) (#1033)](../rfcs/0458-short-run-quantity-weights.md)"
 sections = "8.3"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0715 D1"
 
 [[entry]]
 rows = "0635"
@@ -7653,4 +7654,154 @@ status = "accepted"
 rows = "1277"
 topic = "[Under `section.lent_deficits` the bank of a pegged currency keeps its reserves at the share of output that they had at the opening, and lenders abroad pay for the rest of a deficit until they hold P347 = 0.5 of a year's output (Catão and Milesi-Ferretti 2014); after that the reserves pay until the peg falls; off by default; amends ADR 0629 (#1981)](../rfcs/0704-lenders-pay-for-a-pegs-deficits.md)"
 sections = "9.5, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1278"
+topic = "[The price level of a country or a currency area is what its base consumption costs, spending over the base delivered price of each cell; spending itself was used as the quantity (#2015)](../rfcs/0709-a-price-level-is-what-people-bought.md)"
+sections = "12.2"
+status = "accepted"
+
+[[entry]]
+rows = "1279"
+topic = "[Under `section.peg_spells` a peg of 2000 ends by chance after P348 = 23.2 years on average (Husain, Mody and Rogoff 2005), and its bank floats and pegs again to the same anchor, at the rate of the day, after P349 = 25.5 (Klein and Shambaugh 2008); a currency whose peg lenders paid for is then expected below the rate it held by the part of P344 that what they hold is of P347; the chances depend on nothing else until the fit of P9 B3; off by default; amends ADRs 0242 and 0789 (#2002)](../rfcs/0705-pegs-end-as-often-as-in-the-record.md)"
+sections = "9.2, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1280"
+topic = "[Under `section.slow_layoffs` no enterprise lets more than P350 = 9.7% of its workers go in a month, what left all employers of the United States in the worst month since December 2000 (BLS, JOLTS); farms keep P343; off by default (#2012)](../rfcs/0706-firms-let-workers-go-as-fast-as-in-the-record.md)"
+sections = "8.7, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1281"
+topic = "[Under `section.anchored_expectations` people expect P351 = 0.36 of the inflation of the past to go on and for the rest their central bank's target (Mehrotra and Yetman 2018), at the speed of P45, unless prices run away; off by default; amends ADR 0484 (#2013)](../rfcs/0707-people-expect-the-target-in-part.md)"
+sections = "9.2, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1282"
+topic = "[Under `section.anchored_expectations` the year's rise that makes a free fall (P325) doesn't count the month in which prices rose most, so that one fall of a currency is none; amends ADR 1232 (#2013)](../rfcs/0707-people-expect-the-target-in-part.md)"
+sections = "12.2"
+status = "accepted"
+
+[[entry]]
+rows = "1283"
+topic = "[Under `section.anchored_expectations` people judge the gains of their pay by the prices that they expected, as in the estimate behind ADR 1275 (#2013)](../rfcs/0707-people-expect-the-target-in-part.md)"
+sections = "8.7"
+status = "accepted"
+
+[[entry]]
+rows = "1284"
+topic = "[The run of every part lets the world make 3.1% less than the year before, or 2.98% for each percent of its people that disease kills in that year where that is more, counted up to the 2.1% of 1918 to 1920 (Barro, Ursúa and Weng 2022); amends ADR 1269 (#2011)](../rfcs/0708-what-a-deadlier-pandemic-may-cost.md)"
+sections = "13.3, 19"
+status = "accepted"
+
+[[entry]]
+rows = "1285"
+topic = "[System 226 writes the month's dead of disease to the event log, per thousand people of the world (#2011)](../rfcs/0708-what-a-deadlier-pandemic-may-cost.md)"
+sections = "13.3"
+status = "accepted"
+
+[[entry]]
+rows = "1286"
+topic = "[Technology jumps by sector are built in P9 beside their fit to the yearly accounts of industries; until then growth at the frontier is smooth; amends ADR 0242 (D6) in its phase alone (#220)](../rfcs/0710-technology-jumps-wait-for-their-fit.md)"
+sections = "7.5, 21.1"
+status = "accepted"
+
+[[entry]]
+rows = "1287"
+topic = "[Farms, fuels, ores, processes, power, homes and builders are found by name, in one list that knows the ten goods and the fifty (#206)](../rfcs/0711-the-fifty-goods.md)"
+sections = "7.1"
+status = "accepted"
+
+[[entry]]
+rows = "1288"
+topic = "[With the fifty goods, oil and gas from rents take the column of extraction alone, coal goes by its mines and other minerals by their sites, the classes of the trade elasticity are those of the rule without ADR 0408's split, and the stored goods and those at the primary tariff follow from their industries (#206)](../rfcs/0711-the-fifty-goods.md)"
+sections = "7.1, 7.2, 8.3"
+status = "accepted"
+
+[[entry]]
+rows = "1289"
+topic = "[A good of the fifty takes its trade elasticity and its class from the pack and starts with the costs of transit, storage and freight of the good of the ten it was part of; freight goes by a class of its own, no longer by that of the trade elasticity (#206)](../rfcs/0711-the-fifty-goods.md)"
+sections = "8.3, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1290"
+topic = "[Under `section.oil_market` the price of crude oil and gas, among the ten goods of the one that also holds refined fuels, moves with the whole world's market and not only with each seller's; other raw materials may follow; off by default (#2031)](../rfcs/0712-a-price-of-oil-that-the-world-sets.md)"
+sections = "8.2, 13.4"
+status = "accepted"
+
+[[entry]]
+rows = "1291"
+topic = "[That step is the log of what the world uses in a month, with 0.15 of what its stocks lack of the months of usual use that they held at the start (P354, P190), over what it makes, divided by 0.28, the use (P352) and the output (P353 times P54) that answer the price within a month (Kilian and Murphy 2014; Newell and Prest 2019)](../rfcs/0712-a-price-of-oil-that-the-world-sets.md)"
+sections = "8.2, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1292"
+topic = "[Under that section a field makes what its wells and machines allow times its price over its country's prices to the power P54 = 0.21 (Bornstein, Krusell and Rebelo 2023), a tenth of the way there each month (P353), and no longer what one more worker would earn](../rfcs/0712-a-price-of-oil-that-the-world-sets.md)"
+sections = "7.7, 8.7, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1293"
+topic = "[Under that section a firm burns less oil for the same work by P352 = 0.26 for each log unit that oil costs more over the other prices of its province; other fuels and what refineries turn into fuel stay (Kilian and Murphy 2014)](../rfcs/0712-a-price-of-oil-that-the-world-sets.md)"
+sections = "7.3, 7.7, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1294"
+topic = "[Under S12 a buyer whose shares lag gets the CES aggregate of what the sellers it holds ship, with the elasticity theta + 1 of the free choice, so no good arrives that nobody shipped; a cost change still reaches the buyer at once, the steady state is exact and there is no state (supersedes ADR 0634)](../rfcs/0715-slow-buyers-get-what-was-shipped.md)"
+sections = "8.3"
+status = "accepted"
+
+[[entry]]
+rows = "1295"
+topic = "[Under S12 the lag is between countries, on the price of a country's sellers together: every seller of a country carries the same gap, so a buyer chooses freely among them, as ADR 0027 decided](../rfcs/0715-slow-buyers-get-what-was-shipped.md)"
+sections = "8.3"
+status = "accepted"
+
+[[entry]]
+rows = "1296"
+topic = "[Under `section.stocked_prices` the stock term of the price rule closes the gap between a market's stock and its target at the pace of the record, P261 a quarter: kappa2 = 0.0445 kappa1 s_g in each market; off by default, on in the run to 2150](../rfcs/0716-prices-look-at-warehouses.md)"
+sections = "8.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1297"
+topic = "[The cap on that term is a share of the lower of two stability limits, for buyers who react at once and for buyers who follow the price at the rate rho of S12, whose limit is a tenth of the other or less](../rfcs/0716-prices-look-at-warehouses.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1298"
+topic = "[While sectors grow at their own speed, recipes follow the costs that sellers expect, so that value added and all that a maker buys each keep their part of a good's cost; burnt fuels keep their own rules and no recipe answers a month's prices](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "7.5, 7.6"
+status = "accepted"
+
+[[entry]]
+rows = "1299"
+topic = "[Within what makers buy, goods and services stand in for each other by an elasticity of 0.41 where goods are made (P355) and 0 where services are (P356), and each good keeps its part of what is spent on goods](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "7.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1300"
+topic = "[While sectors grow apart the consumer price indices renew their basket: each month a twelfth of it (P357) becomes what households bought in the month, at a cost that leaves each country's index where it is, and sellers expect their good's price to move with inflation and with its cost beside that basket](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "12.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1301"
+topic = "[While sectors grow apart real value added is a chained volume over the price of the people's basket: a unit of sector s counts exp(m_c - x_s) of what it did at the opening, less how much dearer the basket got beside what the country makes; the money of households grows with it, and house prices, credit and pay read it](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "7.6, 9.2, 9.10"
+status = "accepted"
+
+[[entry]]
+rows = "1302"
+topic = "[Income that grows for good moves house prices by (1 + P238 P171) / (1 + P171) = 1.05 of it in place of P237, with which homes stay worth the same part of income; what income does around that growth keeps P237](../rfcs/0718-homes-keep-their-part-of-income.md)"
+sections = "9.10"
 status = "accepted"

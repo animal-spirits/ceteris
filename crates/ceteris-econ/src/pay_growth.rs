@@ -20,8 +20,8 @@ pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F5B;
 pub struct PayGrowth {
     /// The gain a month that they are used to, a log.
     pub used_to: Vec<f64>,
-    /// Log of pay over prices at the end of the last month.
-    pay: Vec<f64>,
+    /// Log of pay over prices at the end of the last month; with `section.anchored_expectations` of pay alone.
+    pub(crate) pay: Vec<f64>,
     /// Log of what a worker could make then.
     makes: Vec<f64>,
     /// The gain that they ask for next month, a log.
@@ -41,11 +41,13 @@ impl PayGrowth {
         }
     }
 
-    /// The end of a month, as [`PayGrowth::open`] finds the first. A country without prices or people has nothing to learn from.
-    pub fn step(&mut self, makes: Vec<f64>, pay: Vec<f64>) {
+    /// The end of a month, as [`PayGrowth::open`] finds the first, in which people `expected` prices to rise by so much, a log, beside
+    /// what `pay` counts. A country without prices or people has nothing to learn from.
+    pub fn step(&mut self, makes: Vec<f64>, pay: Vec<f64>, expected: &[f64]) {
         let new = 1.0 - libm::pow(KEPT, 1.0 / 12.0);
         for c in 0..pay.len() {
-            let (gain, more) = (pay[c] - self.pay[c], makes[c] - self.makes[c]);
+            let gain = pay[c] - self.pay[c] - expected[c];
+            let more = makes[c] - self.makes[c];
             if gain.is_finite() && more.is_finite() {
                 self.used_to[c] += new * (gain - self.used_to[c]);
                 self.asked[c] = HEARD * more + (1.0 - HEARD) * self.used_to[c];
@@ -82,9 +84,14 @@ impl PayGrowth {
 }
 
 impl crate::world::EconWorld {
-    /// Log of the mean pay in each country over its prices.
-    pub(crate) fn pay_over_prices(&self) -> Vec<f64> {
-        let prices = self.price_levels(&self.layout.country_provinces);
+    /// Log of the mean pay in each country, over its prices unless people judge it by the prices that they expect
+    /// (`section.anchored_expectations`, RFC 0707).
+    pub(crate) fn pay_judged(&self) -> Vec<f64> {
+        let prices = if self.anchored_expectations {
+            vec![1.0; self.inputs.n_countries()]
+        } else {
+            self.price_levels(&self.layout.country_provinces)
+        };
         (self.layout.country_provinces.iter().zip(prices))
             .map(|(own, price)| {
                 let (mut paid, mut people) = (0.0, 0.0);

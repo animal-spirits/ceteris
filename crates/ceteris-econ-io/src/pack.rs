@@ -15,6 +15,7 @@ use ceteris_geo::pack::{
     Pack, PackError, bools, f64s, read_table, strings, strings_opt, u8s, u32s,
 };
 use ceteris_geo::paths::{Tree, shortest_by};
+use ceteris_trade::PackGoods;
 use ceteris_trade::goods::p2;
 use ceteris_trade::{
     BulkLegs, GoodLegs, Goods, Leg, LegSet, Network, SeaLegs, SeaPaths, TradeParams, Wedges,
@@ -406,6 +407,34 @@ pub trait PackInputs: Sized {
     fn country_distw(&self, pack: &Pack) -> Vec<f64>;
 }
 
+/// What `econ_goods` says of goods that are not the ten: the good of the ten that each was part of, its class and that class's trade
+/// elasticity (RFC 0711); `None` for the ten, whose parameters are the model's own.
+fn read_pack_goods(
+    table: &arrow_array::RecordBatch,
+    goods: &Goods,
+) -> Result<Option<PackGoods>, PackError> {
+    if table.column_by_name("part_of").is_none() {
+        return Ok(None);
+    }
+    let of = PackGoods {
+        part_of: u8s(table, "part_of")?,
+        theta_class: u8s(table, "theta_class")?,
+        theta: f64s(table, "theta_harmonic")?,
+    };
+    let ten = Goods::p2();
+    for (g, &s) in of.part_of.iter().enumerate() {
+        let s = usize::from(s);
+        let elastic = of.theta[g].is_finite() && of.theta[g] > 0.0;
+        if s >= ten.n() || goods.is_traded(g) && !(elastic && ten.is_traded(s)) {
+            return Err(err(format!(
+                "econ_goods: good {g} is part of good {s} of the ten at theta {}",
+                of.theta[g]
+            )));
+        }
+    }
+    Ok(Some(of))
+}
+
 impl PackInputs for EconInputs {
     fn country_distw(&self, pack: &Pack) -> Vec<f64> {
         let p = &self.provinces;
@@ -464,7 +493,8 @@ impl PackInputs for EconInputs {
         let weight = f64s(&goods, "weight")?;
         // runs read P02 from the trade parameters, so a pack column that disagrees is stale
         let coverage = f64s(&goods, "coverage")?;
-        let goods = read_goods(&goods)?;
+        let (table_of_goods, goods) = (goods.clone(), read_goods(&goods)?);
+        let pack_goods = read_pack_goods(&table_of_goods, &goods)?;
         let default = TradeParams::default();
         if goods == default.goods && coverage != default.coverage {
             return Err(err(format!(
@@ -663,6 +693,7 @@ impl PackInputs for EconInputs {
         let settlement =
             crate::settlement::read(dir, n, &provinces.pack, &provinces.country, &c)?.map(Arc::new);
         let mut inputs = EconInputs {
+            pack_goods,
             goods,
             network: Network {
                 province_country: provinces.country.clone(),
@@ -736,7 +767,7 @@ impl PackInputs for EconInputs {
             let on_bulk = |g: usize| {
                 bulk_graph
                     .as_ref()
-                    .is_some_and(|b| b.0[usize::from(trade.theta_class[g])])
+                    .is_some_and(|b| b.0[usize::from(trade.freight_class[g])])
             };
             let traded = trade.goods.traded_goods();
             let kappa: Vec<f64> = traded
@@ -1093,8 +1124,8 @@ mod tests {
         pack.graph.sea_zone = vec![NO_ZONE, NO_ZONE, NO_ZONE, NO_ZONE, NO_ZONE, NO_ZONE, 1];
         pack.sea_zones = vec!["a".into(), "b".into()];
         let bulk = TradeParams {
-            bulk_sea: [1.0, 1.0, 1.0, 0.5, 0.5],
-            bulk_port: [1.0, 1.0, 1.0, 0.25, 0.25],
+            bulk_sea: vec![1.0, 1.0, 1.0, 0.5, 0.5],
+            bulk_port: vec![1.0, 1.0, 1.0, 0.25, 0.25],
             ..trade
         };
         let net = inputs.network_from_graph(&pack, &gateways(), &bulk);
@@ -1162,8 +1193,8 @@ mod tests {
     fn bulk_legs_follow_the_bulk_paths() {
         let (pack, inputs) = (pack(), inputs());
         let off = TradeParams {
-            bulk_sea: [1.0; ceteris_trade::N_CLASSES],
-            bulk_port: [1.0; ceteris_trade::N_CLASSES],
+            bulk_sea: vec![1.0; ceteris_trade::N_CLASSES],
+            bulk_port: vec![1.0; ceteris_trade::N_CLASSES],
             ..TradeParams::default()
         };
         assert!(
@@ -1173,8 +1204,8 @@ mod tests {
                 .is_none()
         );
         let on = TradeParams {
-            bulk_sea: [1.0, 1.0, 1.0, 0.5, 0.5],
-            bulk_port: [1.0, 1.0, 1.0, 0.25, 0.25],
+            bulk_sea: vec![1.0, 1.0, 1.0, 0.5, 0.5],
+            bulk_port: vec![1.0, 1.0, 1.0, 0.25, 0.25],
             ..TradeParams::default()
         };
         let base = inputs.network_from_graph(&pack, &gateways(), &off);
@@ -1210,8 +1241,8 @@ mod tests {
     fn bulk_rate_can_switch_the_path() {
         let (pack, inputs) = (pack_with_coastal_route(true), inputs());
         let on = TradeParams {
-            bulk_sea: [1.0, 1.0, 1.0, 0.1, 0.1],
-            bulk_port: [1.0, 1.0, 1.0, 0.1, 0.1],
+            bulk_sea: vec![1.0, 1.0, 1.0, 0.1, 0.1],
+            bulk_port: vec![1.0, 1.0, 1.0, 0.1, 0.1],
             ..TradeParams::default()
         };
         let net = inputs.network_from_graph(&pack, &gateways(), &on);

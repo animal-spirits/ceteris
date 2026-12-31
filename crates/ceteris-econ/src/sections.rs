@@ -82,6 +82,8 @@
 //! `section.catch_up` has poorer countries gain on the United States ([`crate::catch_up`], RFC 0691). It needs the pack's `econ_catch_up`.
 //!
 //! `section.fuel_saving` has firms and households burn less fuel for the same work as their country grows ([`crate::fuel_saving`], RFC 0695).
+//! `section.oil_market` has the whole world set the price of oil, and fields answer it slowly ([`crate::oil_market`], RFC 0712).
+//!
 //! `section.moving_parity` has each currency go back to the average of its own past real rates, not to that of the opening, and
 //! `section.fading_transfers` has the transfers of 2000 fade (RFC 0694).
 //!
@@ -90,8 +92,20 @@
 //! `section.slow_farms` has farms change their hiring no faster than land goes in and out of crops ([`crate::systems::FARM_SPEED`], RFC
 //! 0702).
 //!
+//! `section.slow_layoffs` has no enterprise let more of its workers go in a month than left in the worst month of the record
+//! ([`crate::systems::MOST_LEAVE`], RFC 0706).
+//!
+//! `section.stocked_prices` has a seller's price look at the stock of its market, at the pace at which such gaps close in the record
+//! ([`crate::world::stocked_gains`], RFC 0716).
+//!
+//! `section.anchored_expectations` has people expect their central bank's target in part, and not only the inflation of the past
+//! ([`crate::world::PAST_INFLATION`], RFC 0707).
+//!
 //! `section.lent_deficits` has lenders abroad pay for what the reserves of a pegged currency's bank don't
 //! ([`crate::lent_deficits`], RFC 0704).
+//!
+//! `section.peg_spells` has pegs end by chance, and begin again, as often as they did in the record
+//! ([`crate::monetary::RegimeHazards::of_pegs`], RFC 0705).
 //!
 //! `section.pay_growth` has people ask for the gains on prices that they are used to and for part of what they make more
 //! ([`crate::pay_growth`], RFC 0703).
@@ -109,7 +123,7 @@ use crate::edit::EditError;
 use crate::health::Health;
 use crate::inputs::EconInputs;
 use crate::investment::Schedule;
-use crate::monetary::{CentralBank, Policy, Regime, Rule};
+use crate::monetary::{CentralBank, Policy, Regime, RegimeHazards, Rule};
 use crate::pop::{Ageing, Brass, Cohorts, Demography, Drivers, Fertility, N_EDU, Progression};
 use crate::world::EconWorld;
 
@@ -416,12 +430,11 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     needs: "section.investment_rule".into(),
                 });
             }
-            let services = (w.inputs().goods.name.iter())
-                .position(|g| g == "Services")
+            let services = crate::named_goods::one(&w.inputs().goods, &crate::named_goods::HOMES)
                 .ok_or_else(|| EditError::NoInvestment {
-                    target: target.to_string(),
-                    missing: "`Services` good".into(),
-                })?;
+                target: target.to_string(),
+                missing: "`Services` good".into(),
+            })?;
             w.open_housing(services);
             Ok(())
         }
@@ -585,7 +598,7 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             if on && w.sector_growth.is_none() && !w.open_sector_growth() {
                 return Err(EditError::NoTable {
                     target: target.to_string(),
-                    table: format!("econ_goods with {}", crate::sector_growth::FARMED),
+                    table: format!("econ_goods with {}", crate::named_goods::FARMED[0]),
                 });
             }
             Ok(())
@@ -597,6 +610,28 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                 return Err(EditError::NoTable {
                     target: target.to_string(),
                     table: "econ_goods with fuels".into(),
+                });
+            }
+            Ok(())
+        }
+        "oil_market" => {
+            // both would set the same price
+            let taken = [
+                (w.trade().anchor.is_some(), "trade.anchor"),
+                (w.params().clearing_prices, "econ.price_formation"),
+            ];
+            if let Some((_, other)) = taken.iter().find(|(is, _)| on && *is) {
+                return Err(EditError::Excludes {
+                    target: target.to_string(),
+                    other: (*other).into(),
+                });
+            }
+            if !on {
+                w.close_oil_market();
+            } else if w.oil_market.is_none() && !w.open_oil_market() {
+                return Err(EditError::NoTable {
+                    target: target.to_string(),
+                    table: "econ_goods with oil".into(),
                 });
             }
             Ok(())
@@ -621,6 +656,27 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             w.moving_parity = on;
             Ok(())
         }
+        "peg_spells" => {
+            let Some(policy) = &mut w.monetary else {
+                return if on {
+                    Err(EditError::NeedsSection {
+                        target: target.to_string(),
+                        needs: "section.monetary".into(),
+                    })
+                } else {
+                    Ok(())
+                };
+            };
+            if !on {
+                policy.close_hazards();
+            } else if let Some(h) = &mut policy.hazards {
+                h.model.scale = 1.0;
+            } else {
+                let spells = RegimeHazards::of_pegs(policy);
+                policy.open_hazards(spells);
+            }
+            Ok(())
+        }
         "own_rates" => {
             let Some(policy) = &mut w.monetary else {
                 return if on {
@@ -641,6 +697,24 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "slow_farms" => {
             w.slow_farms = on;
+            Ok(())
+        }
+        "anchored_expectations" => {
+            if on && w.monetary.is_none() {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.monetary".into(),
+                });
+            }
+            w.anchored_expectations = on;
+            Ok(())
+        }
+        "slow_layoffs" => {
+            w.slow_layoffs = on;
+            Ok(())
+        }
+        "stocked_prices" => {
+            w.set_stocked_prices(on);
             Ok(())
         }
         "fading_transfers" => {

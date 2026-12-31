@@ -12,10 +12,12 @@ use std::sync::Arc;
 use ceteris_calibrate::benchmark;
 use ceteris_calibrate::policy_shock::{self, BANKS, SECTIONS};
 use ceteris_core::rng::Seed;
+use ceteris_core::schedule::SystemId;
 use ceteris_core::sim::Sim;
 use ceteris_econ::catch_up::Start;
 use ceteris_econ::edit::EditError;
 use ceteris_econ::ensemble::member_sim;
+use ceteris_econ::events::DISEASE_DEATHS;
 use ceteris_econ::fixture::united_states_banks;
 use ceteris_econ::growth::YEARLY;
 use ceteris_econ::monetary::{CentralBank, Regime};
@@ -307,11 +309,32 @@ fn pegged(w: &EconWorld) -> Vec<bool> {
 fn made_by(w: &EconWorld) -> Vec<[f64; 2]> {
     let mut of = vec![[0.0; 2]; w.inputs().n_countries()];
     for (e, &i) in w.inputs().enterprises.province.iter().enumerate() {
-        let sums = &mut of[w.inputs().country_of(i as usize)];
-        sums[0] += w.layout().a_va[e] * w.output[e];
+        let c = w.inputs().country_of(i as usize);
+        let sums = &mut of[c];
+        // a volume, chained while sectors grow apart (ADR 1301)
+        let good = usize::from(w.inputs().enterprises.good[e]);
+        let worth = w.sector_growth.as_ref().map_or(1.0, |x| x.worth(c, good));
+        sums[0] += w.layout().a_va[e] * w.output[e] * worth;
         sums[1] += w.employment[e];
     }
     of
+}
+
+/// The part of what makers buy in the value of what they make, by country (RFC 0717).
+fn bought_part(w: &EconWorld) -> Vec<f64> {
+    let inp = w.inputs();
+    let ng = inp.n_goods();
+    let mut of = vec![[0.0; 2]; inp.n_countries()];
+    for (e, &i) in inp.enterprises.province.iter().enumerate() {
+        let i = i as usize;
+        let coef = &w.layout().coef[e];
+        let paid = |k: usize| coef[k] * w.price_index[i * ng + k];
+        let bought: f64 = (0..ng).filter(|&k| coef[k] > 0.0).map(paid).sum();
+        let sums = &mut of[inp.country_of(i)];
+        sums[0] += bought * w.output[e];
+        sums[1] += w.markets.price[i * ng + usize::from(inp.enterprises.good[e])] * w.output[e];
+    }
+    of.iter().map(|[bought, made]| bought / made).collect()
 }
 
 /// Poorer countries catch up in a world that grows (RFC 0691), beside one in which none does, over 50 years: every run
@@ -438,9 +461,12 @@ fn half_a_century_of_sectors_apart() {
 }
 
 /// The run to 2150 of P8's gate, with growth, countries that catch up, sectors that grow apart and fuel saved (RFCs 0681, 0691 and
-/// 0693 to 0695): every member finishes, and over the last 50 years what the world makes per worker grows within 0.3 points of P323,
+/// 0693 to 0695), and lenders who pay for a peg's deficits (RFC 0704), since reserves that stay as they were in 2000 run out while an
+/// economy grows: every member finishes, and over the last 50 years what the world makes per worker grows within 0.3 points of P323,
 /// the United States' prices stay within 0.3 points a year of their target and those of the other large economies within 0.5, and
-/// four in five of the world's workers or more have work.
+/// four in five of the world's workers or more have work. Prices look at warehouses (RFC 0716), whose stocks would otherwise run dry in
+/// fast growers and fill up elsewhere: over those years the stock of each good in each large economy is between a half and one and a
+/// half of its target. `SEEDS` names other members, with commas between them.
 #[test]
 #[ignore = "report: two members, 150 years, minutes"]
 fn the_run_to_2150() {
@@ -451,8 +477,12 @@ fn the_run_to_2150() {
         inputs.catch_up = Some(Arc::new(behind(&codes)));
     }
     let inputs = Arc::new(inputs);
-    let runs = std::thread::scope(|s| {
-        let runs = [0, 1].map(|seed| {
+    let large = ["USA", "DEU", "GBR", "JPN", "CHN", "ROW"];
+    let at = large.map(|code| codes.iter().position(|c| c == code).unwrap());
+    let seeds = std::env::var("SEEDS").unwrap_or("0,1".into());
+    let seeds: Vec<u64> = seeds.split(',').map(|x| x.parse().unwrap()).collect();
+    let runs: Vec<_> = std::thread::scope(|s| {
+        let start = |&seed: &u64| {
             let inputs = &inputs;
             s.spawn(move || {
                 let params = EconParams {
@@ -464,6 +494,8 @@ fn the_run_to_2150() {
                     "section.catch_up",
                     "section.sector_growth",
                     "section.fuel_saving",
+                    "section.lent_deficits",
+                    "section.stocked_prices",
                 ];
                 for s in LASTING.into_iter().chain(grow) {
                     switch(sim.world_mut(), s, 1.0).unwrap();
@@ -474,10 +506,30 @@ fn the_run_to_2150() {
                     (sum(0) / sum(1)).ln()
                 };
                 let mut then = (0.0, Vec::new());
+                // what each large economy has of each good over the last 50 years, and what it should have
+                let traded = sim.world().inputs().goods.traded;
+                let mut stocks = vec![[0.0; 2]; large.len() * traded];
+                let mut parts = Vec::new();
                 for month in 1..=1800 {
                     (sim.step()).unwrap_or_else(|e| panic!("member {seed}, month {month}: {e}"));
                     if month == 1200 {
                         then = (made(sim.world()), price_levels(sim.world()));
+                    }
+                    let w = sim.world();
+                    if month == 12 || (month > 1200 && month % 12 == 0) {
+                        parts.push(bought_part(w));
+                    }
+                    let ng = w.inputs().n_goods();
+                    for i in (0..w.inputs().n_provinces()).filter(|_| month > 1200) {
+                        let Some(c) = at.iter().position(|&c| c == w.inputs().country_of(i)) else {
+                            continue;
+                        };
+                        for g in 0..traded {
+                            let cell = i * ng + g;
+                            let sum = &mut stocks[c * traded + g];
+                            sum[0] += w.markets.inventory[cell];
+                            sum[1] += w.trade().coverage[g] * w.markets.demand[cell];
+                        }
                     }
                 }
                 let w = sim.world();
@@ -487,28 +539,118 @@ fn the_run_to_2150() {
                     .map(|(p, q)| a_year(p.ln(), q.ln()))
                     .collect::<Vec<_>>();
                 let work = w.employment.iter().sum::<f64>() / w.people.supply.iter().sum::<f64>();
-                (a_year(made(w), then.0), work, inflation)
+                let stocks = stocks.iter().map(|[has, wants]| has / wants);
+                // the first year's, and the mean of the last 50
+                let parts = at.map(|c| {
+                    let last: f64 = parts[1..].iter().map(|x| x[c]).sum();
+                    [parts[0][c], last / (parts.len() - 1) as f64]
+                });
+                (
+                    a_year(made(w), then.0),
+                    work,
+                    inflation,
+                    stocks.collect::<Vec<_>>(),
+                    parts,
+                )
             })
+        };
+        // two at a time
+        let pairs = seeds.chunks(2).map(|pair| {
+            let runs: Vec<_> = pair.iter().map(start).collect();
+            runs.into_iter()
+                .map(|r| r.join().unwrap())
+                .collect::<Vec<_>>()
         });
-        runs.map(|r| r.join().unwrap())
+        pairs.flatten().collect()
     });
-    let large = ["USA", "DEU", "GBR", "JPN", "CHN", "ROW"];
     let mut met = true;
-    for (seed, (pace, work, inflation)) in runs.iter().enumerate() {
+    for (seed, (pace, work, inflation, stocks, parts)) in seeds.iter().zip(&runs) {
         let of = |code: &str| inflation[codes.iter().position(|c| c == code).unwrap()];
         eprintln!(
             "member {seed}, 2100 to 2150: per worker {pace:.2}% a year, {:.1}% in work; prices beside their target, points a year: {}",
             100.0 * work,
             large.map(|c| format!("{c} {:+.2}", of(c))).join(", ")
         );
+        let traded = stocks.len() / large.len();
+        for (code, has) in large.iter().zip(stocks.chunks_exact(traded)) {
+            let has: Vec<String> = has.iter().map(|x| format!("{x:.2}")).collect();
+            eprintln!(
+                "  {code}, stock of each good over its target: {}",
+                has.join(" ")
+            );
+        }
+        for (code, [open, last]) in large.iter().zip(parts) {
+            eprintln!(
+                "  {code}, what makers buy beside what they make: {open:.3} at the start, {last:.3} from 2100"
+            );
+        }
+        met &= stocks.iter().all(|x| (0.5..=1.5).contains(x));
         met &= (pace - 100.0 * YEARLY).abs() < 0.3 && of("USA").abs() < 0.3 && *work > 0.8;
         met &= large.iter().all(|c| of(c).abs() < 0.5);
     }
     assert!(met);
 }
 
+/// With prices that look at warehouses (RFC 0716) half of what is added to the United States' stock of every traded good is gone within
+/// the 24 months of the pre-registration, beside the same world without it.
+#[test]
+#[ignore = "report: four members twice, seven years"]
+fn stock_added_to_warehouses_goes() {
+    let Some((inputs, codes)) = with_banks() else {
+        return;
+    };
+    let inputs = Arc::new(inputs);
+    let usa = codes.iter().position(|c| c == "USA").unwrap();
+    let mut met = true;
+    for seed in 0..4 {
+        let start = |more: bool| {
+            let mut sim = world(&inputs, seed, false);
+            switch(sim.world_mut(), "section.stocked_prices", 1.0).unwrap();
+            let traded = sim.world().inputs().goods.traded;
+            (0..84)
+                .map(|month| {
+                    let w = sim.world_mut();
+                    let ng = w.inputs().n_goods();
+                    let inp = w.inputs();
+                    let home: Vec<usize> = (0..inp.n_provinces())
+                        .filter(|&i| inp.country_of(i) == usa)
+                        .collect();
+                    for (&i, g) in (home.iter())
+                        .flat_map(|i| (0..traded).map(move |g| (i, g)))
+                        .filter(|_| more && month == 24)
+                    {
+                        let stock = 1.1 * w.markets.inventory[i * ng + g];
+                        w.set_stock(i, g, stock);
+                    }
+                    sim.step()
+                        .unwrap_or_else(|e| panic!("member {seed}, month {month}: {e}"));
+                    let stock = |g: usize| -> f64 {
+                        let has = &sim.world().markets.inventory;
+                        home.iter().map(|&i| has[i * ng + g]).sum()
+                    };
+                    (0..traded).map(stock).collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        let [more, without] = std::thread::scope(|s| {
+            [true, false]
+                .map(|more| s.spawn(move || start(more)))
+                .map(|r| r.join().unwrap())
+        });
+        let half: Vec<Option<usize>> = (0..more[0].len())
+            .map(|g| {
+                let gap = |m: usize| more[m][g] / without[m][g] - 1.0;
+                (24..84).position(|m| gap(m) < 0.05)
+            })
+            .collect();
+        eprintln!("member {seed}, months until half of the stock added is gone, by good: {half:?}");
+        met &= half.iter().all(|h| h.is_some_and(|h| h <= 24));
+    }
+    assert!(met);
+}
+
 /// Every finished section, in an order in which each finds what it needs. Public budgets come last, sized on what is open by then.
-const EVERY_PART: [&str; 35] = [
+const EVERY_PART: [&str; 38] = [
     "population",
     "skills",
     "sector_switching",
@@ -536,6 +678,8 @@ const EVERY_PART: [&str; 35] = [
     "own_rates",
     "lent_deficits",
     "slow_farms",
+    "slow_layoffs",
+    "anchored_expectations",
     "pay_growth",
     "epidemics",
     "chokepoints",
@@ -544,16 +688,25 @@ const EVERY_PART: [&str; 35] = [
     "full_cost",
     "contract_shares",
     "markdowns",
+    "stocked_prices",
 ];
 /// The sections on public budgets, after [`EVERY_PART`].
 const BUDGETS: [&str; 2] = ["fiscal", "energy_policy"];
 /// What a run of every part leaves out, and why.
-const LEFT_OUT: [(&str, &str); 5] = [
+const LEFT_OUT: [(&str, &str); 7] = [
     ("export_prices", "excludes suppliers that change slowly"),
     ("output_target", "waits for the speed of wages (P39, #1904)"),
     (
         "outside_option",
         "waits for the speed of wages (P39, #1907)",
+    ),
+    (
+        "peg_spells",
+        "waits for the speed of wages and of hiring (P39 and P41, #2018)",
+    ),
+    (
+        "oil_market",
+        "waits for fields that keep pace with what the world needs (#2031)",
     ),
     ("re_storage", "needs a pack calibrated under it"),
     ("iceberg_paths", "needs a pack calibrated under it"),
@@ -579,6 +732,10 @@ const COUNTRY_AT_WORK: f64 = 0.725;
 const TEN_YEAR_MISS: f64 = 2.3;
 /// The most that the world may make less in a year than in the one before: 2020.
 const WORST_YEAR: f64 = 0.031;
+/// Output lost in a year for each of its people that disease kills in that year (Barro, Ursúa and Weng 2022, 1918 to 1920).
+const LOST_WITH_THE_DEAD: f64 = 2.98;
+/// The most that counts of a year's dead: the toll of 1918 to 1920, 2.1% of the people. The record holds nothing beyond it.
+const DEAD_OF_1918: f64 = 0.021;
 
 /// Every finished section on at once in two worlds, for 40 years or `YEARS`, within limits set before the first run (RFC 0698). `SEEDS`
 /// names other seeds of chance to run each world with, with commas between them.
@@ -647,6 +804,7 @@ fn together(
     let mut prices = vec![price_levels(sim.world())];
     for year in 1..=years {
         let (mut now, mut idle) = (0.0, 0.0);
+        let told = sim.world().events().events().len();
         for month in 1..=12 {
             if let Err(e) = sim.step() {
                 missed.push(format!(
@@ -676,6 +834,10 @@ fn together(
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .unwrap();
         let grew = now / made - 1.0;
+        let dead: f64 = (w.events().events()[told..].iter())
+            .filter(|e| e.system == SystemId(226) && e.kind == DISEASE_DEATHS)
+            .fold(0.0, |sum, e| sum + e.value / 1000.0);
+        let worst = WORST_YEAR.max(LOST_WITH_THE_DEAD * dead.min(DEAD_OF_1918));
         made = now;
         prices.push(price_levels(w));
         let misses = year.checked_sub(10).map_or(Vec::new(), |then| {
@@ -683,11 +845,14 @@ fn together(
             large.iter().map(|&c| (a_year(c), &codes[c])).collect()
         });
         let line = format!(
-            "member {member}, seed {seed}, year {year}: {:.1}% at work, least {:.1}% in {who}; the world makes {:+.1}%, {:.1}% of its hours lost to disease; prices of ten years, points a year: {}",
+            "member {member}, seed {seed}, year {year}: {:.1}% at work, least {:.1}% in {who}; the world makes {:+.1}%, {:.1}% of its hours lost to disease and {:.3}% of its people; a fall of {:.1}% allowed, of {:.1}% without disease; prices of ten years, points a year: {}",
             100.0 * world,
             100.0 * least,
             100.0 * grew,
             100.0 * idle,
+            100.0 * dead,
+            100.0 * worst,
+            100.0 * WORST_YEAR,
             (misses
                 .iter()
                 .map(|(x, c)| format!("{c} {x:+.2}"))
@@ -697,7 +862,7 @@ fn together(
         eprintln!("{line}");
         if world < WORLD_AT_WORK
             || least < COUNTRY_AT_WORK
-            || grew < -WORST_YEAR
+            || grew < -worst
             || misses.iter().any(|(x, _)| x.abs() > TEN_YEAR_MISS)
         {
             missed.push(line);
