@@ -440,7 +440,8 @@ fn half_a_century_of_sectors_apart() {
 }
 
 /// The run to 2150 of P8's gate, with growth, countries that catch up, sectors that grow apart and fuel saved (RFCs 0681, 0691 and
-/// 0693 to 0695): every member finishes, and over the last 50 years what the world makes per worker grows within 0.3 points of P323,
+/// 0693 to 0695), and lenders who pay for a peg's deficits (RFC 0704), since reserves that stay as they were in 2000 run out while an
+/// economy grows: every member finishes, and over the last 50 years what the world makes per worker grows within 0.3 points of P323,
 /// the United States' prices stay within 0.3 points a year of their target and those of the other large economies within 0.5, and
 /// four in five of the world's workers or more have work.
 #[test]
@@ -466,6 +467,7 @@ fn the_run_to_2150() {
                     "section.catch_up",
                     "section.sector_growth",
                     "section.fuel_saving",
+                    "section.lent_deficits",
                 ];
                 for s in LASTING.into_iter().chain(grow) {
                     switch(sim.world_mut(), s, 1.0).unwrap();

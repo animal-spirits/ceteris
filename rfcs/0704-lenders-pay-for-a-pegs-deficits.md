@@ -70,6 +70,16 @@ Bulgaria goes through a slow swing: its trade balance moves from +2% of output i
 
 No stored result moves.
 
+**Runs to 2150** (31 December, #2027). `the_run_to_2150` had no lenders. Since inflation follows what people buy (RFC 0709) it missed one of its limits: China's prices rose by 0.45 and 0.69 points a year more than their target from 2100 to 2150, where 0.5 is allowed. China's reserves are those of 2000 while its economy grows for 130 years, they run out in the 2130s, its currency falls by 15 to 30% (log), and prices follow. That is what this RFC mends, so the run now has the section on, with its limits as they were:
+
+| Member | China's prices | The most of the other five | Per worker, % a year | With work |
+|---|---|---|---|---|
+| Limit | 0.5 | 0.5; the United States 0.3 | within 0.3 of P323 | 80% |
+| 0 | +0.05 | +0.15, Japan | 1.90 | 98.4% |
+| 1 | -0.22 | +0.29, United Kingdom | 1.88 | 95.1% |
+| 2, run once | +0.18 | +0.25, Japan | 1.98 | 99.9% |
+| 3, run once | +0.10 | +0.24, Japan | 1.82 | 95.5% |
+
 ## Spec changes
 
 - `spec/09` 9.5, `spec/17` P347, `specs/money/SPEC.md`, `specs/SWITCHES.md`, ADR 1277.
