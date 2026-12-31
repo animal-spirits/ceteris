@@ -1,0 +1,57 @@
+== fit
+[147s] epsilon 0.38991416951752805: theta_2 8.601101928354497 at scales 1
+[477s] epsilon 0.38991416951752805: theta_2 8.603216215550052 at the current scales
+[811s] epsilon 0.38991416951752805: theta_2 8.603216215250281 at the current scales
+[1511s] epsilon 0.38991416951752805: theta_2 8.604372504258286 at the current scales
+[2056s] epsilon 0.38991416951752805: theta_2 8.604372504245404 at the current scales
+[3213s] epsilon 0.38991416951752805: class 0 s_c 1.4357748957499188 to its distance coefficient -0.8638917754805759, nu [0.30155320833980226], resting on 47306 pairs of 218 exporters and 218 importers (1 of the international flow, residual 0.8207175827649447)
+[3813s] epsilon 0.38991416951752805: class 1 s_c 0.8003974999965867 to its distance coefficient -0.6615194874986183, nu [0.20724063377389562], resting on 47306 pairs of 218 exporters and 218 importers (1.0000000000000002 of the international flow, residual 0.8207175827649447)
+[5675s] epsilon 0.38991416951752805: class 2 s_c 0 to its distance coefficient -0.799992405460286, nu [0.4028057156099878], resting on 47306 pairs of 218 exporters and 218 importers (1 of the international flow, residual 0.8207175827649447)
+[5863s] epsilon 0.38991416951752805: class 4 s_c 0.40495185719130034 to its distance coefficient -1.4294117212837987, capped by the ICIO share, resting on 30814 pairs of 142 exporters and 218 importers (0.9999999999999946 of the international flow, residual 0.7870027007515711)
+[6308s] epsilon 0.38991416951752805: class fit, pass 1: theta_2 8.604091797359933
+[6852s] epsilon 0.38991416951752805: class fit, pass 2: theta_2 8.604091797430257
+[7154s] epsilon 0.38991416951752805: class 0 s_c 1.4354868007800181 to its distance coefficient -0.8638917754805759, nu [0.30171253161115863], resting on 47306 pairs of 218 exporters and 218 importers (1 of the international flow, residual 0.8207175827649447)
+[7482s] epsilon 0.38991416951752805: class 1 s_c 0.8001892952308771 to its distance coefficient -0.6615194874986183, nu [0.20739181472540694], resting on 47306 pairs of 218 exporters and 218 importers (1 of the international flow, residual 0.8207175827649447)
+[7737s] epsilon 0.38991416951752805: class 2 s_c 0 to its distance coefficient -0.799992405460286, nu [0.40255717417019116], resting on 47306 pairs of 218 exporters and 218 importers (1 of the international flow, residual 0.8207175827649447)
+[8029s] epsilon 0.38991416951752805: class 4 s_c 0.4055806155969918 to its distance coefficient -1.4294117212837987, capped by the ICIO share, resting on 30814 pairs of 142 exporters and 218 importers (0.9999999999999944 of the international flow, residual 0.7870027007515711)
+[8513s] epsilon 0.38991416951752805: class fit, pass 3: theta_2 8.604091936942577
+[8695s] epsilon 0.38991416951752805: class 0 s_c 1.4354866843634766 to its distance coefficient -0.8638917754805759, nu [0.30171260971708386], resting on 47306 pairs of 218 exporters and 218 importers (1 of the international flow, residual 0.8207175827649447)
+[8890s] epsilon 0.38991416951752805: class 1 s_c 0.8001894554576704 to its distance coefficient -0.6615194874986183, nu [0.20739174007905867], resting on 47306 pairs of 218 exporters and 218 importers (0.9999999999999998 of the international flow, residual 0.8207175827649447)
+[9145s] epsilon 0.38991416951752805: class 2 s_c 0 to its distance coefficient -0.799992405460286, nu [0.40255785130561605], resting on 47306 pairs of 218 exporters and 218 importers (1 of the international flow, residual 0.8207175827649447)
+[9338s] epsilon 0.38991416951752805: class 4 s_c 0.405582217405727 to its distance coefficient -1.4294117212837987, capped by the ICIO share, resting on 30814 pairs of 142 exporters and 218 importers (0.9999999999999943 of the international flow, residual 0.7870027007515711)
+[9805s] epsilon 0.38991416951752805: class fit, pass 3: theta_2 8.604091935688343
+== calibration
+pass 331: change 1.797e-13, sinkhorn 16 sweeps, residual 9.237e-14, ras factors 0.968 to 1.088, moves most: rebate index 112
+pass 332: change 1.823e-13, sinkhorn 4 sweeps, residual 8.882e-14, ras factors 0.968 to 1.088, moves most: price row 3378 good 2
+pass 333: change 8.464e-14, sinkhorn 4 sweeps, residual 7.816e-14, ras factors 0.968 to 1.088, moves most: pigl scale index 194
+border friction at the steady state: cross-border share [0.15443190758665232, 0.30850448579394374, 0.13913338213132775, 0.25836658475619184, 0.3031723507918275]
+== small map
+== calibrate: 122 s, exit 0
+== p3-gate: 526 s, exit 0
+== files fetched on
+2026-12-24 Fiscal-space-data.xlsx
+2026-11-11 INTL.zip
+2026-12-13 WPP2024_Demographic_Indicators_Medium.csv.gz
+2026-12-24 WPS5356.txt
+2026-12-24 eurostat_gov_10a_exp.csv
+2026-12-24 eurostat_gov_10a_main.csv
+2026-12-24 gmsd_military_burden.csv
+2026-11-12 ne_10m_admin_0_countries.zip
+2026-12-24 oecd_cit.csv
+2026-12-24 oecd_rsafrica.csv
+2026-12-24 oecd_rsasap.csv
+2026-12-24 oecd_rsglobal.csv
+2026-12-24 oecd_table11.csv
+2026-12-24 oecd_table12_rev.csv
+2026-12-24 wdi202407_EP.PMP.DESL.CD.json
+2026-12-29 wdi202407_EP.PMP.SGAS.CD.json
+2026-12-24 wdi_GC.REV.GOTR.ZS.zip
+2026-12-24 wdi_GC.REV.SOCL.ZS.zip
+2026-12-24 wdi_GC.REV.XGRT.GD.ZS.zip
+2026-12-24 wdi_GC.TAX.GSRV.RV.ZS.zip
+2026-12-24 wdi_GC.TAX.INTT.RV.ZS.zip
+2026-12-24 wdi_GC.TAX.YPKG.RV.ZS.zip
+2026-12-24 wdi_GC.XPN.INTP.RV.ZS.zip
+2026-12-24 wdi_NY.GDP.MKTP.CN.zip
+2026-12-24 wdi_SE.XPD.TOTL.GD.ZS.zip
+2026-12-24 wdi_SH.XPD.GHED.GD.ZS.zip

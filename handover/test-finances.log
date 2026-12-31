@@ -1,0 +1,93 @@
+   Compiling ceteris-run v0.0.1 (~/Code/Projects/wt-1529d/crates/ceteris-run)
+   Compiling ceteris-pack v0.0.1 (~/Code/Projects/wt-1529d/crates/ceteris-pack)
+    Finished `release` profile [optimized] target(s) in 51.89s
+     Running tests/optional_tables.rs (~/Code/Projects/wt-data1529/target/release/deps/optional_tables-7a35023e6d5783f0)
+
+running 1 test
+revenue T_1100: 94 economies
+revenue T_1200: 95 economies
+revenue T_1300: 97 economies
+revenue T_2000: 91 economies
+revenue T_3000: 102 economies
+revenue T_5100: 102 economies
+revenue T_5110: 102 economies
+revenue T_5111: 99 economies
+revenue T_5112: 96 economies
+revenue T_5113: 97 economies
+revenue T_5121: 99 economies
+revenue T_5123: 98 economies
+revenue T_5124: 96 economies
+revenue _T: 104 economies
+revenue, codes: 14 economies
+non-tax revenue T_NONTAX: 25 economies
+non-tax revenue T_NTR_BA: 19 economies
+non-tax revenue, codes: 2 economies
+Eurostat's functions GF01: 29 economies
+Eurostat's functions GF0107: 29 economies
+Eurostat's functions GF02: 29 economies
+Eurostat's functions GF03: 29 economies
+Eurostat's functions GF04: 29 economies
+Eurostat's functions GF0403: 29 economies
+Eurostat's functions GF05: 29 economies
+Eurostat's functions GF06: 29 economies
+Eurostat's functions GF07: 29 economies
+Eurostat's functions GF08: 29 economies
+Eurostat's functions GF09: 29 economies
+Eurostat's functions GF10: 29 economies
+Eurostat's functions GF1002: 29 economies
+Eurostat's functions GF1003: 29 economies
+Eurostat's functions _T: 29 economies
+Eurostat's functions, codes: 15 economies
+the OECD's functions GF01: 32 economies
+the OECD's functions GF0107: 29 economies
+the OECD's functions GF02: 32 economies
+the OECD's functions GF03: 32 economies
+the OECD's functions GF04: 32 economies
+the OECD's functions GF0403: 29 economies
+the OECD's functions GF05: 32 economies
+the OECD's functions GF06: 32 economies
+the OECD's functions GF07: 32 economies
+the OECD's functions GF08: 32 economies
+the OECD's functions GF09: 32 economies
+the OECD's functions GF10: 32 economies
+the OECD's functions GF1002: 29 economies
+the OECD's functions GF1003: 29 economies
+the OECD's functions _T: 32 economies
+the OECD's functions, codes: 15 economies
+accounts D2: 41 economies
+accounts D45: 27 economies
+accounts D5: 41 economies
+accounts D61: 40 economies
+accounts D91: 35 economies
+accounts OTR: 39 economies
+accounts, codes: 6 economies
+Eurostat's main aggregates D45REC: 24 economies
+Eurostat's main aggregates TR: 30 economies
+Eurostat's main aggregates TR_PC: 30 economies
+Eurostat's main aggregates, codes: 3 economies
+fiscal space fby: 204 economies
+fiscal space ggdy: 204 economies
+fiscal space pby: 204 economies
+fiscal space, codes: 3 economies
+development indicators GC.REV.GOTR.ZS: 266 economies
+development indicators GC.REV.SOCL.ZS: 266 economies
+development indicators GC.REV.XGRT.GD.ZS: 266 economies
+development indicators GC.TAX.GSRV.RV.ZS: 266 economies
+development indicators GC.TAX.INTT.RV.ZS: 266 economies
+development indicators GC.TAX.YPKG.RV.ZS: 266 economies
+development indicators GC.XPN.INTP.RV.ZS: 266 economies
+development indicators NY.GDP.MKTP.CN: 266 economies
+development indicators SE.XPD.TOTL.GD.ZS: 266 economies
+development indicators SH.XPD.GHED.GD.ZS: 266 economies
+development indicators, codes: 10 economies
+corporate rate: 144 economies
+VAT rate: 36 economies
+shadow economy: 143 economies
+military spending: 180 economies
+pump price of petrol: 199 economies
+pump price of diesel: 199 economies
+fuel used: 214 economies
+test the_finances_of_2000_read ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.22s
+

@@ -1,0 +1,46 @@
+ceteris: fiscal: ARE: primary spending of -0.022763297367769206 of GDP; fiscal: KWT: primary spending of -0.08898537911844695 of GDP
+usage:
+  ceteris pack compare A B [--iterative] [--table NAME]
+  ceteris pack check-sources [--profile research|release [--pack DIR]]
+  ceteris pack credits [--pack DIR]
+  ceteris setup [--from DIR]
+  ceteris pack fetch [--record]
+  ceteris pack record-counties
+  ceteris pack build [--year Y [--sealed-gate NAME --date YYYY-MM-DD]] [--out DIR]
+  ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
+  ceteris pack archive-stage DIR [--source ID]...
+  ceteris pack build --econ-only [--pack DIR] [--sealed-gate NAME --date YYYY-MM-DD] [--out DIR]
+  ceteris pack impute-check [--pack DIR]
+  ceteris reference solve --inputs DIR --out DIR [--from DIR]
+  ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--iceberg-paths] [--fit-cache DIR] [--epsilon-from FILE [--refit-border]] | --inputs DIR [--out DIR]
+  ceteris calibrate stability [--storage] [FIXTURE_DIR]
+  ceteris calibrate rho (--panel FILE | --baci ZIP --hs-key XLSX --tariffs CSV|--gtd-war CSV [--lines ISO3] [--write-panel FILE])
+    [--base YEAR] [--shock YEAR]
+  ceteris gravity [--pack DIR] [--write] [--out FILE]
+  ceteris air-share [--pack DIR] [--data DIR] [--set pooled|us|eu] [--profile]
+  ceteris scorecard --ensembles FILE --source ID [--cache DIR] [--sealed-gate NAME --date YYYY-MM-DD] [--out FILE]
+  ceteris export --fixture|--pack DIR [--storage|--re-storage] [--iceberg-paths] --out DIR
+  ceteris run --fixture|--pack DIR --ticks N [--frictionless] [--no-drift] [--from-equilibrium DIR]
+    [--data-state] [--perturb SEED] [--history [--history-every N] [--history-format arrow|csv]]
+    [--timing] [--inject-halt TICK] [--price-anchor off|e1|e3] [--switch SECTION]... --out DIR
+  ceteris replay BUNDLE [--out DIR]
+  ceteris v5 series --fixture|--pack DIR [--ticks N] --out FILE
+  ceteris v5 blind --model FILE --observed FILE --seed N [--per-series N] --out DIR
+  ceteris api schema
+  ceteris new FILE --pack-hash H --engine E [--start-year Y] [--seeds 1,2]
+  ceteris fork FILE --from BRANCH --at TICK --id ID
+  ceteris edit FILE --branch B --at TICK --kind K --target T --value V [--query Q]
+  ceteris diff FILE A B
+  ceteris run FILE --branch B --seed S --ticks N --fixture|--pack DIR [--inject-halt TICK] --out DIR
+  ceteris ensemble FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
+  ceteris effects FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR
+  ceteris explain FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR --out DIR [--reference]
+  ceteris blame FILE --branch B [--baseline A] --ticks N --fixture|--pack DIR
+  ceteris bisect FILE --good A --bad B --ticks N --fixture|--pack DIR [--seed S] [--tol T]
+  ceteris rebase FILE --branch B --onto O --at TICK
+  ceteris cherry-pick FILE --from B --onto O --edits 0,1
+  ceteris share FILE --branch B --seed S
+  ceteris resimulate FILE --fixture|--pack DIR --out NEW
+  ceteris serve --scenario FILE --tables DIR --token-file F [--port P]
+  ceteris api schema
+  ceteris fetch HASH --scenario FILE --ticks N --fixture|--pack DIR

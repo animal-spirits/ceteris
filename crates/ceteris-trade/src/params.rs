@@ -27,7 +27,7 @@ pub const GOOD2_THETA: f64 = 9.27;
 /// RFC 0688, #1529) refined it; the run-20261219T150318Z fit (epsilon 0.39019, commit 993bcdd8) gave 8.9075, the run-20261211T202605Z fit (epsilon 0.39017, commit 71832eee) gave 8.9251, the run-20261202T185252Z fit (epsilon 0.38952, commit 5dcc661) gave 8.9658 and the earlier d5e2 fit 9.0531. The P01 default and the fixture keep
 /// [`GOOD2_THETA`]: the x10 border shock test of the fixture is a knife-edge in theta_2 (#673), so
 /// moving the default would be a coin flip. Runs on the pack take this value ([`TradeParams::fitted`]).
-pub const GOOD2_THETA_FITTED: f64 = 8.667377320099412;
+pub const GOOD2_THETA_FITTED: f64 = 8.604091797359933;
 
 /// P45: the share of last month's surprise in inflation by which people move the inflation they expect. Cieslak and Povala
 /// (2015, p. 2865) fit this rule to surveys of expected inflation and keep 0.987 of the old value a month (RFC 0671, ADR 1207).
