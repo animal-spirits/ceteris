@@ -124,6 +124,6 @@ The module SPECs name these couplings; no system implements them yet.
 
 | From → to | Design | State |
 |---|---|---|
-| finance (230) → economy | policy rates feed credit and demand (9.9; #543) | rates reach investment orders (row 20), homes and mortgages (rows 25 and 27) enterprises' debt, and what households spend (row 42) |
+| finance (230) → economy | policy rates feed credit and demand (9.9; #543) | rates reach investment orders (row 20), homes and mortgages (rows 25 and 27), enterprises' debt, and what households spend (row 42) |
 | finance (232) → health | budget sets coverage (`specs/pop/SPEC.md`) | coverage is fixed at construction |
 | health → economy | disease lowers labour (`Disease::labour_factor`) | not called |
