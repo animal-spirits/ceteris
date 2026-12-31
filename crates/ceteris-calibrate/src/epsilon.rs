@@ -1603,15 +1603,27 @@ pub fn fit_class_scales(
     }
 }
 
-/// `inp` with the kernel of good `g` rebuilt at theta `theta`: K to the power `theta / theta_g`
-/// (K is a power of the leg factor, so the legs are unchanged), the base prices and selection
-/// constants recomputed.
+/// `inp` with the kernel of good `g` rebuilt at theta `theta`: every leg's K to the power `theta / theta_g`, for K is a power
+/// of the leg factor, a crossing's without its gateway masses `m_a m_b` (ADR 0092), which theta does not touch; the base
+/// prices and selection constants recomputed.
 pub fn at_theta(inp: &Inputs, g: usize, theta: f64) -> Result<Inputs, String> {
     let mut out = inp.clone();
     let ratio = theta / inp.theta[g];
-    for j in 0..out.crossing.good.len() {
-        if out.crossing.good[j] == g {
-            out.crossing.k[j] = libm::pow(out.crossing.k[j], ratio);
+    for legs in [&mut out.domestic, &mut out.access] {
+        for (k, _) in legs
+            .k
+            .iter_mut()
+            .zip(&legs.good)
+            .filter(|&(_, &of)| of == g)
+        {
+            *k = libm::pow(*k, ratio);
+        }
+    }
+    let cro = &mut out.crossing;
+    for j in (0..cro.good.len()).filter(|&j| cro.good[j] == g) {
+        let mass = inp.gateway_mass[cro.row[j]] * inp.gateway_mass[cro.col[j]];
+        if mass > 0.0 {
+            cro.k[j] = mass * libm::pow(cro.k[j] / mass, ratio);
         }
     }
     out.theta[g] = theta;

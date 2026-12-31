@@ -482,7 +482,11 @@ fn files(dir: &Path, i: &Inputs) {
         ("Table 3.3.3", "France", 9, "15"),
         ("Table 3.3.4", "Australia", 9, "14"),
     ]
-    .map(|(table, name, years, v)| format!("{table}\n{}", line(name, years, v)))
+    .map(|(table, name, years, v)| {
+        let title =
+            format!("{table}. Ranking of 1 Countries According to Size of the Shadow Economy");
+        format!("{title}\n{}", line(name, years, v))
+    })
     .concat();
     std::fs::write(p(fiscal::SHADOW), shadow).unwrap();
 
