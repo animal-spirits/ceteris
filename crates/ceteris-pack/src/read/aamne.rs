@@ -5,45 +5,45 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::BufReader;
-use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::Arc;
 
 use csv::StringRecord;
 
-use super::icio::N_GOODS;
 use super::{Csv, cell, err, float};
-use crate::econ::goods::good_of_division;
+use crate::econ::goods::Goods;
 
 /// Value added by ownership and gross output by parent.
 pub const VA: &str = "aamne2026-xvem.csv";
 pub const OUTPUT: &str = "aamne2026-bilateral-output.csv";
 /// AAMNE's rest of the world, as host and as parent.
 pub const ROW: &str = "ROW";
-/// Goods with a foreign-owned share: oil and gas, mining and manufacturing (ADR 0104).
-pub const GOODS: RangeInclusive<usize> = 1..=6;
+/// Whether good `g` has a foreign-owned share: oil and gas, mining and manufacturing (ADR 0104).
+pub fn covers(goods: &Goods, g: usize) -> bool {
+    goods.list[g]
+        .industries
+        .iter()
+        .any(|i| i.starts_with(['B', 'C']))
+}
 
-/// Goods of an AAMNE industry among [`GOODS`]: mining (B05T09) is one industry and counts in full
+/// Goods of an AAMNE industry that [`covers`] names: mining (B05T09) is one industry and counts in full
 /// for goods 1 and 2, as in SEA; a manufacturing industry its first division's good.
-pub fn goods_of(code: &str) -> Vec<usize> {
+pub fn goods_of(goods: &Goods, code: &str) -> Vec<usize> {
     let division: String = code
         .chars()
         .skip(1)
         .take_while(char::is_ascii_digit)
         .collect();
     match code.chars().next() {
-        Some('B') => vec![1, 2],
-        Some('C') => good_of_division(&division)
-            .filter(|g| GOODS.contains(g))
-            .into_iter()
-            .collect(),
+        Some('B') => goods.of_section('B'),
+        Some('C') => goods.of_division(&division),
         _ => Vec::new(),
     }
 }
 
 /// Domestic- and foreign-owned value added of 2000 by good (million USD), per host economy
 /// (ISO3, `ROW` included).
-pub type Owned = BTreeMap<String, ([f64; N_GOODS], [f64; N_GOODS])>;
+pub type Owned = BTreeMap<String, (Vec<f64>, Vec<f64>)>;
 
 /// Gross output by host and parent economy, with parent labels shared across hosts.
 pub type Parents = BTreeMap<String, BTreeMap<Arc<str>, f64>>;
@@ -57,7 +57,7 @@ fn value(text: &str, origin: &str) -> Result<f64, String> {
 }
 
 /// The GVA of `VA` in `at_year` by host, ownership (`D`, `F`) and good.
-pub fn read_owned(path: &Path, at_year: i64) -> Result<Owned, String> {
+pub fn read_owned(goods: &Goods, path: &Path, at_year: i64) -> Result<Owned, String> {
     let file = File::open(path).map_err(|e| err(path, e))?;
     let mut csv = Csv::new(BufReader::new(file), path)?;
     let [year, cou, own, isic, gva] = ["year", "cou", "own", "isic", "GVA"].map(|c| csv.col(c));
@@ -78,8 +78,8 @@ pub fn read_owned(path: &Path, at_year: i64) -> Result<Owned, String> {
         let v = value(cell(&row, gva), &origin)?;
         let entry = out
             .entry(cell(&row, cou).to_owned())
-            .or_insert(([0.0; N_GOODS], [0.0; N_GOODS]));
-        for g in goods_of(cell(&row, isic)) {
+            .or_insert_with(|| (vec![0.0; goods.len()], vec![0.0; goods.len()]));
+        for g in goods_of(goods, cell(&row, isic)) {
             if foreign {
                 entry.1[g] += v;
             } else {
@@ -90,9 +90,9 @@ pub fn read_owned(path: &Path, at_year: i64) -> Result<Owned, String> {
     Ok(out)
 }
 
-/// Gross output of `at_year` in [`GOODS`] (mining once) owned abroad, by host and parent
+/// Gross output of `at_year` of the goods that [`covers`] names (mining once) owned abroad, by host and parent
 /// economy; a host's own column left out. Missing, empty and zero cells contribute nothing.
-pub fn read_parents(path: &Path, at_year: i64) -> Result<Parents, String> {
+pub fn read_parents(goods: &Goods, path: &Path, at_year: i64) -> Result<Parents, String> {
     let file = File::open(path).map_err(|e| err(path, e))?;
     let mut csv = Csv::new(BufReader::new(file), path)?;
     let [year, cou, isic] = ["year", "cou", "isic"].map(|c| csv.col(c));
@@ -109,7 +109,7 @@ pub fn read_parents(path: &Path, at_year: i64) -> Result<Parents, String> {
     let mut out = Parents::new();
     let mut row = StringRecord::new();
     while csv.next(&mut row)? {
-        if cell(&row, year) != at_year || goods_of(cell(&row, isic)).is_empty() {
+        if cell(&row, year) != at_year || goods_of(goods, cell(&row, isic)).is_empty() {
             continue;
         }
         let host = cell(&row, cou);
@@ -131,6 +131,7 @@ pub fn read_parents(path: &Path, at_year: i64) -> Result<Parents, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::econ::goods::TEN;
 
     const ORIGIN: i64 = 2000;
 
@@ -148,7 +149,7 @@ mod tests {
         )
         .unwrap();
 
-        let parents = read_parents(&path, ORIGIN).unwrap();
+        let parents = read_parents(&TEN, &path, ORIGIN).unwrap();
         assert!(parents["MEX"].is_empty());
         assert_eq!(parents["USA"].len(), 1);
         assert_eq!(parents["CAN"].len(), 1);
@@ -160,15 +161,15 @@ mod tests {
 
     #[test]
     fn aamne_codes_map_to_goods() {
-        assert_eq!(goods_of("B05T09"), [1, 2]);
-        assert_eq!(goods_of("C19"), [1]);
-        assert_eq!(goods_of("C10T12"), [3]);
-        assert_eq!(goods_of("C17T18"), [4]);
-        assert_eq!(goods_of("C24"), [5]);
-        assert_eq!(goods_of("C29"), [6]);
-        assert_eq!(goods_of("C31T33"), [4]);
-        assert!(goods_of("A01T03").is_empty());
-        assert!(goods_of("D35_E36T39").is_empty());
-        assert!(goods_of("K64T66").is_empty());
+        assert_eq!(goods_of(&TEN, "B05T09"), [1, 2]);
+        assert_eq!(goods_of(&TEN, "C19"), [1]);
+        assert_eq!(goods_of(&TEN, "C10T12"), [3]);
+        assert_eq!(goods_of(&TEN, "C17T18"), [4]);
+        assert_eq!(goods_of(&TEN, "C24"), [5]);
+        assert_eq!(goods_of(&TEN, "C29"), [6]);
+        assert_eq!(goods_of(&TEN, "C31T33"), [4]);
+        assert!(goods_of(&TEN, "A01T03").is_empty());
+        assert!(goods_of(&TEN, "D35_E36T39").is_empty());
+        assert!(goods_of(&TEN, "K64T66").is_empty());
     }
 }

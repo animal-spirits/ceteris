@@ -271,7 +271,7 @@ pub(crate) fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, 
     if let Some((g, d)) = gate {
         SealedGate::open(&root.join("CHANGELOG.md"), &g, d)?;
     }
-    let report = econ::build::build(&pack, &out, &cache)?;
+    let report = econ::build::build(&econ::goods::TEN, &pack, &out, &cache)?;
     if let Some(manifest) = manifest {
         let econ = report
             .tables
@@ -362,6 +362,7 @@ pub(crate) fn impute_check(mut args: impl Iterator<Item = String>) -> Result<Exi
         None => ceteris_pack::build::default_out(&sources::workspace_root())?,
     };
     let rows = from_cache(
+        &ceteris_pack::econ::goods::TEN,
         &pack,
         &ceteris_pack::cache::Cache::workspace(&sources::workspace_root())?,
     )?;

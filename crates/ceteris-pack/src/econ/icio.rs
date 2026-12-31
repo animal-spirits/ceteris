@@ -7,20 +7,17 @@ use std::sync::Arc;
 
 use arrow_array::{ArrayRef, BooleanArray, Float64Array, StringArray, UInt8Array, UInt32Array};
 
-use super::goods::TRADED;
+use super::goods::{Goods, Group};
 use super::people::donor;
 use super::ras;
 use crate::numeric::{median, pairwise_sum, py_sum};
 use crate::read::baci::Trade;
-use crate::read::icio::{CountryIo, HomeUse, N_GOODS, OriginUse, Wdi};
+use crate::read::icio::{CountryIo, HomeUse, OriginUse, Wdi};
 use crate::read::people::{Observed, parts};
 use crate::read::wdi::Names;
 
 /// The ICIO package of the 2000 tables in the fetch cache.
 pub const ICIO: &str = "1995-2000_SML.zip";
-/// WDI sector groups as goods: agriculture; industry other than manufacturing (mining,
-/// utilities, construction); manufacturing; services.
-pub const GROUPS: [&[usize]; 4] = [&[0], &[1, 2, 7, 8], &[3, 4, 5, 6], &[9]];
 /// Territories whose people and product WDI counts in the parent's totals, by pack code
 /// (territory, parent).
 pub const INSIDE: [(&str, &str); 3] = [("SOL", "SOM"), ("ALD", "FIN"), ("CYN", "CYP")];
@@ -161,8 +158,9 @@ impl Economy {
 
     fn scaled(&self, f: f64) -> Self {
         let mut out = self.clone();
-        out.table.output = self.table.output.map(|x| x * f);
-        out.table.va = self.table.va.map(|x| x * f);
+        for x in out.table.output.iter_mut().chain(&mut out.table.va) {
+            *x *= f;
+        }
         out
     }
 }
@@ -202,39 +200,45 @@ pub fn oil_gas_va_over_rents(icio: &BTreeMap<String, CountryIo>, wdi: &Wdi) -> f
     pairwise_sum(&va) / pairwise_sum(&rents)
 }
 
-/// The largest share of crude oil and gas extraction in the VA of goods 1 to 8 among the ICIO
+/// The largest share of crude oil and gas extraction in the VA of industry's goods among the ICIO
 /// economies (ADR 0281).
-pub fn oil_gas_most_of_industry(icio: &BTreeMap<String, CountryIo>) -> f64 {
+pub fn oil_gas_most_of_industry(goods: &Goods, icio: &BTreeMap<String, CountryIo>) -> f64 {
+    let industry = industry(goods);
+    let of = |c: &CountryIo| industry.iter().map(|&g| c.va[g]).collect::<Vec<_>>();
     icio.values()
-        .map(|c| extraction_va(c) / pairwise_sum(&c.va[1..9]))
+        .map(|c| extraction_va(c) / pairwise_sum(&of(c)))
         .filter(|x| x.is_finite())
         .fold(0.0, f64::max)
 }
 
 /// Inputs per unit of crude oil and gas extraction output (B06, B09, without refining) over all
 /// ICIO economies, weighted by their extraction output (ADR 0270).
-pub fn world_oil_gas_column(icio: &BTreeMap<String, CountryIo>) -> [f64; N_GOODS] {
+pub fn world_oil_gas_column(goods: &Goods, icio: &BTreeMap<String, CountryIo>) -> Vec<f64> {
     let output: Vec<f64> = icio.values().map(|c| c.extraction_output).collect();
     let total = pairwise_sum(&output);
-    std::array::from_fn(|k| {
-        let inputs: Vec<f64> = icio.values().map(|c| c.extraction[k]).collect();
-        pairwise_sum(&inputs) / total
-    })
+    (0..goods.len())
+        .map(|k| {
+            let inputs: Vec<f64> = icio.values().map(|c| c.extraction[k]).collect();
+            pairwise_sum(&inputs) / total
+        })
+        .collect()
 }
 
 /// Binding weights of the world oil and gas column (ADR 0577): the rated over the positive
 /// flows of crude oil and gas extraction by input over all ICIO economies, 1 where none flows.
-pub fn world_oil_gas_phi(icio: &BTreeMap<String, CountryIo>) -> [f64; N_GOODS] {
-    std::array::from_fn(|k| {
-        let flow: Vec<f64> = icio.values().map(|c| c.extraction_flow[k]).collect();
-        let rated: Vec<f64> = icio.values().map(|c| c.extraction_rated[k]).collect();
-        let total = pairwise_sum(&flow);
-        if total > 0.0 {
-            pairwise_sum(&rated) / total
-        } else {
-            1.0
-        }
-    })
+pub fn world_oil_gas_phi(goods: &Goods, icio: &BTreeMap<String, CountryIo>) -> Vec<f64> {
+    (0..goods.len())
+        .map(|k| {
+            let flow: Vec<f64> = icio.values().map(|c| c.extraction_flow[k]).collect();
+            let rated: Vec<f64> = icio.values().map(|c| c.extraction_rated[k]).collect();
+            let total = pairwise_sum(&flow);
+            if total > 0.0 {
+                pairwise_sum(&rated) / total
+            } else {
+                1.0
+            }
+        })
+        .collect()
 }
 
 /// Oil plus natural gas rents over GDP, with a missing one as zero; None when both are missing.
@@ -297,8 +301,8 @@ pub fn sector_shares(wdi: &Wdi, ps: &[String]) -> (f64, SectorShares) {
 
 /// `total` over `goods` by the donor's VA proportions (zero elsewhere); a single good takes it all,
 /// even where the donor has none.
-fn split(total: f64, goods: &[usize], donor: &CountryIo) -> [f64; N_GOODS] {
-    let mut va = [0.0; N_GOODS];
+fn split(total: f64, goods: &[usize], donor: &CountryIo) -> Vec<f64> {
+    let mut va = vec![0.0; donor.va.len()];
     if let [g] = goods {
         va[*g] = total;
         return va;
@@ -311,12 +315,21 @@ fn split(total: f64, goods: &[usize], donor: &CountryIo) -> [f64; N_GOODS] {
     va
 }
 
-fn add(a: [f64; N_GOODS], b: [f64; N_GOODS]) -> [f64; N_GOODS] {
-    std::array::from_fn(|g| a[g] + b[g])
+fn add(a: Vec<f64>, b: Vec<f64>) -> Vec<f64> {
+    a.iter().zip(&b).map(|(a, b)| a + b).collect()
 }
 
-const ALL: [usize; N_GOODS] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-const OIL_GAS: usize = 1;
+/// The goods of industry, manufacturing and the rest, in order.
+fn industry(goods: &Goods) -> Vec<usize> {
+    (0..goods.len())
+        .filter(|&g| {
+            matches!(
+                goods.list[g].group,
+                Group::OtherIndustry | Group::Manufacturing
+            )
+        })
+        .collect()
+}
 
 /// What the imputation of one country's VA reads besides the donor.
 struct Level {
@@ -336,22 +349,22 @@ struct Level {
 /// VA shares of GDP by group of goods, and their basis. With all of agriculture, industry and
 /// services the shares are WDI's; with one missing, the goods WDI does not cover take the ICIO
 /// median VA over GDP less the shares there are (at least zero).
-fn groups(s: SectorShares, ratio: f64) -> (Vec<(f64, Vec<usize>)>, Basis) {
+fn groups(goods: &Goods, s: SectorShares, ratio: f64) -> (Vec<(f64, Vec<usize>)>, Basis) {
     let mut known = Vec::new();
     if let Some(a) = s.agriculture {
-        known.push((a, GROUPS[0].to_vec()));
+        known.push((a, goods.in_group(Group::Agriculture)));
     }
     match (s.industry, s.manufacturing) {
         (Some(i), Some(m)) => {
-            known.push((i - m, GROUPS[1].to_vec()));
-            known.push((m, GROUPS[2].to_vec()));
+            known.push((i - m, goods.in_group(Group::OtherIndustry)));
+            known.push((m, goods.in_group(Group::Manufacturing)));
         }
-        (Some(i), None) => known.push((i, (1..9).collect())),
-        (None, Some(m)) => known.push((m, GROUPS[2].to_vec())),
+        (Some(i), None) => known.push((i, industry(goods))),
+        (None, Some(m)) => known.push((m, goods.in_group(Group::Manufacturing))),
         (None, None) => {}
     }
     if let Some(v) = s.services {
-        known.push((v, GROUPS[3].to_vec()));
+        known.push((v, goods.in_group(Group::Services)));
     }
     if s.agriculture.is_some() && s.industry.is_some() && s.services.is_some() {
         let basis = if s.manufacturing.is_some() {
@@ -361,9 +374,8 @@ fn groups(s: SectorShares, ratio: f64) -> (Vec<(f64, Vec<usize>)>, Basis) {
         };
         return (known, basis);
     }
-    let rest: Vec<usize> = ALL
-        .into_iter()
-        .filter(|g| !known.iter().any(|(_, goods)| goods.contains(g)))
+    let rest: Vec<usize> = (0..goods.len())
+        .filter(|g| !known.iter().any(|(_, of)| of.contains(g)))
         .collect();
     let have = py_sum(known.iter().map(|(t, _)| *t));
     known.push(((ratio - have).max(0.0), rest));
@@ -375,15 +387,19 @@ fn groups(s: SectorShares, ratio: f64) -> (Vec<(f64, Vec<usize>)>, Basis) {
 /// Where `share` exceeds `cap` of that group and WDI gives manufacturing apart, the two groups
 /// count as one (WDI then counts hydrocarbons in manufacturing, as for Algeria and Iran in 2000).
 fn oil_gas_apart(
+    all: &Goods,
     mut groups: Vec<(f64, Vec<usize>)>,
     share: f64,
     cap: f64,
 ) -> Vec<(f64, Vec<usize>)> {
-    let Some(i) = groups.iter().position(|(_, g)| g.contains(&OIL_GAS)) else {
+    let oil_gas = all.oil_gas();
+    let Some(i) = groups.iter().position(|(_, g)| g.contains(&oil_gas)) else {
         return groups;
     };
     if share > cap * groups[i].0
-        && let Some(m) = groups.iter().position(|(_, g)| g == GROUPS[2])
+        && let Some(m) = groups
+            .iter()
+            .position(|(_, g)| *g == all.in_group(Group::Manufacturing))
     {
         let (t, goods) = groups.remove(m);
         let i = if m < i { i - 1 } else { i };
@@ -393,58 +409,60 @@ fn oil_gas_apart(
     }
     let g = groups
         .iter_mut()
-        .find(|(_, goods)| goods.contains(&OIL_GAS))
+        .find(|(_, goods)| goods.contains(&oil_gas))
         .expect("found above");
     let take = share.min(cap * g.0);
     g.0 -= take;
-    g.1.retain(|&x| x != OIL_GAS);
-    groups.push((take, vec![OIL_GAS]));
+    g.1.retain(|&x| x != oil_gas);
+    groups.push((take, vec![oil_gas]));
     groups
 }
 
 /// VA by good (million USD) and its basis, from what WDI and the population give for this country.
-fn value_added(donor: &CountryIo, l: &Level) -> ([f64; N_GOODS], Basis) {
+fn value_added(goods: &Goods, donor: &CountryIo, l: &Level) -> (Vec<f64>, Basis) {
+    let none = vec![0.0; goods.len()];
     if l.gdp > 0.0 {
         let gdp = l.gdp / 1e6;
-        let (mut shares, basis) = groups(l.shares, l.ratio);
+        let (mut shares, basis) = groups(goods, l.shares, l.ratio);
         if let Some(r) = l.shares.rents {
-            shares = oil_gas_apart(shares, r * l.oil_gas_ratio, l.oil_gas_cap);
+            shares = oil_gas_apart(goods, shares, r * l.oil_gas_ratio, l.oil_gas_cap);
         }
         let va = shares
             .iter()
             .map(|(t, g)| split(gdp * t, g, donor))
-            .fold([0.0; N_GOODS], add);
+            .fold(none, add);
         return (va, basis);
     }
     if l.people > 0.0 {
+        let all: Vec<usize> = (0..goods.len()).collect();
         let per_person = pairwise_sum(&donor.va) / l.donor_people * l.scale.unwrap_or(1.0);
-        return (split(l.people * per_person, &ALL, donor), Basis::Donor);
+        return (split(l.people * per_person, &all, donor), Basis::Donor);
     }
-    ([0.0; N_GOODS], Basis::None)
+    (none, Basis::None)
 }
 
 /// Million USD: imports and exports by good.
-fn trade_millions(t: &Trade) -> ([f64; N_GOODS], [f64; N_GOODS]) {
-    (t.imports.map(|v| v / 1e6), t.exports.map(|v| v / 1e6))
+fn trade_millions(t: &Trade) -> (Vec<f64>, Vec<f64>) {
+    let millions = |v: &[f64]| v.iter().map(|v| v / 1e6).collect();
+    (millions(&t.imports), millions(&t.exports))
 }
 
 /// Domestic use of each good, X + M - E (local goods have no BACI trade).
-fn domestic_use(table: &CountryIo, t: &Trade) -> [f64; N_GOODS] {
+fn domestic_use(table: &CountryIo, t: &Trade) -> Vec<f64> {
     let (m, e) = trade_millions(t);
-    std::array::from_fn(|k| table.output[k] + m[k] - e[k])
+    (table.output.iter().zip(m.iter().zip(&e)))
+        .map(|(x, (m, e))| x + m - e)
+        .collect()
 }
 
 /// The use table [Z | F] of `table` at final demand `final_demand`: Z_kg = a_kg X_g, F_k = f_k F.
-fn use_table(table: &CountryIo, final_demand: f64) -> [[f64; N_GOODS + 1]; N_GOODS] {
-    std::array::from_fn(|k| {
-        std::array::from_fn(|g| {
-            if g < N_GOODS {
-                table.io[k][g] * table.output[g]
-            } else {
-                table.final_demand_shares[k] * final_demand
-            }
+fn use_table(table: &CountryIo, final_demand: f64) -> Vec<Vec<f64>> {
+    (table.io.iter().zip(&table.final_demand_shares))
+        .map(|(a, share)| {
+            let inputs = a.iter().zip(&table.output).map(|(a, x)| a * x);
+            inputs.chain([share * final_demand]).collect()
         })
-    })
+        .collect()
 }
 
 /// Final demand VA + M - E.
@@ -462,25 +480,22 @@ fn balanced(table: &CountryIo, t: &Trade) -> Result<Option<(CountryIo, usize)>, 
         return Ok(None);
     }
     let fin = final_demand(table, t);
-    let cols: [f64; N_GOODS + 1] = std::array::from_fn(|g| {
-        if g < N_GOODS {
-            table.output[g] - table.va[g]
-        } else {
-            fin
-        }
-    });
+    let cols: Vec<f64> = (table.output.iter().zip(&table.va))
+        .map(|(x, va)| x - va)
+        .chain([fin])
+        .collect();
     let done = ras::balance(&use_table(table, fin), &rows, &cols, RAS_TOL, RAS_PASSES)?;
     let mut out = table.clone();
     for (k, row) in done.table.iter().enumerate() {
-        for (g, (z, x)) in row.iter().zip(table.output).enumerate() {
-            if x > 0.0 {
+        for (g, (z, x)) in row.iter().zip(&table.output).enumerate() {
+            if *x > 0.0 {
                 out.io[k][g] = z / x;
             }
         }
     }
-    let f: Vec<f64> = done.table.iter().map(|r| r[N_GOODS]).collect();
+    let f: Vec<f64> = done.table.iter().map(|r| r[table.io.len()]).collect();
     let total = pairwise_sum(&f);
-    out.final_demand_shares = std::array::from_fn(|k| f[k] / total);
+    out.final_demand_shares = f.iter().map(|f| f / total).collect();
     Ok(Some((out, done.passes)))
 }
 
@@ -533,6 +548,7 @@ fn ranked_by(obs: &Observed, income: &BTreeMap<String, f64>) -> Observed {
 /// VA and output out of the parent's (parent), with the parent's coefficients.
 #[allow(clippy::too_many_arguments)]
 pub fn impute(
+    goods: &Goods,
     countries: &[(String, String)],
     icio: &BTreeMap<String, CountryIo>,
     wdi: &Wdi,
@@ -552,10 +568,11 @@ pub fn impute(
     let by_maddison = ranked_by(obs, &wdi.maddison);
     let ratio = median_va_over_gdp(icio, wdi);
     let oil_gas_ratio = oil_gas_va_over_rents(icio, wdi);
-    let oil_gas_cap = oil_gas_most_of_industry(icio);
-    let oil_gas_column = world_oil_gas_column(icio);
-    let oil_gas_phi = world_oil_gas_phi(icio);
-    let oil_gas_inputs = py_sum(oil_gas_column);
+    let oil_gas_cap = oil_gas_most_of_industry(goods, icio);
+    let oil_gas_column = world_oil_gas_column(goods, icio);
+    let oil_gas_phi = world_oil_gas_phi(goods, icio);
+    let oil_gas = goods.oil_gas();
+    let oil_gas_inputs = py_sum(oil_gas_column.iter().copied());
     let mut out = BTreeMap::new();
     for (code, sovereign) in countries {
         let ps = parts_of(code);
@@ -646,40 +663,42 @@ pub fn impute(
             oil_gas_cap,
             scale: level.map(|x| x / ranking.gdp_per_capita[&name]),
         };
-        let (va, basis) = value_added(d, &level);
+        let (va, basis) = value_added(goods, d, &level);
         // Crude oil and gas set by rents produces with the ICIO world technology, not the
         // donor's, which may have next to no such sector (ADR 0256).
         let from_rents = gdp > 0.0 && shares.rents.is_some();
-        let (mut io, mut phi) = (d.io, d.phi);
+        let (mut io, mut phi) = (d.io.clone(), d.phi.clone());
         if from_rents {
-            for k in 0..N_GOODS {
-                io[k][OIL_GAS] = oil_gas_column[k];
-                phi[k][OIL_GAS] = oil_gas_phi[k];
+            for k in 0..goods.len() {
+                io[k][oil_gas] = oil_gas_column[k];
+                phi[k][oil_gas] = oil_gas_phi[k];
             }
         }
-        let output = std::array::from_fn(|g| {
-            // A good the donor lacks has no inputs (its io column is zero).
-            let per_va = if g == OIL_GAS && from_rents {
-                1.0 / (1.0 - oil_gas_inputs)
-            } else if d.va[g] > 0.0 {
-                d.output[g] / d.va[g]
-            } else {
-                1.0
-            };
-            va[g] * per_va
-        });
+        let output = (0..goods.len())
+            .map(|g| {
+                // A good the donor lacks has no inputs (its io column is zero).
+                let per_va = if g == oil_gas && from_rents {
+                    1.0 / (1.0 - oil_gas_inputs)
+                } else if d.va[g] > 0.0 {
+                    d.output[g] / d.va[g]
+                } else {
+                    1.0
+                };
+                va[g] * per_va
+            })
+            .collect();
         let mut table = CountryIo {
             output,
             va,
             io,
-            final_demand_shares: d.final_demand_shares,
-            final_demand_split: d.final_demand_split,
+            final_demand_shares: d.final_demand_shares.clone(),
+            final_demand_split: d.final_demand_split.clone(),
             coal_share: d.coal_share,
-            extraction: [0.0; N_GOODS],
+            extraction: vec![0.0; goods.len()],
             extraction_output: 0.0,
             phi,
-            extraction_flow: [0.0; N_GOODS],
-            extraction_rated: [0.0; N_GOODS],
+            extraction_flow: vec![0.0; goods.len()],
+            extraction_rated: vec![0.0; goods.len()],
         };
         let (mut io_basis, mut ras_passes) = (IoBasis::Donor, 0);
         if basis != Basis::None
@@ -740,6 +759,7 @@ pub fn impute(
 
 /// `impute` with the pack's `PARTS`, `INSIDE` and `REGIONS`.
 pub fn impute_pack(
+    goods: &Goods,
     countries: &[(String, String)],
     icio: &BTreeMap<String, CountryIo>,
     wdi: &Wdi,
@@ -754,7 +774,9 @@ pub fn impute_pack(
         inside: &INSIDE,
         regions: &REGIONS,
     };
-    impute(countries, icio, wdi, obs, iso, worldpop, trade, &rules)
+    impute(
+        goods, countries, icio, wdi, obs, iso, worldpop, trade, &rules,
+    )
 }
 
 fn floats(values: impl IntoIterator<Item = f64>) -> ArrayRef {
@@ -808,6 +830,7 @@ pub fn country_gdp(
 }
 
 pub fn country_columns(
+    goods: &Goods,
     codes: &[String],
     world: &BTreeMap<String, Economy>,
     wdi: &Wdi,
@@ -854,7 +877,7 @@ pub fn country_columns(
             floats(rows.iter().map(|r| r.table.coal_share)),
         ),
     ];
-    for g in 0..N_GOODS {
+    for g in 0..goods.len() {
         out.push((
             format!("fd_{g}"),
             floats(rows.iter().map(|r| r.table.final_demand_shares[g])),
@@ -862,7 +885,7 @@ pub fn country_columns(
     }
     // government's and investment's parts of the final demand shares (ADR 0099)
     for (d, name) in [(1, "gov"), (2, "inv")] {
-        for g in 0..N_GOODS {
+        for g in 0..goods.len() {
             out.push((
                 format!("{name}_{g}"),
                 floats(
@@ -872,7 +895,7 @@ pub fn country_columns(
             ));
         }
     }
-    for g in 0..N_GOODS {
+    for g in 0..goods.len() {
         out.push((
             format!("va_{g}"),
             floats(rows.iter().map(|r| r.table.va[g])),
@@ -911,12 +934,9 @@ pub fn balance_report(
         let whole = e.scaled(1.0 / (1.0 - e.shed)).table;
         let z = use_table(&whole, final_demand(&whole, t));
         let rows: Vec<f64> = z.iter().map(|r| r.iter().sum()).collect();
-        let cols: Vec<f64> = (0..=N_GOODS)
-            .map(|g| z.iter().map(|r| r[g]).sum())
-            .collect();
-        let mut want_cols: Vec<f64> = (0..N_GOODS)
-            .map(|g| whole.output[g] - whole.va[g])
-            .collect();
+        let n = whole.io.len();
+        let cols: Vec<f64> = (0..=n).map(|g| z.iter().map(|r| r[g]).sum()).collect();
+        let mut want_cols: Vec<f64> = (0..n).map(|g| whole.output[g] - whole.va[g]).collect();
         want_cols.push(final_demand(&whole, t));
         worst_row = worst_row.max(ras::worst(&rows, &domestic_use(&whole, t)));
         worst_col = worst_col.max(ras::worst(&cols, &want_cols));
@@ -927,13 +947,13 @@ pub fn balance_report(
          {no_trade}"
     );
     if let Some(r) = row {
-        let mut va = [0.0; N_GOODS];
+        let mut va = vec![0.0; r.va.len()];
         for e in world.values().filter(|e| e.donor.is_some()) {
-            for (a, b) in va.iter_mut().zip(e.table.va) {
+            for (a, b) in va.iter_mut().zip(&e.table.va) {
                 *a += b;
             }
         }
-        let ratios: Vec<f64> = (0..N_GOODS).map(|g| va[g] / r.va[g]).collect();
+        let ratios: Vec<f64> = va.iter().zip(&r.va).map(|(a, b)| a / b).collect();
         let (lo, hi) = ratios
             .iter()
             .fold((f64::INFINITY, 0.0f64), |(a, b), x| (a.min(*x), b.max(*x)));
@@ -950,13 +970,14 @@ pub fn balance_report(
 /// `econ_io.arrow`: a_kg and its binding weight phi_kg (ADR 0577) for every country, input k
 /// and good g, country-major, g innermost.
 pub fn io_columns(
+    goods: &Goods,
     codes: &[String],
     world: &BTreeMap<String, Economy>,
 ) -> Result<Vec<(String, ArrayRef)>, String> {
     let rows = rows(codes, world)?;
     let n = u32::try_from(rows.len()).map_err(|_| "too many countries for uint32")?;
-    let ng = N_GOODS as u8;
-    let cells = N_GOODS * N_GOODS;
+    let ng = goods.len() as u8;
+    let cells = goods.len() * goods.len();
     Ok(vec![
         (
             "country".into(),
@@ -967,7 +988,7 @@ pub fn io_columns(
         (
             "input".into(),
             Arc::new(UInt8Array::from_iter_values((0..n).flat_map(|_| {
-                (0..ng).flat_map(|k| std::iter::repeat_n(k, N_GOODS))
+                (0..ng).flat_map(|k| std::iter::repeat_n(k, goods.len()))
             }))),
         ),
         (
@@ -999,6 +1020,7 @@ pub fn io_columns(
 /// country outside ICIO has NaN share and absorption, and so has the share of a good an ICIO
 /// economy does not use.
 pub fn home_share_columns(
+    traded: usize,
     codes: &[String],
     used: &BTreeMap<String, HomeUse>,
     iso: &Names,
@@ -1011,20 +1033,20 @@ pub fn home_share_columns(
     let per_row = |f: &dyn Fn(&HomeUse, usize) -> f64| {
         floats(
             own.iter()
-                .flat_map(|u| (0..TRADED).map(move |g| u.map_or(f64::NAN, |u| f(u, g)))),
+                .flat_map(|u| (0..traded).map(move |g| u.map_or(f64::NAN, |u| f(u, g)))),
         )
     };
     Ok(vec![
         (
             "country".into(),
             Arc::new(UInt32Array::from_iter_values(
-                (0..n).flat_map(|c| std::iter::repeat_n(c, TRADED)),
+                (0..n).flat_map(|c| std::iter::repeat_n(c, traded)),
             )),
         ),
         (
             "good".into(),
             Arc::new(UInt8Array::from_iter_values(
-                (0..n).flat_map(|_| 0..TRADED as u8),
+                (0..n).flat_map(|_| 0..traded as u8),
             )),
         ),
         ("home_share".into(), per_row(&|u, g| u.share(g))),
@@ -1033,7 +1055,7 @@ pub fn home_share_columns(
             "icio".into(),
             Arc::new(
                 own.iter()
-                    .flat_map(|u| std::iter::repeat_n(Some(u.is_some()), TRADED))
+                    .flat_map(|u| std::iter::repeat_n(Some(u.is_some()), traded))
                     .collect::<BooleanArray>(),
             ),
         ),
@@ -1053,6 +1075,7 @@ pub const USE_BY_ORIGIN: &str = "econ_use_by_origin.arrow";
 /// merges, which gives the merged economy's use from its own members. Two pack countries that
 /// are the same ICIO economy would count its use twice in such a sum, and are an error.
 pub fn use_by_origin_columns(
+    traded: usize,
     codes: &[String],
     used: &OriginUse,
     iso: &Names,
@@ -1077,7 +1100,7 @@ pub fn use_by_origin_columns(
     for &(c, buyer) in &inside {
         for &(o, seller) in &inside {
             let from = used[buyer].get(seller);
-            for g in 0..TRADED {
+            for g in 0..traded {
                 country.push(c);
                 origin.push(o);
                 good.push(g as u8);

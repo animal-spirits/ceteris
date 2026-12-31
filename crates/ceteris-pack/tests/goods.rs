@@ -11,10 +11,7 @@ use std::sync::OnceLock;
 use arrow_array::cast::AsArray;
 use arrow_array::types::Float64Type;
 use ceteris_pack::econ::build::{BACI, HS_KEY};
-use ceteris_pack::econ::goods::{
-    Industry, NAMES, TRADED, good_of_cpa, good_of_division, hs_goods, icio_industry,
-    weights_from_baci,
-};
+use ceteris_pack::econ::goods::{FIFTY, Group, Industry, TEN};
 use ceteris_pack::econ::theta::{
     CALIENDO_PARRO, CLASS_SPREAD, REPLICATION, REV3_OF_CPA, by_good, caliendo_parro_by_good,
     caliendo_parro_with_value, class_means, classes, harmonic_mean, model_class_means,
@@ -22,7 +19,6 @@ use ceteris_pack::econ::theta::{
 };
 use ceteris_pack::numeric::pairwise_sum;
 use ceteris_pack::read::baci::{baci_values, read_hs_cpa};
-use ceteris_pack::read::icio::N_GOODS;
 use ceteris_pack::sources;
 use common::{approx, cached, hs_key, write_zip};
 
@@ -38,7 +34,7 @@ const ICIO_2025: [&str; 50] = [
 ];
 
 fn good(code: &str) -> Option<usize> {
-    match icio_industry(code)? {
+    match TEN.of_industry(code)? {
         Industry::Good(g) => Some(g),
         Industry::Split => None,
     }
@@ -52,16 +48,75 @@ fn icio_2025_has_fifty_industries() {
     assert_eq!(codes.len(), 50);
 }
 
+/// ADRs 0271 and 0273: a good for each industry, in the order of ICIO but for mining services, the first of the local goods.
+#[test]
+fn fifty_goods_are_the_industries() {
+    let made: Vec<&str> = FIFTY.list.iter().map(|g| g.industries[0]).collect();
+    let (traded, local) = made.split_at(FIFTY.traded);
+    let mut order: Vec<&str> = traded.to_vec();
+    order.insert(7, local[0]);
+    order.extend(&local[1..]);
+    assert_eq!(order, ICIO_2025);
+    assert_eq!((local[0], FIFTY.traded), ("B09", 26));
+    assert!(FIFTY.list.iter().all(|g| g.industries.len() == 1));
+    for (g, code) in made.iter().enumerate() {
+        assert_eq!(FIFTY.of_industry(code), Some(Industry::Good(g)));
+        let ten = TEN
+            .list
+            .iter()
+            .find(|t| t.industries.contains(code))
+            .unwrap();
+        let of = &FIFTY.list[g];
+        // refined fuels are made by factories, and shared a good with what is pumped
+        let group = if *code == "C19" {
+            Group::Manufacturing
+        } else {
+            ten.group
+        };
+        assert_eq!(of.group, group, "{code}");
+        let coverage = if *code == "B09" { 0.0 } else { ten.coverage };
+        assert_eq!(of.coverage, coverage, "{code}");
+    }
+    assert_eq!(FIFTY.of_industry("B05_06"), Some(Industry::Split));
+    assert_eq!(FIFTY.of_industry("C24"), None);
+    let mut names: Vec<&str> = FIFTY.list.iter().map(|g| g.name).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), 50);
+}
+
+/// Every HS line of the key falls in one traded good, and each traded good has lines.
+#[test]
+fn every_traded_good_of_the_fifty_has_a_division() {
+    let divisions = (1..=99).map(|d| format!("{d:02}"));
+    let mut of: Vec<usize> = divisions.flat_map(|d| FIFTY.of_division(&d)).collect();
+    of.sort_unstable();
+    of.dedup();
+    assert_eq!(of, (0..50).collect::<Vec<_>>());
+    for (code, industry) in [
+        ("A01", "A01"),
+        ("C24A", "C24A"),
+        ("C24B", "C24B"),
+        ("C301", "C301"),
+        ("C302_309", "C302T309"),
+        ("C303", "C302T309"),
+        ("C325", "C31T33"),
+    ] {
+        let good = FIFTY.of_cpa(code).map(|g| FIFTY.list[g].industries[0]);
+        assert_eq!(good, Some(industry), "{code}");
+    }
+}
+
 #[test]
 fn every_icio_industry_is_mapped_once() {
     assert!(
         ICIO_2025
             .iter()
-            .all(|c| good(c).is_some_and(|g| g < N_GOODS))
+            .all(|c| good(c).is_some_and(|g| g < TEN.len()))
     );
     let goods: std::collections::BTreeSet<usize> =
         ICIO_2025.iter().filter_map(|c| good(c)).collect();
-    assert_eq!(goods, (0..N_GOODS).collect());
+    assert_eq!(goods, (0..TEN.len()).collect());
 }
 
 #[test]
@@ -93,10 +148,10 @@ fn icio_map_follows_the_spec_table() {
 #[test]
 fn c19_is_in_good_1() {
     assert_eq!(good("C19"), Some(1));
-    assert_eq!(good_of_division("19"), Some(1));
-    assert_eq!(good_of_cpa("C19"), Some(1));
-    assert_eq!(NAMES[1], "Crude oil, gas and refined fuels");
-    assert_eq!(NAMES[5], "Chemicals and metals");
+    assert_eq!(TEN.of_division("19"), [1]);
+    assert_eq!(TEN.of_cpa("C19"), Some(1));
+    assert_eq!(TEN.list[1].name, "Crude oil, gas and refined fuels");
+    assert_eq!(TEN.list[5].name, "Chemicals and metals");
 }
 
 #[test]
@@ -109,48 +164,48 @@ fn older_edition_names_map_to_the_same_goods() {
 
 #[test]
 fn combined_coal_oil_gas_is_a_split_marker() {
-    assert_eq!(icio_industry("B05_06"), Some(Industry::Split));
-    assert_eq!(icio_industry("nonsense"), None);
+    assert_eq!(TEN.of_industry("B05_06"), Some(Industry::Split));
+    assert_eq!(TEN.of_industry("nonsense"), None);
 }
 
 #[test]
 fn traded_and_local_goods() {
-    assert_eq!(TRADED, 7);
-    assert_eq!(NAMES.len(), N_GOODS);
+    assert_eq!(TEN.traded, 7);
+    assert_eq!(TEN.len(), TEN.len());
 }
 
 #[test]
 fn division_to_good_covers_isic_goods_divisions() {
-    assert_eq!(good_of_division("01"), Some(0));
-    assert_eq!(good_of_division("05"), Some(2));
-    assert_eq!(good_of_division("06"), Some(1));
-    assert_eq!(good_of_division("24"), Some(5));
-    assert_eq!(good_of_division("30"), Some(6));
-    assert_eq!(good_of_division("35"), Some(7));
-    assert_eq!(good_of_division("45"), Some(9));
-    assert_eq!(good_of_division("99"), Some(9));
-    assert_eq!(good_of_division("04"), None);
-    assert_eq!(good_of_division("100"), None);
+    assert_eq!(TEN.of_division("01"), [0]);
+    assert_eq!(TEN.of_division("05"), [2]);
+    assert_eq!(TEN.of_division("06"), [1]);
+    assert_eq!(TEN.of_division("24"), [5]);
+    assert_eq!(TEN.of_division("30"), [6]);
+    assert_eq!(TEN.of_division("35"), [7]);
+    assert_eq!(TEN.of_division("45"), [9]);
+    assert_eq!(TEN.of_division("99"), [9]);
+    assert_eq!(TEN.of_division("04"), [0; 0]);
+    assert_eq!(TEN.of_division("100"), [0; 0]);
 }
 
 #[test]
 fn cpa_codes_map_to_goods_through_their_division() {
-    assert_eq!(good_of_cpa("A01"), Some(0));
-    assert_eq!(good_of_cpa("B05"), Some(2));
-    assert_eq!(good_of_cpa("B06"), Some(1));
-    assert_eq!(good_of_cpa("B072"), Some(2));
-    assert_eq!(good_of_cpa("C24A"), Some(5));
-    assert_eq!(good_of_cpa("C254"), Some(5));
-    assert_eq!(good_of_cpa("C302_309"), Some(6));
-    assert_eq!(good_of_cpa("C262"), Some(6));
-    assert_eq!(good_of_cpa("C32X325"), Some(4));
-    assert_eq!(good_of_cpa("C325"), Some(4));
-    assert_eq!(good_of_cpa("D35"), Some(7));
-    assert_eq!(good_of_cpa("E38"), Some(7));
-    assert_eq!(good_of_cpa("J58"), Some(9));
-    assert_eq!(good_of_cpa("R90"), Some(9));
-    assert_eq!(good_of_cpa("_X"), None);
-    assert_eq!(good_of_cpa("C"), None);
+    assert_eq!(TEN.of_cpa("A01"), Some(0));
+    assert_eq!(TEN.of_cpa("B05"), Some(2));
+    assert_eq!(TEN.of_cpa("B06"), Some(1));
+    assert_eq!(TEN.of_cpa("B072"), Some(2));
+    assert_eq!(TEN.of_cpa("C24A"), Some(5));
+    assert_eq!(TEN.of_cpa("C254"), Some(5));
+    assert_eq!(TEN.of_cpa("C302_309"), Some(6));
+    assert_eq!(TEN.of_cpa("C262"), Some(6));
+    assert_eq!(TEN.of_cpa("C32X325"), Some(4));
+    assert_eq!(TEN.of_cpa("C325"), Some(4));
+    assert_eq!(TEN.of_cpa("D35"), Some(7));
+    assert_eq!(TEN.of_cpa("E38"), Some(7));
+    assert_eq!(TEN.of_cpa("J58"), Some(9));
+    assert_eq!(TEN.of_cpa("R90"), Some(9));
+    assert_eq!(TEN.of_cpa("_X"), None);
+    assert_eq!(TEN.of_cpa("C"), None);
 }
 
 fn names(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -168,7 +223,7 @@ fn hs_goods_put_each_line_in_one_good() {
         ("270120", "C19"),
         ("999999", "_X"),
     ]);
-    let got: Vec<(&str, usize)> = hs_goods(&key).into_iter().collect();
+    let got: Vec<(&str, usize)> = TEN.hs(&key).into_iter().collect();
     assert_eq!(got, [("270111", 2), ("270120", 1), ("270900", 1)]);
 }
 
@@ -184,7 +239,7 @@ fn gold_and_books_take_the_adapted_goods() {
         ("970110", "R90"),
     ];
     let key = read_hs_cpa(&hs_key(&dir.path().join("key.xlsx"), &lines)).unwrap();
-    let got = hs_goods(&key);
+    let got = TEN.hs(&key);
     assert_eq!(got["710812"], 5);
     assert_eq!(got["490199"], 4);
     assert_eq!(got["852410"], 4);
@@ -234,12 +289,13 @@ fn weights_from_baci_pins_tonnes_per_usd() {
         "2000,1,2,850110,50,1",
         "2000,1,2,999999,7,7", // absent from the key
     ];
-    let w = weights_from_baci(
-        &baci(&dir.path().join("baci.zip"), &rows),
-        &hs_key(&dir.path().join("key.xlsx"), &lines),
-        ORIGIN,
-    )
-    .unwrap();
+    let w = TEN
+        .weights(
+            &baci(&dir.path().join("baci.zip"), &rows),
+            &hs_key(&dir.path().join("key.xlsx"), &lines),
+            ORIGIN,
+        )
+        .unwrap();
     // tonnes / (v x 1000): the 100 and 0.5 kUSD rows without q must not enter the denominator.
     let expected = [
         4.0 / 5000.0,
@@ -324,6 +380,7 @@ fn theta_by_good_is_weighted_by_trade() {
         "2000,1,2,999999,100,1",
     ];
     let t = caliendo_parro_by_good(
+        &TEN,
         &baci(&dir.path().join("baci.zip"), &rows),
         &hs_key(&dir.path().join("key.xlsx"), &lines),
         ORIGIN,
@@ -370,8 +427,12 @@ fn classes_follow_the_rule() {
     // A spread of exactly 1.5 is inside the bound.
     let (of, _) = classes(&[1.0, 1.5, 3.0, 4.5, 9.0, 13.5, 13.5], &[1.0; 7]).unwrap();
     assert_eq!(of, [0, 0, 1, 1, 2, 2, 2]);
-    let err = classes(&[1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0], &[1.0; 7]).unwrap_err();
-    assert!(err.contains("5 classes"), "{err}");
+    // Up to seven classes (ADR 0274).
+    let far = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0];
+    let (of, _) = classes(&far[..7], &[1.0; 7]).unwrap();
+    assert_eq!(of, [0, 1, 2, 3, 4, 5, 6]);
+    let err = classes(&far, &[1.0; 8]).unwrap_err();
+    assert!(err.contains("7 classes"), "{err}");
 }
 
 /// RFC 0355 D1 (ADR 0408): coal and other mining (good 2) leaves the class the ADR 0023 rule
@@ -380,7 +441,7 @@ fn classes_follow_the_rule() {
 fn good_2_takes_its_own_class() {
     let t = [9.11, 17.64, 13.53, 2.62, 7.46, 3.00, 4.14];
     let v = [1.0; 7];
-    let (of, ct) = model_classes(&t, &v).unwrap();
+    let (of, ct) = model_classes(TEN.coal(), &t, &v).unwrap();
     assert_eq!(of, [2, 4, 3, 0, 2, 0, 1]);
     assert_eq!(ct.len(), 5);
     assert_eq!(ct[3], 13.53);
@@ -389,7 +450,7 @@ fn good_2_takes_its_own_class() {
     // a good 2 above the class it leaves would break the order
     let mut high = t;
     high[2] = 20.0;
-    let err = model_classes(&high, &v).unwrap_err();
+    let err = model_classes(TEN.coal(), &high, &v).unwrap_err();
     assert!(err.contains("ordered"), "{err}");
 }
 
@@ -518,7 +579,7 @@ fn every_traded_activity_of_the_key_has_a_sector_estimate() {
     let Some(key) = key() else { return };
     let traded: std::collections::BTreeSet<&String> = key
         .values()
-        .filter(|c| good_of_cpa(c).is_some_and(|g| g < TRADED))
+        .filter(|c| TEN.of_cpa(c).is_some_and(|g| g < TEN.traded))
         .collect();
     let known: std::collections::BTreeSet<&str> = REV3_OF_CPA.iter().map(|(c, _)| *c).collect();
     assert!(traded.iter().all(|c| known.contains(c.as_str())));
@@ -528,7 +589,7 @@ fn every_traded_activity_of_the_key_has_a_sector_estimate() {
         .collect();
     assert!(REV3_OF_CPA.iter().all(|(_, d)| divisions.contains(d)));
     // Coal, crude oil and natural gas sit wholly in their goods.
-    let lines = hs_goods(key);
+    let lines = TEN.hs(key);
     assert_eq!(lines["270112"], 2);
     assert_eq!(lines["270900"], 1);
     assert_eq!(lines["271121"], 1);
@@ -542,16 +603,23 @@ fn key() -> Option<&'static BTreeMap<String, String>> {
         .as_ref()
 }
 
-fn weights() -> Option<[f64; N_GOODS]> {
-    static W: OnceLock<Option<[f64; N_GOODS]>> = OnceLock::new();
-    *W.get_or_init(|| Some(weights_from_baci(&cached(BACI)?, &cached(HS_KEY)?, ORIGIN).unwrap()))
+fn weights() -> Option<Vec<f64>> {
+    static W: OnceLock<Option<Vec<f64>>> = OnceLock::new();
+    W.get_or_init(|| {
+        Some(
+            TEN.weights(&cached(BACI)?, &cached(HS_KEY)?, ORIGIN)
+                .unwrap(),
+        )
+    })
+    .clone()
 }
 
-fn cp() -> Option<([f64; N_GOODS], [f64; N_GOODS])> {
-    static CP: OnceLock<Option<([f64; N_GOODS], [f64; N_GOODS])>> = OnceLock::new();
-    *CP.get_or_init(|| {
-        Some(caliendo_parro_with_value(&cached(BACI)?, &cached(HS_KEY)?, ORIGIN).unwrap())
+fn cp() -> Option<(Vec<f64>, Vec<f64>)> {
+    static CP: OnceLock<Option<(Vec<f64>, Vec<f64>)>> = OnceLock::new();
+    CP.get_or_init(|| {
+        Some(caliendo_parro_with_value(&TEN, &cached(BACI)?, &cached(HS_KEY)?, ORIGIN).unwrap())
     })
+    .clone()
 }
 
 #[test]
@@ -598,7 +666,7 @@ fn caliendo_parro_by_good_from_baci() {
         assert!((t[g] - w).abs() <= 0.005, "good {g}: {} vs {w}", t[g]);
     }
     assert!(v[..7].iter().all(|x| *x > 1e11) && v[7..].iter().all(|x| *x == 0.0));
-    let (of, ct) = model_classes(&t[..7], &v[..7]).unwrap();
+    let (of, ct) = model_classes(TEN.coal(), &t[..7], &v[..7]).unwrap();
     assert_eq!(of, [2, 4, 3, 0, 2, 0, 1]);
     assert_eq!(ct.len(), 5);
     for (got, want) in ct.iter().zip([2.91, 4.14, 7.68, 13.53, 16.91]) {
@@ -677,8 +745,8 @@ fn fixture_theta_defaults_follow_the_estimator() {
     let (Some((t, v)), Some((ft, fof, _))) = (cp(), fixture_goods()) else {
         return;
     };
-    let (of, ct) = model_classes(&t[..7], &v[..7]).unwrap();
-    for g in 0..N_GOODS {
+    let (of, ct) = model_classes(TEN.coal(), &t[..7], &v[..7]).unwrap();
+    for g in 0..TEN.len() {
         // theta_2 is the fitted value (ADR 0409), not the pack's literature one
         let (want_class, want_theta) = if g == 2 {
             (f64::from(of[g]), 9.27) // `ceteris_trade::params::GOOD2_THETA`
@@ -697,25 +765,27 @@ fn h2_prior_bands_follow_the_standard_errors() {
     let (Some(key), Some(baci_path)) = (key(), cached(BACI)) else {
         return;
     };
-    let lines = hs_goods(key);
+    let lines = TEN.hs(key);
     let value = baci_values(&baci_path, ORIGIN).unwrap();
-    let (t, v) = by_good(key, &lines, &value);
+    let (t, v) = by_good(TEN.len(), key, &lines, &value);
     let (of, ct) = classes(&t[..7], &v[..7]).unwrap();
-    let (centre, se) = class_bands(&sector_values(key, &lines, &value)[..7], &of);
+    let (centre, se) = class_bands(&sector_values(TEN.len(), key, &lines, &value)[..7], &of);
     for (c, w) in centre.iter().zip(&ct) {
         assert!(approx(*c, *w, 1e-12));
     }
     for (got, want) in se.iter().zip([0.948, 4.058, 0.870, 4.294]) {
         assert!((got - want).abs() <= 5e-4, "{got} vs {want}");
     }
-    let (arithmetic, harmonic) = class_means(&sector_values(key, &lines, &value)[..7], &of);
+    let (arithmetic, harmonic) =
+        class_means(&sector_values(TEN.len(), key, &lines, &value)[..7], &of);
     assert_eq!(harmonic, centre);
     for (got, want) in arithmetic.iter().zip([3.23, 7.20, 9.15, 26.51]) {
         assert!((got - want).abs() <= 0.005, "{got} vs {want}");
     }
     // the model's five classes: good 2 carries its own means, fuels the joint class's
-    let values = sector_values(key, &lines, &value);
-    let (five, arithmetic, harmonic) = model_class_means(&values[..7], &t[..7], &v[..7]).unwrap();
+    let values = sector_values(TEN.len(), key, &lines, &value);
+    let (five, arithmetic, harmonic) =
+        model_class_means(TEN.coal(), &values[..7], &t[..7], &v[..7]).unwrap();
     assert_eq!(five, [2, 4, 3, 0, 2, 0, 1]);
     for (got, want) in harmonic.iter().zip([2.91, 4.14, 7.68, 13.53, 16.91]) {
         assert!((got - want).abs() <= 0.005, "{got} vs {want}");

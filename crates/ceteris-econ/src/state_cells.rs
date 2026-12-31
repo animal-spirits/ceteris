@@ -8,6 +8,7 @@ use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
 use crate::edit::EditError;
 use crate::inputs::EconInputs;
+use crate::named_goods;
 use crate::sfc::{DIVIDENDS, ENTERPRISES, GOVERNMENT, HOUSEHOLDS, Transactions};
 
 /// Opens the state cells section of a snapshot, which follows the energy policy one.
@@ -44,28 +45,24 @@ impl StateCells {
     }
 }
 
-/// The goods whose enterprises the state may own, of the ten: `econ_state_share`'s `oil_gas` and `power`.
-const GOODS: [&str; 2] = [
-    "Crude oil, gas and refined fuels",
-    "Electricity and utilities",
-];
+/// The goods whose enterprises the state may own: `econ_state_share`'s `oil_gas` and `power`.
+const GOODS: [&[&str]; 2] = [&named_goods::CRUDE, &named_goods::POWER];
 
 /// The state cells of `inputs`: each country's shares on its enterprises of [`GOODS`], 0 on every other.
 ///
 /// # Errors
 ///
-/// `target` refused without the pack table, and for goods other than the ten.
+/// `target` refused without the pack table, and for a pack without such goods.
 pub(crate) fn open(inputs: &EconInputs, target: &str) -> Result<StateCells, EditError> {
     let table = (inputs.state_share.as_ref()).ok_or_else(|| EditError::NoTable {
         target: target.to_string(),
         table: "econ_state_share".into(),
     })?;
     let mut column = vec![None; inputs.n_goods()];
-    for (k, name) in GOODS.iter().enumerate() {
-        let good = inputs.goods.name.iter().position(|g| g == name);
-        let good = good.ok_or_else(|| EditError::NoStart {
+    for (k, names) in GOODS.iter().enumerate() {
+        let good = named_goods::one(&inputs.goods, names).ok_or_else(|| EditError::NoStart {
             target: target.to_string(),
-            detail: format!("no good named {name}"),
+            detail: format!("no good named {}", names[0]),
         })?;
         column[good] = Some(k);
     }

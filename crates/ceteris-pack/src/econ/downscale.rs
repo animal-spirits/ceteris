@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use icu_casemap::CaseMapper;
 use icu_normalizer::ComposingNormalizer;
 
-use super::goods::NAMES;
+use super::goods::{Goods, Group};
 use super::icio::{Basis, Economy};
 use crate::numeric::{pairwise_sum, py_sum};
 use crate::raster::geotiff;
@@ -38,7 +38,6 @@ use crate::read::WINDOW;
 use crate::read::downscale::{
     Asset, DOSE, Dose, SEDS, read_dose, read_gem_coal, read_gem_oil_gas, read_seds,
 };
-use crate::read::icio::N_GOODS;
 use crate::read::natural_earth::{province_names, us_states};
 use crate::read::wdi::Names;
 
@@ -64,9 +63,6 @@ pub const RESOURCES: [&str; 5] = ["precious", "base", "ferrous", "energy", "indu
 /// GEM oil and gas is flagged imputed in a country where fields with no start or discovery year
 /// carry more than this share of its weight.
 pub const MAX_UNDATED: f64 = 0.5;
-/// The manufacturing goods, placed by DOSE, then gridded GDP, then population.
-pub const MANUFACTURING: [usize; 4] = [3, 4, 5, 6];
-
 /// The proxy that placed a province's VA of a good; the discriminant is the `va_level_*` value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
@@ -164,11 +160,11 @@ pub struct Downscaled {
     /// Pack country code per province.
     pub country: Vec<String>,
     /// Million USD.
-    pub va: Vec<[f64; N_GOODS]>,
+    pub va: Vec<Vec<f64>>,
     /// Whether a fallback placed the VA or the national VA is itself imputed.
-    pub imputed: Vec<[bool; N_GOODS]>,
+    pub imputed: Vec<Vec<bool>>,
     /// The proxy that placed the VA.
-    pub level: Vec<[Level; N_GOODS]>,
+    pub level: Vec<Vec<Level>>,
     /// Countries with VA but no province.
     pub dropped: Vec<String>,
 }
@@ -220,25 +216,34 @@ enum Step {
     /// The proxy of the level, its rows flagged imputed or not.
     Plain(Level, bool),
     Gem,
-    Mining,
+    /// Coal mines and mineral sites by the part of coal in the good, the country's own in a good that has both.
+    Mining(Option<f64>),
     Dose,
 }
 
 const FALLBACK: Step = Step::Plain(Level::Population, true);
 const BASE: Step = Step::Plain(Level::Population, false);
+/// Manufacturing by DOSE, then gridded GDP, then population.
 const MAKE: &[Step] = &[Step::Dose, Step::Plain(Level::Gdp, true), FALLBACK];
-const CHAINS: [&[Step]; N_GOODS] = [
-    &[Step::Plain(Level::Crops, false), FALLBACK],
-    &[Step::Plain(Level::Eia, false), Step::Gem, FALLBACK],
-    &[Step::Mining, FALLBACK],
-    MAKE,
-    MAKE,
-    MAKE,
-    MAKE,
-    &[BASE],
-    &[BASE],
-    &[BASE],
-];
+
+/// The proxies that place good `g`, the first that a country has.
+fn chain(goods: &Goods, g: usize) -> &'static [Step] {
+    let good = &goods.list[g];
+    match good.group {
+        Group::Agriculture => &[Step::Plain(Level::Crops, false), FALLBACK],
+        _ if g == goods.oil_gas() => &[Step::Plain(Level::Eia, false), Step::Gem, FALLBACK],
+        _ if g < goods.traded && goods.of_section('B').contains(&g) => {
+            let coal = good.industries.contains(&"B05");
+            match (coal, good.industries.len()) {
+                (true, 1) => &[Step::Mining(Some(1.0)), FALLBACK],
+                (true, _) => &[Step::Mining(None), FALLBACK],
+                (false, _) => &[Step::Mining(Some(0.0)), FALLBACK],
+            }
+        }
+        Group::Manufacturing => MAKE,
+        _ => &[BASE],
+    }
+}
 
 /// Above zero; false for NaN, as Python's `not x > 0` reads it.
 fn positive(x: f64) -> bool {
@@ -270,7 +275,7 @@ impl Chains<'_> {
         match step {
             Step::Plain(level, imputed) => self.plain(level, imputed, idx),
             Step::Gem => self.gem(idx),
-            Step::Mining => self.mining(idx, e.table.coal_share),
+            Step::Mining(coal) => self.mining(idx, coal.unwrap_or(e.table.coal_share)),
             Step::Dose => self.dose(idx, code),
         }
     }
@@ -367,15 +372,16 @@ impl Chains<'_> {
 
 /// VA by province and good with its imputed flag and proxy level (see the module notes).
 pub fn allocate(
+    goods: &Goods,
     country_io: &BTreeMap<String, Economy>,
     provinces: &Provinces,
     proxies: &Proxies,
 ) -> Result<Downscaled, String> {
     let country = &provinces.country;
     let n = country.len();
-    let mut va = vec![[0.0; N_GOODS]; n];
-    let mut imputed = vec![[false; N_GOODS]; n];
-    let mut level = vec![[Level::Population; N_GOODS]; n];
+    let mut va = vec![vec![0.0; goods.len()]; n];
+    let mut imputed = vec![vec![false; goods.len()]; n];
+    let mut level = vec![vec![Level::Population; goods.len()]; n];
     let chains = Chains {
         p: proxies,
         population: &provinces.population,
@@ -387,7 +393,7 @@ pub fn allocate(
         };
         let here: Vec<usize> = (0..n).filter(|&i| country[i] == code).collect();
         for &i in &here {
-            imputed[i] = [e.va_basis != Basis::Icio; N_GOODS];
+            imputed[i].fill(e.va_basis != Basis::Icio);
         }
         let idx: Vec<usize> = here
             .iter()
@@ -401,13 +407,13 @@ pub fn allocate(
                     k = i;
                 }
             }
-            va[k] = e.table.va;
-            imputed[k] = [true; N_GOODS];
-            level[k] = [Level::Largest; N_GOODS];
+            va[k].clone_from(&e.table.va);
+            imputed[k].fill(true);
+            level[k].fill(Level::Largest);
             continue;
         }
-        for (g, chain) in CHAINS.iter().enumerate() {
-            let w = chain
+        for g in 0..goods.len() {
+            let w = chain(goods, g)
                 .iter()
                 .find_map(|&step| chains.weights(step, &idx, code, e))
                 .ok_or_else(|| format!("{code}: no proxy of good {g} has a positive total"))?;
@@ -435,7 +441,7 @@ pub fn allocate(
 
 /// Per good: share of the world's VA of that good placed by each proxy level, in `LEVELS` order.
 pub fn coverage(out: &Downscaled) -> Vec<Vec<(Level, f64)>> {
-    (0..N_GOODS)
+    (0..out.va.first().map_or(0, Vec::len))
         .map(|g| {
             let column: Vec<f64> = out.va.iter().map(|v| v[g]).collect();
             let total = pairwise_sum(&column);
@@ -461,7 +467,7 @@ fn percent(x: f64) -> String {
 }
 
 /// The proxy coverage by good, the DOSE match rate and the countries with VA but no province.
-pub fn report(out: &Downscaled, m: &DoseMatch) -> String {
+pub fn report(goods: &Goods, out: &Downscaled, m: &DoseMatch) -> String {
     let mut lines = vec!["Proxy coverage (share of world VA by good):".to_owned()];
     for (g, mut shares) in coverage(out).into_iter().enumerate() {
         shares.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -469,7 +475,7 @@ pub fn report(out: &Downscaled, m: &DoseMatch) -> String {
             .iter()
             .map(|(l, v)| format!("{} {}", l.name(), percent(*v)))
             .collect();
-        lines.push(format!("  {}: {}", NAMES[g], parts.join(", ")));
+        lines.push(format!("  {}: {}", goods.list[g].name, parts.join(", ")));
     }
     lines.push(format!(
         "DOSE regions matched: {} of {} ({}); {} of their manufacturing GVA",

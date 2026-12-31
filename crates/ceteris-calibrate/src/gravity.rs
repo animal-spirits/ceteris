@@ -20,7 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use ceteris_pack::econ::goods::hs_goods;
+use ceteris_pack::econ::goods::TEN;
 use ceteris_pack::read::baci::{country_codes, for_each_flow, read_hs_cpa, read_hs_cpa_version};
 use ceteris_pack::read::icio::{aggregate, exports};
 use ceteris_pack::read::natural_earth::{ADMIN0, IsoCodes, read_codes};
@@ -96,7 +96,8 @@ pub fn baci_flows(
     year: i64,
 ) -> Result<Vec<f64>, String> {
     let hs_cpa = read_hs_cpa(&cache.open(HS_KEY)?)?;
-    let good_of: BTreeMap<i64, usize> = hs_goods(&hs_cpa)
+    let good_of: BTreeMap<i64, usize> = TEN
+        .hs(&hs_cpa)
         .into_iter()
         .filter(|(k, _)| !k.is_empty() && k.bytes().all(|c| c.is_ascii_digit()))
         .map(|(k, g)| (k.parse().expect("digits"), g))
@@ -159,7 +160,8 @@ pub struct GoodTariffs {
 
 /// The traded good of each HS 2007 line of the OECD key; an error when the key has none.
 pub fn hs2007_goods(hs_key: &Path) -> Result<BTreeMap<i64, usize>, String> {
-    let good_of: BTreeMap<i64, usize> = hs_goods(&read_hs_cpa_version(hs_key, HS_2007)?)
+    let good_of: BTreeMap<i64, usize> = TEN
+        .hs(&read_hs_cpa_version(hs_key, HS_2007)?)
         .into_iter()
         .filter(|(k, g)| k.len() == 6 && k.bytes().all(|c| c.is_ascii_digit()) && *g < N_TRADED)
         .map(|(k, g)| (k.parse().expect("digits"), g))
@@ -272,8 +274,8 @@ pub fn icio_domestic(
     year: i64,
 ) -> Result<Vec<[f64; N_TRADED]>, String> {
     let icio = cache.open(ICIO)?;
-    let output = aggregate(&icio, year)?;
-    let sold = exports(&icio, year)?;
+    let output = aggregate(&TEN, &icio, year)?;
+    let sold = exports(&TEN, &icio, year)?;
     codes
         .iter()
         .zip(va_basis)

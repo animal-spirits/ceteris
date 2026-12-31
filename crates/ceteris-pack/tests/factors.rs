@@ -7,27 +7,35 @@ use std::collections::BTreeMap;
 use ceteris_pack::econ::factors::{
     DFA_COUNTRY, DFA_TOP10, Factors, S_L_MAX, S_L_MIN, factors, tau2, wealth, wealth_proxy,
 };
-use ceteris_pack::read::icio::N_GOODS;
 use ceteris_pack::read::sea::Sea;
 
+/// The goods of the fixtures, those of P2.
+const N_GOODS: usize = 10;
+
 /// Three SEA economies (A, B, C) and two outside SEA (D, E).
-fn build() -> (Vec<[f64; N_GOODS]>, Vec<f64>, Factors) {
+fn build() -> (Vec<Vec<f64>>, Vec<f64>, Factors) {
     let codes: Vec<String> = ["A", "B", "C", "D", "E"].map(String::from).to_vec();
-    let va: Vec<[f64; N_GOODS]> = (0..codes.len())
-        .map(|c| std::array::from_fn(|g| 1.0 + ((c + 3) * (g + 1) % 7) as f64))
+    let va: Vec<Vec<f64>> = (0..codes.len())
+        .map(|c| {
+            (0..N_GOODS)
+                .map(|g| 1.0 + ((c + 3) * (g + 1) % 7) as f64)
+                .collect()
+        })
         .collect();
     let s_l = vec![0.55, 0.6, 0.45, 0.5, 0.65];
     let mut sea = Sea::new();
     for (k, code) in ["A", "B", "C"].iter().enumerate() {
-        let v: [f64; N_GOODS] = std::array::from_fn(|g| 10.0 + g as f64);
+        let v: Vec<f64> = (0..N_GOODS).map(|g| 10.0 + g as f64).collect();
         // mining and real estate capital-heavy, services labour-heavy
-        let lab: [f64; N_GOODS] = std::array::from_fn(|g| {
-            v[g] * match g {
-                1 | 2 => 0.2,
-                9 => 0.7 + 0.05 * k as f64,
-                _ => 0.5,
-            }
-        });
+        let lab: Vec<f64> = (0..N_GOODS)
+            .map(|g| {
+                v[g] * match g {
+                    1 | 2 => 0.2,
+                    9 => 0.7 + 0.05 * k as f64,
+                    _ => 0.5,
+                }
+            })
+            .collect();
         sea.insert((*code).into(), (lab, v));
     }
     let income: BTreeMap<String, f64> = [
@@ -43,7 +51,7 @@ fn build() -> (Vec<[f64; N_GOODS]>, Vec<f64>, Factors) {
     let f = factors(
         &codes,
         &|c| index(c).map(|i| s_l[i]),
-        &|c| index(c).map(|i| va[i]),
+        &|c| index(c).map(|i| va[i].clone()),
         &|c| vec![c.to_owned()],
         &income,
         &sea,

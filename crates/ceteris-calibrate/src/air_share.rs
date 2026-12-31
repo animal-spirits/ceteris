@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use ceteris_pack::econ::goods::hs_goods;
+use ceteris_pack::econ::goods::TEN;
 use ceteris_pack::read::baci::read_hs_cpa_version;
 use ceteris_pack::read::natural_earth::{ADMIN0, Dbf, read_codes};
 use ceteris_reference::io::pairwise_sum;
@@ -229,7 +229,8 @@ fn goods_of(
     version: u8,
 ) -> Result<BTreeMap<i64, usize>, String> {
     let key = read_hs_cpa_version(&cache.open(HS_KEY)?, version)?;
-    Ok(hs_goods(&key)
+    Ok(TEN
+        .hs(&key)
         .into_iter()
         .filter(|(k, _)| !k.is_empty() && k.bytes().all(|c| c.is_ascii_digit()))
         .map(|(k, g)| (k.parse().expect("digits"), g))

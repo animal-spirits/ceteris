@@ -13,6 +13,7 @@ use crate::fiscal::{
     BUYING, BudgetRule, CORPORATE, EXCISES, Fiscal, Government, Instrument, N_REVENUE, N_SPENDING,
     PAYROLL, PERSONAL_INCOME, Purchases, ROYALTIES, SEIGNIORAGE, TARIFFS, VAT,
 };
+use crate::named_goods;
 use crate::systems::{largest_remainder, pay};
 use crate::world::{EconWorld, MINOR_PER_UNIT, TAX, to_minor};
 
@@ -49,11 +50,12 @@ pub struct CountryStart {
     pub region: String,
 }
 
-/// The goods whose producers pay royalties, of the ten (ADR 0970).
-const EXTRACTIVE: [&str; 2] = ["Crude oil, gas and refined fuels", "Coal and other mining"];
-
-/// The goods system 233's wedges act on, of the ten: crude oil and refined fuels are one good.
-const ENERGY: [&str; N_ENERGY_GOODS] = [EXTRACTIVE[0], EXTRACTIVE[0], "Electricity and utilities"];
+/// The goods system 233's wedges act on. Among the ten, crude oil and refined fuels are one good.
+const ENERGY: [&[&str]; N_ENERGY_GOODS] = [
+    &named_goods::CRUDE,
+    &named_goods::REFINED,
+    &named_goods::POWER,
+];
 /// Index of refined fuels, which the pack's wedges are on, among them.
 const FUELS: usize = 1;
 
@@ -184,17 +186,17 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
     Ok(notes)
 }
 
-/// The indices of the goods whose producers pay royalties.
+/// The indices of the goods whose producers pay royalties: what is pumped and dug (ADR 0970).
 fn extractive(w: &EconWorld) -> Result<Vec<usize>, String> {
-    let names = &w.inputs().goods.name;
-    let found: Vec<usize> = (0..names.len())
-        .filter(|&g| EXTRACTIVE.contains(&names[g].as_str()))
-        .collect();
-    if found.len() == EXTRACTIVE.len() {
-        Ok(found)
-    } else {
-        Err("the goods are not the ten of ADR 0970".into())
+    let goods = &w.inputs().goods;
+    let [oil, coal, ores] = [named_goods::CRUDE, named_goods::COAL, named_goods::ORES]
+        .map(|names| named_goods::of(goods, &names));
+    if oil.is_empty() || coal.is_empty() {
+        return Err("no good is oil and gas, or none is coal".into());
     }
+    let mut found = [oil, coal, ores].concat();
+    found.sort_unstable();
+    Ok(found)
 }
 
 /// Each country's GDP of a month, minor units.
@@ -437,10 +439,9 @@ fn take_over_purchases(
 /// none where nothing is due, as where fuel sold below its untaxed price: no account paid that
 /// gap (ADR 1000).
 fn wedges(w: &EconWorld, government: &Government, due: &[f64]) -> Result<EnergyPolicy, String> {
-    let names = &w.inputs().goods.name;
-    let good = |n: &str| {
-        let found = names.iter().position(|g| g == n);
-        found.ok_or_else(|| format!("no good named {n}"))
+    let good = |names: &[&str]| {
+        let found = named_goods::one(&w.inputs().goods, names);
+        found.ok_or_else(|| format!("no good named {}", names[0]))
     };
     let mut policy = EnergyPolicy {
         goods: [good(ENERGY[0])?, good(ENERGY[1])?, good(ENERGY[2])?],

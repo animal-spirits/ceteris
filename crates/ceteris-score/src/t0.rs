@@ -4,13 +4,13 @@
 
 use std::collections::BTreeMap;
 
-use ceteris_pack::econ::goods::TRADED;
-use ceteris_pack::read::icio::{HomeUse, N_GOODS};
+use ceteris_pack::econ::goods::TEN;
+use ceteris_pack::read::icio::HomeUse;
 
 use crate::metrics::quantile;
 
 /// `io[k][g]`: units of good k per unit of good g, as `CountryIo::io`.
-pub type Coefficients = [[f64; N_GOODS]; N_GOODS];
+pub type Coefficients = Vec<Vec<f64>>;
 
 /// A share passes in [1 / RATIO_BAND, RATIO_BAND].
 pub const RATIO_BAND: f64 = 1.5;
@@ -127,8 +127,8 @@ impl IoCheck {
 
 /// Foreign-origin use of the traded goods over their total use; NaN without use.
 pub fn foreign_share(u: &HomeUse) -> f64 {
-    let home: f64 = u.home[..TRADED].iter().sum();
-    let total: f64 = u.total[..TRADED].iter().sum();
+    let home: f64 = u.home[..TEN.traded].iter().sum();
+    let total: f64 = u.total[..TEN.traded].iter().sum();
     if total > 0.0 {
         1.0 - home / total
     } else {

@@ -11,7 +11,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use ceteris_pack::read::icio::{HomeUse, N_GOODS};
+use ceteris_pack::econ::goods::TEN;
+use ceteris_pack::read::icio::HomeUse;
 use ceteris_pack::read::xlsx::{self, Cell};
 
 use crate::t0::Coefficients;
@@ -111,8 +112,8 @@ pub struct Builder {
     first_data_column: usize,
     row_economy: Option<usize>,
     uses: Vec<HomeUse>,
-    flows: Vec<[[f64; N_GOODS]; N_GOODS]>,
-    output: Vec<[f64; N_GOODS]>,
+    flows: Vec<Coefficients>,
+    output: Vec<Vec<f64>>,
 }
 
 impl Builder {
@@ -144,12 +145,13 @@ impl Builder {
         let e = self.economies.len();
         self.index.insert(code.clone(), e);
         self.economies.push(code);
+        let none = vec![0.0; TEN.len()];
         self.uses.push(HomeUse {
-            home: [0.0; N_GOODS],
-            total: [0.0; N_GOODS],
+            home: none.clone(),
+            total: none.clone(),
         });
-        self.flows.push([[0.0; N_GOODS]; N_GOODS]);
-        self.output.push([0.0; N_GOODS]);
+        self.flows.push(vec![none.clone(); TEN.len()]);
+        self.output.push(none);
         e
     }
 
@@ -240,7 +242,7 @@ impl Builder {
         }
         let mut mrio = Mrio::default();
         for (e, code) in self.economies.iter().enumerate() {
-            let mut io = [[f64::NAN; N_GOODS]; N_GOODS];
+            let mut io = vec![vec![f64::NAN; TEN.len()]; TEN.len()];
             for (k, row) in io.iter_mut().enumerate() {
                 for (g, a) in row.iter_mut().enumerate() {
                     if self.output[e][g] > 0.0 {

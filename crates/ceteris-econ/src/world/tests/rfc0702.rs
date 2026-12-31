@@ -1,13 +1,13 @@
 //! The tests of RFC 0702: farms that change their hiring slowly.
 
 use super::*;
-use crate::sector_growth::FARMED;
+use crate::named_goods::FARMED;
 use crate::systems::FARM_SPEED;
 
 /// Farm jobs of the world after `months` at prices of farm goods a quarter lower, over those before.
 fn left(on: &[&str], months: u32) -> f64 {
     let mut inp = small_world();
-    inp.goods.name[0] = FARMED.into();
+    inp.goods.name[0] = FARMED[0].into();
     let mut w = EconWorld::new(Arc::new(inp), EconParams::default(), TradeParams::default());
     for s in on {
         crate::sections::switch(&mut w, s, 1.0).unwrap();

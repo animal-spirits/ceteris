@@ -15,6 +15,7 @@ use std::sync::OnceLock;
 use ceteris_pack::econ::build::{build, worldpop};
 use ceteris_pack::econ::downscale::{GEM, kummu};
 use ceteris_pack::econ::factors::wealth_proxy;
+use ceteris_pack::econ::goods::TEN;
 use ceteris_pack::econ::icio::ICIO;
 use ceteris_pack::read::natural_earth::{ADMIN0, iso3_by_iso2};
 use ceteris_pack::read::tariffs::{DTA, GRAVITY};
@@ -52,7 +53,7 @@ fn econ_countries() -> Option<PathBuf> {
             cached(name)?;
         }
         let out = tempfile::TempDir::new().unwrap();
-        build(&pack, out.path(), &ceteris_pack::cache::Cache::workspace(&root()).unwrap()).unwrap();
+        build(&TEN, &pack, out.path(), &ceteris_pack::cache::Cache::workspace(&root()).unwrap()).unwrap();
         Some(out)
     })
     .as_ref()

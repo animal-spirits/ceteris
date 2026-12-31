@@ -5,6 +5,7 @@
 
 use crate::fuel_saving::Fuels;
 use crate::inputs::EconInputs;
+use crate::named_goods;
 use crate::world::{EconWorld, pop_base_income};
 
 /// The gases: CO2, methane and nitrous oxide.
@@ -17,9 +18,6 @@ pub const N_SOURCES: usize = 8;
 pub type BySource = [[f64; N_GASES]; N_SOURCES];
 
 const MONTHS: f64 = 12.0;
-
-/// The goods whose output drives a source beside the fuels, by name.
-const GOODS: [&str; 2] = ["Chemicals and metals", "Agriculture"];
 
 /// What drives each source of each country: units of fuel burnt, units made or persons. Land use
 /// has no driver until the model has land (1).
@@ -35,10 +33,11 @@ fn activity(
     people: impl Fn(usize) -> f64,
 ) -> Activity {
     let fuels = Fuels::of(inp).expect("emissions: a pack with fuels");
-    let (oil, coal) = (fuels.oil, fuels.coal);
-    let [metals, farms] = GOODS.map(|name| {
-        let good = inp.goods.name.iter().position(|g| g == name);
-        good.unwrap_or_else(|| panic!("emissions: no good named {name}"))
+    let (oil, coal) = (&fuels.oil, &fuels.coal);
+    let [processed, fields] = [&named_goods::PROCESSED[..], &named_goods::FIELDS].map(|names| {
+        let goods = named_goods::of(&inp.goods, names);
+        assert!(!goods.is_empty(), "emissions: no good named {}", names[0]);
+        goods
     });
     let mut out = vec![[0.0; N_SOURCES]; inp.n_countries()];
     for c in &mut out {
@@ -48,21 +47,26 @@ fn activity(
         let i = inp.enterprises.province[e] as usize;
         let g = usize::from(inp.enterprises.good[e]);
         let c = &mut out[inp.country_of(i)];
-        for (source, fuel) in [(0, oil), (1, coal)] {
-            if fuels.burnt(g, fuel) {
-                c[source] += used(e, fuel);
+        for (source, of) in [(0, oil), (1, coal)] {
+            for &fuel in of {
+                if fuels.burnt(g, fuel) {
+                    c[source] += used(e, fuel);
+                }
             }
         }
-        for (source, good) in [(2, coal), (3, oil), (4, metals), (5, farms)] {
-            if g == good {
+        for (source, of) in [(2, coal), (3, oil), (4, &processed), (5, &fields)] {
+            if of.contains(&g) {
                 c[source] += made(e);
             }
         }
     }
     for i in 0..inp.n_provinces() {
         let c = &mut out[inp.country_of(i)];
-        c[0] += bought(i, oil);
-        c[1] += bought(i, coal);
+        for (source, of) in [(0, oil), (1, coal)] {
+            for &fuel in of {
+                c[source] += bought(i, fuel);
+            }
+        }
     }
     for (p, &i) in inp.pops.province.iter().enumerate() {
         out[inp.country_of(i as usize)][6] += people(p);
