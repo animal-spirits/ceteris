@@ -1109,8 +1109,18 @@ and g their mean by what the world makes, each country's parts by its enterprise
 by output at the opening's prices. A country's own mean `m_c` moves by its parts in the same way and joins what grows with the world's growth:
 A by the labour share where capital is on, wage floors, money, orders for capital. An enterprise's A takes `exp(x_s - m_c)` on top. With capital on,
 each sector's orders and their references are multiplied by the month's change of its part in the country's value added, smoothed at P226. T4 adds
-to expected inflation, by country and good, `t_g = v_g (dm_c - dx_s) + sum_k a_gk t_k`, v_g and a_gk the parts of value added and of input k in
-the good's cost in the input-output table of 2000. Potential output is `sum_e VA_e(L_e N_c / L_c)`, N_c the country's natural-rate employment and
+to expected inflation, by country and good, the month's change of the good's log cost `t_g = v_g (m_c - x_s) + (1 - v_g) b_g`, v_g the part of
+value added in the good's cost in the input-output table of 2000 and b_g the price of what its makers buy: `exp((1 - r) b_g) = sum_h w_h
+exp((1 - r) q_h)` over the two groups h, services and the rest, w_h their parts of what is bought, q_h the mean of t_k over the group's goods by
+their parts, r = P355 for makers of goods and P356 for those of services. After it each month, value added per unit is that of the recipe times
+`exp(t_g - m_c + x_s)` and input k `exp(t_g - b_g - r (q_h - b_g) + q_h - t_k)`, but for fuels that are burnt (RFC 0717, ADRs 1298 and 1299);
+a world read back works them out from x_s and m_c. What
+T4 adds is `t_g` less its mean over the country's basket `b` at this month's prices. The basket opens as the base consumption of 12.2; after T2
+each month `b += P357 (q (b p) / (q p) - b)`, q what households ask for by province and good, p the buyer prices, b p and q p summed over the
+country, so its price level `b p / (b_0 1)` stays (ADR 1300). `d_c` sums
+those means over the months. Real value added is counted as `VA_e exp(m_c - x_s - d_c)` wherever it is read (gaps, house prices, lending limits, the
+pay that people expect), and the countries are weighed by `VA_e exp(m_c - x_s)`; households' money grows by the month's change of `-d_c` on top of
+`m_c` (ADR 1301). Potential output is `sum_e VA_e(L_e N_c / L_c)`, N_c the country's natural-rate employment and
 L_c its employment. Snapshot tag `SectorGrowth`. Tests: `world/tests/rfc0693.rs`, `half_a_century_of_sectors_apart`.
 
 **Fuel saved (RFC 0695; ADR 1259; `econ::fuel_saving`, `section.fuel_saving`, off by default).** `s_c = P335 (x_c(t) - x_c(t0))`, x_c the log of

@@ -399,6 +399,27 @@ impl TradeParams {
         }
     }
 
+    /// [`Self::inventory_gain`] for buyers who follow the posted price at the monthly rate `rho` (ADR 1297): kappa2 capped at the
+    /// share m of [`crate::slow_stability::kappa2_limit_slow`].
+    pub fn slow_inventory_gain(
+        &self,
+        k1: f64,
+        e: f64,
+        rho: f64,
+        eta: f64,
+        eps: f64,
+        cover: f64,
+    ) -> f64 {
+        if self.kappa2 == 0.0 || self.gain_share <= 0.0 {
+            return 0.0;
+        }
+        let upto = self.kappa2 / self.gain_share;
+        crate::slow_stability::kappa2_limit_slow(e, rho, eta, eps, cover, k1, upto)
+            .map_or(self.kappa2, |limit| {
+                self.kappa2.min(self.gain_share * limit)
+            })
+    }
+
     /// These parameters with competitive storage on at the owner-approved values (2026-10-30,
     /// agriculture's psi 2026-12-13, ADR 0732; DESIGN 17 P56, P144 to P146): delta 0.003, 0.0005,
     /// 0.001, 0 and psi 10.42, 1.0, 3.571, 5.714

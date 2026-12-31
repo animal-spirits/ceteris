@@ -24,8 +24,11 @@ pub fn housing(w: &mut EconWorld) {
             .collect(),
         None => vec![0.0; n],
     };
+    let grown: Vec<f64> = (0..n)
+        .map(|i| w.grown_in_goods(w.inputs.country_of(i)))
+        .collect();
     let housing = w.housing.as_mut().expect("checked");
-    housing.step(&income, &persons, &rate, &limit);
+    housing.step(&income, &persons, &rate, &limit, &grown);
     let level = price_levels(w);
     let housing = w.housing.as_ref().expect("checked");
     let homes = housing.stock.clone();

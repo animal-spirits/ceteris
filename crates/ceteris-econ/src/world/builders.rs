@@ -164,6 +164,7 @@ impl EconWorld {
             moving_parity: false,
             slow_farms: false,
             slow_layoffs: false,
+            stocked_prices: false,
             anchored_expectations: false,
             pay_growth: None,
             lent_deficits: None,
@@ -561,6 +562,14 @@ impl EconWorld {
         self.sector_growth = Some(crate::sector_growth::SectorGrowth::new(recipes, countries));
         self.grow_capital(was);
         true
+    }
+
+    /// Has a layout just built, which knows only the opening's recipes, make its goods as they are made now.
+    fn refit_recipes(&mut self) {
+        self.refit_fuel();
+        if self.sector_growth.is_some() {
+            self.fit_recipes();
+        }
     }
 
     /// The part of labour in what each country makes at the origin.
@@ -1453,7 +1462,10 @@ impl EconWorld {
         let inputs = Arc::new(inputs);
         let accounts = self.layout.accounts.clone();
         self.layout = Arc::new(Layout::build(&inputs, &self.params, &self.trade, accounts));
-        self.refit_fuel();
+        self.refit_recipes();
+        if self.stocked_prices {
+            self.fit_stock_gains();
+        }
         self.configure(
             inputs,
             self.network_digest,
@@ -1679,7 +1691,10 @@ impl EconWorld {
         self.people.weigh(&self.inputs, &self.params.edu_eff);
         self.trade = trade;
         if rebuilt {
-            self.refit_fuel();
+            self.refit_recipes();
+            if self.stocked_prices {
+                self.fit_stock_gains();
+            }
         }
     }
 
@@ -1868,6 +1883,7 @@ impl EconWorld<f64> {
             moving_parity: self.moving_parity,
             slow_farms: self.slow_farms,
             slow_layoffs: self.slow_layoffs,
+            stocked_prices: self.stocked_prices,
             anchored_expectations: self.anchored_expectations,
             pay_growth: None,
             lent_deficits: None,

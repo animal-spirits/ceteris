@@ -3763,7 +3763,8 @@ status = "accepted"
 rows = "0634"
 topic = "[Under S12 the delivered price index and the buyer price are the target kernel's at posted prices, so a cost change reaches the buyer at once; to first order the cost of the held basket, exact in the steady state, with no state (Amiti, Redding and Weinstein 2019) (#1033)](../rfcs/0458-short-run-quantity-weights.md)"
 sections = "8.3"
-status = "accepted"
+status = "superseded"
+status_by = "RFC 0715 D1"
 
 [[entry]]
 rows = "0635"
@@ -7725,4 +7726,58 @@ status = "accepted"
 rows = "1293"
 topic = "[Under that section a firm burns less oil for the same work by P352 = 0.26 for each log unit that oil costs more over the other prices of its province; other fuels and what refineries turn into fuel stay (Kilian and Murphy 2014)](../rfcs/0712-a-price-of-oil-that-the-world-sets.md)"
 sections = "7.3, 7.7, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1294"
+topic = "[Under S12 a buyer whose shares lag gets the CES aggregate of what the sellers it holds ship, with the elasticity theta + 1 of the free choice, so no good arrives that nobody shipped; a cost change still reaches the buyer at once, the steady state is exact and there is no state (supersedes ADR 0634)](../rfcs/0715-slow-buyers-get-what-was-shipped.md)"
+sections = "8.3"
+status = "accepted"
+
+[[entry]]
+rows = "1295"
+topic = "[Under S12 the lag is between countries, on the price of a country's sellers together: every seller of a country carries the same gap, so a buyer chooses freely among them, as ADR 0027 decided](../rfcs/0715-slow-buyers-get-what-was-shipped.md)"
+sections = "8.3"
+status = "accepted"
+
+[[entry]]
+rows = "1296"
+topic = "[Under `section.stocked_prices` the stock term of the price rule closes the gap between a market's stock and its target at the pace of the record, P261 a quarter: kappa2 = 0.0445 kappa1 s_g in each market; off by default, on in the run to 2150](../rfcs/0716-prices-look-at-warehouses.md)"
+sections = "8.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1297"
+topic = "[The cap on that term is a share of the lower of two stability limits, for buyers who react at once and for buyers who follow the price at the rate rho of S12, whose limit is a tenth of the other or less](../rfcs/0716-prices-look-at-warehouses.md)"
+sections = "8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1298"
+topic = "[While sectors grow at their own speed, recipes follow the costs that sellers expect, so that value added and all that a maker buys each keep their part of a good's cost; burnt fuels keep their own rules and no recipe answers a month's prices](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "7.5, 7.6"
+status = "accepted"
+
+[[entry]]
+rows = "1299"
+topic = "[Within what makers buy, goods and services stand in for each other by an elasticity of 0.41 where goods are made (P355) and 0 where services are (P356), and each good keeps its part of what is spent on goods](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "7.6, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1300"
+topic = "[While sectors grow apart the consumer price indices renew their basket: each month a twelfth of it (P357) becomes what households bought in the month, at a cost that leaves each country's index where it is, and sellers expect their good's price to move with inflation and with its cost beside that basket](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "12.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1301"
+topic = "[While sectors grow apart real value added is a chained volume over the price of the people's basket: a unit of sector s counts exp(m_c - x_s) of what it did at the opening, less how much dearer the basket got beside what the country makes; the money of households grows with it, and house prices, credit and pay read it](../rfcs/0717-makers-buy-the-same-part.md)"
+sections = "7.6, 9.2, 9.10"
+status = "accepted"
+
+[[entry]]
+rows = "1302"
+topic = "[Income that grows for good moves house prices by (1 + P238 P171) / (1 + P171) = 1.05 of it in place of P237, with which homes stay worth the same part of income; what income does around that growth keeps P237](../rfcs/0718-homes-keep-their-part-of-income.md)"
+sections = "9.10"
 status = "accepted"
