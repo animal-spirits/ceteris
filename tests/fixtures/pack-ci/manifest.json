@@ -3,6 +3,13 @@
     "geoboundaries"
   ],
   "imputation": {
+    "econ_catch_up.arrow": {
+      "flags": {
+        "gap_imputed": 1,
+        "schooling_imputed": 1
+      },
+      "rows": 32
+    },
     "econ_countries.arrow": {
       "flags": {
         "edu_imputed": 1,
@@ -19,12 +26,24 @@
       },
       "rows": 32
     },
+    "econ_emissions.arrow": {
+      "flags": {
+        "emissions_imputed": 8
+      },
+      "rows": 256
+    },
     "econ_fertility.arrow": {
       "flags": {
         "mu_estimated": 128,
         "tfr_estimated": 32
       },
       "rows": 128
+    },
+    "econ_migrants.arrow": {
+      "flags": {
+        "flow_imputed": 59
+      },
+      "rows": 1023
     },
     "econ_pops.arrow": {
       "flags": {
@@ -66,6 +85,26 @@
       "natural-earth-admin1",
       "ourairports",
       "usgs-mrds"
+    ],
+    "econ_catch_up.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "etopo-2022",
+      "ilostat",
+      "maddison-2023",
+      "natural-earth",
+      "natural-earth-admin1",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-wpp",
+      "usgs-mrds",
+      "wdi",
+      "wic-reconstruction",
+      "worldpop"
     ],
     "econ_cohorts.arrow": [
       "adb-kidb",
@@ -123,6 +162,28 @@
       "oecd-btige-key",
       "oecd-icio",
       "ourairports",
+      "pwt",
+      "swiid",
+      "un-wpp",
+      "usgs-mrds",
+      "wdi",
+      "wic-reconstruction",
+      "worldpop"
+    ],
+    "econ_emissions.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "eia",
+      "etopo-2022",
+      "ilostat",
+      "maddison-2023",
+      "natural-earth",
+      "natural-earth-admin1",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "primap-hist",
       "pwt",
       "swiid",
       "un-wpp",
@@ -227,6 +288,28 @@
       "pwt",
       "swiid",
       "un-wpp",
+      "usgs-mrds",
+      "wdi",
+      "wic-reconstruction",
+      "worldpop"
+    ],
+    "econ_migrants.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "etopo-2022",
+      "ilostat",
+      "maddison-2023",
+      "natural-earth",
+      "natural-earth-admin1",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-ims",
+      "un-wpp",
+      "undp-hdrp-2009-30",
       "usgs-mrds",
       "wdi",
       "wic-reconstruction",
@@ -339,14 +422,41 @@
       "adb-kidb",
       "baci",
       "barro-lee",
+      "bea-gdp-by-state",
       "dose",
       "eia",
       "etopo-2022",
+      "eurostat-regional-accounts",
+      "eurostat-sbs-regional",
       "gem-trackers",
       "ilostat",
+      "inegi-textil-vestido-2005",
       "kummu-gdp",
       "maddison-2023",
       "mapspam-2000",
+      "natural-earth",
+      "natural-earth-admin1",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ons-gva-local-authority",
+      "ourairports",
+      "pwt",
+      "statcan-gdp-by-province",
+      "swiid",
+      "un-wpp",
+      "usgs-mrds",
+      "wdi",
+      "wic-reconstruction",
+      "worldpop"
+    ],
+    "econ_settlement.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "etopo-2022",
+      "ghsl",
+      "ilostat",
+      "maddison-2023",
       "natural-earth",
       "natural-earth-admin1",
       "oecd-btige-key",
@@ -540,6 +650,26 @@
       "source": "etopo-2022"
     },
     {
+      "name": "GHS_POP_E1995_GLOBE_R2023A_4326_30ss_V1_0.tif",
+      "sha256": "0dc5c3092370b354e317060e0a50e1db3aa8398479b3aeaa3041b82a5a898218",
+      "source": "ghsl"
+    },
+    {
+      "name": "GHS_POP_E2000_GLOBE_R2023A_4326_30ss_V1_0.tif",
+      "sha256": "aa29e843a32a2301a2ac1034ad314ebb9861cd58e5b22c1512d3dcf83ada867c",
+      "source": "ghsl"
+    },
+    {
+      "name": "GHS_SMOD_E1995_GLOBE_R2023A_4326_30ss_V2_0.tif",
+      "sha256": "f8ca2d2949c23f7878ae5d61674142973afea63b8f4fa49ea79ea215d492e090",
+      "source": "ghsl"
+    },
+    {
+      "name": "GHS_SMOD_E2000_GLOBE_R2023A_4326_30ss_V2_0.tif",
+      "sha256": "597389c0018f1c0ace27525a9601c0d4db66651612083e67cbebb31742383b2d",
+      "source": "ghsl"
+    },
+    {
       "name": "GemDataEXTR.zip",
       "sha256": "37f8789808531a51c6d21688fff0b47a7e51407fd0d6d6109d82c919451ed882",
       "source": "wb-gem"
@@ -558,6 +688,11 @@
       "name": "Gravity_csv_V202211.zip",
       "sha256": "7ffea0510a536587f2f9295bbafef4a312a36b366acc256eb6d9770fe35e44b1",
       "source": "cepii-gravity"
+    },
+    {
+      "name": "Guetschow_et_al_2024a-PRIMAP-hist_v2.6_final_no_rounding_13-Sep-2024.csv",
+      "sha256": "54c6d6c2983e8ffd9cb34d2ae7259877f74bb17de52ce135489c19f3c8d51a72",
+      "source": "primap-hist"
     },
     {
       "name": "Holston_Laubach_Williams_current_estimates.xlsx",
@@ -635,6 +770,11 @@
       "source": "ourairports"
     },
     {
+      "name": "bea_SAGDP.zip",
+      "sha256": "3d3c5bc7bd243138cd4ec07d6f5e862bdb533683a538c3a6db61aa2fbc7085ef",
+      "source": "bea-gdp-by-state"
+    },
+    {
       "name": "ds140-aluminum.xlsx",
       "sha256": "7646adb3647b78a38adcf6d569913db892263903042192fd5f3d4a659ebdd4e9",
       "source": "usgs-ds140"
@@ -665,6 +805,16 @@
       "source": "usgs-ds140"
     },
     {
+      "name": "eurostat_nama_10r_3gva.tsv.gz",
+      "sha256": "c95926ff1b6102c3229a97dee302a95ea927be4410dc5a1616e7ec6bee38573f",
+      "source": "eurostat-regional-accounts"
+    },
+    {
+      "name": "eurostat_sbs_r_nuts03.tsv.gz",
+      "sha256": "9df6be2133ae76306e9242918cf27ea8ddc5cb35a9661d5524c6508b603a7cf3",
+      "source": "eurostat-sbs-regional"
+    },
+    {
       "name": "ilostat_EAP_2WAP_SEX_AGE_RT_A_2000.csv",
       "sha256": "350493edbacc7dcab02bada7ec1ec51801ee6d8740844cc9c35389555c815a9a",
       "source": "ilostat"
@@ -678,6 +828,11 @@
       "name": "ilostat_UNE_2EAP_SEX_AGE_RT_A_2000.csv",
       "sha256": "614ec8ec463b07354e41d38bee2606aca6553b39b5a1f85a97ab7a7bf084ae90",
       "source": "ilostat"
+    },
+    {
+      "name": "inegi_textil_vestido_2005_cap1.pdf",
+      "sha256": "9c9824080f871bd365c714649333985e505e20a3f210b554aab150d5ece2bacd",
+      "source": "inegi-textil-vestido-2005"
     },
     {
       "name": "kummu_gdp_ppp_2000_5arcmin.tif",
@@ -730,6 +885,11 @@
       "source": "natural-earth"
     },
     {
+      "name": "ons_gva_by_industry_by_local_authority_v1.csv",
+      "sha256": "4f59538cae82638ee4c4746b9f56a3071ba9bbea8b8eb4aab1eb062c8e53e8be",
+      "source": "ons-gva-local-authority"
+    },
+    {
       "name": "ppp_2000_1km_Aggregated.tif",
       "sha256": "3404d3fff958acf6bba98f88edbfdc0e9ff8062d85a5bc609da0e9c3b2bef148",
       "source": "worldpop"
@@ -745,9 +905,19 @@
       "source": "mapspam-2000"
     },
     {
+      "name": "statcan_36100402-eng.zip",
+      "sha256": "33c33d696e198bdf9a166a3c02317a7f181cb7d72c9669a410c29c1f214b15e2",
+      "source": "statcan-gdp-by-province"
+    },
+    {
       "name": "swiid9_92.zip",
       "sha256": "d36c541307a4e3d16f79f878ae9c23f88effb6650ebc634be829870f383dbbf0",
       "source": "swiid"
+    },
+    {
+      "name": "undesa_pd_2024_ims_stock_by_sex_destination_and_origin.xlsx",
+      "sha256": "0e10179d05186041a65cf5c6200943b2231701f9c1fd33cbbe21d23b8ea47316",
+      "source": "un-ims"
     },
     {
       "name": "wdi_BN.CAB.XOKA.CD.zip",
@@ -821,7 +991,7 @@
     }
   ],
   "subset": {
-    "config_sha256": "11927feb5c27022c1a159b0dde620e1faedc05a39df61535d005d42310cdc023",
+    "config_sha256": "5a2b05b3157db91d26c76d3b63e5f7aec1aff4aebb3945aa5f02587cdd38b98f",
     "countries": [
       "AUT",
       "BEL",
@@ -856,33 +1026,37 @@
       "USA"
     ],
     "row": "ROW",
-    "source_manifest_sha256": "e30c3ed3d234a88b28e21ba766cccd238baa326728611db61deedce2f7a168d6"
+    "source_manifest_sha256": "aad3b5e8d313a2de28e436ee2b55823d892060a0e1421c72413741a76f1e3010"
   },
   "tables": {
     "cells.arrow": "dc848eb2573a3ea7cd25a3e2d6a87dfe581b7420b9e2acf1b32492f5df17e9af",
     "chokepoints.arrow": "482063a02c43f214ec7c36492125ae6a9908740020dc51cb42a62348862f0fbf",
     "countries.arrow": "13be512f0bbf10cc271096b72fe43fade6c163edd87b83c0013105c354933140",
+    "econ_catch_up.arrow": "ac7a4dbe90126fce9e1ec2cd8d184a73deead4d632c12a0ed0f5703a6e165553",
     "econ_cohorts.arrow": "becadd622edc2a52d3fd082f0b8a9d42a76a6827b30c09c721780a6d76cdd465",
-    "econ_countries.arrow": "a58db212f8d15b03974ee24d1a9496217ed399beb5b4b0ac5d9194d98a6f6d9c",
+    "econ_countries.arrow": "66f46fed1ef934621407987eb0e5a122f7fe11588c9cc4203cfb11c87286cf7b",
     "econ_currencies.arrow": "59ebdbedb0f0ce37cb528dd18a17b2ee326eec6083a9b3875c0c218b7afecde3",
+    "econ_emissions.arrow": "4edf78859c084ff09898c3a686ede22d43fc8b5a4f1d3d80599b69e7fd3e0b51",
     "econ_fertility.arrow": "3cdbfd7be81a3260128de287d57364720f0f79bf5c895a666ebef3ec0973f34a",
     "econ_goods.arrow": "42ba31577d4d478c0694a07e22f6c899339f95aaaa18d9fce2fd679193461865",
     "econ_headship.arrow": "c7138b17dba94ca1e1bdc1224b05ca8074363f325a35c27f42a10d633274176d",
     "econ_home_shares.arrow": "43d9a5f6b16fbd3e7a22bd13b563cc2ab386efbe9a676e59ba5e754156fb559b",
     "econ_io.arrow": "cfee15c7a7ee7e4d0768d17b165904d52e7b42c4cb5da2b53f2990a1fc087a95",
+    "econ_migrants.arrow": "65e33f584fbe50a2fbe67dd0c29d7353429cf9bce1435784f0ec32fc06e7ddbc",
     "econ_monetary.arrow": "605ed54ebdc8e856b30f9300f5011f7c255cc255bdb4dacd11c10af7d2e43a0a",
     "econ_mortality.arrow": "b3e3ea72066919c0385e19ec1d8c873d380bd1719ebe9382b99e288c87f0ab29",
     "econ_mortality_standard.arrow": "fe71c00dc3eb7b71bcf985e9db683926e92c03de1c93dbd7fea52c95fa3e88ff",
     "econ_pops.arrow": "03c40b0bf2b8c68063d4f81cf77c4dc4dfa9eba22c4b0c4ec7c84bc773398b71",
     "econ_progression.arrow": "63a72a3fadc7afaa7e027ece2d68b89286bcb9661ef5586bc49c965b22240018",
-    "econ_provinces.arrow": "eb4941dd750c9dee02a0148a9761124617830808ca28fde7f7f8acefd436e8b2",
+    "econ_provinces.arrow": "15481ae7f7f9b1a3a1fbd614fe6351733e74bdb984816b844c87b5a64e783539",
+    "econ_settlement.arrow": "25d8fee1b5c2344cae96ead9a404b77bbc89ab76e2f746e17e76942aedc03295",
     "econ_supply_shocks.arrow": "c14245d79ae9d8818a31c771958f41f8c3917385ba966b588081b247ba5ba794",
     "econ_tariffs.arrow": "99cc998c9e57b60e9c04e29f741956c40feb260cb11407a0ea23f0376afeb11c",
     "econ_use_by_origin.arrow": "c2b19b134eaa23a394335b3d77704ad8aff9d1e4e1ebd1e5bb12eb284bd49086",
-    "edges.arrow": "66b910b775bfaa55ffdf45f32c1c3264880384cac6baa813bbe4fb185f9d8342",
+    "edges.arrow": "bfb018d017b7cea4f385c25379f52a25a32a484c543d6b71820853f81e92b000",
     "gateways.arrow": "694e6db18138f6433bb06f3644a0b59a2086ed1ef9adfcb8dd8e89868419d651",
-    "nodes.arrow": "592b55b4b38a90dd76b21e0b5242ad24cbe69a74e2b5a34db75440a41d539fb8",
-    "provinces.arrow": "14156c9c64342418313fa3d32bb0b98c0aaf6cba6d914aeef035d3807e7e9af2",
+    "nodes.arrow": "13a01a7449e87e05490b265d4efb40382e5c854d2723c81150d4a34e53ee7b67",
+    "provinces.arrow": "0eeae128e2bcceade14395df669ce7b3d3f5f2f8b5f43079475a58beef0fea83",
     "row_members.arrow": "028e0b93cd961ec5da7cfea0575149c7e48c56b95f591e2e74f22febde7baba1",
     "sea_zones.arrow": "82421cb2bca074c41db5392b7c4665bf90f1ea95932397534ddec0a4b77db2ff"
   },

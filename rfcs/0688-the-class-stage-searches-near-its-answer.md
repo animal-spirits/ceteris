@@ -64,7 +64,7 @@ The stage also prints a line for each probe, so a log shows what it does.
 1. Met: the 36 tests that were there pass as they were, and two new ones hold the search below the cap and the replay of a stopped stage.
 2. Met as far as the old stage came. On the CI pack at epsilon 0.3903, with class 4 capped by its imports at s_c 0.42, the first three classes end on the same s_c within 1e-12 (1.4399841607885, 0.8001205971959, 0.1029877675676), in 13 data states each instead of 26. In class 3 the old stage was stopped in the search of point 2, unfinished after 354 data states; the new one needed 8, and 101 for all five classes in every pass. With theta_2 fitted too, as on the full pack, the stage finished in 91 data states for the classes and four border fits.
 3. Met on the P2 fixture (`a_stopped_class_fit_goes_on_where_it_was`): the last line of the kept steps cut in the middle, the same bits at the end.
-4. Not met by the first full run, 2026-12-30 on the data of #1974: after eight hours it ended on a false root, now mended. Open until the owner's machine has run it again.
+4. Met on 2026-12-31. The first full run, 2026-12-30 on the data of #1974, ended on a false root after eight hours. With that and the fault below mended, one epsilon with its class stage took 9,805 s on the full pack (commit 3e0b7320): epsilon 0.38991, theta_2 8.60409, s_c 1.4355, 0.8002, 0, 0 and 0.4056. The pooled distance coefficient is -0.75126 where the data's is -0.75122, which puts epsilon 0.00007 from its answer against a tolerance of 0.001. The held-out coefficient of class 4 still misses, -0.687 against -1.429, as in every fit so far; a class capped by its imports is exempt (ADR 0653).
 
 ### The false root of 2026-12-30
 
