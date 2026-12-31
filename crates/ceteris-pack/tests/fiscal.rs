@@ -486,9 +486,11 @@ fn files(dir: &Path, i: &Inputs) {
     .concat();
     std::fs::write(p(fiscal::SHADOW), shadow).unwrap();
 
-    let mut text = "Entity,Code,Year,Military spending\n".to_owned();
+    let mut text =
+        "Entity,Code,Year,Military expenditure (% of GDP),World region according to OWID\n"
+            .to_owned();
     for (code, by_year) in &i.military {
-        writeln!(text, "{code},{code},2000,{}", by_year[&2000]).unwrap();
+        writeln!(text, "{code},{code},2000,{},Region", by_year[&2000]).unwrap();
     }
     std::fs::write(p(fiscal::MILITARY), text).unwrap();
 

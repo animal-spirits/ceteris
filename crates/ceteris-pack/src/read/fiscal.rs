@@ -43,31 +43,25 @@ pub fn read_fiscal_space(path: &Path, series: &str) -> Result<BTreeMap<String, B
     Ok(out)
 }
 
+/// The value column of the military spending file, as Our World in Data names it.
+const BURDEN: &str = "Military expenditure (% of GDP)";
+
 /// Military spending in percent of GDP by economy code and year, from the Global Military Spending
-/// Dataset as Our World in Data exports it: `Entity`, `Code`, `Year` and the one value column.
+/// Dataset as Our World in Data exports it: `Entity`, `Code`, `Year`, the value, and columns about the entity.
 pub fn read_military(path: &Path) -> Result<BTreeMap<String, ByYear>, String> {
     let file = File::open(path).map_err(|e| err(path, e))?;
     let mut csv = Csv::new(BufReader::new(file), path)?;
-    let keys = [csv.col("Entity")?, csv.col("Code")?, csv.col("Year")?];
-    let value: Vec<usize> = csv
-        .columns
-        .values()
-        .copied()
-        .filter(|i| !keys.contains(i))
-        .collect();
-    let [value] = value[..] else {
-        return Err(err(path, "one value column expected"));
-    };
+    let (code_at, year_at, value_at) = (csv.col("Code")?, csv.col("Year")?, csv.col(BURDEN)?);
     let origin = path.display().to_string();
     let mut out: BTreeMap<String, ByYear> = BTreeMap::new();
     let mut row = StringRecord::new();
     while csv.next(&mut row)? {
         // continents and other aggregates have no code
-        let (code, v) = (cell(&row, keys[1]), cell(&row, value));
+        let (code, v) = (cell(&row, code_at), cell(&row, value_at));
         if code.is_empty() || v.is_empty() {
             continue;
         }
-        let year = int(cell(&row, keys[2]), &origin)?;
+        let year = int(cell(&row, year_at), &origin)?;
         let of = out.entry(code.to_owned()).or_default();
         if of.insert(year, float(v, &origin)?).is_some() {
             return Err(err(path, format_args!("two values for {code} in {year}")));
@@ -168,8 +162,9 @@ Table 3.3.5
     #[test]
     fn military_spending_is_read_by_code() {
         let f = tempfile::NamedTempFile::new().unwrap();
-        let text = "Entity,Code,Year,Military spending as a share of GDP\n\
-                    Africa,,2000,2.5\nKenya,KEN,1999,1.5\nKenya,KEN,2000,1.25\n";
+        // the export of 2026 has a text column after the value
+        let text = "Entity,Code,Year,Military expenditure (% of GDP),World region according to OWID\n\
+                    Africa,,2000,2.5,\nKenya,KEN,1999,1.5,\nKenya,KEN,2000,1.25,\nKenya,KEN,2023,,Africa\n";
         std::fs::write(f.path(), text).unwrap();
         let t = read_military(f.path()).unwrap();
         assert_eq!(t.len(), 1);
@@ -177,6 +172,9 @@ Table 3.3.5
         std::fs::write(f.path(), text.replace("1999", "2000")).unwrap();
         let e = read_military(f.path()).unwrap_err();
         assert!(e.contains("two values for KEN in 2000"), "{e}");
+        std::fs::write(f.path(), text.replace("(% of GDP)", "(US$)")).unwrap();
+        let e = read_military(f.path()).unwrap_err();
+        assert!(e.contains(BURDEN), "{e}");
     }
 
     #[test]
