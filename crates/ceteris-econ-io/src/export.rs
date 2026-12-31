@@ -416,7 +416,7 @@ pub fn write_inputs(
             static_digest(inputs, params, trade),
             params,
             trade,
-            net.bulk.as_ref().map(|b| b.classes),
+            net.bulk.as_ref().map(|b| b.classes.clone()),
         ),
     )?;
     Ok(())
@@ -536,7 +536,7 @@ fn params_json(
     digest: [u8; 32],
     p: &EconParams,
     t: &TradeParams,
-    bulk_classes: Option<[bool; ceteris_trade::N_CLASSES]>,
+    bulk_classes: Option<Vec<bool>>,
 ) -> String {
     let register = [
         ("theta", "P01"),

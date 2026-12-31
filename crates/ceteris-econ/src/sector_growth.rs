@@ -4,6 +4,7 @@
 use ceteris_core::real::Real;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
 
+use crate::named_goods::FARMED;
 use crate::world::EconWorld;
 
 /// Farms, industry and services.
@@ -12,9 +13,6 @@ pub(crate) const N: usize = 3;
 /// P330 to P332, growth of output per worker a year by sector, the mean of 29 countries from 1956 to 2000 (Duarte and Restuccia
 /// 2010). Only how far they are apart counts.
 pub const YEARLY: [f64; N] = [0.041, 0.031, 0.013];
-
-/// The good that farms make, by its name in the pack; the others are services where demand counts them so, else industry.
-pub const FARMED: &str = "Agriculture";
 
 /// Marks the section in a snapshot.
 pub const SNAPSHOT_TAG: u32 = 0x3A6E_6F55;
@@ -172,11 +170,12 @@ impl SectorGrowth {
 }
 
 impl<T: Real> EconWorld<T> {
-    /// What goods are made of, or `None` where no good is farmed.
+    /// What goods are made of, or `None` where no good is farmed. A good that no farm makes is a service where demand counts it so, else
+    /// one of industry.
     pub(crate) fn recipes(&self) -> Option<Recipes> {
         let goods = &self.inputs.goods;
         let of = |(name, &category): (&String, &u8)| match (name.as_str(), category) {
-            (FARMED, _) => 0,
+            (name, _) if FARMED.contains(&name) => 0,
             (_, 2) => 2,
             _ => 1,
         };

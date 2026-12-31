@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::contract_shares;
-use crate::sector_growth::FARMED;
+use crate::named_goods::{self, FARMED};
 use crate::segments::{Cleared, Market, Rule, Wants};
 use crate::world::Spare;
 use ceteris_trade::market::MARKDOWN_FROM;
@@ -403,11 +403,13 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     } else {
         vec![1.0; inp.n_countries()]
     };
-    let slow = (world
-        .slow_farms
-        .then(|| inp.goods.name.iter().position(|n| n == FARMED))
-        .flatten())
-    .map(|g| g as u8);
+    let mut slow = vec![false; ng];
+    if world.slow_farms {
+        for g in named_goods::of(&inp.goods, &FARMED) {
+            slow[g] = true;
+        }
+    }
+    let slow = slow.contains(&true).then_some(&slow[..]);
     let kept = world.slow_layoffs && !params.frictionless;
     let results: Vec<PerProvince<T>> = (0..inp.n_provinces())
         .into_par_iter()
@@ -485,7 +487,7 @@ pub fn labour<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 }
                 (t.into_iter().zip(ents.clone()))
                     .map(|(t, e)| {
-                        if slow == Some(ent.good[e]) {
+                        if slow.is_some_and(|s| s[usize::from(ent.good[e])]) {
                             prev[e] + c(FARM_SPEED) / eta * (t - prev[e])
                         } else if kept {
                             t.max(prev[e] * (c(1.0) - c(MOST_LEAVE) / eta))

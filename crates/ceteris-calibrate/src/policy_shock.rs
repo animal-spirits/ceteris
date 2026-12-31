@@ -23,7 +23,7 @@ use ceteris_econ::{EconInputs, EconParams, EconWorld};
 use ceteris_run::effects::{BOOTSTRAP_LEVEL, BOOTSTRAP_REPS, bootstrap_mean};
 use ceteris_run::ensemble::ParamPrior;
 use ceteris_run::{Edit, EditKind, EditOp, EditSource};
-use ceteris_trade::{N_CLASSES, TradeParams};
+use ceteris_trade::TradeParams;
 
 use crate::short_run::rho_of_half_life;
 
@@ -213,10 +213,9 @@ pub const SOURCING_HALF_LIFE: f64 = 30.6;
 
 /// The trade parameters of the gate configuration: `inputs`' own with [`SOURCING_HALF_LIFE`] for every class.
 pub fn trade_params(inputs: &EconInputs) -> TradeParams {
-    TradeParams {
-        rho: [rho_of_half_life(SOURCING_HALF_LIFE); N_CLASSES],
-        ..inputs.trade_params()
-    }
+    let mut trade = inputs.trade_params();
+    trade.rho.fill(rho_of_half_life(SOURCING_HALF_LIFE));
+    trade
 }
 
 /// The sections that `gate` switches on, in order: [`SECTIONS`], [`BANKS`] at the P5b gate and those of `extra`, less the ones

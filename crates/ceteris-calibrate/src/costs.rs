@@ -470,7 +470,7 @@ impl CostInputs {
         let key = |g: usize| {
             let on_bulk = bulk
                 .as_ref()
-                .is_some_and(|b| b.0[usize::from(trade.theta_class[g])]);
+                .is_some_and(|b| b.0[usize::from(trade.freight_class[g])]);
             let kappa = match p.path_choice {
                 PathChoice::Freight => 0.0,
                 PathChoice::Iceberg => ceteris_trade::kappa(self.weight[g], trade.time_cost[g]),

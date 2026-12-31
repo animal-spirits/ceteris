@@ -19,6 +19,6 @@ pub use network::{
     BulkLegs, GoodLegs, Leg, LegSet, LegTaus, Network, PairDistance, SeaLegs, SeaPaths, Wedges,
     ZoneKm, equal_gateway_mass, kappa,
 };
-pub use params::{N_CLASSES, PriceAnchor, ReLoop, ReStorage, TradeParams};
+pub use params::{N_CLASSES, PackGoods, PriceAnchor, ReLoop, ReStorage, TradeParams};
 pub use pipeline::Pipeline;
 pub use source::{Sourced, Sticky, arrivals, dispatch, source, source_weighted};

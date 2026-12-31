@@ -425,12 +425,11 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     needs: "section.investment_rule".into(),
                 });
             }
-            let services = (w.inputs().goods.name.iter())
-                .position(|g| g == "Services")
+            let services = crate::named_goods::one(&w.inputs().goods, &crate::named_goods::HOMES)
                 .ok_or_else(|| EditError::NoInvestment {
-                    target: target.to_string(),
-                    missing: "`Services` good".into(),
-                })?;
+                target: target.to_string(),
+                missing: "`Services` good".into(),
+            })?;
             w.open_housing(services);
             Ok(())
         }
@@ -594,7 +593,7 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             if on && w.sector_growth.is_none() && !w.open_sector_growth() {
                 return Err(EditError::NoTable {
                     target: target.to_string(),
-                    table: format!("econ_goods with {}", crate::sector_growth::FARMED),
+                    table: format!("econ_goods with {}", crate::named_goods::FARMED[0]),
                 });
             }
             Ok(())

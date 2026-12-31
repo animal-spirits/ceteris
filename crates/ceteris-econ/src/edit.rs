@@ -1551,7 +1551,7 @@ mod tests {
         use ceteris_core::snapshot::canonical;
 
         let trade = TradeParams {
-            rho: [0.2; ceteris_trade::N_CLASSES],
+            rho: vec![0.2; ceteris_trade::N_CLASSES],
             ..TradeParams::default()
         };
         let fresh = || {

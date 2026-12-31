@@ -101,8 +101,8 @@ pub(crate) struct Market<'a> {
     pub smooth: Option<f64>,
     pub gain_share: f64,
     pub eta: f64,
-    /// The good whose enterprises close [`FARM_SPEED`] of their gap in place of `eta`.
-    pub slow: Option<u8>,
+    /// By good, whether its enterprises close [`FARM_SPEED`] of their gap in place of `eta`.
+    pub slow: Option<&'a [bool]>,
     /// Whether no enterprise lets more than [`MOST_LEAVE`] of its workers go in the month.
     pub slow_layoffs: bool,
     pub rule: Rule,
@@ -403,7 +403,7 @@ impl Segments {
             let before = &self.workers[ents.start * ns..ents.end * ns];
             let mut wanted = wanted.to_vec();
             for (j, x) in wanted.iter_mut().enumerate() {
-                if m.slow == Some(m.good[ents.start + j / ns]) {
+                if (m.slow).is_some_and(|s| s[usize::from(m.good[ents.start + j / ns])]) {
                     *x = before[j] + FARM_SPEED / m.eta * (*x - before[j]);
                 } else if m.slow_layoffs {
                     *x = x.max(before[j] * (1.0 - MOST_LEAVE / m.eta));

@@ -672,7 +672,7 @@ pub(crate) fn dispatch_finish<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .map(|g| {
             net.bulk
                 .as_ref()
-                .is_some_and(|b| b.classes[usize::from(w.trade.theta_class[g])])
+                .is_some_and(|b| b.classes[usize::from(w.trade.freight_class[g])])
         })
         .collect();
     let sourced = std::mem::take(&mut w.scratch.sourced);

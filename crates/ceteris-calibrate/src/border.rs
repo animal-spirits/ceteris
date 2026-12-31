@@ -42,10 +42,15 @@ pub const STATE_SHARE_TOL: f64 = 1e-13;
 /// Rounds of fit and spending before the fit gives up.
 pub const STATE_ROUNDS: usize = 20;
 
+/// How many theta classes the traded goods fall in, no fewer than the [`N_CLASSES`] of the ten goods.
+pub fn n_classes(theta_class: &[usize]) -> usize {
+    (theta_class.iter().max()).map_or(N_CLASSES, |&c| N_CLASSES.max(c + 1))
+}
+
 /// The goods of each theta class, `theta_class` given per traded good; classes without goods
 /// are left out.
 pub fn class_groups(theta_class: &[usize]) -> Vec<Vec<usize>> {
-    (0..N_CLASSES)
+    (0..n_classes(theta_class))
         .map(|c| {
             (0..theta_class.len())
                 .filter(|&g| theta_class[g] == c)
