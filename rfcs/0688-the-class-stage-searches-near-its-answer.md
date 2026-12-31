@@ -74,6 +74,12 @@ The search did not get there because of a fault in `joint_newton` that the data 
 
 On the small map, with class 2's data coefficient set 0.0159 and 0.0359 above the model's at s_c 0, the old search ends in the same error in both cases (s_c 2.6e-9 and 4.7e-8), and the new one returns s_c 0 with the import share met within 1e-14. `halved_steps_that_creep_to_s_c_zero_take_the_floor` holds it over 200 slopes and three starts; the old search fails it.
 
+### An answer that depended on its start (2026-12-31)
+
+Three fits of the full pack at almost the same epsilon gave theta_2 8.751, 8.667 and 8.632, each lower than the one it began from. The data had hardly moved. On the CI pack the same data gave 7.1905 from a start at 8.751 and 7.1737 from one at 8.667.
+
+`at_theta` builds the kernel of a good at another theta. It rescaled the border crossings only: the legs inside a country and those to its gateways kept the theta of the inputs. It also raised the gateway masses in a crossing to the power, which theta does not touch (ADR 0092). Both are mended, and `tests/at_theta.rs` holds every leg against a kernel built at that theta. From 8.751 and from 8.632 the fit on the CI pack now gives 6.525978712175, equal to 2e-14.
+
 ## Spec changes
 
 - 15.3; appendix A; econ SPEC, the epsilon fit.

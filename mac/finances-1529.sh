@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
 # Ceteris #1529: the tables of the public finances (RFC 0578) and of the fuel taxes (RFC 0582) in the pack that towns-1529.sh made
-# without them. No new fit.
+# without them, and the trade fit again with its fault mended: it rebuilt only the border legs at the elasticity it tried, so its answer
+# depended on the one it began from.
 #  1. It stops at once if another run of ours or a calibration is still going, or if towns-1529.sh has not pushed its result. It ends none.
-#  2. A new worktree wt-1529d beside WT at commit SHA, which may differ from the commit of that run only in the readers of these tables.
-#     A clone of its cache; the files checked against their sha256, then read by the test. If it does not pass, the script ends here.
+#  2. A new worktree wt-1529d beside WT at commit SHA with a clone of that run's cache; the files checked against their sha256, then read
+#     by the test. If it does not pass, the script ends here.
 #  3. The economic tables again, in a clone of that run's pack. Every table there must come out the same byte for byte.
-#  4. That the new tables do not reach the trade fit: the same fit on the new pack finds the finished try of that run, and is ended there.
-#  5. The small map with its trade gate at that run's elasticity.
+#  4. The fit at that run's distance cost, with no try taken over. If the distance cost is over 0.001 off, the whole search follows.
+#  5. The new elasticity in the code of wt-1529d, a second build, the calibration, the small map with its trade gate, and what moves.
 #  6. One commit on one new branch, claude/finances-result: small map, elasticity, fetch list, and the reports in handover/.
 #   SHA=<commit> WT=<wt-data1529> nohup caffeinate -imsu bash finances-1529.sh >> ~/ceteris-logs/finances-1529.log 2>&1 &
-# Under an hour (an estimate). Six short requests to the OECD for the addresses of its files; nothing else is downloaded but the commit. A
-# step that prints nothing for QUIET minutes (90) or runs over its limit is stopped. Started again, it goes on from what is there. It
-# deletes nothing, changes nothing in the other worktrees, packs or the fit's tries, and never touches main. The rest is in
-# ~/ceteris-logs/finances-1529.
+# About 4 hours, 6 more if the whole search has to follow (estimates; the last fit took 3 hours). Six short requests to the OECD for the
+# addresses of its files; nothing else is downloaded but the commit. A step that prints nothing for QUIET minutes (90) or runs over its
+# limit is stopped. Started again, it goes on from what is there. It deletes nothing, changes nothing in the other worktrees, packs or
+# tries, and never touches main. The rest is in ~/ceteris-logs/finances-1529.
 set -uo pipefail
 SHA=${SHA:?the commit that holds this script} WT=${WT:?path of the worktree wt-data1529}
 QUIET=${QUIET:-90} NAP=${NAP:-10} LOGS=$HOME/ceteris-logs OUT=$HOME/ceteris-logs/finances-1529 BRANCH=claude/finances-result
-TOWNS=$LOGS/towns-1529 FROM=$(cd "$WT/.." && pwd)/wt-1529c BASE=$LOGS/towns-1529/pack FILES=$LOGS/pack-1974/files-finances
+TOWNS=$LOGS/towns-1529 FROM=$(cd "$WT/.." && pwd)/wt-1529c BASE=$LOGS/towns-1529/pack REBUILD=$LOGS/pack-1974 FILES=$LOGS/pack-1974/files-finances
 mkdir -p "$OUT"
 say() { echo "$(date -u +%H:%M:%SZ) $1"; }
 stop() { say "stopped, nothing pushed: $1"; exit 1; }
@@ -58,9 +59,7 @@ sum() { shasum -a 256 "$1" | cut -d' ' -f1; }
 others > "$OUT/busy.txt"
 BUSY=$(cat "$OUT/busy.txt")
 [ -z "$BUSY" ] || stop "still running, and left alone: $(echo "$BUSY" | tr '\n' ',')"
-FIT=$TOWNS/fit/epsilon.json SEARCH=(--fit-at-epsilon)
-if [ -f "$TOWNS/fit-search/epsilon.json" ]; then FIT=$TOWNS/fit-search/epsilon.json SEARCH=(--fit-epsilon); fi
-for f in "$BASE/manifest.json" "$FIT" "$TOWNS/calib/econ_calib.arrow" "$FROM/data/cache"; do [ -e "$f" ] || stop "no $f"; done
+for f in "$BASE/manifest.json" "$TOWNS/fit/epsilon.json" "$TOWNS/calib/econ_calib.arrow" "$REBUILD/fit-cache" "$FROM/data/cache"; do [ -e "$f" ] || stop "no $f"; done
 [ -n "$(git -C "$WT" ls-remote --heads origin claude/1529-towns-result)" ] || stop "towns-1529.sh has pushed no result"
 [ -z "$(git -C "$WT" ls-remote --heads origin "$BRANCH")" ] || stop "the branch $BRANCH is there already"
 FREE=$(df -k "$HOME" | awk 'NR == 2 {print int($4 / 1048576)}')
@@ -69,9 +68,7 @@ FREE=$(df -k "$HOME" | awk 'NR == 2 {print int($4 / 1048576)}')
 # 2. the worktree, the cache and the files
 git -C "$WT" fetch --quiet origin claude/project-thread-tx4a6z || stop "cannot fetch the branch"
 [ "$(git -C "$WT" show "$SHA:mac/finances-1529.sh" | shasum -a 256 | cut -d' ' -f1)" = "$(sum "$0")" ] || stop "$0 is not the script of $SHA"
-AT=$(git -C "$FROM" rev-parse HEAD) TREE=$(cd "$WT/.." && pwd)/wt-1529d
-ODD=$(git -C "$WT" diff --name-only "$AT" "$SHA" | grep -vE '^(crates/ceteris-pack/(src/(read|econ)/fiscal\.rs|tests/(fiscal|optional_tables)\.rs|config/shadow_names\.toml)|mac/.*|rfcs/.*|specs?/.*|CHANGELOG\.md)$')
-[ -z "$ODD" ] || stop "$SHA changes more than the readers since $AT: $(echo "$ODD" | tr '\n' ' ')"
+TREE=$(cd "$WT/.." && pwd)/wt-1529d
 [ -d "$TREE" ] || git -C "$WT" worktree add --quiet --detach "$TREE" "$SHA" || stop "no worktree $TREE"
 cd "$TREE" || exit 1
 [ "$(git rev-parse HEAD)" = "$(git rev-parse "$SHA")" ] || stop "$TREE is not at $SHA"
@@ -123,34 +120,64 @@ ADDED=$(for f in "$NEW"/*.arrow; do [ -f "$BASE/$(basename "$f")" ] || basename 
 [ "$ADDED" = "econ_energy_wedges.arrow econ_fiscal.arrow econ_revenue.arrow econ_spending.arrow " ] || stop "added tables: $ADDED"
 say "added tables: $ADDED; the other $(find "$BASE" -maxdepth 1 -name '*.arrow' | wc -l | tr -d ' ') are the same, byte for byte"
 
-# 4. the trade fit does not read them. The commit has the elasticity that the fit of that run began from
-[ -d "$OUT/fit-cache" ] || cp -Rc "$TOWNS/fit-cache" "$OUT/fit-cache" || stop "cannot clone the tries"
-if [ "${SEARCH[0]}" = --fit-at-epsilon ]; then SEARCH+=("$(python3 -c 'import json,sys; print(repr(json.load(open(sys.argv[1]))["epsilon"]))' "$FIT")"); fi
-"$BIN" calibrate --pack "$NEW" "${SEARCH[@]}" --fit-cache "$OUT/fit-cache" --out "$OUT/fit" > "$OUT/fit.log" 2>&1 &
-P=$! HITS=0
-for _ in $(seq 120); do
-  sleep "$NAP"
-  HITS=$(grep -c 'trial from the cache' "$OUT/fit.log")
-  if [ "$HITS" -ge 1 ] || ! kill -0 "$P" 2> /dev/null; then break; fi
-done
-kill "$P" 2> /dev/null; wait "$P" 2> /dev/null
-[ "$HITS" -ge 1 ] || { last fit; stop "the fit read no finished try, so the new tables may reach it"; }
-say "the fit reads the finished try of that run: the new tables do not reach it"
+# 4. the fit at that run's distance cost, and how far that is off; the slope is the rebuild's
+EPS=$(python3 -c 'import json,sys; print(repr(json.load(open(sys.argv[1]))["epsilon"]))' "$TOWNS/fit/epsilon.json")
+FIT=$OUT/fit/epsilon.json
+step fit 600 "$BIN" calibrate --pack "$NEW" --fit-at-epsilon "$EPS" --fit-cache "$OUT/fit-cache" --out "$OUT/fit" || { last fit; stop "no fit"; }
+python3 - "$REBUILD/fit-cache" "$OUT/fit-cache" "$FIT" > "$OUT/distance.txt" <<'PY'
+import json, pathlib, struct, sys
+def tries(folder):
+    found = {}
+    for f in pathlib.Path(folder).glob("*.trial"):
+        eps = struct.unpack(">d", bytes.fromhex(f.stem[-16:]))[0]
+        for line in f.read_text().splitlines():
+            if line.startswith("pooled "):
+                found[eps] = struct.unpack(">d", bytes.fromhex(line.split()[1]))[0]
+    return found
+before, now = tries(sys.argv[1]), tries(sys.argv[2])
+fit = json.load(open(sys.argv[3]))
+eps, data = fit["epsilon"], fit["data_pooled"]
+near = sorted((e for e in before if e != eps), key=lambda e: abs(e - eps))
+slope = (before[near[0]] - before[eps]) / (near[0] - eps)
+print(f"pooled distance coefficient at {eps}: {now[eps]:.9f}, in the rebuild's fit {before[eps]:.9f}, data {data:.9f}")
+print(f"slope {slope:.4f} from the try at {near[0]}; the answer is about {(data - now[eps]) / slope:+.6f} away, tolerance 0.001")
+sys.exit(0 if abs((data - now[eps]) / slope) <= 1e-3 else 3)
+PY
+RC=$?
+cat "$OUT/distance.txt"
+case $RC in
+  0) say "the distance cost stands" ;;
+  3) say "the distance cost moves, so the whole search follows"
+     step fit-search 1080 "$BIN" calibrate --pack "$NEW" --fit-epsilon --fit-cache "$OUT/fit-cache" --out "$OUT/fit-search" || { last fit-search; stop "no fit"; }
+     FIT=$OUT/fit-search/epsilon.json ;;
+  *) stop "cannot read the tries" ;;
+esac
 
-# 5. the small map with its trade gate, at that run's elasticity
+# 5. the new elasticity, the calibration, the small map and the moves
 THETA=$(python3 -c 'import json,sys; print(repr(json.load(open(sys.argv[1]))["theta2"]))' "$FIT")
+say "elasticity of coal and mining $THETA"
 sed -i '' "s/^pub const GOOD2_THETA_FITTED: f64 = .*;/pub const GOOD2_THETA_FITTED: f64 = $THETA;/" crates/ceteris-trade/src/params.rs
 grep -n '^pub const GOOD2_THETA_FITTED' crates/ceteris-trade/src/params.rs
+step rebuild 60 cargo build --release --bin ceteris || { last rebuild; stop "the second build failed"; }
+step calibrate 360 "$BIN" calibrate --pack "$NEW" --epsilon-from "$FIT" --out "$OUT/calib" || { last calibrate; stop "no calibration"; }
 step subset 30 "$BIN" pack subset --pack "$NEW" --out tests/fixtures/pack-ci || { last subset; stop "no small map"; }
 step small-map 240 bash scripts/pack-ci.sh "$OUT/pack-ci" "" gate || last small-map
+step programs 60 cargo build --release -p ceteris-pack --example calib_moves || last programs
+"$CARGO_TARGET_DIR/release/examples/calib_moves" "$TOWNS/calib" "$OUT/calib" "$NEW" > "$OUT/moves.txt" 2>&1 || say "the moves are not complete"
 
 # 6. the hand-over, committed in an index of its own
 H=$OUT/handover-$(date +%m%d-%H%M%S)
 mkdir -p "$H" || exit 1
-cp "$NEW/manifest.json" "$H/manifest-new.json"
-shasum -a 256 "$NEW"/*.arrow "$TOWNS"/calib/*.arrow | sed -E 's#  .*/#  #' > "$H/full-digests.txt"
+cp "$FIT" "$H/epsilon.json"; cp "$NEW/manifest.json" "$H/manifest-new.json"; cp "$OUT/distance.txt" "$H/"
+# the headings and the first 40 rows of each column; the whole list stays here
+awk '/^==/ { n = 0 } n++ < 41' "$OUT/moves.txt" | cut -c1-300 > "$H/moves.txt"
+shasum -a 256 "$NEW"/*.arrow "$OUT"/calib/*.arrow | sed -E 's#  .*/#  #' > "$H/full-digests.txt"
 for f in test-finances tables; do cut -c1-600 "$OUT/$f.log" > "$H/$f.log"; done
-cp "$OUT/pack-ci/timings.log" "$H/small-map.log"
+{
+  echo "== fit"; grep -E 'class [0-9] s_c |theta_2 ' "$OUT/fit.log" | tail -n 24
+  echo "== calibration"; grep -E '^(distance cost|border friction|pass )' "$OUT/calibrate.log" | tail -n 4
+  echo "== small map"; cat "$OUT/pack-ci/timings.log"
+} 2> /dev/null | cut -c1-600 > "$H/summary.log"
 # the repository is public: no path or name of this Mac goes into it
 mkdir -p "$OUT/kept"
 for f in "$H"/*; do
