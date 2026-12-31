@@ -588,6 +588,12 @@ impl Encode for EconWorld {
         if self.slow_farms {
             e.u32(SLOW_FARMS_TAG);
         }
+        if self.slow_layoffs {
+            e.u32(SLOW_LAYOFFS_TAG);
+        }
+        if self.anchored_expectations {
+            e.u32(ANCHORED_TAG);
+        }
         if let Some(x) = &self.pay_growth {
             x.encode(e);
         }
@@ -637,6 +643,10 @@ pub(super) const CONTRACT_SHARES_TAG: u32 = 0x3A6E_6F4E;
 pub(super) const MOVING_PARITY_TAG: u32 = 0x3A6E_6F56;
 /// Marks farms that change their hiring slowly (RFC 0702).
 pub(super) const SLOW_FARMS_TAG: u32 = 0x3A6E_6F5A;
+/// Marks a world whose enterprises let no more of their workers go in a month than left in the worst month of the record.
+pub(super) const SLOW_LAYOFFS_TAG: u32 = 0x3A6E_6F5D;
+/// Marks a world whose people expect their central bank's target in part.
+pub(super) const ANCHORED_TAG: u32 = 0x3A6E_6F5E;
 /// Marks what is left of transfers that fade (RFC 0694).
 pub(super) const TRANSFER_FADE_TAG: u32 = 0x3A6E_6F57;
 

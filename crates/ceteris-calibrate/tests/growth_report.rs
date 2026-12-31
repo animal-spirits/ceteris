@@ -508,7 +508,7 @@ fn the_run_to_2150() {
 }
 
 /// Every finished section, in an order in which each finds what it needs. Public budgets come last, sized on what is open by then.
-const EVERY_PART: [&str; 35] = [
+const EVERY_PART: [&str; 37] = [
     "population",
     "skills",
     "sector_switching",
@@ -536,6 +536,8 @@ const EVERY_PART: [&str; 35] = [
     "own_rates",
     "lent_deficits",
     "slow_farms",
+    "slow_layoffs",
+    "anchored_expectations",
     "pay_growth",
     "epidemics",
     "chokepoints",
@@ -548,12 +550,16 @@ const EVERY_PART: [&str; 35] = [
 /// The sections on public budgets, after [`EVERY_PART`].
 const BUDGETS: [&str; 2] = ["fiscal", "energy_policy"];
 /// What a run of every part leaves out, and why.
-const LEFT_OUT: [(&str, &str); 5] = [
+const LEFT_OUT: [(&str, &str); 6] = [
     ("export_prices", "excludes suppliers that change slowly"),
     ("output_target", "waits for the speed of wages (P39, #1904)"),
     (
         "outside_option",
         "waits for the speed of wages (P39, #1907)",
+    ),
+    (
+        "peg_spells",
+        "waits for the speed of wages and of hiring (P39 and P41, #2018)",
     ),
     ("re_storage", "needs a pack calibrated under it"),
     ("iceberg_paths", "needs a pack calibrated under it"),

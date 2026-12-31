@@ -47,6 +47,8 @@ fn tagged_next(d: &Decoder) -> bool {
         || sector_growth_next(d)
         || moving_parity_next(d)
         || slow_farms_next(d)
+        || slow_layoffs_next(d)
+        || anchored_next(d)
         || pay_growth_next(d)
         || lent_deficits_next(d)
         || transfer_fade_next(d)
@@ -130,6 +132,14 @@ fn moving_parity_next(d: &Decoder) -> bool {
 
 fn slow_farms_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(SLOW_FARMS_TAG as usize)
+}
+
+fn slow_layoffs_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(SLOW_LAYOFFS_TAG as usize)
+}
+
+fn anchored_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(ANCHORED_TAG as usize)
 }
 
 fn lent_deficits_next(d: &Decoder) -> bool {
@@ -535,6 +545,14 @@ impl State for EconWorld {
         if slow_farms {
             d.u32()?;
         }
+        let slow_layoffs = slow_layoffs_next(d);
+        if slow_layoffs {
+            d.u32()?;
+        }
+        let anchored_expectations = anchored_next(d);
+        if anchored_expectations {
+            d.u32()?;
+        }
         let pay_growth = if pay_growth_next(d) {
             let n = self.inputs.n_countries();
             Some(crate::pay_growth::PayGrowth::decode(d, n)?)
@@ -766,6 +784,8 @@ impl State for EconWorld {
             contract_shares,
             moving_parity,
             slow_farms,
+            slow_layoffs,
+            anchored_expectations,
             pay_growth,
             lent_deficits,
             transfer_fade,

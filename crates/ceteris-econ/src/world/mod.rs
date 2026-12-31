@@ -57,7 +57,7 @@ pub use base::*;
 pub use layout::*;
 pub use limits::*;
 use prices::*;
-pub use prices::{FREE_FALL, GAIN_OF_A_FREE_FALL};
+pub use prices::{FREE_FALL, GAIN_OF_A_FREE_FALL, PAST_INFLATION};
 pub use scratch::*;
 use snapshot::*;
 pub(crate) use state::place_in;
@@ -389,6 +389,12 @@ pub struct EconWorld<T: Real = f64> {
     pub moving_parity: bool,
     /// Whether farms change their hiring at the speed at which land goes in and out of crops (RFC 0702, `section.slow_farms`).
     pub slow_farms: bool,
+    /// Whether no enterprise lets more of its workers go in a month than left in the worst month of the record (RFC 0706,
+    /// `section.slow_layoffs`).
+    pub slow_layoffs: bool,
+    /// Whether people expect their central bank's target in part, and not only the inflation of the past (RFC 0707,
+    /// `section.anchored_expectations`).
+    pub anchored_expectations: bool,
     /// The reserves that banks keep while lenders pay for deficits, with `section.lent_deficits` on (RFC 0704).
     pub lent_deficits: Option<crate::lent_deficits::LentDeficits>,
     /// What people expect their pay to gain on prices, while `section.pay_growth` is on (RFC 0703).

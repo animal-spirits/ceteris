@@ -37,6 +37,11 @@ pub(super) fn sourcing_weight_price<T: Real>(p: T, theta: f64, smooth: T) -> T {
     }
 }
 
+/// P351, the part of the inflation of the past that people expect to go on under `section.anchored_expectations`; for the rest they
+/// expect the central bank's target: what forecasts of China's inflation a year ahead did, 2005 to 2012 (Mehrotra and Yetman 2018,
+/// table 2; RFC 0707).
+pub const PAST_INFLATION: f64 = 0.36;
+
 impl<T: Real + Send + Sync> EconWorld<T> {
     /// Whether the pipeline holds the government buyers of ADR 0910, one per province numbered
     /// after the pops and enterprises, opened at the first `final_demand` purchase.
@@ -359,12 +364,19 @@ impl<T: Real> EconWorld<T> {
     }
 
     /// Whether the currency of area `a` falls freely: its prices rose by more than [`FREE_FALL`] over the last twelve months, as
-    /// its central bank reads them. Never without central banks, which keep the year's prices.
+    /// its central bank reads them, not counting under `section.anchored_expectations` the month in which they rose most (RFC 0707). Never
+    /// without central banks, which keep the year's prices.
     pub fn falls_freely(&self, a: usize) -> bool {
         let (Some(policy), Some(cur)) = (&self.monetary, &self.currencies) else {
             return false;
         };
-        policy.inflation(cur.bank_country()[a]) > libm::log(1.0 + FREE_FALL)
+        let c = cur.bank_country()[a];
+        let once = if self.anchored_expectations {
+            policy.largest_rise(c)
+        } else {
+            0.0
+        };
+        policy.inflation(c) - once > libm::log(1.0 + FREE_FALL)
     }
 
     /// The adaptive expectation of ADR 0019, after T4: pi^e <- pi^e + g (ln(I_t / I_{t-1}) -
@@ -401,7 +413,13 @@ impl<T: Real> EconWorld<T> {
                     self.trade.expectation_gain
                 };
                 let inflation = libm::log(index[a] / cur.price_level[a]);
-                pi[a] += gain * (inflation - pi[a]);
+                // prices are counted from the bank's target, so what doesn't follow past inflation is 0
+                let share = if self.anchored_expectations && !free[a] {
+                    PAST_INFLATION
+                } else {
+                    1.0
+                };
+                pi[a] += gain * (share * inflation - pi[a]);
             }
         }
         let floats = pi.clone();

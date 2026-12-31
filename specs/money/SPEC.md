@@ -184,8 +184,13 @@ reserve cover and recent peg breaks come from the hazards register (ADR 0242, Br
 Each switch a bank makes is one event in the world's log: the tick, system 230, kind 1
 (`events::REGIME_SWITCH`), the country, and the index in `regime_hazard::CLASSES` of the class
 switched to; a drawn class the bank has no regime for changes nothing and is not logged (ADR 0787).
-The hazards make the monetary section a logging section; set by `Policy::with_hazards` until the P9
-fit supplies coefficients, they have no switch, and neither has the log (ADR 0789).
+The hazards make the monetary section a logging section. Under `section.peg_spells` (RFC 0705, ADR 1279, off by default)
+each bank that pegs when the section opens leaves its peg at the rate 1 / (12 P348) a month and, once it floats, pegs again to
+the same anchor at 1 / (12 P349), whatever its inflation and reserves, until the P9 fit supplies coefficients. A peg that begins
+in a run holds what the currency is worth in the anchor's that month (`Policy::parity`, 1 for the pegs of the opening), restated
+where either drops zeros or enters another currency (tests `spells_last_as_long_as_in_the_record`,
+`a_peg_begins_again_at_the_rate_of_the_day`, `a_peg_keeps_its_worth_through_new_units`). With `section.moving_parity` on and a position of the financiers in it, a currency whose
+bank gives its peg up is expected below the rate it held by P344 min(q_c / (P347 Y_c), 1), in the way of ADR 1273 (`a_peg_that_lenders_paid_for_ends_in_a_fall`).
 A Policy edit `rate_shock.<country>` adds `size x 2^(-(m - m0)/P210)` to that country's rule from
 the edit's month m0, never taking the rate below that rule's lower bound, and every peg and union
 member on its chains takes it with the anchor's rate (ADR 0619).
@@ -348,13 +353,14 @@ Ilzetzki, Reinhart and Rogoff class at the tick (Regime): classes 3, 4 and 6 tak
 ADR 1207); classes 1 and 2 set
 pi^e_a to the anchor area's pi^e (a basket or an anchor outside the model takes g_f); class 5
 takes 0.17 a month, fitted with this rule to Hungary's prices and money of 1921 to 1925 (Moffatt
-and Salies 2003; P324, ADR 1208). A regime change switches the rule and keeps the current pi^e_a. With the currencies
+and Salies 2003; P324, ADR 1208). Under `section.anchored_expectations` (RFC 0707, ADR 1281, off by default) an area in no free fall updates to
+`pi^e_a <- pi^e_a + g_a (P351 ln(I_a,t / I_a,t-1) - pi^e_a)`, since I_a is counted from the bank's target (test `people_expect_the_target_in_part`). A regime change switches the rule and keeps the current pi^e_a. With the currencies
 layer off there is one area, the world, whose index weighs prices by spending, and the update is the P2 rule bit for bit. Built (#778;
 `EconWorld::update_expectation`, `area_price_index`, `expected_inflation_at`): a hard peg or
 follower whose anchor country is in another area takes that area's pi^e, through chains of pegs;
 a peg on its own area or a cycle floats. A currency is in
 class 5 while its prices are more than 40% (P325, ADR 1232) above those of a year ago, as its central bank reads them
-(`EconWorld::falls_freely`); without central banks every float takes P45. The pack has the classes of 2000 (ADR 0677). One
+(`EconWorld::falls_freely`), under `section.anchored_expectations` not counting the month in which they rose most (ADR 1282; test `a_step_is_no_free_fall`); without central banks every float takes P45. The pack has the classes of 2000 (ADR 0677). One
 heuristic per expectation: Brock and Hommes (1997) switching (P19) is out of 1.0 unless an
 ablation on the 15.7 scores shows a gain (ADR 0488). The survey check (ADR 0487): on 2011:Q1 to
 2018:Q4, the Coibion and Gorodnichenko (2015) regression of the four-quarter ex-post error on

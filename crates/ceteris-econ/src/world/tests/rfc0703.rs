@@ -60,13 +60,13 @@ fn people_ask_for_the_gains_that_they_are_used_to() {
     let mut x = PayGrowth::open(&[0.03], vec![0.0], vec![0.0]);
     assert_eq!(x.asked, [0.03 / 12.0]);
     for _ in 0..12 {
-        x.step(vec![0.0], vec![0.0]);
+        x.step(vec![0.0], vec![0.0], &[0.0]);
     }
     assert!((12.0 * x.asked[0] - (1.0 - HEARD) * KEPT * 0.03).abs() < 1e-12);
     // pay and what a worker makes grow alike: that growth is what they ask for in the end
     for m in 1..=240 {
         let now = 0.02 * f64::from(m) / 12.0;
-        x.step(vec![now], vec![now]);
+        x.step(vec![now], vec![now], &[0.0]);
     }
     assert!((12.0 * x.asked[0] - 0.02).abs() < 1e-6);
 }

@@ -304,17 +304,18 @@ pub fn step(w: &mut EconWorld) {
     let prices = cur.price_level.clone();
     let level = |c: usize| prices[c] / fx.base[c];
     let parity_decay = 1.0 - libm::exp2(-1.0 / PARITY_HALF_LIFE);
-    let parity_of = |regime: Regime, of_country: &[u32], e: &[f64]| match regime {
-        Regime::HardPeg { anchor, .. } => Some(e[of_country[anchor] as usize]),
-        _ => None,
-    };
+    let parity_of =
+        |p: &Policy, bank: usize, of_country: &[u32], e: &[f64]| match p.banks[bank].regime {
+            Regime::HardPeg { anchor, .. } => Some(p.parity(bank) * e[of_country[anchor] as usize]),
+            _ => None,
+        };
     for (c, &bank) in bank_of.iter().enumerate() {
         // a retired currency keeps its last e and m (ADR 0674)
         if c as u32 == cur.numeraire || cur.retired[c] {
             continue;
         }
-        let regime = w.monetary.as_ref().map(|p| p.banks[bank].regime);
-        let pegged = regime.and_then(|r| parity_of(r, &cur.of_country, &cur.e));
+        let pegged =
+            (w.monetary.as_ref()).and_then(|p| parity_of(p, bank, &cur.of_country, &cur.e));
         let mut broke = false;
         let held = match (pegged, &mut w.monetary) {
             (Some(parity), Some(p)) => {
@@ -350,6 +351,17 @@ pub fn step(w: &mut EconWorld) {
                     }
                     false
                 }
+            }
+            // a bank that gives its peg up leaves its currency below the rate it held by the part of P344 that what lenders hold is of
+            // the most that they take: at that most it is as one that ran out of reserves (RFC 0705)
+            (None, Some(p)) => {
+                let lent = to_numeraire_wide(w.ledger.money_wide(cur.financier[c]));
+                broke = moving && p.just_left_peg(bank) && lent > 0.0;
+                if broke {
+                    let part = (lent / (crate::lent_deficits::LENT * y[c])).min(1.0);
+                    cur.m[c] = cur.e[c] * libm::exp(-BROKEN_PEG * part);
+                }
+                false
             }
             _ => false,
         };

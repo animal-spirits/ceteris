@@ -101,15 +101,21 @@ fn fuller(w: &EconWorld) -> Option<Vec<f64>> {
 }
 
 /// What people expect of their pay from next month on (RFC 0703).
-pub(super) fn pay_growth(w: &mut EconWorld) {
+pub(crate) fn pay_growth(w: &mut EconWorld) {
     let Some(mut x) = w.pay_growth.take() else {
         return;
     };
-    let (makes, pay) = (makes(w), w.pay_over_prices());
+    let (makes, pay) = (makes(w), w.pay_judged());
     if x.used_to.is_empty() {
         x = crate::pay_growth::PayGrowth::open(&w.paces(), makes, pay);
     } else {
-        x.step(makes, pay);
+        let expected: Vec<f64> = (w.layout.country_provinces.iter())
+            .map(|own| match own.first() {
+                Some(&i) if w.anchored_expectations => w.expected_inflation_at(i as usize),
+                _ => 0.0,
+            })
+            .collect();
+        x.step(makes, pay, &expected);
     }
     w.pay_growth = Some(x);
 }
@@ -206,7 +212,14 @@ pub fn monetary(w: &mut EconWorld, ctx: &Ctx) {
                         .uniform()
                 })
                 .collect();
-            for (c, class) in policy.switch_regimes(&u, &reserves) {
+            let e: Vec<f64> = (0..nc)
+                .map(|c| {
+                    w.currencies
+                        .as_ref()
+                        .map_or(1.0, |cur| cur.e[cur.of_country[c] as usize])
+                })
+                .collect();
+            for (c, class) in policy.switch_regimes(&u, &reserves, &e) {
                 w.events.push(Event {
                     tick: ctx.tick,
                     system: ctx.system,
