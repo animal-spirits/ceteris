@@ -75,7 +75,7 @@ Written before any run with D1 had been read. The first version of D1 took the v
 4. In those runs no market of the six economies swings more late than early: the standard deviation of the monthly change of the log price from 2100 to 2150 is at most one and a half times that of 2001 to 2050, or 0.01 where that is more. The source is the record above.
 5. Every line of the P5a and P5b gates is met with both on, and 40 years with every part on pass, in both worlds with their own chances and with the chances 821 to 828.
 
-6. A border ten times and twice as dear on the CI pack (`border_report`, RFC 0592): with both sections prices are at rest where they are without D3. Added on 2026-12-31 at the review of this RFC.
+6. A border ten times and twice as dear for 100 years on the CI pack (`border_report`, RFC 0592), with both sections and with `section.stocked_prices` alone. The price index and the world's output at every line that the report prints are within 10% of those without D3, and prices are at rest at the end wherever they are without D3. Added on 2026-12-31 at the review of this RFC, before the runs with D3 as it stands.
 
 ## Results
 
