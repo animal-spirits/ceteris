@@ -2,7 +2,7 @@
 
 Status: draft (#1322)
 ADR: 0080 (RFC 0337)
-As of: main 841fbf1, 2026-12-30
+As of: main 87364fd, 2026-12-31
 
 Every coupling between two modules that runs in the tick, the state that carries it, where the
 reading side reads it, the switch it sits behind and the test whose assertion depends on it. Each
@@ -49,7 +49,7 @@ no coupling here.
 | 3 | finance (currencies) → economy | feedback, with 2 | exchange rate `e` | `source_inputs`, `dispatch_gather`, `dispatch_finish`, `transfer`, `world_price_index` | `section.currencies` (e moves with `section.fx`) | `a_dearer_currency_sells_less` (tests/p5_bop.rs: a currency at twice the numeraire sells less from the second tick) |
 | 4 | finance (currency money stock) → economy | feedback | mint balances, base index and money, chain level | `anchor_nominal`, `chained_index` (in 208) | price anchor on; per currency with `section.currencies` | `a_nominal_shock_returns_each_currency_to_its_own_level` (tests/p5_anchor_currency.rs) |
 | 5 | economy → finance (expected inflation) | feedback, with 6 | `price_index` into the area and world index | `EconWorld::update_expectation` (in 208) | always on; per area with `section.currencies` | `expected_inflation_follows_the_world_index` (tests/p2_properties.rs) |
-| 6 | finance (expected inflation) → economy | feedback, with 5 | `expected_inflation_at` | `labour` (wage rule), `reprice_rule` | always on | `expected_inflation_goes_into_wages_and_prices` (world.rs); `dual_gradients_of_labour_match_central_differences` (systems.rs, component); `world_counts_clip_bindings` (tests/p2_properties.rs) |
+| 6 | finance (expected inflation) → economy | feedback, with 5 | `expected_inflation_at` | `labour` (wage rule), `reprice_rule`; `systems::pay_growth`, against which people judge the gains of their pay (ADR 1283) | always on; pay with `section.pay_growth` and `section.anchored_expectations` | `people_judge_their_pay_by_the_prices_they_expect` (world/tests/rfc0707.rs); `expected_inflation_goes_into_wages_and_prices` (world.rs); `dual_gradients_of_labour_match_central_differences` (systems.rs, component); `world_counts_clip_bindings` (tests/p2_properties.rs) |
 | 7 | finance (230) → finance (expected inflation) | domino | bank regimes (peg and follower anchors) | `area_anchors` in `update_expectation` | `section.monetary`, `section.currencies` | `area_expectations_follow_their_own_index_and_pegs_their_anchor` (world.rs, component) |
 | 8 | economy → finance (232) | feedback, with 9 | wage, employment, employed, pop spending; profit pools (corporate tax in 209); the output gap, which the budget rule leans against (RFC 0617) | `systems::fiscal`, `fiscal::Government::step`, `distribute` | `with_fiscal` | `fiscal_off_equals_status_quo_and_on_books_the_government_account` (world.rs), `a_slump_opens_a_deficit_in_a_run` (world/tests/rfc0617.rs) |
 | 9 | finance (232) → economy | feedback, with 8 | pop account balances after TAX, GOV_TRANSFER, GOV_INTEREST; what the government buys | `demand` (pop money, `government_purchases`) | `with_fiscal` | `fiscal_off_equals_status_quo_and_on_books_the_government_account` (world.rs: pop money and employment differ from the off run), `a_government_purchase_pays_its_markets_every_tick_until_set_to_zero` (world/tests/rfc0553.rs) |
@@ -98,11 +98,17 @@ no coupling here.
 | 52 | demography (220) → growth | domino | the people's schooling, which sets how fast their country catches up | `EconWorld::schooling`, `CatchUp::step` (E0) | `section.catch_up` with `section.population` | `schooling_speeds_catching_up` (world/tests/rfc0691.rs) |
 | 53 | growth → energy | domino | the fuel that firms and households need for the same work (RFC 0695) | `EconWorld::save_fuel` (E0) | `section.fuel_saving` | `a_growing_world_saves_fuel` (world/tests/rfc0695.rs) |
 | 54 | economy, energy and demography → emissions | domino | the fuel burnt, what is made and how many people there are | `EconWorld::emissions` | the pack's `econ_emissions` | `emissions_follow_what_is_used_and_made` (world/tests/rfc0680.rs) |
+| 55 | growth → economy (208) | domino | what a good costs its makers beside other goods as sectors grow apart, which sellers expect of its price (ADR 1255) | `reprice_rule` | `section.sector_growth` | `sectors_part_and_the_world_grows_as_before`, `workers_make_more_by_the_speeds_of_their_sectors` (world/tests/rfc0693.rs) |
+| 56 | economy (209) → finance (231) | feedback, with 3 | the transfers from abroad that a country no longer gets, by which the rate its currency is expected back at moves (RFC 0700) | `fx::follow_transfers` | `section.fading_transfers` with `section.fx`; lasting with `section.moving_parity` | `parity_follows_the_transfers` (world/tests/rfc0700.rs), `a_moving_parity_keeps_part_of_a_real_change` (tests/p5_fx.rs) |
+| 57 | economy → finance (231) | feedback, with 3 | what a country makes, by which lenders abroad set what they pay of a peg's deficits and its bank what it holds (RFC 0704) | `fx::step`, `lent_deficits::taken` | `section.lent_deficits` with `section.fx` and `section.monetary` | `lenders_pay_for_the_deficits_of_a_peg`, `lenders_stop_when_a_country_owes_too_much` (world/tests/rfc0704.rs) |
+| 58 | finance (230) → finance (expected inflation) | domino | the bank's target, which people expect in part (ADR 1281) | `EconWorld::update_expectation` | `section.anchored_expectations` with `section.monetary` | `people_expect_the_target_in_part` (world/tests/rfc0707.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by
 230's regime hazards (`switch_regimes`; test `regime_hazards_off_keep_pegs_and_on_break_them`,
-world.rs). 230's rates are read by 232 as debt is renewed (`fiscal::Government::renew_debt`; test
+world.rs). A peg that ends by chance (`section.peg_spells`), by 230's hazards, leaves its currency at the
+rate that 231 then sets (test `a_peg_begins_again_at_the_rate_of_the_day`, world/tests/rfc0705.rs).
+230's rates are read by 232 as debt is renewed (`fiscal::Government::renew_debt`; test
 `interest_on_the_debt_follows_the_policy_rate_as_debt_is_renewed`, world/tests/rfc0609.rs).
 
 ## Gaps
@@ -118,6 +124,6 @@ The module SPECs name these couplings; no system implements them yet.
 
 | From → to | Design | State |
 |---|---|---|
-| finance (230) → economy | policy rates feed credit and demand (9.9; #543) | rates reach investment orders (row 20), homes and mortgages (rows 25 and 27) and enterprises' debt; what households spend does not read them |
+| finance (230) → economy | policy rates feed credit and demand (9.9; #543) | rates reach investment orders (row 20), homes and mortgages (rows 25 and 27), enterprises' debt, and what households spend (row 42) |
 | finance (232) → health | budget sets coverage (`specs/pop/SPEC.md`) | coverage is fixed at construction |
 | health → economy | disease lowers labour (`Disease::labour_factor`) | not called |
