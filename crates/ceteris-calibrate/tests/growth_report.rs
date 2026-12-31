@@ -12,10 +12,12 @@ use std::sync::Arc;
 use ceteris_calibrate::benchmark;
 use ceteris_calibrate::policy_shock::{self, BANKS, SECTIONS};
 use ceteris_core::rng::Seed;
+use ceteris_core::schedule::SystemId;
 use ceteris_core::sim::Sim;
 use ceteris_econ::catch_up::Start;
 use ceteris_econ::edit::EditError;
 use ceteris_econ::ensemble::member_sim;
+use ceteris_econ::events::DISEASE_DEATHS;
 use ceteris_econ::fixture::united_states_banks;
 use ceteris_econ::growth::YEARLY;
 use ceteris_econ::monetary::{CentralBank, Regime};
@@ -585,6 +587,10 @@ const COUNTRY_AT_WORK: f64 = 0.725;
 const TEN_YEAR_MISS: f64 = 2.3;
 /// The most that the world may make less in a year than in the one before: 2020.
 const WORST_YEAR: f64 = 0.031;
+/// Output lost in a year for each of its people that disease kills in that year (Barro, Ursúa and Weng 2022, 1918 to 1920).
+const LOST_WITH_THE_DEAD: f64 = 2.98;
+/// The most that counts of a year's dead: the toll of 1918 to 1920, 2.1% of the people. The record holds nothing beyond it.
+const DEAD_OF_1918: f64 = 0.021;
 
 /// Every finished section on at once in two worlds, for 40 years or `YEARS`, within limits set before the first run (RFC 0698). `SEEDS`
 /// names other seeds of chance to run each world with, with commas between them.
@@ -653,6 +659,7 @@ fn together(
     let mut prices = vec![price_levels(sim.world())];
     for year in 1..=years {
         let (mut now, mut idle) = (0.0, 0.0);
+        let told = sim.world().events().events().len();
         for month in 1..=12 {
             if let Err(e) = sim.step() {
                 missed.push(format!(
@@ -682,6 +689,10 @@ fn together(
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .unwrap();
         let grew = now / made - 1.0;
+        let dead: f64 = (w.events().events()[told..].iter())
+            .filter(|e| e.system == SystemId(226) && e.kind == DISEASE_DEATHS)
+            .fold(0.0, |sum, e| sum + e.value / 1000.0);
+        let worst = WORST_YEAR.max(LOST_WITH_THE_DEAD * dead.min(DEAD_OF_1918));
         made = now;
         prices.push(price_levels(w));
         let misses = year.checked_sub(10).map_or(Vec::new(), |then| {
@@ -689,11 +700,14 @@ fn together(
             large.iter().map(|&c| (a_year(c), &codes[c])).collect()
         });
         let line = format!(
-            "member {member}, seed {seed}, year {year}: {:.1}% at work, least {:.1}% in {who}; the world makes {:+.1}%, {:.1}% of its hours lost to disease; prices of ten years, points a year: {}",
+            "member {member}, seed {seed}, year {year}: {:.1}% at work, least {:.1}% in {who}; the world makes {:+.1}%, {:.1}% of its hours lost to disease and {:.3}% of its people; a fall of {:.1}% allowed, of {:.1}% without disease; prices of ten years, points a year: {}",
             100.0 * world,
             100.0 * least,
             100.0 * grew,
             100.0 * idle,
+            100.0 * dead,
+            100.0 * worst,
+            100.0 * WORST_YEAR,
             (misses
                 .iter()
                 .map(|(x, c)| format!("{c} {x:+.2}"))
@@ -703,7 +717,7 @@ fn together(
         eprintln!("{line}");
         if world < WORLD_AT_WORK
             || least < COUNTRY_AT_WORK
-            || grew < -WORST_YEAR
+            || grew < -worst
             || misses.iter().any(|(x, _)| x.abs() > TEN_YEAR_MISS)
         {
             missed.push(line);
