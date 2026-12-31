@@ -94,7 +94,7 @@ pub fn share<T: Real>(p: &Province<T>, opening: &[f64]) -> Option<Shares<T>> {
         .collect();
     // the most that each user may draw of each good
     let mut most = vec![T::cst(f64::INFINITY); n * nl];
-    let left = |y: &[T], j: usize| p.producer[j].map_or(zero, |m| T::cst(1.0 - p.own[j]) * y[m]);
+    let left = |y: &[T], j: usize| p.producer[j].map_or(zero, |m| T::cst(p.passed_on(j, m)) * y[m]);
     let mut settled = false;
     let mut users = Vec::with_capacity(n);
     for _ in 0..PASSES {

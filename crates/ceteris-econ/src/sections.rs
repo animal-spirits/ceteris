@@ -98,6 +98,9 @@
 //! `section.stocked_prices` has a seller's price look at the stock of its market, at the pace at which such gaps close in the record
 //! ([`crate::world::stocked_gains`], RFC 0716).
 //!
+//! `section.essentials` has basic food and energy go to people before enterprises get any in a shortage
+//! ([`crate::world::FOOD_NEED`], RFC 0720).
+//!
 //! `section.anchored_expectations` has people expect their central bank's target in part, and not only the inflation of the past
 //! ([`crate::world::PAST_INFLATION`], RFC 0707).
 //!
@@ -711,6 +714,10 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "slow_layoffs" => {
             w.slow_layoffs = on;
+            Ok(())
+        }
+        "essentials" => {
+            w.set_essentials(on);
             Ok(())
         }
         "stocked_prices" => {

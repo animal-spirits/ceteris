@@ -74,6 +74,10 @@ P3's constraints carry over (determinism at 1, 3 and all threads with `fixed_sum
 - [~] **C1** (`segments.rs`, `section.skills`, RFC 0584; the pack's two skill tables wait, #1785) Two skill groups with a CES (s = 1.6, each country at its 2000 premium); wage state widens to (province, sector, skill). Tests: `the_segments_start_at_the_province_market`; `graduates_start_at_their_premium_and_more_of_them_lower_it`.
 - [x] **C2** (`segments.rs`, `section.sector_switching`, RFCs 0412 and 0584) Sector switching by logit with the leaving cost and dispersion of Artuc, Chaudhuri and McLaren (2010). Tests: `workers_move_as_often_and_as_far_as_the_estimates_say`; `a_sector_that_loses_demand_loses_wages_then_workers` (China-shock sign).
 
+## Shortages (8.2, #2053)
+
+- [x] Basic food and energy reach people before enterprises get any (`section.essentials`, RFC 0720, ADRs 1310 and 1311). Tests: `essential_orders_come_first`, `people_get_what_they_need_first`, `power_for_homes_is_kept`, `a_calm_year_keeps_its_bits`, `people_eat_first_when_harvests_fail`
+
 ## Branch D: `p4/migration` (ADRs 0109, 0074)
 
 - [~] (in the tick behind `section.migration`, RFC 0580, #730; the comparison with 2000-2010 is #210; pay net of prices is #2049) **D1** Internal migration: dynamic discrete choice over provinces on real wages net of bilateral costs. Acceptance (#210): 2000-2010 bilateral stocks within tolerance.

@@ -191,7 +191,8 @@ impl ChainCaps {
                 i,
                 &cap,
                 critical,
-            ),
+            )
+            .keeping(world.kept_for_homes(i)),
             labour: Vec::new(),
             made: vec![0.0; cap.len()],
             cap,

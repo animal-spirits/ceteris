@@ -208,7 +208,8 @@ pub(crate) fn source_commit<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
 /// households consume what they receive, enterprises stock it.
 pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (ng, nt) = (w.inputs.n_goods(), w.inputs.goods.traded);
-    let (inp, lay) = (&*w.inputs, &*w.layout);
+    let (inputs, layout) = (w.inputs.clone(), w.layout.clone());
+    let (inp, lay) = (&*inputs, &*layout);
     let acc = &lay.accounts;
     w.markets.store(&w.trade, &mut w.scratch.spoiled);
     // only a stored good spoils
@@ -223,14 +224,18 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
             }
         }
     }
-    w.markets.clear(w.params.rationing, &mut w.scratch.fill);
+    let essential = w.essential_orders();
+    w.markets
+        .clear_first(w.params.rationing, &essential, &mut w.scratch.fill);
     w.markets.clear_local(&mut w.scratch.spoiled);
+    w.note_essential_orders();
     // blocks of provinces in parallel; within a province one local good after another, each buyer in turn. The tallies of
     // what is destroyed and the tangent postings run good by good, each in province order
     let sc = &mut w.scratch;
     let (m, rationing) = (&w.markets, w.params.rationing);
     let (spoiled, drawn) = (&sc.spoiled, &sc.drawn);
     let (pop_demand, ent_order, gov_spend) = (&sc.pop_demand, &sc.ent_order, &sc.gov_spend);
+    let (needed, heads) = (w.essentials.as_deref(), &w.people.population);
     let goods_t = w.goods_t.as_ref();
     let zero = T::cst(0.0);
     let energy = w.energy.as_ref().map(|p| p.goods);
@@ -249,8 +254,11 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                 // the market's holding with its tangents as this province's moves change it
                 let mut held = GoodsTangents::held(goods_t, market, g, ledger.goods(market, g));
                 buyers.clear();
-                let (mut orders, mut households) = (zero, zero);
+                let (mut orders, mut households, mut essential) = (zero, zero, zero);
                 for k in lay.pops(i) {
+                    if let Some(needed) = needed {
+                        essential += pop_demand[k * ng + g].min(T::cst(heads[k] * needed[cell]));
+                    }
                     households += pop_demand[k * ng + g];
                     buyers.push((acc.pop[k], pop_demand[k * ng + g], true));
                 }
@@ -267,7 +275,8 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
                     households += units;
                     buyers.push((government, units, true));
                 }
-                let [fill_orders, fill_households] = rationing.fill(rest, orders, households);
+                let [fill_orders, fill_households] =
+                    rationing.fill_first(rest, orders, households, essential);
                 for b in buyers.iter_mut() {
                     b.1 = b.1 * if b.2 { fill_households } else { fill_orders };
                 }

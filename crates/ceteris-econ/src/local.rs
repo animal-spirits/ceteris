@@ -76,6 +76,9 @@ pub struct Province<T: Real = f64> {
     pub producer: Vec<Option<usize>>,
     /// The producer's own coefficient of each local good.
     pub own: Vec<f64>,
+    /// The units of each local good that the producer keeps for households before enterprises get any (RFC 0720); empty where it
+    /// keeps none.
+    kept: Vec<f64>,
     /// Each user's [`Province::floor`] of each local good, from `cap`, `coef` and `stock` when
     /// the province is built: good by good, a run of users each, 1 where it does not use the good.
     floors: Vec<T>,
@@ -117,6 +120,7 @@ impl Province {
             stock: Rows::from_flat(c(self.stock.as_flat()), self.stock.width()),
             producer: self.producer.clone(),
             own: self.own.clone(),
+            kept: self.kept.clone(),
             floors: c(&self.floors),
             weights: self.weights.as_ref().map(|w| Weights {
                 phi: w.phi.clone(),
@@ -210,10 +214,31 @@ impl<T: Real> Province<T> {
             stock,
             producer,
             own,
+            kept: Vec::new(),
             weights: None,
         };
         province.refloor();
         province
+    }
+
+    /// This province with `kept` units of each local good kept for households.
+    pub fn keeping(mut self, kept: Vec<f64>) -> Self {
+        assert!(kept.is_empty() || kept.len() == self.own.len());
+        self.kept = kept;
+        self
+    }
+
+    /// The part of its output that the producer `p` of good j leaves to the enterprises of the province: what it does not use
+    /// itself, less the part that covers what is kept for households at its capped output.
+    pub fn passed_on(&self, j: usize, p: usize) -> f64 {
+        let left = 1.0 - self.own[j];
+        match self.kept.get(j) {
+            Some(&kept) if kept > 0.0 => {
+                let made = left * self.cap[p].value();
+                left * (1.0 - kept / made).max(0.0)
+            }
+            _ => left,
+        }
     }
 
     /// This province with its users' local inputs binding by `phi` (one row per user, one
@@ -269,7 +294,8 @@ impl<T: Real> Province<T> {
     /// province under Leontief (every phi 1) stays so whatever its users; one with weights keeps
     /// them, and its users must stay those they were given for.
     pub fn rebuilt(self) -> Self {
-        let p = Province::from_parts(self.cap, self.coef, self.stock, self.producer, self.own);
+        let p = Province::from_parts(self.cap, self.coef, self.stock, self.producer, self.own)
+            .keeping(self.kept);
         match self.weights {
             None => p,
             Some(w) => p.with_phi(w.phi),
@@ -423,7 +449,7 @@ impl<T: Real> Province<T> {
 
     /// Output left for the users of good j at outputs `y`.
     fn left(&self, j: usize, y: &[T]) -> T {
-        self.producer[j].map_or(T::cst(0.0), |p| T::cst(1.0 - self.own[j]) * y[p])
+        self.producer[j].map_or(T::cst(0.0), |p| T::cst(self.passed_on(j, p)) * y[p])
     }
 
     /// What good j's users' stocks cannot cover, sum of [`Use::uncovered`], and the output
@@ -824,7 +850,7 @@ fn step_map<T: Real>(pt: &Province<T>, j: usize, piece: &Piece) -> TangentMap<T>
         d: vec![zero; pt.n_local()],
     };
     if let Some(q) = pt.producer[j] {
-        let share = T::cst(1.0 - pt.own[j]) * pt.cap[q];
+        let share = T::cst(pt.passed_on(j, q)) * pt.cap[q];
         match piece.producer {
             Some(k) => {
                 let s = pt.level_floor(q, k);
@@ -1091,7 +1117,7 @@ fn step(p: &Province, j: usize, f: &mut [f64], w: &mut Work) -> Option<(Affine, 
     w.kinks.retain(|&x| x > 0.0 && x < f[j]);
     w.kinks.sort_by(|a, b| b.total_cmp(a));
     // the piece (lo, hi) on which U crosses R: lo the largest kink with U(lo) <= R
-    let rest_now = p.producer[j].map_or(0.0, |q| (1.0 - p.own[j]) * w.y[q]);
+    let rest_now = p.producer[j].map_or(0.0, |q| p.passed_on(j, q) * w.y[q]);
     let mut hi = f[j];
     let mut lo = 0.0;
     for &x in &w.kinks {
@@ -1105,7 +1131,7 @@ fn step(p: &Province, j: usize, f: &mut [f64], w: &mut Work) -> Option<(Affine, 
     let mut num = Affine::zero(p.n_local());
     let mut piece = Piece::default();
     if let Some(q) = p.producer[j] {
-        let share = (1.0 - p.own[j]) * p.cap[q];
+        let share = p.passed_on(j, q) * p.cap[q];
         piece.producer = binding(p, q, f, None);
         match piece.producer {
             Some(k) => {
@@ -1888,8 +1914,10 @@ pub fn chain<T: Real>(
     from_output: &mut [T],
     critical: bool,
     by_contract: bool,
+    kept: Vec<f64>,
 ) -> (usize, bool) {
-    let province = Province::new(inp, lay, ledger, i, &T::values(produced), critical);
+    let province =
+        Province::new(inp, lay, ledger, i, &T::values(produced), critical).keeping(kept.clone());
     let Fills {
         fills: f,
         passes,
@@ -1900,7 +1928,8 @@ pub fn chain<T: Real>(
     let held = |a, k| GoodsTangents::held(goods_t, a, k, ledger.goods(a, k));
     let mut unsettled = false;
     if by_contract && f.iter().any(|&x| x < 1.0) {
-        let pt = Province::with_holdings(inp, lay, held, i, produced, critical);
+        let pt =
+            Province::with_holdings(inp, lay, held, i, produced, critical).keeping(kept.clone());
         if let Some(shares) = contract_shares::share(&pt, &opening(inp, lay, i)) {
             for (j, k) in inp.goods.local_goods().enumerate() {
                 for (u, &yu) in shares.outputs.iter().enumerate() {
@@ -1917,7 +1946,8 @@ pub fn chain<T: Real>(
         unsettled = true;
     }
     if T::TANGENTS {
-        let pt = Province::with_holdings(inp, lay, held, i, produced, critical);
+        let pt =
+            Province::with_holdings(inp, lay, held, i, produced, critical).keeping(kept.clone());
         let ft = fill_tangents(&province, &pt, &f);
         draw(&pt, &ft, inp, ng, produced, from_output, |x| x);
     } else {
@@ -1975,6 +2005,9 @@ pub fn chain_all<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
     let (inp, lay, ledger) = (&*w.inputs, &*w.layout, &w.ledger);
     let goods_t = w.goods_t.as_ref();
     let (critical, by_contract) = (w.params.critical_inputs, w.contract_shares);
+    let kept: Vec<_> = (0..inp.n_provinces())
+        .map(|i| w.kept_for_homes(i))
+        .collect();
     let sc = &mut w.scratch;
     let mut produced: &mut [T] = &mut sc.produced;
     let mut from_output: &mut [T] = &mut sc.from_output;
@@ -1990,11 +2023,23 @@ pub fn chain_all<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         sc.chain_iterations.par_iter_mut(),
         sc.chain_stalled.par_iter_mut(),
         rows,
+        kept,
     )
         .into_par_iter()
         .enumerate()
-        .for_each(|(i, (iterations, stalled, (p, f)))| {
-            let (passes, stall) = chain(inp, lay, ledger, goods_t, i, p, f, critical, by_contract);
+        .for_each(|(i, (iterations, stalled, (p, f), kept))| {
+            let (passes, stall) = chain(
+                inp,
+                lay,
+                ledger,
+                goods_t,
+                i,
+                p,
+                f,
+                critical,
+                by_contract,
+                kept,
+            );
             (*iterations, *stalled) = (passes as u32, stall);
         });
 }

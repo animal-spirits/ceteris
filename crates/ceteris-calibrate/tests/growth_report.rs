@@ -651,7 +651,7 @@ fn stock_added_to_warehouses_goes() {
 }
 
 /// Every finished section, in an order in which each finds what it needs. Public budgets come last, sized on what is open by then.
-const EVERY_PART: [&str; 38] = [
+const EVERY_PART: [&str; 39] = [
     "population",
     "skills",
     "sector_switching",
@@ -690,6 +690,7 @@ const EVERY_PART: [&str; 38] = [
     "contract_shares",
     "markdowns",
     "stocked_prices",
+    "essentials",
 ];
 /// The sections on public budgets, after [`EVERY_PART`].
 const BUDGETS: [&str; 2] = ["fiscal", "energy_policy"];

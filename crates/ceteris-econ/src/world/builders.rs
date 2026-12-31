@@ -165,6 +165,7 @@ impl EconWorld {
             slow_farms: false,
             slow_layoffs: false,
             stocked_prices: false,
+            essentials: None,
             anchored_expectations: false,
             pay_growth: None,
             lent_deficits: None,
@@ -1466,6 +1467,7 @@ impl EconWorld {
         if self.stocked_prices {
             self.fit_stock_gains();
         }
+        self.set_essentials(self.essentials.is_some());
         self.configure(
             inputs,
             self.network_digest,
@@ -1695,6 +1697,7 @@ impl EconWorld {
             if self.stocked_prices {
                 self.fit_stock_gains();
             }
+            self.set_essentials(self.essentials.is_some());
         }
     }
 
@@ -1884,6 +1887,7 @@ impl EconWorld<f64> {
             slow_farms: self.slow_farms,
             slow_layoffs: self.slow_layoffs,
             stocked_prices: self.stocked_prices,
+            essentials: self.essentials.clone(),
             anchored_expectations: self.anchored_expectations,
             pay_growth: None,
             lent_deficits: None,

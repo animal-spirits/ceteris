@@ -104,7 +104,7 @@ fn marked_down<T: Real>(step: T, drift: T, stock: T, target: T) -> T {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rationing {
     /// DESIGN 8.2: households' essential consumption, then intermediate users pro rata, then
-    /// the rest. P2 has no essential consumption levels (P4), so it fills as `Mixed`.
+    /// the rest ([`Rationing::fill_first`]). Without essential orders it fills as `Mixed`.
     Priority,
     /// One fill ratio for both classes (Pichler and Farmer 2022, Algorithm 1).
     Proportional,
@@ -125,13 +125,28 @@ impl Rationing {
         }
         match self {
             Rationing::Proportional => [avail / d; 2],
-            // no essential consumption before P4: Priority is Mixed
             Rationing::Priority | Rationing::Mixed if d_int.value() > avail.value() => [
                 avail / d_int,
                 if d_hh.value() > 0.0 { T::cst(0.0) } else { one },
             ],
             Rationing::Priority | Rationing::Mixed => [one, (avail - d_int) / d_hh],
         }
+    }
+
+    /// [`Rationing::fill`] where the part `essential` of the household orders comes before the intermediate ones under `Priority`
+    /// (RFC 0720): households get it, then intermediate users share what is left pro rata, then households what those leave.
+    pub fn fill_first<T: Real>(self, avail: T, d_int: T, d_hh: T, essential: T) -> [T; 2] {
+        let short = (d_int + d_hh).value() > avail.value();
+        if self != Rationing::Priority || !short || essential.value() <= 0.0 {
+            return self.fill(avail, d_int, d_hh);
+        }
+        let first = essential.min(d_hh).min(avail);
+        let left = avail - first;
+        let one = T::cst(1.0);
+        if d_int.value() >= left.value() && d_int.value() > 0.0 {
+            return [left / d_int, first / d_hh];
+        }
+        [one, ((avail - d_int) / d_hh).min(one)]
     }
 
     /// The fill ratios of `Priority` and `Mixed` in the smoothed calibration build (ADR 0530):
@@ -354,6 +369,16 @@ impl<T: Real> Markets<T> {
     where
         T: Send + Sync,
     {
+        self.clear_first(rationing, &[], fill);
+    }
+
+    /// [`Markets::clear`] where the units `essential` of each cell's household orders come first ([`Rationing::fill_first`]); empty
+    /// where none do. A smoothed calibration build has none.
+    pub fn clear_first(&mut self, rationing: Rationing, essential: &[T], fill: &mut [[T; 2]])
+    where
+        T: Send + Sync,
+    {
+        assert!(essential.is_empty() || self.smooth.is_none());
         assert_eq!(fill.len(), self.price.len());
         let (ng, nt) = (self.n_goods, self.n_traded);
         let smooth = match rationing {
@@ -387,7 +412,8 @@ impl<T: Real> Markets<T> {
                         inventory[g] = (avail - sold).max(T::cst(0.0));
                         continue;
                     }
-                    *fill = rationing.fill(avail, d_int[g], d_hh[g]);
+                    let first = essential.get(o * ng + g).copied().unwrap_or(T::cst(0.0));
+                    *fill = rationing.fill_first(avail, d_int[g], d_hh[g], first);
                     if d.value() <= avail.value() {
                         sales[g] = d;
                         // S + (Q - D) rather than (S + Q) - D keeps S bit for bit when D = Q
@@ -1857,6 +1883,33 @@ mod tests {
         m.clear(Rationing::Priority, &mut fill);
         let sold = fill[G][0] * 1.6 + fill[G][1] * 2.0;
         assert_eq!((m.sales[G], m.inventory[G]), (sold, 2.0 - sold));
+    }
+
+    /// Under `Priority` the essential part of the household orders comes first, then intermediate users, then the other household
+    /// orders; the other rules, and orders that can all be filled, leave it out (RFC 0720).
+    #[test]
+    fn essential_orders_come_first() {
+        let p = Rationing::Priority;
+        // (available, intermediate, household, essential) and the units each class gets
+        for (a, i, h, e, want) in [
+            (10.0, 4.0, 5.0, 2.0, [4.0, 5.0]),
+            (6.0, 4.0, 5.0, 2.0, [4.0, 2.0]),
+            (8.0, 4.0, 5.0, 2.0, [4.0, 4.0]),
+            (5.0, 4.0, 5.0, 2.0, [3.0, 2.0]),
+            (1.0, 4.0, 5.0, 2.0, [0.0, 1.0]),
+            (1.0, 0.0, 5.0, 2.0, [0.0, 1.0]),
+            (0.0, 4.0, 5.0, 2.0, [0.0, 0.0]),
+            (3.0, 4.0, 5.0, 9.0, [0.0, 3.0]),
+        ] {
+            let f = p.fill_first::<f64>(a, i, h, e);
+            for (got, want) in [(f[0] * i, want[0]), (f[1] * h, want[1])] {
+                assert!((got - want).abs() < 1e-15, "{a} {i} {h} {e}: {f:?}");
+            }
+            for r in [Rationing::Mixed, Rationing::Proportional] {
+                assert_eq!(r.fill_first(a, i, h, e), r.fill(a, i, h));
+            }
+            assert_eq!(p.fill_first(a, i, h, 0.0), p.fill(a, i, h));
+        }
     }
 
     /// Mixed proportional/priority rationing of Pichler and Farmer (2022, Algorithm 2, eqs.

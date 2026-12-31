@@ -727,6 +727,8 @@ With `section.capital` on, the order adds the goods `n_k` that the enterprise's 
 
 With `section.local_refill` on (the default, ADR 1196), the order of a local good closes P229 = 40% of the gap to its target `(1 + cover) coef_k Y_plan,k` a month; stock above the target is used first, and `n_k` is ordered in full (ADRs 1049, 1086 and 1087, `LOCAL_REFILL`, `world/tests/rfc0602.rs`).
 
+With `section.essentials` on (off by default; RFC 0720, ADRs 1310 and 1311; `world/essentials.rs`), the producer of a local good j leaves its users (1 - a_jj) Y - K_j in place of (1 - a_jj) Y, by the part of its capped output that K_j is, K_j what people ordered of it last month that they need: at most (P363 or P364) / 12 a head at the goods' shares of 2000. A calm run keeps its bits (`a_calm_year_keeps_its_bits`).
+
 With `section.contract_shares` on (the default, ADR 1196; RFC 0667, ADR 1197; `contract_shares.rs`), a province whose fills fall short shares its local goods by contract instead, in E2 and in E1's labour cap. Outputs start at their caps and only fall. Good by good, where its users' uncovered needs exceed what its producer leaves, user u draws at most
 
 ```
