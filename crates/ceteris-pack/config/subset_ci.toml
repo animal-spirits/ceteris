@@ -254,6 +254,16 @@ rate_2 = "mean_by:from_2"
 rate_3 = "mean_by:from_3"
 "from_*" = "sum"
 
+# How fast births and lives changed (RFC 0722): its members' figures by their persons.
+[rules.econ_paces]
+country = "key"
+births_before = "mean_by:persons"
+births = "mean_by:persons"
+life_before = "mean_by:persons"
+life = "mean_by:persons"
+known = "any"
+persons = "sum"
+
 # Headship of the rest of world: its members' rates by their persons, no census year, and a fallback row if any member's is
 [rules.econ_headship]
 country = "key"

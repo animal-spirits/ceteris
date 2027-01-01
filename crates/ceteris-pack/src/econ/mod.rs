@@ -25,6 +25,7 @@ pub mod migrants;
 pub mod monetary;
 pub mod mortality;
 pub mod moves;
+pub mod paces;
 pub mod people;
 pub mod price_level;
 pub mod progression;

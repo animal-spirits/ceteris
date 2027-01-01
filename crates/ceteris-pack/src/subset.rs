@@ -1164,6 +1164,21 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
     if pack.join(name).exists() {
         tables.push((name, agg(name, &t(name)?, &["country"])?));
     }
+    // how fast births and lives changed, in a pack that has it (RFC 0722)
+    let name = crate::econ::paces::TABLE;
+    if pack.join(name).exists() {
+        let weighed = people::paces(&t(name)?, &persons)?;
+        let row = aggregate(
+            config,
+            &rule_name(name),
+            &weighed,
+            &["country"],
+            &map,
+            row_index,
+            &alike,
+        )?;
+        tables.push((name, people::without(row, 1)));
+    }
     // migrants, those from one member of the rest of world to another no longer abroad, nor its
     // members' own moves between one pseudo-province (ADRs 0988 and 0991)
     let name = crate::econ::migrants::TABLE;
