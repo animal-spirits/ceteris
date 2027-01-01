@@ -1,0 +1,24 @@
+oecd_rsglobal.csv: 9298 values
+oecd_rsafrica.csv: 166 values
+oecd_rsasap.csv: 56 values
+oecd_table11.csv: 2984 values
+oecd_table12_rev.csv: 1518 values
+eurostat_gov_10a_exp.csv: 2752 values
+eurostat_gov_10a_main.csv: 393 values
+eurostat_gov_10a_main.csv: 393 values
+sheets: Top Variable_List ggdy pby cby fby dfggd dffb ggdma fbma fxsovsh secnres fordebtsh concggd avglife debtduey xtdebty fxdebtall prdebty pscy stdebtall stdebtres xtdebtres xtdebtrxg sovrate fxsovsh_Note fordebtsh_Note secnres_Note xtdebt_Note pscy_Note
+NE.CON.GOVT.ZS: CC BY-4.0, 1517 values
+NE.GDI.FTOT.ZS: CC BY-4.0, 1465 values
+NE.GDI.FPRV.ZS: CC BY-4.0, 561 values
+GC.XPN.TOTL.GD.ZS: CC BY-4.0, 793 values
+GC.XPN.TRFT.ZS: CC BY-4.0, 723 values
+GC.XPN.COMP.ZS: CC BY-4.0, 786 values
+GC.XPN.GSRV.ZS: CC BY-4.0, 768 values
+GC.NFN.TOTL.GD.ZS: CC BY-4.0, 782 values
+GC.NLD.TOTL.GD.ZS: CC BY-4.0, 775 values
+GC.TAX.TOTL.GD.ZS: CC BY-4.0, 827 values
+NY.GDP.PETR.RT.ZS: CC BY-4.0, 1855 values
+NY.GDP.NGAS.RT.ZS: CC BY-4.0, 1862 values
+NY.GDP.PCAP.PP.CD: CC BY-4.0, 1916 values
+NY.GDP.MKTP.CD: CC BY-4.0, 1992 values
+49855 rows, 351555 bytes
