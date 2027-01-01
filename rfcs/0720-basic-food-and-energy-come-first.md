@@ -22,7 +22,7 @@ Energy. A home that is warm or cool enough, lit, with hot meals and a fridge tak
 - B. A part of what each country bought in 2000, the same everywhere. It would call far more essential in rich countries than in poor ones.
 - C. The part of households' orders that the preferences keep whatever the income (8.6). PIGL has no such part.
 
-Recommendation: A. It comes from what people need, and with the tables of 2000 it makes 7 to 10% of the spending on food essential in rich countries, 27% in China and 39% in the rest of the world, and 3 to 10%, all, and 42% of that on energy. In China homes spent 20 dollars a person on fuel and power in 2000 and burnt straw and wood beside it.
+Recommendation: A. It comes from what people need, and with the tables of 2000 it makes 6 to 13% of the spending on food essential in western Europe, Japan and the United States, 29% in China and 42% in the rest of the world, and 4 to 21%, all, and 50% of that on energy. In China homes spent 20 dollars a person on fuel and power in 2000 and burnt straw and wood beside it.
 
 Decision: A, under Antonio's standing rule (law 9, ADR 0528).
 Row: ADR 1310 (P363, P364)
@@ -54,17 +54,17 @@ Written before the runs on the pack.
 CI pack, 2026-12-31, commit of this PR.
 
 1. Met: `essential_orders_come_first`, `people_get_what_they_need_first`.
-2. Met: `a_calm_year_keeps_its_bits`, with up to 7 markets short in a month.
+2. Met: `a_calm_year_keeps_its_bits`, with up to 3 markets short in a month.
 3. Met: `people_get_what_they_need_first` on the fixture, `power_for_homes_is_kept` for power.
 
 What it does when farms everywhere bring in less from the first month on (`people_eat_first_when_harvests_fail`). For each of the 32 countries the least that its sellers gave people in any of 24 months, buyers abroad included, over what its people need:
 
 | Farms bring in | Countries below 1, without the rule | With it | Germany | Austria | Japan | Slovakia |
 |---|---|---|---|---|---|---|
-| a half | 0 | 0 | 15.49, 15.49 | 9.70, 9.70 | 10.33, 10.33 | 3.98, 4.07 |
-| a twentieth | 22 | 17 | 3.70, 3.59 | 0.30, 2.76 | 0.10, 0.63 | 0.00, 0.48 |
+| a half | 0 | 0 | 15.80, 15.80 | 9.64, 9.63 | 10.40, 10.39 | 3.91, 4.01 |
+| a twentieth | 22 | 20 | 3.66, 3.63 | 1.48, 3.33 | 0.10, 0.64 | 0.00, 0.49 |
 
-With half of the harvest nobody goes below what they need, with the rule or without it: people in 2000 bought several times the cheapest diet, and the shortage falls on that. With a twentieth the rule decides who eats: the worst month gets better in 28 countries and worse in four that had more than they need.
+With half of the harvest nobody goes below what they need, with the rule or without it: people in 2000 bought several times the cheapest diet, and the shortage falls on that. With a twentieth the rule decides who eats: the worst month gets better in 28 countries and worse in three that had more than they need. One of those, the rest of the world, falls from 2.12 to 0.95: its sellers also serve the essential orders of buyers abroad. All on the CI pack with the data of #1529.
 
 ## What it does not do
 
