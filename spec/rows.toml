@@ -7871,3 +7871,9 @@ rows = "1317"
 topic = "[P365 = 0.82 of a country's own pace of births is left after a year, fitted to the births of 197 countries from 1950 to 2000 and to nothing after](../rfcs/0722-countries-keep-their-own-pace.md)"
 sections = "6.2, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1318"
+topic = "[`ceteris pack build --econ-only --goods 50` gives a built pack the fifty goods; without `--goods` a pack keeps its own (#206)](../rfcs/0711-the-fifty-goods.md)"
+sections = "7.1"
+status = "accepted"

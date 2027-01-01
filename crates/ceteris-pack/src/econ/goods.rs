@@ -312,6 +312,13 @@ fn division_industries(division: &str) -> &'static [&'static str] {
 }
 
 impl Goods {
+    /// The list with `n` goods, which is how a built pack says which one it has (RFC 0711).
+    pub fn of_count(n: usize) -> Result<&'static Self, String> {
+        ([&TEN, &FIFTY].into_iter())
+            .find(|goods| goods.len() == n)
+            .ok_or_else(|| format!("no list of {n} goods: 10 or 50"))
+    }
+
     /// How many goods the list has.
     #[allow(clippy::len_without_is_empty)]
     pub fn len(&self) -> usize {

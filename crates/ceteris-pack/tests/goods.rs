@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 use arrow_array::cast::AsArray;
 use arrow_array::types::Float64Type;
 use ceteris_pack::econ::build::{BACI, HS_KEY};
-use ceteris_pack::econ::goods::{FIFTY, Group, Industry, TEN};
+use ceteris_pack::econ::goods::{FIFTY, Goods, Group, Industry, TEN};
 use ceteris_pack::econ::theta::{
     CALIENDO_PARRO, CLASS_SPREAD, REPLICATION, REV3_OF_CPA, by_good, caliendo_parro_by_good,
     caliendo_parro_with_value, class_means, classes, harmonic_mean, model_class_means,
@@ -793,4 +793,13 @@ fn h2_prior_bands_follow_the_standard_errors() {
     for (got, want) in arithmetic.iter().zip([3.23, 7.20, 9.15, 13.53, 26.51]) {
         assert!((got - want).abs() <= 0.005, "{got} vs {want}");
     }
+}
+
+/// A built pack says by its number of goods which list it has.
+#[test]
+fn the_number_of_goods_names_the_list() {
+    for list in [&TEN, &FIFTY] {
+        assert!(std::ptr::eq(Goods::of_count(list.len()).unwrap(), list));
+    }
+    assert!(Goods::of_count(11).is_err());
 }

@@ -189,17 +189,17 @@ pub(crate) fn subset(mut args: impl Iterator<Item = String>) -> Result<ExitCode,
 /// (2019 to 2024) reads releases from inside it, so it builds only under the sealed-gate flag,
 /// which writes its changelog entry first (ADRs 0107, 0846).
 ///
-/// `pack build --econ-only [--pack DIR] [--out DIR]`: the econ tables of a pack's P1 tables, from
+/// `pack build --econ-only [--pack DIR] [--out DIR] [--goods 10|50]`: the econ tables of a pack's P1 tables, from
 /// the fetch cache once its files match their pins, at the pack's origin; a sealed-window origin
 /// needs the sealed-gate flag here too, opened once the cache and manifest check out. Built in place (no `--out`), the pack's
 /// `manifest.json` takes the new econ tables, sources, lineage and econ stats; an `--out` that
 /// holds another pack's manifest is refused. Prints the summaries to stderr, then each table's
-/// SHA-256 and the build stats as JSON.
+/// SHA-256 and the build stats as JSON. `--goods 50` gives the tables one good for each industry of ICIO (RFC 0711); without it the tables keep the pack's goods, or get the ten.
 pub(crate) fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
     use ceteris_score::sealed::SealedGate;
     use ceteris_score::vintage::Date;
     let (mut econ_only, mut pack, mut out, mut year) = (false, None, None, None);
-    let (mut gate, mut date) = (None, None);
+    let (mut gate, mut date, mut goods) = (None, None, None);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--econ-only" => econ_only = true,
@@ -211,6 +211,13 @@ pub(crate) fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, 
                 ))
             }
             "--out" => out = Some(PathBuf::from(args.next().ok_or("--out needs a directory")?)),
+            "--goods" => {
+                let n = args.next().ok_or("--goods needs 10 or 50")?;
+                let n = n
+                    .parse()
+                    .map_err(|_| format!("--goods: not a number: {n}"))?;
+                goods = Some(econ::goods::Goods::of_count(n)?);
+            }
             "--year" => {
                 let y = args.next().ok_or("--year needs a year")?;
                 year = Some(
@@ -224,6 +231,9 @@ pub(crate) fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, 
     if !econ_only {
         if pack.is_some() {
             return Err("--pack needs --econ-only".into());
+        }
+        if goods.is_some() {
+            return Err("--goods needs --econ-only".into());
         }
         // the origin the build will use: `--year`, or `pack.toml`'s
         let origin = match year {
@@ -271,7 +281,15 @@ pub(crate) fn build(mut args: impl Iterator<Item = String>) -> Result<ExitCode, 
     if let Some((g, d)) = gate {
         SealedGate::open(&root.join("CHANGELOG.md"), &g, d)?;
     }
-    let report = econ::build::build(&econ::goods::TEN, &pack, &out, &cache)?;
+    let goods = match goods {
+        Some(goods) => goods,
+        // tables built again keep the pack's goods
+        None if pack.join("econ_goods.arrow").exists() => {
+            econ::goods::Goods::of_count(ceteris_calibrate::benchmark::n_goods(&pack)?)?
+        }
+        None => &econ::goods::TEN,
+    };
+    let report = econ::build::build(goods, &pack, &out, &cache)?;
     if let Some(manifest) = manifest {
         let econ = report
             .tables

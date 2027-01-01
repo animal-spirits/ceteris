@@ -14,6 +14,7 @@ use std::path::Path;
 use ceteris_econ::EconInputs;
 use ceteris_geo::graph::TransportParams;
 use ceteris_geo::pack::Pack;
+use ceteris_pack::econ::goods::Goods;
 use ceteris_pack::read::natural_earth::{ADMIN0, IsoCodes, read_codes};
 use ceteris_pack::read::tariffs::{GRAVITY, read_distances};
 use ceteris_reference::io::Inputs;
@@ -2291,6 +2292,7 @@ fn read_members(pack: &Path) -> Result<Option<(Vec<String>, Vec<f64>)>, String> 
 /// vanish). Row-major `n` squared, the rest of world's own pair NaN in distw and contig.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn row_data(
+    goods: &Goods,
     codes: &[String],
     iso3: &[String],
     iso: &IsoCodes,
@@ -2305,7 +2307,7 @@ fn row_data(
     let mut ext: Vec<String> = codes[..r].to_vec();
     ext.extend(members.iter().cloned());
     let nc = ext.len();
-    let flows = baci_flows(cache, &ext, iso, year)?;
+    let flows = baci_flows(goods, cache, &ext, iso, year)?;
     let n_g = flows.len() / (nc * nc);
     let at = |i: usize| i.min(r);
     let mut data_flows = vec![0.0; n * n * n_g];
@@ -2380,6 +2382,7 @@ pub struct PackData {
 /// ADR 0839).
 pub fn pack_data(pack: &Path, cache: &ceteris_pack::cache::Cache) -> Result<PackData, String> {
     let year = ceteris_pack::manifest::year(pack)?;
+    let goods = Goods::of_count(crate::benchmark::n_goods(pack)?)?;
     let codes = Table::open(&pack.join("countries.arrow"))?.strings("code")?;
     let n = codes.len();
     let (iso, _) = read_codes(&cache.open(ADMIN0)?)?;
@@ -2397,7 +2400,7 @@ pub fn pack_data(pack: &Path, cache: &ceteris_pack::cache::Cache) -> Result<Pack
     let members = read_members(pack)?;
     let (data_flows, distw, contig) = match &members {
         None => {
-            let data_flows = baci_flows(cache, &codes, &iso, year)?;
+            let data_flows = baci_flows(goods, cache, &codes, &iso, year)?;
             let (mut distw, mut contig) = (vec![f64::NAN; n * n], vec![f64::NAN; n * n]);
             for o in 0..n {
                 for d in (0..n).filter(|&d| d != o) {
@@ -2408,9 +2411,17 @@ pub fn pack_data(pack: &Path, cache: &ceteris_pack::cache::Cache) -> Result<Pack
             }
             (data_flows, distw, contig)
         }
-        Some((member_codes, gdp)) => {
-            row_data(&codes, &iso3, &iso, cache, &cepii, member_codes, gdp, year)?
-        }
+        Some((member_codes, gdp)) => row_data(
+            goods,
+            &codes,
+            &iso3,
+            &iso,
+            cache,
+            &cepii,
+            member_codes,
+            gdp,
+            year,
+        )?,
     };
 
     let graph = Pack::load(pack, &TransportParams::default()).map_err(|e| e.to_string())?;
