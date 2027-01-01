@@ -608,6 +608,9 @@ impl Encode for EconWorld {
         if self.stocked_prices {
             e.u32(STOCKED_TAG);
         }
+        if self.essentials.is_some() {
+            e.u32(ESSENTIALS_TAG);
+        }
         if self.anchored_expectations {
             e.u32(ANCHORED_TAG);
         }
@@ -667,6 +670,8 @@ pub(super) const SLOW_FARMS_TAG: u32 = 0x3A6E_6F5A;
 pub(super) const SLOW_LAYOFFS_TAG: u32 = 0x3A6E_6F5D;
 /// Marks a world whose sellers' prices look at their stock (RFC 0716).
 pub(super) const STOCKED_TAG: u32 = 0x3A6E_6F62;
+/// Opens nothing: basic food and energy come first (RFC 0720).
+pub(super) const ESSENTIALS_TAG: u32 = 0x3A6E_6F64;
 /// Marks a world whose people expect their central bank's target in part.
 pub(super) const ANCHORED_TAG: u32 = 0x3A6E_6F5E;
 /// Marks what is left of transfers that fade (RFC 0694).
