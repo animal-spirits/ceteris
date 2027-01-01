@@ -4932,3 +4932,212 @@ name = "WPP2024_Population1JanuaryByAge5GroupSex_Medium.csv.gz"
 sha256 = "29fbfe94ddfc776d560f6643ebc2b77da5a10c5af01383aa3b59cb9bdfe96622"
 bytes = 30131964
 url = "https://population.un.org/wpp/assets/Excel%20Files/1_Indicator%20(Standard)/CSV_FILES/WPP2024_Population1JanuaryByAge5GroupSex_Medium.csv.gz"
+
+# The public finances (RFCs 0578 and 0721) and the fuel taxes (RFC 0582).
+[[file]]
+source = "wb-fiscal-space"
+name = "Fiscal-space-data.xlsx"
+sha256 = "a18184642ec4c762058085219509973c5dc9e15621b914cc537f1e140d1a9f82"
+bytes = 1624392
+optional = true
+url = "https://www.worldbank.org/content/dam/theworldbankgroupasset/document/2026/fiscal-space-database/Fiscal-space-data.xlsx"
+
+[[file]]
+source = "wb-shadow-2010"
+name = "WPS5356.txt"
+sha256 = "4aaf6a777663baf66d3c5ed306f1d33ae0cf9ebe5582d622a813eb96e052497f"
+bytes = 208767
+optional = true
+url = "https://documents1.worldbank.org/curated/en/311991468037132740/text/WPS5356.txt"
+
+[[file]]
+source = "eurostat-gov"
+name = "eurostat_gov_10a_exp.csv"
+sha256 = "44cab85b78d8d3b92dfdf4902563a73c81ab51d1b9f899e375928614fc5f4228"
+bytes = 224746
+optional = true
+url = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/gov_10a_exp/A.MIO_NAC.S13.TOTAL+GF01+GF02+GF03+GF04+GF05+GF06+GF07+GF08+GF09+GF10+GF0107+GF0403+GF1002+GF1003.TE.?startPeriod=1994&endPeriod=2001&format=SDMX-CSV"
+
+[[file]]
+source = "eurostat-gov"
+name = "eurostat_gov_10a_main.csv"
+sha256 = "2e8be5af932e4ea041785d26fa348bad4845f2a87cbea9ab9c989df901d0c0e7"
+bytes = 60848
+optional = true
+url = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/gov_10a_main/A.MIO_NAC+PC_GDP.S13.TR+D45REC.?startPeriod=1994&endPeriod=2001&format=SDMX-CSV"
+
+[[file]]
+source = "gmsd"
+name = "gmsd_military_burden.csv"
+sha256 = "624f21d6b243bbb1451e6cc41ded3a59541ffd710d7e0d50234b37f5fe6d543f"
+bytes = 567159
+optional = true
+url = "https://ourworldindata.org/grapher/military-spending-as-a-share-of-gdp-gmsd.csv?v=1&csvType=full&useColumnShortNames=false"
+
+[[file]]
+source = "oecd-stats"
+name = "oecd_cit.csv"
+sha256 = "b9ca4cb0a0b70f70bb088b3413f9d8e2cd84e80c10a70694135a8e85072d34c2"
+bytes = 26466
+optional = true
+url = "https://sdmx.oecd.org/public/rest/data/OECD.CTP.TPS,DSD_TAX_CIT@DF_CIT,/.A.CIT_C.ST..S13...?startPeriod=1994&endPeriod=2001&dimensionAtObservation=AllDimensions&format=csvfile"
+
+[[file]]
+source = "oecd-stats"
+name = "oecd_rsafrica.csv"
+sha256 = "91402396253c9c21be1f06f4bfcfba8f8cb10d13773cc0530f7bf6cd1b3ba211"
+bytes = 22060
+optional = true
+url = "https://sdmx.oecd.org/public/rest/data/OECD.CTP.TPS,DSD_REV_COMP_AFRICA@DF_RSAFRICA,/.NONTAX_REV.S13.T_NTR_BA+T_NONTAX._T.PT_B1GQ.A?startPeriod=1994&endPeriod=2001&dimensionAtObservation=AllDimensions&format=csvfile"
+
+[[file]]
+source = "oecd-stats"
+name = "oecd_rsasap.csv"
+sha256 = "8045ad0476edebc7501f8d92906bd1f9cc76a4aa26019fc130863f8459dd6731"
+bytes = 7287
+optional = true
+url = "https://sdmx.oecd.org/public/rest/data/OECD.CTP.TPS,DSD_REV_COMP_ASAP@DF_RSASAP,/.NONTAX_REV.S13.T_NTR_BA+T_NONTAX._T.PT_B1GQ.A?startPeriod=1994&endPeriod=2001&dimensionAtObservation=AllDimensions&format=csvfile"
+
+[[file]]
+source = "oecd-stats"
+name = "oecd_rsglobal.csv"
+sha256 = "ad9541b65e0f913cde403af756b021705039792dfc13e83a303370fe5ff32202"
+bytes = 1084100
+optional = true
+url = "https://sdmx.oecd.org/public/rest/data/OECD.CTP.TPS,DSD_REV_COMP_GLOBAL@DF_RSGLOBAL,/.TAX_REV.S13._T+T_1100+T_1200+T_1300+T_2000+T_3000+T_5100+T_5110+T_5111+T_5112+T_5113+T_5121+T_5123+T_5124._T.PT_B1GQ.A?startPeriod=1994&endPeriod=2001&dimensionAtObservation=AllDimensions&format=csvfile"
+
+[[file]]
+source = "oecd-stats"
+name = "oecd_table11.csv"
+sha256 = "4b43fece17149a58c63f5adacca550894d3da23d62b2d60c2d06e7243edbee92"
+bytes = 343923
+optional = true
+url = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NASEC10@DF_TABLE11,/A..S13..D.OTE.._T+GF01+GF02+GF03+GF04+GF05+GF06+GF07+GF08+GF09+GF10+GF0107+GF0403+GF1002+GF1003.XDC....?startPeriod=1994&endPeriod=2001&dimensionAtObservation=AllDimensions&format=csvfile"
+
+[[file]]
+source = "oecd-stats"
+name = "oecd_table12_rev.csv"
+sha256 = "aa51f0e5256ac62175057a18bab84cb6c5991e5f134d7bb1273cd3557b16bf06"
+bytes = 177254
+optional = true
+url = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NASEC10@DF_TABLE12_REV,/A..S13..C.OTR+D2+D45+D5+D61+D91...XDC....?startPeriod=1994&endPeriod=2001&dimensionAtObservation=AllDimensions&format=csvfile"
+
+[[file]]
+source = "wdi"
+name = "wdi202407_EP.PMP.DESL.CD.json"
+sha256 = "c7760fee13be1b5276a87cd315fd3f7281cf33fa66a388af1eb706aafa1f4de8"
+bytes = 83117
+optional = true
+url = "https://api.worldbank.org/v2/sources/57/country/all/series/EP.PMP.DESL.CD/version/202407/time/YR2000/data?format=json&per_page=1000"
+
+[[file]]
+source = "wdi"
+name = "wdi202407_EP.PMP.SGAS.CD.json"
+sha256 = "2641dca7f7d151ca48d9202296934dc21db4a2aba6029cca5e08855798eb5f54"
+bytes = 82246
+optional = true
+url = "https://api.worldbank.org/v2/sources/57/country/all/series/EP.PMP.SGAS.CD/version/202407/time/YR2000/data?format=json&per_page=1000"
+
+[[file]]
+source = "wdi"
+name = "wdi_GC.NFN.TOTL.GD.ZS.zip"
+sha256 = "1ab47e2168e1e2b98749ef81cfc843bbc4bffe068a06923b7a69d3769e01b42f"
+bytes = 62937
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/GC.NFN.TOTL.GD.ZS?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_GC.REV.GOTR.ZS.zip"
+sha256 = "2b6b69d25405338c8d4c7676e1b150a251540ab9811705f391fe12f21acb0461"
+bytes = 62765
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/GC.REV.GOTR.ZS?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_GC.REV.SOCL.ZS.zip"
+sha256 = "43560cc8a51df44fde641b4f3eb6ad4f6bc7731ecff4e458f03f5e7aaf3107c3"
+bytes = 50118
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/GC.REV.SOCL.ZS?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_GC.REV.XGRT.GD.ZS.zip"
+sha256 = "90b13185ca652ce1d8c4ad705eeb65819f6033d46bf537a43d59d3efc826356f"
+bytes = 65742
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/GC.REV.XGRT.GD.ZS?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_GC.TAX.GSRV.RV.ZS.zip"
+sha256 = "55b9cd9a267b598767c9a50254bda21cf8999ee65720803412589daebba8dde8"
+bytes = 65244
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/GC.TAX.GSRV.RV.ZS?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_GC.TAX.INTT.RV.ZS.zip"
+sha256 = "b3f9edaa883b39aea4efbab49edc4fb54b7faeb3a619f5e08146b9d12771f328"
+bytes = 59757
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/GC.TAX.INTT.RV.ZS?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_GC.TAX.YPKG.RV.ZS.zip"
+sha256 = "5051f15215ef5a472c4425cb512b8b170351a6ad07ef02661d89de3bc017ca2a"
+bytes = 64807
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/GC.TAX.YPKG.RV.ZS?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_GC.XPN.INTP.RV.ZS.zip"
+sha256 = "4e9628fa2b80447793d426ce35e3f13ea357f71a0036779e6345008f1497a396"
+bytes = 64520
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/GC.XPN.INTP.RV.ZS?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_GC.XPN.TOTL.GD.ZS.zip"
+sha256 = "80fd7dadcd183950dbddc48b9727b7d15657cfec3adfac4636f2dfcf3853c3cf"
+bytes = 61894
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/GC.XPN.TOTL.GD.ZS?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_NE.CON.GOVT.ZS.zip"
+sha256 = "6ba5668851a4a698163dc34f28f9c5424c58c145540699031d65c9c402a014a4"
+bytes = 108277
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/NE.CON.GOVT.ZS?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_NY.GDP.MKTP.CN.zip"
+sha256 = "da7f6ae6493f85834a1aec7d5cf8f2895a56d5baa61fa268cfb2c3a1a5596a78"
+bytes = 80136
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/NY.GDP.MKTP.CN?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_SE.XPD.TOTL.GD.ZS.zip"
+sha256 = "411745954215b2518f9f855df9085316446fe066ddc8b93e88ada57f9cc4f739"
+bytes = 67195
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/SE.XPD.TOTL.GD.ZS?downloadformat=csv"
+
+[[file]]
+source = "wdi"
+name = "wdi_SH.XPD.GHED.GD.ZS.zip"
+sha256 = "004eb1220a5fefe8511e59c01ad7fa694f54f9bba6e1b3cc8dc89fb1ac688cac"
+bytes = 50822
+optional = true
+url = "https://api.worldbank.org/v2/en/indicator/SH.XPD.GHED.GD.ZS?downloadformat=csv"

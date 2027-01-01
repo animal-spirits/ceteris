@@ -609,9 +609,8 @@ fn settlement_switches_on() {
     }
 }
 
-/// The fiscal system (232) from its tables. The CI pack has none yet (#949), so without them the
-/// switch is refused by name, and the run below starts from one made-up set for every country:
-/// the first tick collects each instrument's 2000 revenue on the run's own bases (RFC 0576),
+/// The fiscal system (232) from its tables. A pack without them refuses the switch by name, and the
+/// run below starts from one made-up set for every country: the first tick collects each instrument's 2000 revenue on the run's own bases (RFC 0576),
 /// and taxes and spending then move prices and quantities.
 #[test]
 fn fiscal_switches_on() {
@@ -650,6 +649,40 @@ fn fiscal_switches_on() {
         }
     }
     assert_ne!(markets_after(on), markets_after(off));
+}
+
+/// The CI pack's own budgets and fuel taxes of 2000 (RFCs 0582 and 0721): both sections start from
+/// them, the first month collects each rated tax as the tables have it, and a year holds every
+/// invariant.
+#[test]
+fn the_packs_own_budgets_run() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let mut on = benchmark::world(&pack, &[], None).unwrap();
+    let table = on.inputs().fiscal.clone().expect("the pack has budgets");
+    let gdp = on.inputs().base_gdp();
+    apply_edit(&mut on, &switch("section.energy_policy")).unwrap();
+    for note in on.start_notes() {
+        eprintln!("{note}");
+    }
+    let mut sim = Sim::new(on, schedule(), SEED);
+    sim.step().expect("invariants hold");
+    let government = sim.world().fiscal.as_ref().unwrap();
+    for (k, (f, c)) in government.fiscal.iter().zip(&*table).enumerate() {
+        for i in [PERSONAL_INCOME, PAYROLL, VAT, CORPORATE] {
+            let x = &f.instruments[i];
+            let got = x.rate * x.capacity * (1.0 - x.informality) * x.base as f64;
+            let due = c.revenue[i].revenue * gdp[k] * MINOR_PER_UNIT;
+            assert!(
+                (got - due).abs() <= 1e-9 * due + 1.0,
+                "country {k}, instrument {i}: {got} of {due}"
+            );
+        }
+    }
+    for _ in 1..12 {
+        sim.step().expect("invariants hold");
+    }
 }
 
 /// Banks (RFC 0589). The CI pack has no `econ_banks` yet, so without it the switch is refused by name and
@@ -823,9 +856,8 @@ fn local_refill_switches_on() {
     assert!(on < off, "{off} {on}");
 }
 
-/// The energy wedges (system 233) from `econ_energy_wedges` (RFC 0582), with the fiscal system. The
-/// CI pack has no table yet (#949), so without one the switch is refused by name and the run starts
-/// from a made-up one: fuel taxes of 1.5% of GDP, but in the first country 5%, more than all its
+/// The energy wedges (system 233) from `econ_energy_wedges` (RFC 0582), with the fiscal system. A
+/// pack without the table refuses the switch by name, and the run starts from a made-up one: fuel taxes of 1.5% of GDP, but in the first country 5%, more than all its
 /// excises, and in the second fuel sold 2% of GDP below its untaxed price.
 #[test]
 fn energy_policy_switches_on() {

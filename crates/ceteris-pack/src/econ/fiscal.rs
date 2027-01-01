@@ -844,7 +844,13 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
                         consumption(&d).expect("a donor has it").value * middle
                     }
                 };
-                (spending + row.primary_balance - named).max(0.0)
+                let revenue = (spending + row.primary_balance).max(0.0);
+                if row.revenue_imputed && named > revenue {
+                    // a donor's taxes give way to the country's own spending (ADR 1317)
+                    let scale = revenue / named;
+                    row.revenue.iter_mut().for_each(|r| *r *= scale);
+                }
+                (revenue - named).max(0.0)
             }
         };
 
@@ -877,7 +883,7 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
 
         // spending: the level closes the budget, the composition is COFOG's or a donor's
         let level = row.revenue.iter().sum::<f64>() + row.other_revenue - row.primary_balance;
-        if level <= 0.0 || level > 1.0 {
+        if !(level > 0.0 && level <= 1.0) {
             return Err(fail(format!("primary spending of {level} of GDP")));
         }
         if let Some(f) = of.iter().find_map(|p| functions.get(p)) {

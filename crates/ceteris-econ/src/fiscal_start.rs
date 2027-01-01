@@ -528,7 +528,7 @@ fn effective(due: f64, base: f64) -> Result<f64, String> {
 }
 
 /// Per country, the (rate, capacity) of each instrument that meets the 2000 revenue on `bases`
-/// (ADRs 0884, 0894 and 0905), `gdp` a month's in minor units and `people` its population, with the notes; or why a country
+/// (ADRs 0884, 0894, 0905 and 1316), `gdp` a month's in minor units and `people` its population, with the notes; or why a country
 /// has none. Trade taxes and seigniorage have rate 0; royalties are the caller's.
 #[allow(clippy::type_complexity)]
 pub fn invert(
@@ -572,8 +572,9 @@ pub fn invert(
             rated[c][i] = Some((rate, kappa));
         }
     }
+    // the VAT's alone: the corporate tax's says how much of the run's profits is taxed (ADR 1316)
     let own: Vec<Option<f64>> = (rated.iter())
-        .map(|r| r[VAT].or(r[CORPORATE]).map(|(_, kappa)| kappa))
+        .map(|r| r[VAT].map(|(_, kappa)| kappa))
         .collect();
     let income: Vec<f64> = (gdp.iter().zip(people))
         .map(|(y, n)| libm::log(y / n))

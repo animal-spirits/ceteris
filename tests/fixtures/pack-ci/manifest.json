@@ -32,12 +32,26 @@
       },
       "rows": 256
     },
+    "econ_energy_wedges.arrow": {
+      "flags": {
+        "fuels_imputed": 1
+      },
+      "rows": 32
+    },
     "econ_fertility.arrow": {
       "flags": {
         "mu_estimated": 128,
         "tfr_estimated": 32
       },
       "rows": 128
+    },
+    "econ_fiscal.arrow": {
+      "flags": {
+        "interest_imputed": 2,
+        "other_revenue_imputed": 3,
+        "primary_balance_imputed": 1
+      },
+      "rows": 32
     },
     "econ_migrants.arrow": {
       "flags": {
@@ -56,6 +70,19 @@
         "working_age_imputed": 1
       },
       "rows": 1373
+    },
+    "econ_revenue.arrow": {
+      "flags": {
+        "informality_imputed": 5,
+        "revenue_imputed": 24
+      },
+      "rows": 256
+    },
+    "econ_spending.arrow": {
+      "flags": {
+        "spending_imputed": 19
+      },
+      "rows": 256
     },
     "econ_tariffs.arrow": {
       "flags": {
@@ -192,6 +219,27 @@
       "wic-reconstruction",
       "worldpop"
     ],
+    "econ_energy_wedges.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "eia",
+      "etopo-2022",
+      "ilostat",
+      "maddison-2023",
+      "natural-earth",
+      "natural-earth-admin1",
+      "oecd-btige-key",
+      "oecd-icio",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-wpp",
+      "usgs-mrds",
+      "wdi",
+      "wic-reconstruction",
+      "worldpop"
+    ],
     "econ_fertility.arrow": [
       "adb-kidb",
       "baci",
@@ -208,6 +256,31 @@
       "swiid",
       "un-wpp",
       "usgs-mrds",
+      "wdi",
+      "wic-reconstruction",
+      "worldpop"
+    ],
+    "econ_fiscal.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "etopo-2022",
+      "eurostat-gov",
+      "gmsd",
+      "ilostat",
+      "maddison-2023",
+      "natural-earth",
+      "natural-earth-admin1",
+      "oecd-btige-key",
+      "oecd-icio",
+      "oecd-stats",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-wpp",
+      "usgs-mrds",
+      "wb-fiscal-space",
+      "wb-shadow-2010",
       "wdi",
       "wic-reconstruction",
       "worldpop"
@@ -449,6 +522,31 @@
       "wic-reconstruction",
       "worldpop"
     ],
+    "econ_revenue.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "etopo-2022",
+      "eurostat-gov",
+      "gmsd",
+      "ilostat",
+      "maddison-2023",
+      "natural-earth",
+      "natural-earth-admin1",
+      "oecd-btige-key",
+      "oecd-icio",
+      "oecd-stats",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-wpp",
+      "usgs-mrds",
+      "wb-fiscal-space",
+      "wb-shadow-2010",
+      "wdi",
+      "wic-reconstruction",
+      "worldpop"
+    ],
     "econ_settlement.arrow": [
       "adb-kidb",
       "baci",
@@ -466,6 +564,31 @@
       "swiid",
       "un-wpp",
       "usgs-mrds",
+      "wdi",
+      "wic-reconstruction",
+      "worldpop"
+    ],
+    "econ_spending.arrow": [
+      "adb-kidb",
+      "baci",
+      "barro-lee",
+      "etopo-2022",
+      "eurostat-gov",
+      "gmsd",
+      "ilostat",
+      "maddison-2023",
+      "natural-earth",
+      "natural-earth-admin1",
+      "oecd-btige-key",
+      "oecd-icio",
+      "oecd-stats",
+      "ourairports",
+      "pwt",
+      "swiid",
+      "un-wpp",
+      "usgs-mrds",
+      "wb-fiscal-space",
+      "wb-shadow-2010",
       "wdi",
       "wic-reconstruction",
       "worldpop"
@@ -650,6 +773,11 @@
       "source": "etopo-2022"
     },
     {
+      "name": "Fiscal-space-data.xlsx",
+      "sha256": "a18184642ec4c762058085219509973c5dc9e15621b914cc537f1e140d1a9f82",
+      "source": "wb-fiscal-space"
+    },
+    {
       "name": "GHS_POP_E1995_GLOBE_R2023A_4326_30ss_V1_0.tif",
       "sha256": "0dc5c3092370b354e317060e0a50e1db3aa8398479b3aeaa3041b82a5a898218",
       "source": "ghsl"
@@ -750,6 +878,11 @@
       "source": "un-wpp"
     },
     {
+      "name": "WPS5356.txt",
+      "sha256": "4aaf6a777663baf66d3c5ed306f1d33ae0cf9ebe5582d622a813eb96e052497f",
+      "source": "wb-shadow-2010"
+    },
+    {
       "name": "aamne2026-bilateral-output.csv",
       "sha256": "4aea799162e631d568b7c5fbb73d16592e5b375645c0384daba85f4f6e125f3c",
       "source": "oecd-aamne"
@@ -805,6 +938,16 @@
       "source": "usgs-ds140"
     },
     {
+      "name": "eurostat_gov_10a_exp.csv",
+      "sha256": "44cab85b78d8d3b92dfdf4902563a73c81ab51d1b9f899e375928614fc5f4228",
+      "source": "eurostat-gov"
+    },
+    {
+      "name": "eurostat_gov_10a_main.csv",
+      "sha256": "2e8be5af932e4ea041785d26fa348bad4845f2a87cbea9ab9c989df901d0c0e7",
+      "source": "eurostat-gov"
+    },
+    {
       "name": "eurostat_nama_10r_3gva.tsv.gz",
       "sha256": "c95926ff1b6102c3229a97dee302a95ea927be4410dc5a1616e7ec6bee38573f",
       "source": "eurostat-regional-accounts"
@@ -813,6 +956,11 @@
       "name": "eurostat_sbs_r_nuts03.tsv.gz",
       "sha256": "9df6be2133ae76306e9242918cf27ea8ddc5cb35a9661d5524c6508b603a7cf3",
       "source": "eurostat-sbs-regional"
+    },
+    {
+      "name": "gmsd_military_burden.csv",
+      "sha256": "624f21d6b243bbb1451e6cc41ded3a59541ffd710d7e0d50234b37f5fe6d543f",
+      "source": "gmsd"
     },
     {
       "name": "ilostat_EAP_2WAP_SEX_AGE_RT_A_2000.csv",
@@ -885,6 +1033,36 @@
       "source": "natural-earth"
     },
     {
+      "name": "oecd_cit.csv",
+      "sha256": "b9ca4cb0a0b70f70bb088b3413f9d8e2cd84e80c10a70694135a8e85072d34c2",
+      "source": "oecd-stats"
+    },
+    {
+      "name": "oecd_rsafrica.csv",
+      "sha256": "91402396253c9c21be1f06f4bfcfba8f8cb10d13773cc0530f7bf6cd1b3ba211",
+      "source": "oecd-stats"
+    },
+    {
+      "name": "oecd_rsasap.csv",
+      "sha256": "8045ad0476edebc7501f8d92906bd1f9cc76a4aa26019fc130863f8459dd6731",
+      "source": "oecd-stats"
+    },
+    {
+      "name": "oecd_rsglobal.csv",
+      "sha256": "ad9541b65e0f913cde403af756b021705039792dfc13e83a303370fe5ff32202",
+      "source": "oecd-stats"
+    },
+    {
+      "name": "oecd_table11.csv",
+      "sha256": "4b43fece17149a58c63f5adacca550894d3da23d62b2d60c2d06e7243edbee92",
+      "source": "oecd-stats"
+    },
+    {
+      "name": "oecd_table12_rev.csv",
+      "sha256": "aa51f0e5256ac62175057a18bab84cb6c5991e5f134d7bb1273cd3557b16bf06",
+      "source": "oecd-stats"
+    },
+    {
       "name": "ons_gva_by_industry_by_local_authority_v1.csv",
       "sha256": "4f59538cae82638ee4c4746b9f56a3071ba9bbea8b8eb4aab1eb062c8e53e8be",
       "source": "ons-gva-local-authority"
@@ -920,8 +1098,68 @@
       "source": "un-ims"
     },
     {
+      "name": "wdi202407_EP.PMP.DESL.CD.json",
+      "sha256": "c7760fee13be1b5276a87cd315fd3f7281cf33fa66a388af1eb706aafa1f4de8",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi202407_EP.PMP.SGAS.CD.json",
+      "sha256": "2641dca7f7d151ca48d9202296934dc21db4a2aba6029cca5e08855798eb5f54",
+      "source": "wdi"
+    },
+    {
       "name": "wdi_BN.CAB.XOKA.CD.zip",
       "sha256": "6cb07dcb530404f2aedbafa66b20214b785588759b21defe1f41afe4396f114a",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_GC.NFN.TOTL.GD.ZS.zip",
+      "sha256": "1ab47e2168e1e2b98749ef81cfc843bbc4bffe068a06923b7a69d3769e01b42f",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_GC.REV.GOTR.ZS.zip",
+      "sha256": "2b6b69d25405338c8d4c7676e1b150a251540ab9811705f391fe12f21acb0461",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_GC.REV.SOCL.ZS.zip",
+      "sha256": "43560cc8a51df44fde641b4f3eb6ad4f6bc7731ecff4e458f03f5e7aaf3107c3",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_GC.REV.XGRT.GD.ZS.zip",
+      "sha256": "90b13185ca652ce1d8c4ad705eeb65819f6033d46bf537a43d59d3efc826356f",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_GC.TAX.GSRV.RV.ZS.zip",
+      "sha256": "55b9cd9a267b598767c9a50254bda21cf8999ee65720803412589daebba8dde8",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_GC.TAX.INTT.RV.ZS.zip",
+      "sha256": "b3f9edaa883b39aea4efbab49edc4fb54b7faeb3a619f5e08146b9d12771f328",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_GC.TAX.YPKG.RV.ZS.zip",
+      "sha256": "5051f15215ef5a472c4425cb512b8b170351a6ad07ef02661d89de3bc017ca2a",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_GC.XPN.INTP.RV.ZS.zip",
+      "sha256": "4e9628fa2b80447793d426ce35e3f13ea357f71a0036779e6345008f1497a396",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_GC.XPN.TOTL.GD.ZS.zip",
+      "sha256": "80fd7dadcd183950dbddc48b9727b7d15657cfec3adfac4636f2dfcf3853c3cf",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_NE.CON.GOVT.ZS.zip",
+      "sha256": "6ba5668851a4a698163dc34f28f9c5424c58c145540699031d65c9c402a014a4",
       "source": "wdi"
     },
     {
@@ -950,6 +1188,11 @@
       "source": "wdi"
     },
     {
+      "name": "wdi_NY.GDP.MKTP.CN.zip",
+      "sha256": "da7f6ae6493f85834a1aec7d5cf8f2895a56d5baa61fa268cfb2c3a1a5596a78",
+      "source": "wdi"
+    },
+    {
       "name": "wdi_NY.GDP.NGAS.RT.ZS.zip",
       "sha256": "57afe47d3eddbcbb42f3fc2c73284cce97b6dc85ce14a1e20bce4e7c667d72b5",
       "source": "wdi"
@@ -962,6 +1205,16 @@
     {
       "name": "wdi_NY.GDP.PETR.RT.ZS.zip",
       "sha256": "58b2bcca8df96e314fce18f824685dcd9cb98ff8dbac16ba5dde500cfed9fdf1",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_SE.XPD.TOTL.GD.ZS.zip",
+      "sha256": "411745954215b2518f9f855df9085316446fe066ddc8b93e88ada57f9cc4f739",
+      "source": "wdi"
+    },
+    {
+      "name": "wdi_SH.XPD.GHED.GD.ZS.zip",
+      "sha256": "004eb1220a5fefe8511e59c01ad7fa694f54f9bba6e1b3cc8dc89fb1ac688cac",
       "source": "wdi"
     },
     {
@@ -1026,7 +1279,7 @@
       "USA"
     ],
     "row": "ROW",
-    "source_manifest_sha256": "aad3b5e8d313a2de28e436ee2b55823d892060a0e1421c72413741a76f1e3010"
+    "source_manifest_sha256": "0d82de089196949c570625d51d56a8b6910cc228b80706b9f42482f6626bc639"
   },
   "tables": {
     "cells.arrow": "dc848eb2573a3ea7cd25a3e2d6a87dfe581b7420b9e2acf1b32492f5df17e9af",
@@ -1037,7 +1290,9 @@
     "econ_countries.arrow": "66f46fed1ef934621407987eb0e5a122f7fe11588c9cc4203cfb11c87286cf7b",
     "econ_currencies.arrow": "59ebdbedb0f0ce37cb528dd18a17b2ee326eec6083a9b3875c0c218b7afecde3",
     "econ_emissions.arrow": "4edf78859c084ff09898c3a686ede22d43fc8b5a4f1d3d80599b69e7fd3e0b51",
+    "econ_energy_wedges.arrow": "c5e93da32ea1001dce4941f9580059ebb13cd4803aab2a55592ebf0507ef9684",
     "econ_fertility.arrow": "3cdbfd7be81a3260128de287d57364720f0f79bf5c895a666ebef3ec0973f34a",
+    "econ_fiscal.arrow": "d010c24e1a12e55c6241de5c262ba00d801fb6260de787ba0f243d393f9ebfdc",
     "econ_goods.arrow": "42ba31577d4d478c0694a07e22f6c899339f95aaaa18d9fce2fd679193461865",
     "econ_headship.arrow": "c7138b17dba94ca1e1bdc1224b05ca8074363f325a35c27f42a10d633274176d",
     "econ_home_shares.arrow": "43d9a5f6b16fbd3e7a22bd13b563cc2ab386efbe9a676e59ba5e754156fb559b",
@@ -1049,7 +1304,9 @@
     "econ_pops.arrow": "03c40b0bf2b8c68063d4f81cf77c4dc4dfa9eba22c4b0c4ec7c84bc773398b71",
     "econ_progression.arrow": "63a72a3fadc7afaa7e027ece2d68b89286bcb9661ef5586bc49c965b22240018",
     "econ_provinces.arrow": "15481ae7f7f9b1a3a1fbd614fe6351733e74bdb984816b844c87b5a64e783539",
+    "econ_revenue.arrow": "3128f3a186c04afb801ed0a339e3d0c4aa6cbd81424b9b36baaedf7269710cd0",
     "econ_settlement.arrow": "25d8fee1b5c2344cae96ead9a404b77bbc89ab76e2f746e17e76942aedc03295",
+    "econ_spending.arrow": "ed338cf4aefb61b83a12c4fd6360386f2e85efb68333f4220d9be08683818ad8",
     "econ_supply_shocks.arrow": "c14245d79ae9d8818a31c771958f41f8c3917385ba966b588081b247ba5ba794",
     "econ_tariffs.arrow": "99cc998c9e57b60e9c04e29f741956c40feb260cb11407a0ea23f0376afeb11c",
     "econ_use_by_origin.arrow": "c2b19b134eaa23a394335b3d77704ad8aff9d1e4e1ebd1e5bb12eb284bd49086",

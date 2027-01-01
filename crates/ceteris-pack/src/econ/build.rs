@@ -811,7 +811,14 @@ pub fn build_at(
                     .iter()
                     .map(|(c, e)| {
                         let va = e.table.va;
-                        (c.clone(), (va[1] + va[2]) / pairwise_sum(&va))
+                        let whole = pairwise_sum(&va);
+                        // an uninhabited territory adds no value, so its share would be 0 over 0
+                        let mined = if whole > 0.0 {
+                            (va[1] + va[2]) / whole
+                        } else {
+                            0.0
+                        };
+                        (c.clone(), mined)
                     })
                     .collect(),
             };

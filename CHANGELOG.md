@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+### The budgets and fuel taxes of 2000 are in the small map (RFC 0722, #2193)
+
+- The pack has `econ_revenue`, `econ_fiscal`, `econ_spending` and `econ_energy_wedges`, so `section.fiscal` and `section.energy_policy` start from each country's own taxes, spending, debt and fuel taxes of 2000. Both stay off by default, and no run changes.
+- The income, payroll and excise taxes of a country without a VAT rate take their collection efficiency from a neighbour's VAT, no longer from its own corporate tax. The United States would have needed an income tax of 121 percent.
+- The taxes that a country without tax data borrows never come to more than its own spending and balance. Sudan spent 28 percent of GDP, where its data gives 12.5.
+- A territory without GDP no longer gets empty numbers for its royalties, which would have stopped every run on the full pack.
+
 ### Budgets whose revenue and balance belong together (RFC 0721, #2193)
 
-- The builder of the budget tables took a country's spending as revenue less the balance even where the two were of different years or governments, or a donor's. Kuwait and the United Arab Emirates came out with negative spending, which stopped the build, and Sudan with eight times its GDP. Spending now comes from government consumption in those countries, and oil states without tax data take the taxes of another oil state. No pack has the tables yet.
+- The builder of the budget tables took a country's spending as revenue less the balance even where the two were of different years or governments, or a donor's. Kuwait and the United Arab Emirates came out with negative spending, which stopped the build, and Sudan with eight times its GDP. Spending now comes from government consumption in those countries, and oil states without tax data take the taxes of another oil state.
 
 ### Factories by province from regional accounts (RFC 0690, #1974, #1975)
 

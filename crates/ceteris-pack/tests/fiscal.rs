@@ -403,6 +403,39 @@ fn a_revenue_in_another_unit_is_no_revenue() {
     assert!(e.contains("SDN: primary spending"), "{e}");
 }
 
+/// ADR 1317: a donor's taxes never come to more than the country's own spending and balance.
+#[test]
+fn a_donors_taxes_give_way_to_the_spending() {
+    let mut i = inputs();
+    let tcd = |i: &Inputs| built(i).unwrap()[3].clone();
+    let sum = |r: &Row| r.revenue.iter().sum::<f64>();
+    let before = tcd(&i);
+    set(&mut i.wdi, "TCD", 2000, &[(SPENDING[0], 5.0)]);
+    let after = tcd(&i);
+    let spent = after.spending.iter().sum::<f64>();
+    near(spent, 0.05 * 1.3, "spending");
+    near(after.other_revenue, 0.0, "other revenue");
+    near(sum(&after), spent + 0.005, "revenue");
+    assert!(sum(&after) < sum(&before));
+    // the same taxes in the same parts
+    for k in 0..after.revenue.len() {
+        let part = |r: &Row| r.revenue[k] / sum(r);
+        near(part(&after), part(&before), "a tax's part");
+    }
+}
+
+/// A value that is no number stops the build, as the reader of the pack would stop the run.
+#[test]
+fn a_budget_without_a_number_stops_the_build() {
+    let mut i = inputs();
+    set(&mut i.fiscal_space, "TCD", 2000, &[("pby", f64::NAN)]);
+    assert!(
+        built(&i)
+            .unwrap_err()
+            .contains("TCD: primary spending of NaN")
+    );
+}
+
 /// Revenue of 20% of GDP less a balance of 1% does not pay for a consumption of 25%: grants or a part
 /// of government are missing from it, and the country's own accounts give the spending.
 #[test]

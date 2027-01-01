@@ -197,6 +197,19 @@ fn the_inversion_follows_the_accepted_rules() {
     let (out, _) = run(&[a.clone(), u, far]).unwrap();
     assert_eq!(out[1][VAT].1, 0.5);
 
+    // a corporate tax keeps its own efficiency and lends it to no other tax (ADR 1316)
+    let mut us = CountryStart::default();
+    us.revenue[PERSONAL_INCOME].revenue = 0.02;
+    us.revenue[CORPORATE] = Revenue {
+        revenue: 0.004,
+        statutory_rate: 0.4,
+        rate_published: true,
+        ..Default::default()
+    };
+    let (out, _) = run(&[a.clone(), us]).unwrap();
+    near(out[1][CORPORATE], 0.4, 0.1);
+    near(out[1][PERSONAL_INCOME], 0.4, 0.5);
+
     // more than the rate can collect: efficiency 1 and the rate that meets it, noted
     let mut high = a.clone();
     high.revenue[VAT].revenue = 0.024;
