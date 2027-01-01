@@ -758,6 +758,7 @@ pub fn impute(
 }
 
 /// `impute` with the pack's `PARTS`, `INSIDE` and `REGIONS`.
+#[allow(clippy::too_many_arguments)]
 pub fn impute_pack(
     goods: &Goods,
     countries: &[(String, String)],

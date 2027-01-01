@@ -11,19 +11,24 @@ use crate::read::wdi::Names;
 /// value added.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
+    /// Farming, forestry and fishing.
     Agriculture,
     /// Industry less manufacturing: mining, utilities and construction.
     OtherIndustry,
+    /// Manufacturing.
     Manufacturing,
+    /// Services.
     Services,
 }
 
 /// One good.
 #[derive(Debug)]
 pub struct Good {
+    /// Its name in the pack's tables.
     pub name: &'static str,
     /// The ICIO industries that make it, under the names of every edition.
     pub industries: &'static [&'static str],
+    /// Its group in the national accounts.
     pub group: Group,
     /// P02, the months of sales that sellers keep in stock, the prior's start (trade SPEC, Parameters;
     /// TradeParams::coverage); 0 for a local good.
@@ -33,6 +38,7 @@ pub struct Good {
 /// A list of goods.
 #[derive(Debug)]
 pub struct Goods {
+    /// The goods, in the order of their ids.
     pub list: &'static [Good],
     /// The goods traded between countries are the first `traded`; the rest are local.
     pub traded: usize,
@@ -41,6 +47,7 @@ pub struct Goods {
 /// What an ICIO industry maps to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Industry {
+    /// The good it is made in.
     Good(usize),
     /// Shared between oil and gas and coal (the combined B05_06 of earlier editions); the ICIO
     /// aggregation splits it by EIA 2000 production values at Pink Sheet prices.
