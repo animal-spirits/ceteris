@@ -97,7 +97,8 @@ the regional editions' non-tax tables, else general government rent revenue D.45
 `gov_10a_main` for EU and EFTA rows and OECD National Accounts Table 12 elsewhere, ADR 0903), the latest year from 1995 to 1999 where 2000 is missing
 (ADR 0892), taxes left unallocated (1300) by the country's own split of 1100 to 1200, else a donor's
 (ADR 0982); else WDI's GFS group totals
-split by the donor (instrument 2 at the donor's 5110 share of 5100; same World Bank region, closest log GDP per person, `econ::people::donor`);
+split by the donor (instrument 2 at the donor's 5110 share of 5100; same World Bank region, closest log GDP per person, `econ::people::donor`),
+where an oil state's persons pay at most what the donor's persons pay over GDP and its companies the rest (ADR 1321);
 else the ratios of a donor among all countries with taxes, an oil state's (oil and gas rents above 10% of GDP) from another oil state (ADR 1314). Total revenue: Eurostat's TR, else Table 12's total over its own taxes times Revenue Statistics'
 total, else taxes plus the regional editions' or WDI's non-tax revenue, else WDI's, the last two only of the balance's year
 and where revenue less the balance is at least government consumption (ADR 1312), else, where the year's taxes are measured outside an oil state, taxes plus a donor's
@@ -280,13 +281,14 @@ informality 0, the tariff revenue being the TARIFF receipts; seigniorage tau 0.
 a country's wedge and its base are `max(fuels, 0) x GDP / 12`, at most the excises' `R*`, over the units of
 the fuel good bought in the first tick, `fuels` from `econ_energy_wedges` (a negative ratio, fuel sold below its
 untaxed price, is logged and starts at 0), and excise `R*` is net of it (ADRs 0999, 1000, 1003). A kappa above 1 is
-set to 1 with an effective tau, and a tau above 1 refuses the section naming country and
-instrument; both counted in the section log (ADR 0884). Zero denominators (ADR 0894): an inverted
+set to 1 with an effective tau. Where tau would be above 1, `R*` is held to what tau = P366 collects and the rest joins
+`other_revenue`, except royalties, which refuse the section naming the country (ADR 1320; `a_tax_above_its_base_is_held_and_named`);
+both are in the section log (ADR 0884). Zero denominators (ADR 0894): an inverted
 instrument with `R* = 0` (royalties with `R* = B = 0` included) takes tau 0 and kappa `kappa_adm`
 (royalties 1; 1 where no country can donate), logging a published rate left unused; with `R* > 0`
-a published rate of 0 takes the effective path; with `R* > 0` and `(1 - informality) B = 0` the
-section refuses, naming country, instrument and term; a `kappa_adm` needed elsewhere with no donor
-refuses it. Each inverted instrument then meets its 2000 revenue exactly; tariffs collect the
+a published rate of 0 takes the effective path; with `R* > 0` and `(1 - informality) B = 0` all of `R*`
+joins `other_revenue` (ADR 1320), and for royalties the section refuses; a `kappa_adm` needed elsewhere with no donor
+refuses it. Each inverted instrument then meets its 2000 revenue exactly, but for the part held back; tariffs collect the
 run's receipts, which the table's `revenue` checks with the gap logged, and seigniorage is 0 (ADR
 0870). The opening debt is `debt x GDP` (ADR 0869). `n_c = (inflation + g) / 12 - ln(w_c)`, from the row of the country's currency in `econ_monetary` and `w_c` the month's growth of output by its workforce with population on (ADR 1011) and by the world's growth with `section.growth` on (ADR 1229), is what prices and output would add to nominal GDP where the run holds them still; savers put that much of their interest back into new debt (ADR 1096; `world/tests/rfc0622.rs`). Without the table it is 0. Each country's `spending_share[k]` is its
 `spending` over total revenue (the eight instruments, less what fuel wedges take, plus `other_revenue`), eight categories
@@ -607,6 +609,7 @@ none changes after seeing results without an RFC (development laws).
 | P273 | Share of the way there in a year | 0.12 (ADR 1126) | literature |
 | P22 | Fiscal capacity depreciation and build rate, with capacity spending | Start 0, 0 and 0 (ADR 0890; shortcut, #546) | free, calibrated in P9 |
 | P216 | Compliance | 1, a normalisation (ADR 0890) | numerical |
+| P366 | What a tax takes of its base at the start where the whole base would not pay it | 0.78 (ADR 1320) | literature |
 | P21, P283, P284 | Spread per unit of debt by group; spread without debt; defaults per unit of spread | 9.4 (ADRs 1165 to 1168) | literature |
 | P285, P286 | Deficit above which a government closes it; how fast | 9.6 (ADR 1171) | literature |
 | P289 | Share of its loans that a bank does not renew a year per unit of capital ratio it lacks | 9.11 (ADR 1174) | literature |

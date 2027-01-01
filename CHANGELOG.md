@@ -7,6 +7,8 @@
 - The pack has `econ_revenue`, `econ_fiscal`, `econ_spending` and `econ_energy_wedges`, so `section.fiscal` and `section.energy_policy` start from each country's own taxes, spending, debt and fuel taxes of 2000. Both stay off by default, and no run changes.
 - The income, payroll and excise taxes of a country without a VAT rate take their collection efficiency from a neighbour's VAT, no longer from its own corporate tax. The United States would have needed an income tax of 121 percent.
 - The taxes that a country without tax data borrows never come to more than its own spending and balance. Sudan spent 28 percent of GDP, where its data gives 12.5.
+- In an oil state without its own split, oil companies pay most of the taxes on income. Angola's wage earners would have paid 19 percent of GDP.
+- A tax that its whole base would not pay no longer refuses the start. It is held to 78 percent of the base (P366), the rest counts as other revenue, and the log names it.
 - A territory without GDP no longer gets empty numbers for its royalties, which would have stopped every run on the full pack.
 
 ### Births fall at each country's own pace (RFC 0722, #1920, #2040)

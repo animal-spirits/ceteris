@@ -424,6 +424,41 @@ fn a_donors_taxes_give_way_to_the_spending() {
     }
 }
 
+/// ADR 1321: what an oil state takes above a donor's tax on persons comes from its oil companies.
+#[test]
+fn oil_companies_pay_most_of_an_oil_states_income_tax() {
+    // income taxes of 80 and 90 percent of a revenue of 60% of GDP, in persons and companies
+    let split = |percent: f64, oil: f64| {
+        let mut i = inputs();
+        set(
+            &mut i.wdi,
+            "IRN",
+            2000,
+            &[
+                (WDI[0], 60.0),
+                (WDI[1], percent),
+                (WDI[2], 1.0),
+                (SPENDING[3], oil),
+            ],
+        );
+        let r = built(&i).unwrap()[7].revenue;
+        near(r[0] + r[3], percent / 100.0 * 0.6, "both");
+        r[0]
+    };
+    // with the oil, persons pay the donor's part of GDP whatever the whole is; without, its share
+    near(
+        split(80.0, 8.0),
+        split(90.0, 8.0),
+        "persons of an oil state",
+    );
+    near(
+        split(90.0, 0.0),
+        split(80.0, 0.0) * 9.0 / 8.0,
+        "persons elsewhere",
+    );
+    assert!(split(80.0, 8.0) < split(80.0, 0.0));
+}
+
 /// A value that is no number stops the build, as the reader of the pack would stop the run.
 #[test]
 fn a_budget_without_a_number_stops_the_build() {

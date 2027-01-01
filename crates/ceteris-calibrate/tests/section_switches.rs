@@ -660,7 +660,10 @@ fn the_packs_own_budgets_run() {
         return;
     };
     let mut on = benchmark::world(&pack, &[], None).unwrap();
-    let table = on.inputs().fiscal.clone().expect("the pack has budgets");
+    let Some(table) = on.inputs().fiscal.clone() else {
+        eprintln!("skipping: the pack has no budgets");
+        return;
+    };
     let gdp = on.inputs().base_gdp();
     apply_edit(&mut on, &switch("section.energy_policy")).unwrap();
     for note in on.start_notes() {

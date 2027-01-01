@@ -5282,7 +5282,7 @@ rows = "0884"
 topic = "[tau is the statutory rate where one is published (VAT standard, corporate) and kappa the collection efficiency inverted at section load against the run's tick-0 base so each inverted instrument's 2000 revenue is met exactly (tariffs keep the run's receipts with the gap logged, seigniorage is 0, and excises exceed the table where the energy wedges do); other instruments take the country's VAT efficiency, else corporate, else its donor's, and an effective tau; tariffs and royalties kappa 1 and no informality; seigniorage 0; excises net of system 233's tick-0 wedges (Keen 2013) (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
 sections = "9.6"
 status = "accepted"
-status_by = "RFC 0546 D3, RFC 0550 D2, RFC 0723 D1"
+status_by = "RFC 0546 D3, RFC 0550 D2, RFC 0723 D1 and D3"
 
 [[entry]]
 rows = "0885"
@@ -7881,5 +7881,17 @@ status = "accepted"
 [[entry]]
 rows = "1319"
 topic = "[A donor's taxes that come to more than the revenue which pays for a country's spending and leaves its balance are scaled down to it, each by the same factor (amends ADR 1313) (#2193)](../rfcs/0723-budgets-that-a-run-can-start-from.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1320"
+topic = "[A tax that the whole of its base in the run would not pay is held to P366 = 0.78 of the base, the rest counts as revenue outside the instruments, and the start names every such tax; a tax on no base counts there whole; royalties still refuse the start (amends ADRs 0884 and 0894) (#2193)](../rfcs/0723-budgets-that-a-run-can-start-from.md)"
+sections = "9.6, 17"
+status = "accepted"
+
+[[entry]]
+rows = "1321"
+topic = "[Where a donor splits the taxes on income of an oil state, its persons pay at most what the donor's persons pay over GDP, and its companies pay the rest (amends ADR 0982) (#2193)](../rfcs/0723-budgets-that-a-run-can-start-from.md)"
 sections = "9.6, 16"
 status = "accepted"

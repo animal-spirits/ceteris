@@ -50,6 +50,37 @@ pub struct CountryStart {
     pub region: String,
 }
 
+/// P366: what a tax takes of its base at the start of a run where the whole base would not bring in
+/// the revenue of the table, as Norway's 28 and 50 percent on petroleum in 2000 (ADR 1320).
+pub const P366: f64 = 0.78;
+
+/// Why [`invert`] finds no rates.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unmet {
+    /// Every country and instrument whose receipts are more than its base, and how many times as much.
+    Receipts(Vec<(usize, usize, f64)>),
+    /// A country and an instrument that need a collection efficiency where no country has one.
+    Efficiency(usize, usize),
+}
+
+impl std::fmt::Display for Unmet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Receipts(all) => {
+                let each = all
+                    .iter()
+                    .map(|&(c, i, need)| at(c, i, &format!("needs a rate of {need:.3}")));
+                f.write_str(&each.collect::<Vec<_>>().join("; "))
+            }
+            Self::Efficiency(c, i) => f.write_str(&at(
+                *c,
+                *i,
+                "no country has a collection efficiency to give",
+            )),
+        }
+    }
+}
+
 /// The goods system 233's wedges act on. Among the ten, crude oil and refined fuels are one good.
 const ENERGY: [&[&str]; N_ENERGY_GOODS] = [
     &named_goods::CRUDE,
@@ -60,15 +91,15 @@ const ENERGY: [&[&str]; N_ENERGY_GOODS] = [
 const FUELS: usize = 1;
 
 /// Switches the fiscal system on in `w`, before its first tick, from the tables in its inputs, and
-/// returns the notes the section leaves: each clamp, each published rate left unused and each
-/// gap between the table's trade taxes and the run's (ADR 0884). With `energy`, the fuel taxes and
+/// returns the notes the section leaves: each clamp, each tax held to what its base can bear, each
+/// published rate left unused and each gap between the table's trade taxes and the run's (ADR 0884). With `energy`, the fuel taxes and
 /// subsidies of the origin go on first, as system 233's wedges, and the excises meet what is left
 /// of their receipts (ADR 1001).
 ///
 /// # Errors
 ///
-/// `target` refused by name: without the tables, with no extractive good among the goods, and
-/// for a country whose receipts no rate up to 1 can collect on the run's own base.
+/// `target` refused by name: without the tables, with no extractive good among the goods, for a country
+/// whose royalties are more than what it digs, and where no country has a collection efficiency.
 pub fn open(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, EditError> {
     let mut opened = w.clone();
     let notes = start(&mut opened, target, energy)?;
@@ -138,10 +169,6 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
     let (mut government, bases, mut held) =
         opening(w, &start, extractive, &gdp, fuel_taxes.as_deref()).map_err(refuse)?;
     let people = population(w);
-    let levied = |s: &CountryStart| s.revenue.iter().map(|r| r.revenue).sum();
-    government.rule = (start.iter().zip(&gdp).zip(&people))
-        .map(|((s, y), n)| BudgetRule::new(levied(s), 12.0 * y / MINOR_PER_UNIT / n, *y))
-        .collect();
     if let (Some(map), Some(banks)) = (&w.inputs().currencies, &w.inputs().monetary) {
         let left_out = |c: &u32| {
             let bank = banks[*c as usize];
@@ -149,7 +176,12 @@ fn start(w: &mut EconWorld, target: &str, energy: bool) -> Result<Vec<String>, E
         };
         government.trend = map.of_country.iter().map(left_out).collect();
     }
-    let (rates, mut notes) = invert(&start, &gdp, &people, &bases).map_err(refuse)?;
+    let (rates, mut notes) =
+        bear(&mut start, &gdp, &people, &bases).map_err(|e| refuse(e.to_string()))?;
+    let levied = |s: &CountryStart| s.revenue.iter().map(|r| r.revenue).sum();
+    government.rule = (start.iter().zip(&gdp).zip(&people))
+        .map(|((s, y), n)| BudgetRule::new(levied(s), 12.0 * y / MINOR_PER_UNIT / n, *y))
+        .collect();
     notes.append(&mut energy_notes);
     notes.append(&mut held);
     for ((f, rates), s) in government.fiscal.iter_mut().zip(rates).zip(start.iter()) {
@@ -263,7 +295,7 @@ pub fn make_up(w: &mut EconWorld, budget: &CountryStart, most: f64) -> Result<()
                 Arc::make_mut(&mut w.inputs).fiscal = Some(Arc::new(start));
                 return Ok(());
             }
-            Err(e) => refused = e,
+            Err(e) => refused = e.to_string(),
         }
         hold(&mut start, &bases, &gdp, most);
     }
@@ -503,7 +535,10 @@ fn at(c: usize, i: usize, what: &str) -> String {
 /// Royalties: capacity 1, informality 0, the rate that meets the revenue on the sales.
 fn royalties(s: &CountryStart, gdp: f64, sales: i128) -> Result<Instrument, String> {
     let due = s.revenue[ROYALTIES].revenue * gdp;
-    let rate = effective(due, sales as f64)?;
+    let rate = needed(due, sales as f64);
+    if rate > 1.0 {
+        return Err(format!("needs a rate of {rate:.3}"));
+    }
     Ok(Instrument {
         rate,
         base: 0,
@@ -512,20 +547,56 @@ fn royalties(s: &CountryStart, gdp: f64, sales: i128) -> Result<Instrument, Stri
     })
 }
 
-/// `due / base`, zero where nothing is due.
-fn effective(due: f64, base: f64) -> Result<f64, String> {
-    if due <= 0.0 {
-        return Ok(0.0);
-    }
-    if base <= 0.0 {
-        return Err("receipts on a zero formal base".into());
-    }
-    let rate = due / base;
-    if rate > 1.0 {
-        return Err(format!("needs a rate of {rate:.3}"));
-    }
-    Ok(rate)
+/// `due / base`, zero where nothing is due and infinite on no base.
+fn needed(due: f64, base: f64) -> f64 {
+    if due <= 0.0 { 0.0 } else { due / base.max(0.0) }
 }
+
+/// [`invert`] with every tax that its whole base would not pay held to [`P366`] of it: the rest counts
+/// as revenue outside the instruments, and a note says so.
+#[allow(clippy::type_complexity)]
+fn bear(
+    start: &mut Arc<Vec<CountryStart>>,
+    gdp: &[f64],
+    people: &[f64],
+    bases: &[[i128; N_REVENUE]],
+) -> Result<(Vec<[(f64, f64); N_REVENUE]>, Vec<String>), Unmet> {
+    let mut held = Vec::new();
+    for _ in 0..BEAR_PASSES {
+        let over = match invert(start, gdp, people, bases) {
+            Ok((rates, mut notes)) => {
+                notes.append(&mut held);
+                return Ok((rates, notes));
+            }
+            Err(Unmet::Receipts(over)) => over,
+            Err(e) => return Err(e),
+        };
+        for (c, i, need) in over {
+            let s = &mut Arc::make_mut(start)[c];
+            let r = &mut s.revenue[i];
+            let kept = r.revenue * P366 / need;
+            held.push(at(
+                c,
+                i,
+                &format!(
+                    "{:.2}% of GDP where its whole base would pay {:.2}%: held to {:.2}%",
+                    100.0 * r.revenue,
+                    100.0 * r.revenue / need,
+                    100.0 * kept
+                ),
+            ));
+            s.other_revenue += r.revenue - kept;
+            (r.revenue, r.unrated) = (kept, r.unrated.min(kept));
+        }
+    }
+    invert(start, gdp, people, bases).map(|(rates, mut notes)| {
+        notes.append(&mut held);
+        (rates, notes)
+    })
+}
+
+/// Passes of [`bear`]: a VAT held in one moves the efficiency that other taxes take from it in the next.
+const BEAR_PASSES: usize = 4;
 
 /// Per country, the (rate, capacity) of each instrument that meets the 2000 revenue on `bases`
 /// (ADRs 0884, 0894, 0905 and 1318), `gdp` a month's in minor units and `people` its population, with the notes; or why a country
@@ -536,8 +607,8 @@ pub fn invert(
     gdp: &[f64],
     people: &[f64],
     bases: &[[i128; N_REVENUE]],
-) -> Result<(Vec<[(f64, f64); N_REVENUE]>, Vec<String>), String> {
-    let mut notes = Vec::new();
+) -> Result<(Vec<[(f64, f64); N_REVENUE]>, Vec<String>), Unmet> {
+    let (mut notes, mut over) = (Vec::new(), Vec::new());
     // VAT and corporate tax at a published rate: (rate, capacity)
     let mut rated = vec![[None; N_REVENUE]; start.len()];
     for (c, s) in start.iter().enumerate() {
@@ -553,7 +624,8 @@ pub fn invert(
             }
             let formal = (1.0 - r.informality) * bases[c][i] as f64;
             if formal <= 0.0 {
-                return Err(at(c, i, "receipts on a zero formal base"));
+                // found below, where no efficiency brings anything in
+                continue;
             }
             let kappa = (due - unrated) / (r.statutory_rate * formal);
             if kappa > 1.0 {
@@ -567,8 +639,11 @@ pub fn invert(
             let rate = if unrated == 0.0 && kappa < 1.0 {
                 r.statutory_rate
             } else {
-                effective(due, kappa * formal).map_err(|e| at(c, i, &e))?
+                needed(due, kappa * formal)
             };
+            if rate > 1.0 {
+                over.push((c, i, rate));
+            }
             rated[c][i] = Some((rate, kappa));
         }
     }
@@ -596,17 +671,22 @@ pub fn invert(
             let kappa = match adm {
                 Some(k) => k,
                 None if due <= 0.0 => 1.0,
-                None => return Err(at(c, i, "no country has a collection efficiency to give")),
+                None => return Err(Unmet::Efficiency(c, i)),
             };
             let formal = (1.0 - r.informality) * bases[c][i] as f64;
-            *slot = (
-                effective(due, kappa * formal).map_err(|e| at(c, i, &e))?,
-                kappa,
-            );
+            let rate = needed(due, kappa * formal);
+            if rate > 1.0 {
+                over.push((c, i, rate));
+            }
+            *slot = (rate, kappa);
         }
         out.push(row);
     }
-    Ok((out, notes))
+    if over.is_empty() {
+        Ok((out, notes))
+    } else {
+        Err(Unmet::Receipts(over))
+    }
 }
 
 /// The collection efficiency of `c`'s donor: of the countries with their own, those of its region

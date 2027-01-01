@@ -4,14 +4,15 @@ Status: accepted
 Date: 2027-01-01
 Design sections: 9.6; money SPEC (Pack tables, Fiscal start)
 Release: 1.0, P5a (#2193)
-Amends: RFC 0545 D2, RFC 0576 D1, RFC 0721 D2 and D3
+Amends: RFC 0545 D2, RFC 0546 D3, RFC 0576 D1, RFC 0578 D3, RFC 0721 D2 and D3
 
 ## Summary
 
-The first build of the budget tables on the real files (2027-01-01) showed two rules that don't hold.
+The first builds of the budget tables on the real files (2027-01-01) showed three rules that don't hold, and a start that stops at the first country it can't serve.
 
 1. `section.fiscal` refused them. The United States has no VAT, so its income tax took the collection efficiency of its corporate tax, 0.17, and needed a rate of 121 percent.
 2. Where a country has no tax data, a donor's taxes could come to more than the country's revenue, and its spending rose with them. Sudan took Angola's taxes, 27 percent of GDP, and spent 28 where its own consumption gives 12.5 (ADR 1313).
+3. On the full map Angola's income tax needed a rate of 129 percent of its wages. The World Bank has one figure for its taxes on income, 25.7 percent of GDP, most of it from oil companies, and a neighbour's split gave three quarters of that to persons.
 
 ## Decisions
 
@@ -54,6 +55,41 @@ Recommendation: A. It keeps the level where ADR 1313 puts it, and its error ther
 Decision: A, under Antonio's standing rule (law 9, ADR 0528).
 Row: ADR 1319
 
+### D3. What when the whole base of a tax would not pay its revenue?
+
+- A. The tax is held to P366 = 0.78 of its base, and the rest counts as revenue outside the instruments, as grants and dividends do. A tax on no base counts there whole. The start goes on and its log names every such country and tax. Royalties, which are set before the other bases are known, still refuse the start.
+- B. The start is refused at the first such tax, as now (ADR 0884). One country of 242 then stops a run of the world.
+- C. The rate is held to 1, which leaves the payer nothing.
+
+P366 is Norway's tax on petroleum companies, 28 percent of company tax and 50 of special tax, which stayed at 78 percent from 1992 on (Lund 2018). It is the highest tax on a large base in 2000 that we found a source for. Revenue outside the instruments is not collected in the run (RFC 0576), so the government of such a country spends less than in 2000, by the part held back.
+
+Recommendation: A.
+
+Decision: A, under Antonio's standing rule (law 9, ADR 0528).
+Row: ADR 1320
+
+### D4. Who pays the taxes on income of an oil state?
+
+Where the source has only the sum of the taxes on persons and companies, a donor's shares split it (ADR 0982).
+
+- A. In an oil state (oil and gas rents above a tenth of GDP, ADR 1314) persons pay at most what the donor's persons pay over GDP, and companies the rest.
+- B. The donor's shares everywhere, as now.
+- C. The lesser of the two everywhere.
+
+Tried on the 88 countries that publish both taxes, leaving out the one it predicts. Root mean square of the gap in the tax on persons, percent of GDP:
+
+| | All 88 | Income below 15,000 dollars, 58 | Rents above 5 percent, 8 | Above 10 percent, 5 |
+|---|---|---|---|---|
+| Donor's share | 1.60 | 1.33 | 2.50 | 2.96 |
+| Lesser of share and level | 2.95 | 1.67 | 1.77 | 2.07 |
+
+The lesser of both is better where there is oil and worse elsewhere. Five countries are few, but the error of B grows with the sum that is split, and no oil state among them has a sum near Angola's.
+
+Recommendation: A. Angola's persons pay 0.9 percent of GDP and its companies 24.8, where they paid 19.4 and 6.3. Nigeria and Sudan, which borrow Angola's taxes, and Gabon, Equatorial Guinea and Turkmenistan move with it.
+
+Decision: A, under Antonio's standing rule (law 9, ADR 0528).
+Row: ADR 1321
+
 ## Results
 
 PENDING
@@ -64,5 +100,10 @@ PENDING
 
 ## Spec changes
 
-- 9.6: the taxes of a country without data (ADR 1319).
+- 9.6: collection efficiency (ADR 1318).
+- 17: P366 (ADR 1320).
 - `specs/money/SPEC.md`: Pack tables, Fiscal start.
+
+## References
+
+- Lund, D. (2018). Increasing resource rent taxation when the corporate income tax is reduced? Memorandum 03/2018, Department of Economics, University of Oslo.

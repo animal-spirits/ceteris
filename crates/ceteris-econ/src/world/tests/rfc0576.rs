@@ -5,7 +5,7 @@ use crate::edit::EditError;
 use crate::fiscal::{
     CORPORATE, EXCISES, N_REVENUE, PAYROLL, PERSONAL_INCOME, ROYALTIES, SEIGNIORAGE, TARIFFS, VAT,
 };
-use crate::fiscal_start::{CountryStart, Revenue, invert, make_up};
+use crate::fiscal_start::{CountryStart, P366, Revenue, Unmet, invert, make_up};
 use crate::sections::switch;
 
 /// A country's 2000 finances: income tax 6% of GDP, payroll 4%, VAT 5% at a published 15% rate,
@@ -107,12 +107,10 @@ fn the_first_tick_collects_the_tables_revenue() {
 fn a_made_up_budget_is_held_to_what_a_country_can_pay() {
     let mut budget = country();
     budget.revenue[ROYALTIES].revenue = 0.0;
-    let refused = |budget: &CountryStart| {
+    let too_much = |budget: &CountryStart| {
         let mut w = with_tables(vec![budget.clone(); 4]);
-        matches!(
-            switch(&mut w, "section.fiscal", 1.0),
-            Err(EditError::NoStart { .. })
-        )
+        switch(&mut w, "section.fiscal", 1.0).unwrap();
+        w.start_notes().iter().any(|n| n.contains("its whole base"))
     };
     let mut w = with_tables(tables());
     make_up(&mut w, &budget, 0.5).unwrap();
@@ -131,7 +129,7 @@ fn a_made_up_budget_is_held_to_what_a_country_can_pay() {
         for &i in &taxes {
             budget.revenue[i].revenue = 5.0;
         }
-        assert!(refused(&budget), "{taxes:?}");
+        assert!(too_much(&budget), "{taxes:?}");
         let mut w = with_tables(tables());
         make_up(&mut w, &budget, 0.5).unwrap();
         switch(&mut w, "section.fiscal", 1.0).unwrap();
@@ -179,6 +177,7 @@ fn the_inversion_follows_the_accepted_rules() {
     assert!(
         run(&[u.clone()])
             .unwrap_err()
+            .to_string()
             .contains("collection efficiency")
     );
     // beside a country that has one, it is that country's
@@ -216,11 +215,39 @@ fn the_inversion_follows_the_accepted_rules() {
     let (out, notes) = run(&[high]).unwrap();
     near(out[0][VAT], 0.3, 1.0);
     assert!(notes[0].contains("held to 1"), "{notes:?}");
-    // more than the base itself is refused by name
-    let mut over = a;
+    // more than the base itself is refused, and every such tax of every country is named
+    let mut over = a.clone();
     over.revenue[PAYROLL].revenue = 0.06;
-    let e = run(&[over]).unwrap_err();
-    assert!(e.contains("country 0, instrument 1"), "{e}");
+    let mut none = a;
+    none.revenue[EXCISES] = Revenue {
+        revenue: 0.01,
+        informality: 1.0,
+        ..Default::default()
+    };
+    let e = run(&[over, none]).unwrap_err();
+    assert_eq!(
+        e,
+        Unmet::Receipts(vec![(0, PAYROLL, 1.2), (1, EXCISES, f64::INFINITY)])
+    );
+    let e = e.to_string();
+    assert!(e.contains("country 0, instrument 1") && e.contains("country 1, instrument 5"));
+}
+
+/// ADR 1320: a tax above its whole base is held to P366 of it, the rest counts as revenue outside the
+/// instruments, a note names it, and the run starts.
+#[test]
+fn a_tax_above_its_base_is_held_and_named() {
+    let mut poor = tables();
+    poor[2].revenue[PERSONAL_INCOME].revenue = 5.0;
+    let mut w = with_tables(poor);
+    switch(&mut w, "section.fiscal", 1.0).unwrap();
+    let held: Vec<&String> = (w.start_notes().iter())
+        .filter(|n| n.contains("its whole base"))
+        .collect();
+    assert_eq!(held.len(), 1);
+    assert!(held[0].contains("country 2, instrument 0"), "{held:?}");
+    let rate = w.fiscal.as_ref().unwrap().fiscal[2].instruments[PERSONAL_INCOME].rate;
+    assert!((rate - P366).abs() < 1e-12, "{rate}");
 }
 
 /// The switch is refused by name without tables and before another section, and changes nothing.
@@ -231,7 +258,8 @@ fn the_fiscal_switch_needs_its_tables_and_goes_last() {
     let got = switch(&mut w, "section.fiscal", 1.0);
     assert!(matches!(got, Err(EditError::NoTable { .. })), "{got:?}");
     let mut poor = tables();
-    poor[2].revenue[PERSONAL_INCOME].revenue = 5.0;
+    // more royalties than anyone digs
+    poor[2].revenue[ROYALTIES].revenue = 5.0;
     let mut t = with_tables(poor);
     let got = switch(&mut t, "section.fiscal", 1.0);
     assert!(matches!(&got, Err(EditError::NoStart { detail, .. }) if detail.contains("country 2")));
