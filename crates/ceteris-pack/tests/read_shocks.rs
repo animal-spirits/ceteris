@@ -5,6 +5,7 @@ mod common;
 
 use std::path::Path;
 
+use ceteris_pack::econ::goods::TEN;
 use ceteris_pack::econ::shocks::{
     self, CHECK, CROPS, DS140, FROM_1961, FROM_EIA, INTL, gouel_legrand_cv,
 };
@@ -244,7 +245,7 @@ fn shocks_measure_each_stored_good_from_its_source() {
             *sheet,
         );
     }
-    let got = shocks::shocks(&ceteris_pack::cache::Cache::fixture(cache), ORIGIN).unwrap();
+    let got = shocks::shocks(&TEN, &ceteris_pack::cache::Cache::fixture(cache), ORIGIN).unwrap();
     let goods = &got.shocks;
     assert_eq!(
         goods.iter().map(|s| s.good).collect::<Vec<_>>(),
@@ -294,7 +295,7 @@ fn shocks_name_a_missing_year_of_a_crop_in_the_literature_sample() {
         })
         .collect();
     qcl(cache, &rows);
-    let e = shocks::shocks(&ceteris_pack::cache::Cache::fixture(cache), ORIGIN).unwrap_err();
+    let e = shocks::shocks(&TEN, &ceteris_pack::cache::Cache::fixture(cache), ORIGIN).unwrap_err();
     assert!(e.contains("wheat") && e.contains("2004"), "{e}");
 }
 
@@ -326,6 +327,6 @@ fn shocks_name_a_missing_year_of_a_metal() {
         }
         ds140_book(&cache.join(file), &s, 500.0, *sheet);
     }
-    let e = shocks::shocks(&ceteris_pack::cache::Cache::fixture(cache), ORIGIN).unwrap_err();
+    let e = shocks::shocks(&TEN, &ceteris_pack::cache::Cache::fixture(cache), ORIGIN).unwrap_err();
     assert!(e.contains("nickel") && e.contains("1965"), "{e}");
 }

@@ -14,11 +14,12 @@ use arrow_ipc::reader::FileReader;
 
 use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
+use super::goods::{Goods, TEN};
 use super::theta::{self, ClassTable};
 use super::{
     catch_up, cohorts, currencies, drift, elasticities, emissions, factors, fertility,
-    fertility_trend, fiscal, foreign, fuels, goods, headship, icio, internal_moves, migrants,
-    monetary, mortality, people, price_level, progression, settlement, shocks, tariffs, transfers,
+    fertility_trend, fiscal, foreign, fuels, headship, icio, internal_moves, migrants, monetary,
+    mortality, people, price_level, progression, settlement, shocks, tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -86,9 +87,6 @@ pub fn worldpop(year: i64) -> String {
 pub use crate::read::natural_earth::ADMIN0;
 pub const BACI: &str = "BACI_HS92_V202601.zip";
 pub const HS_KEY: &str = "OECD-Bilateral-Trade-in-Goods-End-use-Conversion-Key.xlsx";
-/// P02 inventory target coverage s_g in months, the prior's start (trade SPEC, Parameters;
-/// TradeParams::coverage).
-pub const COVERAGE: [f64; goods::NAMES.len()] = [3.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0, 0.0, 0.0, 0.0];
 
 /// The written tables: file name and SHA-256 of its bytes, in writing order.
 #[derive(Debug)]
@@ -239,8 +237,8 @@ pub fn read_geography(pack: &Path) -> Result<Geography, String> {
 
 /// `econ_provinces.arrow` columns of the downscaled VA (million USD per year), its imputed flag
 /// and proxy level by good.
-fn va_columns(placed: &Downscaled) -> Vec<(String, ArrayRef)> {
-    let n = goods::NAMES.len();
+fn va_columns(goods: &Goods, placed: &Downscaled) -> Vec<(String, ArrayRef)> {
+    let n = goods.len();
     let mut cols: Vec<(String, ArrayRef)> = Vec::new();
     for g in 0..n {
         cols.push((
@@ -311,10 +309,11 @@ fn write_batch(out: &Path, name: &str, batch: &RecordBatch) -> Result<(String, [
 /// and the good's theta class with that class's harmonic and arithmetic mean theta (ADRs 0023
 /// and 0101; 0 for local goods).
 fn goods_columns(
-    weight: [f64; goods::NAMES.len()],
+    goods: &Goods,
+    weight: Vec<f64>,
     (of, arithmetic, harmonic): &ClassTable,
 ) -> Vec<(String, ArrayRef)> {
-    let n = goods::NAMES.len();
+    let n = goods.len();
     let per_good = |class_value: &[f64]| -> ArrayRef {
         Arc::new(
             (0..n)
@@ -322,22 +321,27 @@ fn goods_columns(
                 .collect::<Float64Array>(),
         )
     };
-    vec![
+    let mut columns: Vec<(String, ArrayRef)> = vec![
         (
             "name".into(),
-            Arc::new(StringArray::from_iter_values(goods::NAMES)),
+            Arc::new(StringArray::from_iter_values(
+                goods.list.iter().map(|g| g.name),
+            )),
         ),
         (
             "traded".into(),
-            Arc::new((0..n).map(|g| g < goods::TRADED).collect::<BooleanArray>()),
+            Arc::new((0..n).map(|g| g < goods.traded).collect::<BooleanArray>()),
         ),
-        (
-            "weight".into(),
-            Arc::new(weight.into_iter().collect::<Float64Array>()),
-        ),
+        ("weight".into(), Arc::new(Float64Array::from(weight))),
         (
             "coverage".into(),
-            Arc::new(COVERAGE.into_iter().collect::<Float64Array>()),
+            Arc::new(
+                goods
+                    .list
+                    .iter()
+                    .map(|g| g.coverage)
+                    .collect::<Float64Array>(),
+            ),
         ),
         (
             "theta_class".into(),
@@ -347,17 +351,42 @@ fn goods_columns(
         ),
         ("theta_harmonic".into(), per_good(harmonic)),
         ("theta_arithmetic".into(), per_good(arithmetic)),
-    ]
+    ];
+    // a reader knows those of the ten
+    if goods.len() != TEN.len() {
+        let of = |f: &dyn Fn(usize) -> u8| -> ArrayRef {
+            Arc::new(UInt8Array::from_iter_values((0..n).map(f)))
+        };
+        columns.extend([
+            (
+                "storable".into(),
+                Arc::new((0..n).map(|g| goods.storable(g)).collect::<BooleanArray>()) as ArrayRef,
+            ),
+            (
+                "tariff_group".into(),
+                of(&|g| u8::from(!goods.primary(g) && g < goods.traded)),
+            ),
+            ("category".into(), of(&|g| goods.category(g))),
+            ("part_of".into(), of(&|g| goods.part_of_ten(g))),
+        ]);
+    }
+    columns
 }
 
 /// Writes the econ tables of `pack` (its P1 tables) into `out`, reading the sources from `cache`,
 /// at the origin year its manifest records (`config.year`).
-pub fn build(pack: &Path, out: &Path, cache: &crate::cache::Cache) -> Result<BuildReport, String> {
-    build_at(pack, out, cache, crate::manifest::config_year(pack)?)
+pub fn build(
+    goods: &Goods,
+    pack: &Path,
+    out: &Path,
+    cache: &crate::cache::Cache,
+) -> Result<BuildReport, String> {
+    build_at(goods, pack, out, cache, crate::manifest::config_year(pack)?)
 }
 
 /// [`build`] at origin `year`, for a pack whose manifest is not written yet.
 pub fn build_at(
+    goods: &Goods,
     pack: &Path,
     out: &Path,
     cache: &crate::cache::Cache,
@@ -399,13 +428,16 @@ pub fn build_at(
     let hs = read_hs_cpa(&cache.open(HS_KEY)?)?;
     let by_good = trade_by_good(
         &cache.open(BACI)?,
-        &goods::hs_goods(&hs),
+        &goods.hs(&hs),
+        goods.len(),
         &iso,
         &codes,
         year,
     )?;
-    let real = aggregate(&cache.open(icio::ICIO)?, year)?;
-    let world = icio::impute_pack(&countries, &real, &wdi, &obs, &iso, &worldpop, &by_good)?;
+    let real = aggregate(goods, &cache.open(icio::ICIO)?, year)?;
+    let world = icio::impute_pack(
+        goods, &countries, &real, &wdi, &obs, &iso, &worldpop, &by_good,
+    )?;
 
     let pwt_levels = price_level::relative(&obs.price_level_pwt, "PWT", year)?;
     let [gdp, ppp, pop] = price_level::WDI_PRICE_LEVEL.map(|n| read_wdi(&cache.open(n)?));
@@ -448,6 +480,7 @@ pub fn build_at(
         )
     })?;
     let placed = downscale::allocate(
+        goods,
         &world,
         &Provinces {
             country: country.clone(),
@@ -457,8 +490,8 @@ pub fn build_at(
         &proxies,
     )?;
 
-    let weight = goods::weights_from_baci(&cache.open(BACI)?, &cache.open(HS_KEY)?, year)?;
-    let classes = theta::class_table(&cache.open(BACI)?, &cache.open(HS_KEY)?, year)?;
+    let weight = goods.weights(&cache.open(BACI)?, &cache.open(HS_KEY)?, year)?;
+    let classes = theta::class_table(goods, &cache.open(BACI)?, &cache.open(HS_KEY)?, year)?;
 
     let trade = trade_by_country(&cache.open(BACI)?, &iso, &codes, year)?;
     let sovereigns: BTreeMap<String, String> = countries.iter().cloned().collect();
@@ -486,7 +519,7 @@ pub fn build_at(
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut countries_columns: Vec<(String, ArrayRef)> =
         vec![("code".into(), Arc::new(StringArray::from(codes.clone())))];
-    countries_columns.extend(icio::country_columns(&codes, &world, &wdi, &iso)?);
+    countries_columns.extend(icio::country_columns(goods, &codes, &world, &wdi, &iso)?);
     countries_columns.extend(people::country_columns(&codes, &labour)?);
     let bases = price_level::bases(
         &codes,
@@ -533,10 +566,10 @@ pub fn build_at(
         let f = factors::factors(
             &codes,
             &|c| labour.get(c).map(|l| l.labour_share),
-            &|c| world.get(c).map(|e| e.table.va),
+            &|c| world.get(c).map(|e| e.table.va.clone()),
             &|c| parts(c, &iso),
             &obs.gdp_per_capita,
-            &sea::read_sea(&sea_path, year)?,
+            &sea::read_sea(goods, &sea_path, year)?,
         )?;
         countries_columns.extend(factors::columns(&f));
     }
@@ -547,12 +580,13 @@ pub fn build_at(
     let foreign = if let Some(files) = aamne_paths {
         let (aamne_va, aamne_output) = (&files[0], &files[1]);
         let f = foreign::foreign(
+            goods,
             &codes,
             &|c| parts(c, &iso),
             &|c| world.get(c).and_then(|e| e.donor.clone()),
             &pack_gdp,
-            &aamne::read_owned(aamne_va, year)?,
-            &aamne::read_parents(aamne_output, year)?,
+            &aamne::read_owned(goods, aamne_va, year)?,
+            &aamne::read_parents(goods, aamne_output, year)?,
         )?;
         let f = f.after_wear(foreign::wear(
             &codes,
@@ -587,8 +621,8 @@ pub fn build_at(
         monetary_t,
     ] = TABLES;
     // ICIO use of each economy at the origin year, home and by origin, read once
-    let (home_use, origin_use) = use_by_origin(&cache.open(icio::ICIO)?, year)?;
-    let supply_shocks = cache.only_for(&[shocks_t], || shocks::shocks(cache, year))?;
+    let (home_use, origin_use) = use_by_origin(goods, &cache.open(icio::ICIO)?, year)?;
+    let supply_shocks = cache.only_for(&[shocks_t], || shocks::shocks(goods, cache, year))?;
     let open_people = |name: &str| {
         cache.only_for(
             &[
@@ -821,8 +855,9 @@ pub fn build_at(
                 mining: &world
                     .iter()
                     .map(|(c, e)| {
-                        let va = e.table.va;
-                        (c.clone(), (va[1] + va[2]) / pairwise_sum(&va))
+                        let va = &e.table.va;
+                        let mined = goods.of_section('B').iter().fold(0.0, |s, &g| s + va[g]);
+                        (c.clone(), mined / pairwise_sum(va))
                     })
                     .collect(),
             };
@@ -872,12 +907,12 @@ pub fn build_at(
         })
         .transpose()?;
     let mut tables = vec![
-        write(out, goods_t, goods_columns(weight, &classes))?,
+        write(out, goods_t, goods_columns(goods, weight, &classes))?,
         write(out, countries_t, countries_columns)?,
-        write(out, io_t, icio::io_columns(&codes, &world)?)?,
+        write(out, io_t, icio::io_columns(goods, &codes, &world)?)?,
         write(out, provinces_t, {
             let mut cols = people::province_columns(&country, &population, &labour)?;
-            cols.extend(va_columns(&placed));
+            cols.extend(va_columns(goods, &placed));
             cols
         })?,
         write_batch(out, pops_t, &people::pops(&country, &population, &labour)?)?,
@@ -886,12 +921,12 @@ pub fn build_at(
         write(
             out,
             home_shares_t,
-            icio::home_share_columns(&codes, &home_use, &iso)?,
+            icio::home_share_columns(goods.traded, &codes, &home_use, &iso)?,
         )?,
         write(
             out,
             use_by_origin_t,
-            icio::use_by_origin_columns(&codes, &origin_use, &iso)?,
+            icio::use_by_origin_columns(goods.traded, &codes, &origin_use, &iso)?,
         )?,
         write(out, shocks_t, shocks::columns(&supply_shocks.shocks))?,
         write(
@@ -955,7 +990,7 @@ pub fn build_at(
         stats: BuildStats::new(&gw, &rates, &matched, &placed),
         summary: vec![
             icio::balance_report(&world, &by_good, real.get("ROW")),
-            downscale::report(&placed, &matched),
+            downscale::report(goods, &placed, &matched),
             tariffs::report(&rates, &codes, &trade),
             gateways::report(&gw, &codes),
             price_level::report(&levels, &screen),

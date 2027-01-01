@@ -4,7 +4,8 @@
 # score the spec 15.7 hard gates (scripts/flagship_score.sh).
 # Works on macOS (caffeinate) and Linux. Verifies the sources in the foreground, then runs
 # detached; logs under ~/ceteris-logs/flagship/.
-#   scripts/flagship.sh [PACK_DIR]     start (default data/packs/2000; the pack is not modified)
+#   scripts/flagship.sh [PACK_DIR]     start (default data/packs/2000; the pack is not modified);
+#                                      GOODS=50 gives its copy the fifty goods of RFC 0711
 #   scripts/flagship.sh status         latest run's state and result
 #   scripts/flagship.sh rescore [RUN]  export, H2, benchmark and score again on a finished run's
 #                                      calibrated pack at the checked-out commit (default: latest run);
@@ -143,7 +144,7 @@ if [ "$mode" = full ]; then
   cp -R "$src" "$pack"
   [ ! -L "$pack" ] || { echo "$pack is a symlink: the run would write into $src" >&2; exit 2; }
   # the econ tables follow the code at this commit; the geo tables are kept
-  step econ "$bin" pack build --econ-only --pack "$pack"
+  step econ "$bin" pack build --econ-only --pack "$pack" ${GOODS:+--goods "$GOODS"}
   cache=$HOME/ceteris-fit-cache/$(git rev-parse 'HEAD^{tree}')
   mkdir -p "$cache"
   # FLAGSHIP_SEED_CACHE=DIR starts an empty cache from an earlier revision's trials, for changes

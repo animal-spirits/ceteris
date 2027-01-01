@@ -12,8 +12,6 @@ use std::sync::Arc;
 
 use arrow_array::{ArrayRef, BooleanArray, Float64Array};
 
-use crate::read::icio::N_GOODS;
-
 /// Bounds of a sector labour share (ADR 0307).
 pub const S_L_MIN: f64 = 0.05;
 pub const S_L_MAX: f64 = 0.95;
@@ -31,29 +29,24 @@ const TOP_DECILE: f64 = 0.9;
 /// Labour shares of one country's goods and whether a bound binds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LabourShares {
-    pub share: [f64; N_GOODS],
+    pub share: Vec<f64>,
     pub clipped: bool,
 }
 
 /// Rescales relative shares `r` to the national share `s_l` at value added `va` by good, clipping
 /// at the bounds and rescaling the unclipped goods until the VA-weighted mean is `s_l`. A good
 /// without value added takes its rescaled share, which no mean weighs.
-pub fn labour_shares(
-    s_l: f64,
-    va: &[f64; N_GOODS],
-    r: &[f64; N_GOODS],
-) -> Result<LabourShares, String> {
+pub fn labour_shares(s_l: f64, va: &[f64], r: &[f64]) -> Result<LabourShares, String> {
+    let n = va.len();
     let total: f64 = va.iter().sum();
     if total <= 0.0 {
         return Err("no value added".into());
     }
-    let mut fixed: [Option<f64>; N_GOODS] = [None; N_GOODS];
-    // each round fixes at least one more good, so N_GOODS rounds settle it
-    for _ in 0..=N_GOODS {
-        let held: f64 = (0..N_GOODS)
-            .filter_map(|g| fixed[g].map(|s| s * va[g]))
-            .sum();
-        let free: f64 = (0..N_GOODS)
+    let mut fixed: Vec<Option<f64>> = vec![None; n];
+    // each round fixes at least one more good, so as many rounds as goods settle it
+    for _ in 0..=n {
+        let held: f64 = (0..n).filter_map(|g| fixed[g].map(|s| s * va[g])).sum();
+        let free: f64 = (0..n)
             .filter(|&g| fixed[g].is_none())
             .map(|g| r[g] * va[g])
             .sum();
@@ -63,9 +56,9 @@ pub fn labour_shares(
             ));
         }
         let k = (s_l * total - held) / free;
-        let mut share = [0.0; N_GOODS];
+        let mut share = vec![0.0; n];
         let mut moved = false;
-        for g in 0..N_GOODS {
+        for g in 0..n {
             share[g] = match fixed[g] {
                 Some(s) => s,
                 None => {
@@ -90,58 +83,60 @@ pub fn labour_shares(
 
 /// Relative labour share of each good, (LAB_g / VA_g) / (LAB / VA), from labour compensation and
 /// value added by good; None for a good without positive value added.
-pub fn relative_shares(
-    lab: &[f64; N_GOODS],
-    va: &[f64; N_GOODS],
-) -> Option<[Option<f64>; N_GOODS]> {
+pub fn relative_shares(lab: &[f64], va: &[f64]) -> Option<Vec<Option<f64>>> {
     let (l, v): (f64, f64) = (lab.iter().sum(), va.iter().sum());
     if l <= 0.0 || v <= 0.0 {
         return None;
     }
     let national = l / v;
-    Some(std::array::from_fn(|g| {
-        (va[g] > 0.0 && lab[g] >= 0.0).then(|| lab[g] / va[g] / national)
-    }))
+    Some(
+        (lab.iter().zip(va))
+            .map(|(&lab, &va)| (va > 0.0 && lab >= 0.0).then(|| lab / va / national))
+            .collect(),
+    )
 }
 
 /// Relative shares of every good for a country: its own (`sea`) where SEA has the good, else
 /// the mean of the [`NEAREST`] SEA economies nearest in log GDP per person that have it (all
 /// that have it where `income` is unknown), else 1. The flag says whether any good is pooled.
 pub fn pooled(
-    own: Option<&[Option<f64>; N_GOODS]>,
+    goods: usize,
+    own: Option<&[Option<f64>]>,
     income: Option<f64>,
-    sea: &BTreeMap<String, [Option<f64>; N_GOODS]>,
+    sea: &BTreeMap<String, Vec<Option<f64>>>,
     sea_income: &BTreeMap<String, f64>,
-) -> ([f64; N_GOODS], bool) {
+) -> (Vec<f64>, bool) {
     let mut pooled_any = false;
-    let r = std::array::from_fn(|g| {
-        if let Some(x) = own.and_then(|o| o[g]) {
-            return x;
-        }
-        pooled_any = true;
-        let mut near: Vec<(f64, f64)> = sea
-            .iter()
-            .filter_map(|(code, rs)| {
-                let x = rs[g]?;
-                let d = match (income, sea_income.get(code)) {
-                    (Some(a), Some(&b)) if a > 0.0 && b > 0.0 => {
-                        (libm::log(a) - libm::log(b)).abs()
-                    }
-                    (Some(_), _) => return None,
-                    (None, _) => 0.0,
-                };
-                Some((d, x))
-            })
-            .collect();
-        // distance, then the map's code order, which the stable sort keeps
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        near.truncate(NEAREST);
-        if near.is_empty() {
-            1.0
-        } else {
-            near.iter().map(|&(_, x)| x).sum::<f64>() / near.len() as f64
-        }
-    });
+    let r = (0..goods)
+        .map(|g| {
+            if let Some(x) = own.and_then(|o| o[g]) {
+                return x;
+            }
+            pooled_any = true;
+            let mut near: Vec<(f64, f64)> = sea
+                .iter()
+                .filter_map(|(code, rs)| {
+                    let x = rs[g]?;
+                    let d = match (income, sea_income.get(code)) {
+                        (Some(a), Some(&b)) if a > 0.0 && b > 0.0 => {
+                            (libm::log(a) - libm::log(b)).abs()
+                        }
+                        (Some(_), _) => return None,
+                        (None, _) => 0.0,
+                    };
+                    Some((d, x))
+                })
+                .collect();
+            // distance, then the map's code order, which the stable sort keeps
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            near.truncate(NEAREST);
+            if near.is_empty() {
+                1.0
+            } else {
+                near.iter().map(|&(_, x)| x).sum::<f64>() / near.len() as f64
+            }
+        })
+        .collect();
     (r, pooled_any)
 }
 
@@ -230,7 +225,7 @@ pub struct Factors {
 /// `econ_countries.arrow` columns: `labour_share_0` to `labour_share_9`, `labour_share_pooled`,
 /// `labour_share_clipped`.
 pub fn columns(f: &Factors) -> Vec<(String, ArrayRef)> {
-    let mut out: Vec<(String, ArrayRef)> = (0..N_GOODS)
+    let mut out: Vec<(String, ArrayRef)> = (0..f.labour.first().map_or(0, |l| l.share.len()))
         .map(|g| {
             let a: ArrayRef = Arc::new(Float64Array::from(
                 f.labour.iter().map(|l| l.share[g]).collect::<Vec<_>>(),
@@ -253,12 +248,12 @@ pub fn columns(f: &Factors) -> Vec<(String, ArrayRef)> {
 pub fn factors(
     codes: &[String],
     s_l: &dyn Fn(&str) -> Option<f64>,
-    va: &dyn Fn(&str) -> Option<[f64; N_GOODS]>,
+    va: &dyn Fn(&str) -> Option<Vec<f64>>,
     parts: &dyn Fn(&str) -> Vec<String>,
     income: &BTreeMap<String, f64>,
     sea: &crate::read::sea::Sea,
 ) -> Result<Factors, String> {
-    let sea_r: BTreeMap<String, [Option<f64>; N_GOODS]> = sea
+    let sea_r: BTreeMap<String, Vec<Option<f64>>> = sea
         .iter()
         .filter_map(|(c, (lab, va))| Some((c.clone(), relative_shares(lab, va)?)))
         .collect();
@@ -267,10 +262,11 @@ pub fn factors(
         let ps = parts(code);
         let s = s_l(code).ok_or_else(|| format!("{code}: no labour share"))?;
         let v = va(code).ok_or_else(|| format!("{code}: no value added"))?;
-        let (mut lab_sum, mut va_sum, mut any) = ([0.0; N_GOODS], [0.0; N_GOODS], false);
+        let n = v.len();
+        let (mut lab_sum, mut va_sum, mut any) = (vec![0.0; n], vec![0.0; n], false);
         for p in &ps {
             if let Some((l, x)) = sea.get(p) {
-                for g in 0..N_GOODS {
+                for g in 0..n {
                     lab_sum[g] += l[g];
                     va_sum[g] += x[g];
                 }
@@ -279,13 +275,13 @@ pub fn factors(
         }
         let own = any.then(|| relative_shares(&lab_sum, &va_sum)).flatten();
         let inc = ps.first().and_then(|p| income.get(p)).copied();
-        let (r, pooled_any) = pooled(own.as_ref(), inc, &sea_r, income);
+        let (r, pooled_any) = pooled(n, own.as_deref(), inc, &sea_r, income);
         // an economy without value added (a territory such as ATC) has no mean to hold: flat
         let l = if v.iter().sum::<f64>() > 0.0 {
             labour_shares(s, &v, &r).map_err(|e| format!("{code}: {e}"))?
         } else {
             LabourShares {
-                share: [s; N_GOODS],
+                share: vec![s; n],
                 clipped: false,
             }
         };
@@ -299,7 +295,7 @@ pub fn factors(
 mod tests {
     use super::*;
 
-    fn mean(s: &[f64; N_GOODS], va: &[f64; N_GOODS]) -> f64 {
+    fn mean(s: &[f64], va: &[f64]) -> f64 {
         s.iter().zip(va).map(|(s, v)| s * v).sum::<f64>() / va.iter().sum::<f64>()
     }
 

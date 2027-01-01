@@ -11,11 +11,10 @@ use csv::StringRecord;
 use super::wdi::read_wdi;
 use super::xlsx::{self, Cell};
 use super::{ByYear, Csv, WINDOW, cell, err, float, int, latest_year, open_csv, with_member};
-use crate::econ::goods::{Industry, icio_industry};
+use crate::econ::goods::{Goods, Industry};
 use crate::numeric::pairwise_sum;
+use ceteris_numerics::bincount;
 
-/// Number of goods.
-pub const N_GOODS: usize = 10;
 /// Quantiles of the positive ICIO industry cost shares over all economies at which an input
 /// is rated critical (P193) and important (P194) (ADR 0576): the 85.2nd and 73.9th, so that
 /// 14.8% of the rated pairs are critical and 11.3% important, as in the IHS Markit survey
@@ -31,8 +30,8 @@ pub const FINAL_DEMAND: [&str; 5] = ["HFCE", "NPISH", "GGFC", "GFCF", "INVNT"];
 /// Final demanders (ADR 0099): households (HFCE), government (GGFC and NPISH) and investment
 /// (GFCF), in that order.
 pub const N_DEMANDERS: usize = 3;
-/// Each good's final demand bought by households alone.
-pub const HOUSEHOLDS_ONLY: [[f64; N_DEMANDERS]; N_GOODS] = [[1.0, 0.0, 0.0]; N_GOODS];
+/// A good's final demand bought by households alone.
+pub const HOUSEHOLDS_ONLY: [f64; N_DEMANDERS] = [1.0, 0.0, 0.0];
 
 /// The demander of an ICIO final demand column other than INVNT.
 fn demander(tail: &str) -> Option<usize> {
@@ -48,21 +47,20 @@ fn demander(tail: &str) -> Option<usize> {
 /// negative one taken as 0, so that inventory change (INVNT) is shared in proportion to them;
 /// a good that only inventory change buys goes to investment, one with no final demand to
 /// households.
-fn final_demand_split(
-    parts: &[[f64; N_GOODS]; N_DEMANDERS],
-    total: &[f64; N_GOODS],
-) -> [[f64; N_DEMANDERS]; N_GOODS] {
-    std::array::from_fn(|g| {
-        let bought: [f64; N_DEMANDERS] = std::array::from_fn(|d| parts[d][g].max(0.0));
-        let sum: f64 = bought.iter().sum();
-        if sum > 0.0 {
-            bought.map(|b| b / sum)
-        } else if total[g] > 0.0 {
-            [0.0, 0.0, 1.0]
-        } else {
-            [1.0, 0.0, 0.0]
-        }
-    })
+fn final_demand_split(parts: &[Vec<f64>; N_DEMANDERS], total: &[f64]) -> Vec<[f64; N_DEMANDERS]> {
+    (total.iter().enumerate())
+        .map(|(g, &total)| {
+            let bought: [f64; N_DEMANDERS] = std::array::from_fn(|d| parts[d][g].max(0.0));
+            let sum: f64 = bought.iter().sum();
+            if sum > 0.0 {
+                bought.map(|b| b / sum)
+            } else if total > 0.0 {
+                [0.0, 0.0, 1.0]
+            } else {
+                HOUSEHOLDS_ONLY
+            }
+        })
+        .collect()
 }
 const SPECIAL_ROWS: [&str; 3] = ["TLS", "VA", "OUT"];
 /// ADB Key Indicators file of GDP per capita (Cook Islands).
@@ -74,10 +72,10 @@ pub const ADB_ISO: [(&str, &str); 1] = [("COO", "COK")];
 /// GDP per person is taken from the year nearest the pack's origin year within these years.
 pub const INCOME_YEARS: (i64, i64) = (1995, 2010);
 
-/// Good of an ICIO industry (`goods::icio_industry`), refusing the combined coal, oil and gas
+/// Good of an ICIO industry ([`Goods::of_industry`]), refusing the combined coal, oil and gas
 /// industry B05_06 of editions before 2025.
-pub fn icio_good(industry: &str) -> Result<usize, String> {
-    match icio_industry(industry) {
+pub fn icio_good(goods: &Goods, industry: &str) -> Result<usize, String> {
+    match goods.of_industry(industry) {
         Some(Industry::Good(g)) => Ok(g),
         Some(Industry::Split) => Err(format!(
             "{industry} combines coal with oil and gas; use the 2025 edition"
@@ -90,29 +88,29 @@ pub fn icio_good(industry: &str) -> Result<usize, String> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CountryIo {
     /// Million USD.
-    pub output: [f64; N_GOODS],
+    pub output: Vec<f64>,
     /// Million USD: output less intermediate inputs, so it includes taxes less subsidies on products.
-    pub va: [f64; N_GOODS],
+    pub va: Vec<f64>,
     /// `io[k][g]` is units of k per unit of g, all source economies.
-    pub io: [[f64; N_GOODS]; N_GOODS],
-    pub final_demand_shares: [f64; N_GOODS],
+    pub io: Vec<Vec<f64>>,
+    pub final_demand_shares: Vec<f64>,
     /// `final_demand_split[g][d]` is demander d's part of good g's final demand (ADR 0099).
-    pub final_demand_split: [[f64; N_DEMANDERS]; N_GOODS],
-    /// Coal (B05) in the value added of good 2.
+    pub final_demand_split: Vec<[f64; N_DEMANDERS]>,
+    /// Coal (B05) in the value added of its good ([`Goods::coal`]).
     pub coal_share: f64,
     /// Million USD: inputs by good of crude oil and gas extraction (B06, B09), good 1 without
     /// refining (ADR 0270); zero outside ICIO.
-    pub extraction: [f64; N_GOODS],
+    pub extraction: Vec<f64>,
     /// Million USD: output of crude oil and gas extraction.
     pub extraction_output: f64,
     /// `phi[k][g]`, the binding weight of input k in good g (ADR 0577): the mean critical-input
     /// rating (1, 1/2, 0; ADR 0576) of the industry pairs it holds, weighted by their positive
     /// flows; 1 where it holds none.
-    pub phi: [[f64; N_GOODS]; N_GOODS],
+    pub phi: Vec<Vec<f64>>,
     /// Million USD: [`CountryIo::extraction`]'s positive flows by input good, and those flows
     /// times their rating, from which the world oil and gas column takes its weights.
-    pub extraction_flow: [f64; N_GOODS],
-    pub extraction_rated: [f64; N_GOODS],
+    pub extraction_flow: Vec<f64>,
+    pub extraction_rated: Vec<f64>,
 }
 
 /// The cost shares at the critical and important quantiles (P193, P194) of the positive shares
@@ -192,20 +190,19 @@ fn split_once(name: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// `np.bincount(good, weights, N_GOODS)`.
-fn bincount(good: &[usize], weights: impl Iterator<Item = f64>) -> [f64; N_GOODS] {
-    let out = ceteris_numerics::bincount(good, weights, N_GOODS);
-    out.try_into().expect("N_GOODS entries")
-}
-
 /// Economy code to `CountryIo`, from an ICIO CSV (rows: industries, TLS, VA, OUT) or a package
 /// zip of yearly CSVs. A ZIP member is subject to CSV record limits and a 512 MiB expanded limit.
 ///
 /// Output is the OUT row; input coefficients divide the intermediate use of a good by the output
 /// of the buying good, summing the sellers of every source economy. Final demand shares sum the
 /// `FINAL_DEMAND` columns over all sellers. A negative share is an error. The coal share is
-/// B05's part of good 2's value added.
-pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, String> {
+/// B05's part of its good's value added.
+pub fn aggregate(
+    goods: &Goods,
+    path: &Path,
+    year: i64,
+) -> Result<BTreeMap<String, CountryIo>, String> {
+    let n = goods.len();
     let table = open_table(path, year)?;
     let mut rows = Vec::new();
     let mut row_good = Vec::new();
@@ -216,7 +213,7 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
             let industry = split_once(label)
                 .1
                 .ok_or_else(|| format!("row label {label} has no industry"))?;
-            row_good.push(icio_good(industry)?);
+            row_good.push(icio_good(goods, industry)?);
             rows.push(i);
             let at = industries.iter().position(|&s| s == industry);
             row_industry.push(at.unwrap_or_else(|| {
@@ -227,7 +224,7 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
     }
     let industry_good: Vec<usize> = industries
         .iter()
-        .map(|s| icio_good(s))
+        .map(|s| icio_good(goods, s))
         .collect::<Result<_, _>>()?;
     // each buyer column's economy, good, extraction flag, output and inputs by seller industry,
     // all source economies summed, which the ratings need after every column is read
@@ -238,14 +235,15 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
         .position(|l| l == "OUT")
         .ok_or_else(|| err(path, "no OUT row"))?;
 
-    type Matrix = [[f64; N_GOODS]; N_GOODS];
-    let mut inputs: BTreeMap<&str, Matrix> = BTreeMap::new();
-    let mut output: BTreeMap<&str, [f64; N_GOODS]> = BTreeMap::new();
-    let mut fin: BTreeMap<&str, [f64; N_GOODS]> = BTreeMap::new();
-    let mut by_demander: BTreeMap<&str, [[f64; N_GOODS]; N_DEMANDERS]> = BTreeMap::new();
+    let zeros = || vec![0.0; n];
+    let square = || vec![vec![0.0; n]; n];
+    let mut inputs: BTreeMap<&str, Vec<Vec<f64>>> = BTreeMap::new();
+    let mut output: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+    let mut fin: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+    let mut by_demander: BTreeMap<&str, [Vec<f64>; N_DEMANDERS]> = BTreeMap::new();
     let mut coal: BTreeMap<&str, f64> = BTreeMap::new();
     let mut mining: BTreeMap<&str, f64> = BTreeMap::new();
-    let mut extraction: BTreeMap<&str, ([f64; N_GOODS], f64)> = BTreeMap::new();
+    let mut extraction: BTreeMap<&str, (Vec<f64>, f64)> = BTreeMap::new();
     let mut picked = vec![0.0; rows.len()];
     for (name, x) in table.names.iter().zip(&table.columns) {
         let (code, tail) = split_once(name);
@@ -254,27 +252,27 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
             *p = x[i];
         }
         if FINAL_DEMAND.contains(&tail) {
-            let add = bincount(&row_good, picked.iter().copied());
-            let f = fin.entry(code).or_insert([0.0; N_GOODS]);
-            for (a, b) in f.iter_mut().zip(add) {
+            let add = bincount(&row_good, picked.iter().copied(), n);
+            let f = fin.entry(code).or_insert_with(zeros);
+            for (a, b) in f.iter_mut().zip(&add) {
                 *a += b;
             }
             if let Some(d) = demander(tail) {
                 let parts = by_demander
                     .entry(code)
-                    .or_insert([[0.0; N_GOODS]; N_DEMANDERS]);
-                for (a, b) in parts[d].iter_mut().zip(add) {
+                    .or_insert_with(|| std::array::from_fn(|_| zeros()));
+                for (a, b) in parts[d].iter_mut().zip(&add) {
                     *a += b;
                 }
             }
         } else if tail != "DPABR" {
-            let g = icio_good(tail)?;
-            let add = bincount(&row_good, picked.iter().copied());
-            let m = inputs.entry(code).or_insert([[0.0; N_GOODS]; N_GOODS]);
-            for (k, b) in add.into_iter().enumerate() {
+            let g = icio_good(goods, tail)?;
+            let add = bincount(&row_good, picked.iter().copied(), n);
+            let m = inputs.entry(code).or_insert_with(square);
+            for (k, b) in add.iter().enumerate() {
                 m[k][g] += b;
             }
-            output.entry(code).or_insert([0.0; N_GOODS])[g] += x[out_row];
+            output.entry(code).or_insert_with(zeros)[g] += x[out_row];
             let mut by_industry = vec![0.0; industries.len()];
             for (&s, &v) in row_industry.iter().zip(&picked) {
                 by_industry[s] += v;
@@ -286,14 +284,14 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
                 x[out_row],
                 by_industry,
             ));
-            if matches!(tail, "B06" | "B09") {
-                let e = extraction.entry(code).or_insert(([0.0; N_GOODS], 0.0));
-                for (a, b) in e.0.iter_mut().zip(add) {
+            if matches!(tail, "B06" | "B09") && g == goods.oil_gas() {
+                let e = extraction.entry(code).or_insert_with(|| (zeros(), 0.0));
+                for (a, b) in e.0.iter_mut().zip(&add) {
                     *a += b;
                 }
                 e.1 += x[out_row];
             }
-            if g == 2 {
+            if g == goods.coal() {
                 let va = x[out_row] - pairwise_sum(&picked);
                 *mining.entry(code).or_insert(0.0) += va;
                 *coal.entry(code).or_insert(0.0) += if tail == "B05" { va } else { 0.0 };
@@ -312,13 +310,11 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
     }
     let thresholds = critical_thresholds(&mut shares);
     // positive flows and rated flows by input and buying good, and of extraction by input
-    type Flows = ([[f64; N_GOODS]; N_GOODS], [[f64; N_GOODS]; N_GOODS]);
+    type Flows = (Vec<Vec<f64>>, Vec<Vec<f64>>);
     let mut rated: BTreeMap<&str, Flows> = BTreeMap::new();
-    let mut extraction_rated: BTreeMap<&str, ([f64; N_GOODS], [f64; N_GOODS])> = BTreeMap::new();
+    let mut extraction_rated: BTreeMap<&str, (Vec<f64>, Vec<f64>)> = BTreeMap::new();
     for (code, g, extracts, x, z) in &buyers {
-        let r = rated
-            .entry(code)
-            .or_insert(([[0.0; N_GOODS]; N_GOODS], [[0.0; N_GOODS]; N_GOODS]));
+        let r = rated.entry(code).or_insert_with(|| (square(), square()));
         for (s, &z) in z.iter().enumerate().filter(|(_, z)| **z > 0.0) {
             let k = industry_good[s];
             let w = rating(
@@ -331,7 +327,7 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
             if *extracts {
                 let e = extraction_rated
                     .entry(code)
-                    .or_insert(([0.0; N_GOODS], [0.0; N_GOODS]));
+                    .or_insert_with(|| (zeros(), zeros()));
                 e.0[k] += z;
                 e.1[k] += w * z;
             }
@@ -344,17 +340,16 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
             .get(code)
             .ok_or_else(|| format!("{code} has no final demand"))?;
         let total = pairwise_sum(f);
-        let shares = f.map(|v| v / total);
+        let shares: Vec<f64> = f.iter().map(|v| v / total).collect();
         if shares.iter().any(|s| *s < 0.0) {
             return Err(format!(
                 "negative final demand share for {code}: {shares:?}"
             ));
         }
         let m = &inputs[code];
-        let mut io = [[0.0; N_GOODS]; N_GOODS];
-        let mut used = [0.0; N_GOODS];
-        for k in 0..N_GOODS {
-            for g in 0..N_GOODS {
+        let (mut io, mut used) = (square(), zeros());
+        for k in 0..n {
+            for g in 0..n {
                 io[k][g] = if x[g] > 0.0 { m[k][g] / x[g] } else { 0.0 };
                 used[g] += m[k][g];
             }
@@ -365,25 +360,20 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
         } else {
             0.0
         };
-        let va = std::array::from_fn(|g| x[g] - used[g]);
-        let (extraction, extraction_output) = extraction
-            .get(code)
-            .copied()
-            .unwrap_or(([0.0; N_GOODS], 0.0));
+        let va = x.iter().zip(&used).map(|(x, used)| x - used).collect();
+        let (extraction, extraction_output) =
+            extraction.remove(code).unwrap_or_else(|| (zeros(), 0.0));
         let (flow, weighted) = &rated[code];
-        let phi = std::array::from_fn(|k| {
-            std::array::from_fn(|g| {
-                if flow[k][g] > 0.0 {
-                    weighted[k][g] / flow[k][g]
-                } else {
-                    1.0
-                }
+        let phi = (flow.iter().zip(weighted))
+            .map(|(flow, weighted)| {
+                (flow.iter().zip(weighted))
+                    .map(|(f, w)| if *f > 0.0 { w / f } else { 1.0 })
+                    .collect()
             })
-        });
+            .collect();
         let (extraction_flow, extraction_rated) = extraction_rated
-            .get(code)
-            .copied()
-            .unwrap_or(([0.0; N_GOODS], [0.0; N_GOODS]));
+            .remove(code)
+            .unwrap_or_else(|| (zeros(), zeros()));
         result.insert(
             code.to_owned(),
             CountryIo {
@@ -393,9 +383,8 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
                 final_demand_shares: shares,
                 final_demand_split: final_demand_split(
                     &by_demander
-                        .get(code)
-                        .copied()
-                        .unwrap_or([[0.0; N_GOODS]; N_DEMANDERS]),
+                        .remove(code)
+                        .unwrap_or_else(|| std::array::from_fn(|_| zeros())),
                     f,
                 ),
                 coal_share,
@@ -412,7 +401,11 @@ pub fn aggregate(path: &Path, year: i64) -> Result<BTreeMap<String, CountryIo>, 
 
 /// Economy code to sales of its industries to every other economy by good (million USD):
 /// intermediate use and final demand of the foreign columns.
-pub fn exports(path: &Path, year: i64) -> Result<BTreeMap<String, [f64; N_GOODS]>, String> {
+pub fn exports(
+    goods: &Goods,
+    path: &Path,
+    year: i64,
+) -> Result<BTreeMap<String, Vec<f64>>, String> {
     let table = open_table(path, year)?;
     let (mut rows, mut seller, mut good) = (Vec::new(), Vec::new(), Vec::new());
     for (i, label) in table.labels.iter().enumerate() {
@@ -421,6 +414,7 @@ pub fn exports(path: &Path, year: i64) -> Result<BTreeMap<String, [f64; N_GOODS]
             rows.push(i);
             seller.push(code);
             good.push(icio_good(
+                goods,
                 industry.ok_or_else(|| format!("row label {label} has no industry"))?,
             )?);
         }
@@ -432,9 +426,10 @@ pub fn exports(path: &Path, year: i64) -> Result<BTreeMap<String, [f64; N_GOODS]
             *a += if *s != buyer { x[i] } else { 0.0 };
         }
     }
-    let mut out: BTreeMap<String, [f64; N_GOODS]> = BTreeMap::new();
+    let mut out: BTreeMap<String, Vec<f64>> = BTreeMap::new();
     for ((s, g), a) in seller.iter().zip(&good).zip(&abroad) {
-        out.entry((*s).to_owned()).or_insert([0.0; N_GOODS])[*g] += a;
+        out.entry((*s).to_owned())
+            .or_insert_with(|| vec![0.0; goods.len()])[*g] += a;
     }
     Ok(out)
 }
@@ -443,9 +438,10 @@ pub fn exports(path: &Path, year: i64) -> Result<BTreeMap<String, [f64; N_GOODS]
 /// demand of the buyer's columns, as [`exports`] counts them, home sales included. Report-only
 /// (the 2000 against 2014 exposure comparison of #560); no pack table reads it.
 pub fn bilateral(
+    goods: &Goods,
     path: &Path,
     year: i64,
-) -> Result<BTreeMap<String, BTreeMap<String, [f64; N_GOODS]>>, String> {
+) -> Result<BTreeMap<String, BTreeMap<String, Vec<f64>>>, String> {
     let table = open_table(path, year)?;
     let (mut rows, mut seller, mut good) = (Vec::new(), Vec::new(), Vec::new());
     for (i, label) in table.labels.iter().enumerate() {
@@ -454,18 +450,19 @@ pub fn bilateral(
             rows.push(i);
             seller.push(code);
             good.push(icio_good(
+                goods,
                 industry.ok_or_else(|| format!("row label {label} has no industry"))?,
             )?);
         }
     }
-    let mut sums: BTreeMap<&str, BTreeMap<&str, [f64; N_GOODS]>> = BTreeMap::new();
+    let mut sums: BTreeMap<&str, BTreeMap<&str, Vec<f64>>> = BTreeMap::new();
     for (name, x) in table.names.iter().zip(&table.columns) {
         let buyer = split_once(name).0;
         for ((&i, s), &g) in rows.iter().zip(&seller).zip(&good) {
             sums.entry(s)
                 .or_default()
                 .entry(buyer)
-                .or_insert([0.0; N_GOODS])[g] += x[i];
+                .or_insert_with(|| vec![0.0; goods.len()])[g] += x[i];
         }
     }
     Ok(sums
@@ -481,8 +478,8 @@ pub fn bilateral(
 /// `FINAL_DEMAND` columns, from home and from every source economy.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HomeUse {
-    pub home: [f64; N_GOODS],
-    pub total: [f64; N_GOODS],
+    pub home: Vec<f64>,
+    pub total: Vec<f64>,
 }
 
 impl HomeUse {
@@ -498,18 +495,23 @@ impl HomeUse {
 
 /// Buyer economy to origin economy to the buyer's use of each good from that origin (million
 /// USD), as [`home_use`] counts use; an origin the buyer uses nothing from still has a row.
-pub type OriginUse = BTreeMap<String, BTreeMap<String, [f64; N_GOODS]>>;
+pub type OriginUse = BTreeMap<String, BTreeMap<String, Vec<f64>>>;
 
 /// Economy code to its use of each good by origin (ADR 0092's home shares): the buyer is the
 /// economy of the column, the origin that of the row; DPABR (purchases abroad by residents) is
 /// left out, as in [`aggregate`].
-pub fn home_use(path: &Path, year: i64) -> Result<BTreeMap<String, HomeUse>, String> {
-    Ok(use_by_origin(path, year)?.0)
+pub fn home_use(
+    goods: &Goods,
+    path: &Path,
+    year: i64,
+) -> Result<BTreeMap<String, HomeUse>, String> {
+    Ok(use_by_origin(goods, path, year)?.0)
 }
 
 /// [`home_use`] and, read in the same pass, each economy's use by origin economy (RFC 0490 D2,
 /// ADR 0737). A buyer's use from itself is its `HomeUse::home`, added in the same order.
 pub fn use_by_origin(
+    goods: &Goods,
     path: &Path,
     year: i64,
 ) -> Result<(BTreeMap<String, HomeUse>, OriginUse), String> {
@@ -521,6 +523,7 @@ pub fn use_by_origin(
             rows.push(i);
             seller.push(code);
             good.push(icio_good(
+                goods,
                 industry.ok_or_else(|| format!("row label {label} has no industry"))?,
             )?);
         }
@@ -533,7 +536,7 @@ pub fn use_by_origin(
     let origins: Vec<&str> = index.keys().copied().collect();
     let origin: Vec<usize> = seller.iter().map(|s| index[s]).collect();
     let mut out: BTreeMap<String, HomeUse> = BTreeMap::new();
-    let mut by_origin: BTreeMap<String, Vec<[f64; N_GOODS]>> = BTreeMap::new();
+    let mut by_origin: BTreeMap<String, Vec<Vec<f64>>> = BTreeMap::new();
     for (name, x) in table.names.iter().zip(&table.columns) {
         let (buyer, tail) = split_once(name);
         let tail = tail.ok_or_else(|| format!("column {name} has no industry"))?;
@@ -541,15 +544,15 @@ pub fn use_by_origin(
             continue;
         }
         if !FINAL_DEMAND.contains(&tail) {
-            icio_good(tail)?;
+            icio_good(goods, tail)?;
         }
-        let u = out.entry(buyer.to_owned()).or_insert(HomeUse {
-            home: [0.0; N_GOODS],
-            total: [0.0; N_GOODS],
+        let u = out.entry(buyer.to_owned()).or_insert_with(|| HomeUse {
+            home: vec![0.0; goods.len()],
+            total: vec![0.0; goods.len()],
         });
         let from = by_origin
             .entry(buyer.to_owned())
-            .or_insert_with(|| vec![[0.0; N_GOODS]; origins.len()]);
+            .or_insert_with(|| vec![vec![0.0; goods.len()]; origins.len()]);
         for (((&i, s), &g), &o) in rows.iter().zip(&seller).zip(&good).zip(&origin) {
             u.total[g] += x[i];
             if *s == buyer {

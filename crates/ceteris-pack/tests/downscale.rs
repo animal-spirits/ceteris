@@ -11,21 +11,25 @@ use std::sync::OnceLock;
 
 use ceteris_pack::econ::build::{ADMIN0, read_geography, worldpop};
 use ceteris_pack::econ::downscale::{
-    DoseMatch, Downscaled, GEM, Geography, LEVELS, Level, MANUFACTURING, MIN_WORKING_AGE,
-    Provinces, Proxies, Regions, allocate, coverage, eia_oil_gas, gridded_gdp, kummu, load_proxies,
-    match_dose, mineral_sites, point_sums, report, stand_in,
+    DoseMatch, Downscaled, GEM, Geography, LEVELS, Level, MIN_WORKING_AGE, Provinces, Proxies,
+    Regions, allocate, coverage, eia_oil_gas, gridded_gdp, kummu, load_proxies, match_dose,
+    mineral_sites, point_sums, report, stand_in,
 };
-use ceteris_pack::econ::factories::{Accounts, Group};
+use ceteris_pack::econ::factories::{Accounts, Group as Regional};
+use ceteris_pack::econ::goods::{Group, TEN};
 use ceteris_pack::econ::icio::{Basis, Economy, IncomeSource, IoBasis, impute_pack};
 use ceteris_pack::econ::people::{country_labour, national_population, scale_to_national};
 use ceteris_pack::raster::geotiff;
 use ceteris_pack::raster::population::{BLOCK_ROWS, CellOwner, cell_of, province_population};
 use ceteris_pack::read::downscale::{Asset, Dose};
-use ceteris_pack::read::icio::{CountryIo, HOUSEHOLDS_ONLY, N_GOODS, aggregate, load_wdi};
+use ceteris_pack::read::icio::{CountryIo, HOUSEHOLDS_ONLY, aggregate, load_wdi};
 use ceteris_pack::read::natural_earth::read_codes;
 use ceteris_pack::read::people::load_observed;
 use common::{Uniform, approx, cached, pack_table, strings};
 use h3o::Resolution;
+
+/// The goods of the fixtures, those of P2.
+const N_GOODS: usize = 10;
 
 /// The origin year of the fixtures and of the 2000 pack.
 const ORIGIN: i64 = 2000;
@@ -44,20 +48,20 @@ fn population() -> Vec<f64> {
     WORKING_AGE.iter().map(|w| w * 1.5).collect()
 }
 
-fn io(va: [f64; N_GOODS], basis: Basis) -> Economy {
+fn io(va: Vec<f64>, basis: Basis) -> Economy {
     Economy {
         table: CountryIo {
-            output: va.map(|v| v * 2.0),
+            output: va.iter().map(|v| v * 2.0).collect(),
             va,
-            io: [[0.0; N_GOODS]; N_GOODS],
-            final_demand_shares: [1.0 / N_GOODS as f64; N_GOODS],
-            final_demand_split: HOUSEHOLDS_ONLY,
+            io: vec![vec![0.0; N_GOODS]; N_GOODS],
+            final_demand_shares: vec![1.0 / N_GOODS as f64; N_GOODS],
+            final_demand_split: vec![HOUSEHOLDS_ONLY; N_GOODS],
             coal_share: 0.4,
-            extraction: [0.0; N_GOODS],
+            extraction: vec![0.0; N_GOODS],
             extraction_output: 0.0,
-            phi: [[1.0; N_GOODS]; N_GOODS],
-            extraction_flow: [0.0; N_GOODS],
-            extraction_rated: [0.0; N_GOODS],
+            phi: vec![vec![1.0; N_GOODS]; N_GOODS],
+            extraction_flow: vec![0.0; N_GOODS],
+            extraction_rated: vec![0.0; N_GOODS],
         },
         donor: None,
         va_basis: basis,
@@ -71,7 +75,7 @@ fn io(va: [f64; N_GOODS], basis: Basis) -> Economy {
 
 fn world() -> BTreeMap<String, Economy> {
     let mut rng = Uniform::new(3);
-    let mut draw = |lo: f64, hi: f64| std::array::from_fn(|_| rng.next(lo, hi));
+    let mut draw = |lo: f64, hi: f64| (0..N_GOODS).map(|_| rng.next(lo, hi)).collect();
     [
         ("AAA", io(draw(10.0, 1e6), Basis::Icio)),
         ("BBB", io(draw(10.0, 1e4), Basis::Wdi)),
@@ -115,7 +119,7 @@ fn proxies() -> Proxies {
 }
 
 fn place(p: &Proxies) -> Downscaled {
-    allocate(&world(), &provinces(), p).unwrap()
+    allocate(&TEN, &world(), &provinces(), p).unwrap()
 }
 
 fn shares(x: &[f64], idx: &[usize]) -> Vec<f64> {
@@ -144,7 +148,7 @@ fn downscaling_preserves_national_va() {
     let mut bare = proxies();
     (bare.coal, bare.dose, bare.gdp, bare.oil_gas) = (None, None, None, None);
     for p in [proxies(), Proxies::default(), bare] {
-        let out = allocate(&world, &provinces(), &p).unwrap();
+        let out = allocate(&TEN, &world, &provinces(), &p).unwrap();
         assert_eq!((out.va.len(), out.imputed.len()), (8, 8));
         assert!(out.va.iter().flatten().all(|v| *v >= 0.0));
         for (code, idx) in [("AAA", &AAA[..]), ("BBB", &BBB[..]), ("CCC", &[7][..])] {
@@ -179,7 +183,7 @@ fn empty_provinces_get_no_va() {
 #[test]
 fn a_country_without_any_eligible_province_puts_its_va_in_its_largest() {
     let world = world();
-    let out = allocate(&world, &provinces(), &proxies()).unwrap();
+    let out = allocate(&TEN, &world, &provinces(), &proxies()).unwrap();
     assert_close(&out.va[7], &world["CCC"].table.va, 1e-12);
     assert!(out.imputed[7].iter().all(|x| *x));
     assert!(out.level[7].iter().all(|l| *l == Level::Largest));
@@ -214,8 +218,8 @@ fn fallbacks_are_flagged_imputed_and_data_levels_are_not() {
     // National VA is imputed (wdi basis).
     assert!(BBB.iter().all(|&i| out.imputed[i].iter().all(|x| *x)));
     let mut world = world();
-    world.insert("BBB".into(), io(world["BBB"].table.va, Basis::Icio));
-    let out = allocate(&world, &provinces(), &proxies()).unwrap();
+    world.insert("BBB".into(), io(world["BBB"].table.va.clone(), Basis::Icio));
+    let out = allocate(&TEN, &world, &provinces(), &proxies()).unwrap();
     // Population stands in for GEM, gridded GDP for DOSE.
     for &i in &BBB {
         assert!([1, 3, 4, 5, 6].iter().all(|&g| out.imputed[i][g]));
@@ -346,7 +350,7 @@ fn extraction_comes_off_regional_industry_where_the_fields_are() {
     let industry: f64 = table.va[1..9].iter().sum();
     table.extraction_output = 0.25 * industry;
     let run = |p: &Proxies| {
-        let out = allocate(&world, &provinces(), p).unwrap();
+        let out = allocate(&TEN, &world, &provinces(), p).unwrap();
         shares(&column(&out, 3), &AAA_ELIGIBLE)
     };
     // the only eligible field is in province 3; industry is split 4:2:2, or 50%, 25% and 25%
@@ -505,7 +509,7 @@ fn dose_match_rate_reported() {
     assert!(approx(matched.rate(), 0.5, 1e-12));
     // BBB has no provinces; AAA's matched regions hold 90% of its DOSE manufacturing.
     assert!(approx(matched.gva_share, 90.0 / 101.0, 1e-12));
-    let text = report(&place(&proxies()), &matched);
+    let text = report(&TEN, &place(&proxies()), &matched);
     assert!(
         text.contains("DOSE regions matched: 2 of 4 (50.0%)"),
         "{text}"
@@ -573,7 +577,7 @@ fn a_dose_region_covers_the_provinces_split_from_it_until_they_have_rows() {
         ("AAA-2", &["Far West"]),
         ("AAA-3", &["East"]),
     ]);
-    let group = |regions: &[&str], provinces: &[&str]| Group {
+    let group = |regions: &[&str], provinces: &[&str]| Regional {
         regions: owned(regions),
         provinces: owned(provinces),
     };
@@ -632,7 +636,7 @@ fn regional_accounts_come_before_dose_where_a_country_has_them() {
         }),
         ..proxies()
     });
-    for g in MANUFACTURING {
+    for g in TEN.in_group(Group::Manufacturing) {
         let got = shares(&column(&out, g), &AAA_ELIGIBLE);
         assert_close(&got, &[0.25, 0.25, 0.5], 1e-12);
     }
@@ -802,7 +806,7 @@ fn coal_share_is_coal_value_added_over_mining() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("2000_SML.csv");
     fs::write(&path, lines.join("\n") + "\n").unwrap();
-    let got = aggregate(&path, ORIGIN).unwrap();
+    let got = aggregate(&TEN, &path, ORIGIN).unwrap();
     for (k, code) in ["AAA", "BBB"].iter().enumerate() {
         let industry_va: Vec<f64> = (0..n)
             .map(|j| out[j] - (0..n).map(|i| z[i][j]).sum::<f64>())
@@ -880,8 +884,9 @@ fn real() -> Option<&'static Real> {
             .map(|(p, c)| p * labour[c].working_age_share)
             .collect();
         let world = impute_pack(
+            &TEN,
             &pairs,
-            &aggregate(&cache.join(NAMES[0]), ORIGIN).unwrap(),
+            &aggregate(&TEN, &cache.join(NAMES[0]), ORIGIN).unwrap(),
             &load_wdi(&opener, ORIGIN).unwrap(),
             &obs,
             &iso,
@@ -910,7 +915,7 @@ fn real() -> Option<&'static Real> {
             population,
             working_age,
         };
-        let out = allocate(&world, &provinces, &proxies).unwrap();
+        let out = allocate(&TEN, &world, &provinces, &proxies).unwrap();
         Some(Real {
             world,
             provinces,
@@ -973,7 +978,7 @@ fn real_provinces_under_1000_working_age_have_no_va_unless_alone() {
 fn real_dose_match_rate_reported() {
     let Some(r) = real() else { return };
     assert!(0.6 < r.matched.rate() && r.matched.rate() <= 1.0);
-    assert!(report(&r.out, &r.matched).contains("DOSE regions matched"));
+    assert!(report(&TEN, &r.out, &r.matched).contains("DOSE regions matched"));
 }
 
 #[test]
@@ -1033,7 +1038,7 @@ fn real_gridded_gdp_places_manufacturing_dose_leaves() {
     let total: f64 = gdp.iter().sum();
     assert!(5e13 < total && total < 7.5e13);
     let cover = coverage(&r.out);
-    for g in MANUFACTURING {
+    for g in TEN.in_group(Group::Manufacturing) {
         assert!(cover_of(&cover[g], Level::Gdp) > 0.1);
         assert!(cover_of(&cover[g], Level::Population) < 0.01);
     }

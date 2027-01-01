@@ -149,13 +149,21 @@ fn trade_by_good_sums_exports_and_imports_by_the_good_of_each_line() {
     let goods: BTreeMap<&str, usize> = [("010121", 0), ("270900", 1)].into();
     let iso = names(&[("TWN", "TWN"), ("AFG", "AFG")]);
     let pack: Vec<String> = ["AFG", "TWN", "YUG", "FRA"].map(String::from).into();
-    let got = trade_by_good(&baci(dir.path(), &rows, codes), &goods, &iso, &pack, ORIGIN).unwrap();
-    let mut afg = Trade::default();
+    let got = trade_by_good(
+        &baci(dir.path(), &rows, codes),
+        &goods,
+        2,
+        &iso,
+        &pack,
+        ORIGIN,
+    )
+    .unwrap();
+    let mut afg = Trade::none(2);
     (afg.exports[0], afg.imports[1]) = (2000.0, 3000.0);
-    let mut twn = Trade::default();
+    let mut twn = Trade::none(2);
     twn.imports[0] = 2000.0;
     // Serbia, Serbia and Montenegro and Montenegro are all YUG; its internal flow counts both ways.
-    let mut yug = Trade::default();
+    let mut yug = Trade::none(2);
     (yug.exports[0], yug.exports[1], yug.imports[0]) = (1000.0, 3000.0, 1000.0);
     assert_eq!(
         got,

@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::build::{ADMIN0, BACI, HS_KEY, strings};
-use super::goods;
+use super::goods::Goods;
 use super::icio::{ICIO, INSIDE, REGIONS, Rules, impute};
 use crate::numeric::median;
 use crate::read::baci::{Trade, read_hs_cpa, trade_by_good};
-use crate::read::icio::{CountryIo, N_GOODS, Wdi, aggregate, load_wdi};
+use crate::read::icio::{CountryIo, Wdi, aggregate, load_wdi};
 use crate::read::natural_earth::read_codes;
 use crate::read::people::{Observed, load_observed, parts};
 use crate::read::wdi::Names;
@@ -57,38 +57,36 @@ pub struct Verdict {
 /// - openness: absolute error of the import share M / (X + M - E) over all goods, BACI trade with
 ///   the imputed against the true output; NaN without trade.
 pub fn errors(truth: &CountryIo, got: &CountryIo, trade: Option<&Trade>) -> [f64; 4] {
+    let n = truth.output.len();
     let (mut diff, mut flow) = (0.0, 0.0);
-    for k in 0..N_GOODS {
-        for g in 0..N_GOODS {
+    for k in 0..n {
+        for g in 0..n {
             diff += (got.io[k][g] - truth.io[k][g]).abs() * truth.output[g];
             flow += truth.io[k][g] * truth.output[g];
         }
     }
     let (m_true, m_got) = (multipliers(&truth.io), multipliers(&got.io));
-    let produced: Vec<usize> = (0..N_GOODS).filter(|&g| truth.output[g] > 0.0).collect();
+    let produced: Vec<usize> = (0..n).filter(|&g| truth.output[g] > 0.0).collect();
     let multiplier = produced
         .iter()
         .map(|&g| (m_got[g] - m_true[g]).abs() / m_true[g])
         .sum::<f64>()
         / produced.len() as f64;
     let (va_true, va_got) = (shares(&truth.va), shares(&got.va));
-    let va = 0.5
-        * (0..N_GOODS)
-            .map(|g| (va_got[g] - va_true[g]).abs())
-            .sum::<f64>();
+    let va = 0.5 * (0..n).map(|g| (va_got[g] - va_true[g]).abs()).sum::<f64>();
     let openness = trade.map_or(f64::NAN, |t| {
         (import_share(&got.output, t) - import_share(&truth.output, t)).abs()
     });
     [diff / flow, multiplier, va, openness]
 }
 
-fn shares(x: &[f64; N_GOODS]) -> [f64; N_GOODS] {
+fn shares(x: &[f64]) -> Vec<f64> {
     let total: f64 = x.iter().sum();
-    x.map(|v| v / total)
+    x.iter().map(|v| v / total).collect()
 }
 
 /// Imports over domestic use X + M - E, all goods, million USD; NaN without domestic use.
-fn import_share(output: &[f64; N_GOODS], t: &Trade) -> f64 {
+fn import_share(output: &[f64], t: &Trade) -> f64 {
     let m: f64 = t.imports.iter().sum::<f64>() / 1e6;
     let e: f64 = t.exports.iter().sum::<f64>() / 1e6;
     let used = output.iter().sum::<f64>() + m - e;
@@ -96,30 +94,31 @@ fn import_share(output: &[f64; N_GOODS], t: &Trade) -> f64 {
 }
 
 /// Column sums of (I - A)^-1: solves (I - A)' m = 1 by Gaussian elimination, partial pivoting.
-fn multipliers(a: &[[f64; N_GOODS]; N_GOODS]) -> [f64; N_GOODS] {
-    let mut m: [[f64; N_GOODS + 1]; N_GOODS] = std::array::from_fn(|i| {
-        std::array::from_fn(|j| match j {
-            N_GOODS => 1.0,
-            _ => f64::from(u8::from(i == j)) - a[j][i],
+fn multipliers(a: &[Vec<f64>]) -> Vec<f64> {
+    let n = a.len();
+    let mut m: Vec<Vec<f64>> = (0..n)
+        .map(|i| {
+            let of = |j: usize| f64::from(u8::from(i == j)) - a[j][i];
+            (0..n).map(of).chain([1.0]).collect()
         })
-    });
-    for c in 0..N_GOODS {
-        let p = (c..N_GOODS)
+        .collect();
+    for c in 0..n {
+        let p = (c..n)
             .max_by(|&x, &y| m[x][c].abs().total_cmp(&m[y][c].abs()))
             .unwrap_or(c);
         m.swap(c, p);
-        let pivot = m[c];
+        let pivot = m[c].clone();
         for row in &mut m[c + 1..] {
             let f = row[c] / pivot[c];
-            for (x, p) in row.iter_mut().zip(pivot).skip(c) {
+            for (x, p) in row.iter_mut().zip(&pivot).skip(c) {
                 *x -= f * p;
             }
         }
     }
-    let mut x = [0.0; N_GOODS];
-    for r in (0..N_GOODS).rev() {
-        let s: f64 = (r + 1..N_GOODS).map(|j| m[r][j] * x[j]).sum();
-        x[r] = (m[r][N_GOODS] - s) / m[r][r];
+    let mut x = vec![0.0; n];
+    for r in (0..n).rev() {
+        let s: f64 = (r + 1..n).map(|j| m[r][j] * x[j]).sum();
+        x[r] = (m[r][n] - s) / m[r][r];
     }
     x
 }
@@ -130,6 +129,7 @@ fn multipliers(a: &[[f64; N_GOODS]; N_GOODS]) -> [f64; N_GOODS] {
 /// refuses (no income in the ranking source) is left out of the mean.
 #[allow(clippy::too_many_arguments)]
 pub fn leave_one_out(
+    goods: &Goods,
     countries: &[(String, String)],
     icio: &BTreeMap<String, CountryIo>,
     wdi: &Wdi,
@@ -153,7 +153,7 @@ pub fn leave_one_out(
             .filter(|(c, _)| *c != own)
             .map(|(c, v)| (c.clone(), v.clone()))
             .collect();
-        let e = impute(&one, &without, wdi, obs, iso, &none, trade, rules)?
+        let e = impute(goods, &one, &without, wdi, obs, iso, &none, trade, rules)?
             .remove(code)
             .ok_or_else(|| format!("{code}: not imputed"))?;
         let t = trade.get(code);
@@ -163,7 +163,7 @@ pub fn leave_one_out(
         let mut donors = 0;
         for (d, table) in without.iter().filter(|(d, _)| eligible(d)) {
             let only = BTreeMap::from([(d.clone(), table.clone())]);
-            let Ok(mut got) = impute(&one, &only, wdi, obs, iso, &none, trade, rules) else {
+            let Ok(mut got) = impute(goods, &one, &only, wdi, obs, iso, &none, trade, rules) else {
                 continue;
             };
             let Some(got) = got.remove(code) else {
@@ -258,7 +258,11 @@ pub fn terciles(rows: &[HeldOut]) -> Vec<Option<usize>> {
 /// `leave_one_out` on the sources in `cache` at the origin year of `pack` (its manifest's
 /// `config.year`) for its countries, with the pack's rules and BACI trade, as the pack build
 /// reads them.
-pub fn from_cache(pack: &Path, cache: &crate::cache::Cache) -> Result<Vec<HeldOut>, String> {
+pub fn from_cache(
+    goods: &Goods,
+    pack: &Path,
+    cache: &crate::cache::Cache,
+) -> Result<Vec<HeldOut>, String> {
     let year = crate::manifest::config_year(pack)?;
     let [codes, sovereign] = strings(&pack.join("countries.arrow"), ["code", "sovereign"])?;
     let admin0 = cache.open(ADMIN0)?;
@@ -268,12 +272,13 @@ pub fn from_cache(pack: &Path, cache: &crate::cache::Cache) -> Result<Vec<HeldOu
     let hs = read_hs_cpa(&cache.open(HS_KEY)?)?;
     let trade = trade_by_good(
         &cache.open(BACI)?,
-        &goods::hs_goods(&hs),
+        &goods.hs(&hs),
+        goods.len(),
         &iso,
         &codes,
         year,
     )?;
-    let real = aggregate(&cache.open(ICIO)?, year)?;
+    let real = aggregate(goods, &cache.open(ICIO)?, year)?;
     let countries: Vec<(String, String)> = codes.into_iter().zip(sovereign).collect();
     let parts_of = |c: &str| parts(c, &iso);
     let rules = Rules {
@@ -281,5 +286,5 @@ pub fn from_cache(pack: &Path, cache: &crate::cache::Cache) -> Result<Vec<HeldOu
         inside: &INSIDE,
         regions: &REGIONS,
     };
-    leave_one_out(&countries, &real, &wdi, &obs, &iso, &trade, &rules)
+    leave_one_out(goods, &countries, &real, &wdi, &obs, &iso, &trade, &rules)
 }

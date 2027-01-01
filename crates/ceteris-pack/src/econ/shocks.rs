@@ -6,6 +6,7 @@
 //! with the series it measures.
 
 use crate::cache::Cache;
+use crate::econ::goods::Goods;
 use std::sync::Arc;
 
 use arrow_array::{ArrayRef, Float64Array, StringArray, UInt8Array, UInt32Array};
@@ -17,9 +18,9 @@ use crate::read::{ByYear, ds140, faostat};
 pub fn last(year: i64) -> i64 {
     year - 1
 }
-/// The first year of goods 0 and 5: FAOSTAT's first, Gouel and Legrand's sample start.
+/// The first year of crops and metals: FAOSTAT's first, Gouel and Legrand's sample start.
 pub const FROM_1961: i64 = 1961;
-/// The first year of goods 1 and 2: EIA International Energy Statistics' first.
+/// The first year of oil and gas and of coal: EIA International Energy Statistics' first.
 pub const FROM_EIA: i64 = 1980;
 /// Gouel and Legrand's sample (2017, Table 2), for agriculture's literature check only.
 pub const CHECK: (i64, i64) = (1961, 2006);
@@ -133,7 +134,7 @@ pub fn gouel_legrand_cv(x: &[f64]) -> f64 {
 }
 
 fn shock(
-    good: u8,
+    good: usize,
     x: &[f64],
     (first_year, last_year): (i64, i64),
     source: &'static str,
@@ -146,7 +147,7 @@ fn shock(
         ));
     }
     Ok(Shock {
-        good,
+        good: u8::try_from(good).map_err(|e| e.to_string())?,
         sigma: 12f64.sqrt() * sd_annual,
         sd_annual,
         sd_differenced: differenced_sd(x),
@@ -206,9 +207,9 @@ fn calories(cache: &Cache, last: i64) -> Result<(Vec<f64>, Vec<f64>), String> {
     Ok((on(FROM_1961, last)?, on(CHECK.0, CHECK.1)?))
 }
 
-/// The shocks of goods 0, 1, 2 and 5 from the sources in `cache` for the origin `year`, and
-/// agriculture's check.
-pub fn shocks(cache: &Cache, year: i64) -> Result<Measured, String> {
+/// The shocks of crops, oil and gas, coal and metals from the sources in `cache` for the origin `year`, and agriculture's
+/// check.
+pub fn shocks(goods: &Goods, cache: &Cache, year: i64) -> Result<Measured, String> {
     let last = last(year);
     let (food, food_check) = calories(cache, last)?;
     let fuels = eia::world_production(&cache.open(INTL)?)?;
@@ -229,7 +230,7 @@ pub fn shocks(cache: &Cache, year: i64) -> Result<Measured, String> {
     Ok(Measured {
         shocks: vec![
             shock(
-                0,
+                goods.crops(),
                 &food,
                 fao,
                 "faostat",
@@ -241,7 +242,7 @@ pub fn shocks(cache: &Cache, year: i64) -> Result<Measured, String> {
                 ),
             )?,
             shock(
-                1,
+                goods.oil_gas(),
                 &weighted(&[(1.0, fuel(Fuel::Oil)?), (1.0, fuel(Fuel::Gas)?)]),
                 eia,
                 "eia",
@@ -251,14 +252,14 @@ pub fn shocks(cache: &Cache, year: i64) -> Result<Measured, String> {
                 ),
             )?,
             shock(
-                2,
+                goods.coal(),
                 &fuel(Fuel::Coal)?,
                 eia,
                 "eia",
                 format!("EIA world coal production, MTOE, {}", span(eia)),
             )?,
             shock(
-                5,
+                goods.metals(),
                 &metals(cache, year)?,
                 fao,
                 "usgs-ds140",

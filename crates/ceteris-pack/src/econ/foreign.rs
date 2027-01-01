@@ -16,9 +16,9 @@ use std::sync::Arc;
 
 use arrow_array::{ArrayRef, BooleanArray, Float64Array, StringArray};
 
+use super::goods::Goods;
 use crate::read::ByYear;
-use crate::read::aamne::{GOODS, Owned, Parents, ROW};
-use crate::read::icio::N_GOODS;
+use crate::read::aamne::{Owned, Parents, ROW, covers};
 
 /// Cap on a foreign-owned share (ADR 0309).
 pub const F_MAX: f64 = 0.8;
@@ -27,7 +27,7 @@ pub const F_MAX: f64 = 0.8;
 /// nonzero), source and whether the cap binds.
 #[derive(Clone, Debug, Default)]
 pub struct Foreign {
-    pub share: Vec<[f64; N_GOODS]>,
+    pub share: Vec<Vec<f64>>,
     pub owners: Vec<Vec<f64>>,
     /// `aamne`, `donor` (its ICIO donor's) or `none`.
     pub source: Vec<&'static str>,
@@ -87,25 +87,28 @@ pub fn wear(
 }
 
 /// Foreign-owned shares of `economies` pooled: foreign over all value added by good, capped.
-fn shares(economies: &[&str], owned: &Owned) -> ([f64; N_GOODS], bool) {
-    let (mut dom, mut fr) = ([0.0; N_GOODS], [0.0; N_GOODS]);
+fn shares(goods: &Goods, economies: &[&str], owned: &Owned) -> (Vec<f64>, bool) {
+    let n = goods.len();
+    let (mut dom, mut fr) = (vec![0.0; n], vec![0.0; n]);
     for e in economies {
         let (d, f) = &owned[*e];
-        for g in GOODS {
+        for g in (0..n).filter(|&g| covers(goods, g)) {
             dom[g] += d[g];
             fr[g] += f[g];
         }
     }
     let mut capped = false;
-    let share = std::array::from_fn(|g| {
-        let total = dom[g] + fr[g];
-        if !GOODS.contains(&g) || total <= 0.0 || fr[g] <= 0.0 {
-            return 0.0;
-        }
-        let s = fr[g] / total;
-        capped |= s > F_MAX;
-        s.min(F_MAX)
-    });
+    let share = (0..n)
+        .map(|g| {
+            let total = dom[g] + fr[g];
+            if !covers(goods, g) || total <= 0.0 || fr[g] <= 0.0 {
+                return 0.0;
+            }
+            let s = fr[g] / total;
+            capped |= s > F_MAX;
+            s.min(F_MAX)
+        })
+        .collect();
     (share, capped)
 }
 
@@ -113,6 +116,7 @@ fn shares(economies: &[&str], owned: &Owned) -> ([f64; N_GOODS], bool) {
 /// economies (ISO3), `donor` its ICIO donor economy, `gdp` its GDP 2000 (USD); `owned` and
 /// `parents` are AAMNE's value added by ownership and foreign-owned output by parent.
 pub fn foreign(
+    goods: &Goods,
     codes: &[String],
     parts: &dyn Fn(&str) -> Vec<String>,
     donor: &dyn Fn(&str) -> Option<String>,
@@ -153,7 +157,7 @@ pub fn foreign(
                 _ => (Vec::new(), "none"),
             }
         };
-        let (mut share, capped) = shares(&from, owned);
+        let (mut share, capped) = shares(goods, &from, owned);
         let mut owners = vec![0.0; nc];
         for e in &from {
             for (parent, &go) in parents.get(*e).into_iter().flatten() {
@@ -172,7 +176,7 @@ pub fn foreign(
         if total > 0.0 {
             owners.iter_mut().for_each(|o| *o /= total);
         } else {
-            share = [0.0; N_GOODS];
+            share = vec![0.0; goods.len()];
         }
         out.share.push(share);
         out.owners.push(owners);
@@ -186,7 +190,7 @@ pub fn foreign(
 /// country index), `foreign_source`, `foreign_capped`, `foreign_wear`.
 pub fn columns(f: &Foreign) -> Vec<(String, ArrayRef)> {
     let col = |v: Vec<f64>| -> ArrayRef { Arc::new(Float64Array::from(v)) };
-    let mut out: Vec<(String, ArrayRef)> = (0..N_GOODS)
+    let mut out: Vec<(String, ArrayRef)> = (0..f.share.first().map_or(0, Vec::len))
         .map(|g| {
             (
                 format!("foreign_{g}"),
@@ -219,7 +223,7 @@ pub fn report(f: &Foreign, codes: &[String]) -> String {
         .share
         .iter()
         .zip(codes)
-        .flat_map(|(s, c)| GOODS.map(move |g| (s[g], c.as_str(), g)))
+        .flat_map(|(s, c)| s.iter().enumerate().map(move |(g, &s)| (s, c.as_str(), g)))
         .collect();
     top.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(b.1)).then(a.2.cmp(&b.2)));
     let top: Vec<String> = top
@@ -242,12 +246,13 @@ pub fn report(f: &Foreign, codes: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::econ::goods::TEN;
 
     fn owned(rows: &[(&str, f64, f64)]) -> Owned {
         rows.iter()
             .map(|&(c, d, f)| {
-                let mut a = ([0.0; N_GOODS], [0.0; N_GOODS]);
-                for g in 0..N_GOODS {
+                let mut a = (vec![0.0; TEN.len()], vec![0.0; TEN.len()]);
+                for g in 0..TEN.len() {
                     a.0[g] = d;
                     a.1[g] = f;
                 }
@@ -274,6 +279,7 @@ mod tests {
         let codes: Vec<String> = ["AAA", "BBB", "CCC", "DDD"].map(String::from).to_vec();
         let donor = |c: &str| (c == "CCC").then(|| "AAA".to_owned());
         let f = foreign(
+            &TEN,
             &codes,
             &|c| vec![c.to_owned()],
             &donor,
@@ -292,7 +298,7 @@ mod tests {
         assert_eq!(f.owners[0], [0.0, 0.75, 0.0625, 0.1875]);
         assert_eq!(f.owners[1], [1.0, 0.0, 0.0, 0.0]);
         assert_eq!(f.owners[2], f.owners[0]);
-        assert_eq!(f.share[3], [0.0; N_GOODS]);
+        assert_eq!(f.share[3], vec![0.0; TEN.len()]);
     }
 
     #[test]
@@ -331,7 +337,7 @@ mod tests {
             assert!((got - want).abs() < 1e-12, "{got} against {want}");
         }
         let f = Foreign {
-            share: vec![[0.4; N_GOODS]; 3],
+            share: vec![vec![0.4; TEN.len()]; 3],
             ..Foreign::default()
         };
         let f = f.after_wear(wear);

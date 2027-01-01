@@ -4,10 +4,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::goods::{TRADED, hs_goods};
+use super::goods::Goods;
 use crate::numeric::pairwise_sum;
 use crate::read::baci::{ByLine, baci_values, read_hs_cpa};
-use crate::read::icio::N_GOODS;
 use crate::read::wdi::Names;
 
 /// A Caliendo and Parro sector.
@@ -138,13 +137,10 @@ pub const REV3_OF_CPA: [(&str, &str); 45] = [
     ("E38", "37"),
 ];
 
-/// Largest ratio of two thetas in one class (ADR 0023), and the allowed class counts.
+/// Largest ratio of two thetas in one class (ADR 0023), and the allowed class counts (ADR 0274).
 pub const CLASS_SPREAD: f64 = 1.5;
-pub const CLASS_COUNTS: [usize; 3] = [3, 4, 5];
-/// The good that takes a class of its own after the rule: coal and other mining (RFC 0355 D1,
-/// ADR 0408).
-pub const OWN_CLASS_GOOD: usize = 2;
-/// Theta classes of the model (`ceteris_trade::params::N_CLASSES`).
+pub const CLASS_COUNTS: [usize; 5] = [3, 4, 5, 6, 7];
+/// Theta classes of the ten goods (`ceteris_trade::params::N_CLASSES`).
 pub const MODEL_CLASSES: usize = 5;
 
 fn sector_of_cpa(code: &str) -> Option<usize> {
@@ -159,15 +155,15 @@ fn sector_of_cpa(code: &str) -> Option<usize> {
 /// CPA activity), and the trade value of the lines with an estimate. Lines without one, and
 /// goods without such lines, weigh nothing (theta 0).
 pub fn by_good(
+    goods: usize,
     hs_cpa: &Names,
     lines: &BTreeMap<&str, usize>,
     value: &ByLine,
-) -> ([f64; N_GOODS], [f64; N_GOODS]) {
+) -> (Vec<f64>, Vec<f64>) {
     let thetas: [f64; 20] = std::array::from_fn(sector_theta);
-    let values = sector_values(hs_cpa, lines, value);
-    let mut theta = [0.0; N_GOODS];
-    let mut den = [0.0; N_GOODS];
-    for g in 0..N_GOODS {
+    let values = sector_values(goods, hs_cpa, lines, value);
+    let (mut theta, mut den) = (vec![0.0; goods], vec![0.0; goods]);
+    for g in 0..goods {
         den[g] = pairwise_sum(&values[g]);
         if den[g] > 0.0 {
             theta[g] = harmonic_mean(&thetas, &values[g]);
@@ -180,11 +176,12 @@ pub fn by_good(
 /// order of `CALIENDO_PARRO`: the weights behind `by_good`, whose theta of good g is the row's
 /// harmonic mean of the sector thetas.
 pub fn sector_values(
+    goods: usize,
     hs_cpa: &Names,
     lines: &BTreeMap<&str, usize>,
     value: &ByLine,
-) -> [[f64; 20]; N_GOODS] {
-    let mut out = [[0.0; 20]; N_GOODS];
+) -> Vec<[f64; 20]> {
+    let mut out = vec![[0.0; 20]; goods];
     for (&hs, &good) in lines {
         let v = value.get(hs).copied().unwrap_or(0.0);
         let Some(sector) = sector_of_cpa(&hs_cpa[hs]) else {
@@ -230,27 +227,32 @@ fn dot(terms: impl Iterator<Item = f64>) -> f64 {
 }
 
 /// `caliendo_parro_by_good` and the trade value behind each good's theta: theta per good (0 for
-/// the local goods 7 to 9) through the OECD HS to CPA key and BACI values of `year`.
+/// the local goods) through the OECD HS to CPA key and BACI values of `year`.
 pub fn caliendo_parro_with_value(
+    goods: &Goods,
     baci: &Path,
     hs_key: &Path,
     year: i64,
-) -> Result<([f64; N_GOODS], [f64; N_GOODS]), String> {
+) -> Result<(Vec<f64>, Vec<f64>), String> {
     let hs_cpa = read_hs_cpa(hs_key)?;
-    let lines = hs_goods(&hs_cpa);
-    let (mut theta, mut value) = by_good(&hs_cpa, &lines, &baci_values(baci, year)?);
-    for g in TRADED..N_GOODS {
+    let lines = goods.hs(&hs_cpa);
+    let (mut theta, mut value) = by_good(goods.len(), &hs_cpa, &lines, &baci_values(baci, year)?);
+    for g in goods.traded..goods.len() {
         (theta[g], value[g]) = (0.0, 0.0);
     }
     Ok((theta, value))
 }
 
-/// The model's classes: [`classes`] with [`OWN_CLASS_GOOD`] split off into the class below the
+/// The model's classes: [`classes`] with the good `apart` (coal and other mining, RFC 0355 D1, ADR 0408) split off into the class below the
 /// one it leaves, at its own theta. The goods it leaves keep the joint class theta (P01 of the
 /// fuels class, 16.91). An error unless that gives [`MODEL_CLASSES`] classes ordered by theta.
-pub fn model_classes(theta: &[f64], value: &[f64]) -> Result<(Vec<u8>, Vec<f64>), String> {
+pub fn model_classes(
+    apart: usize,
+    theta: &[f64],
+    value: &[f64],
+) -> Result<(Vec<u8>, Vec<f64>), String> {
     let (mut of, mut class_theta) = classes(theta, value)?;
-    let (g, own) = (OWN_CLASS_GOOD, of[OWN_CLASS_GOOD]);
+    let (g, own) = (apart, of[apart]);
     if of.iter().filter(|&&c| c == own).count() > 1 {
         for (i, c) in of.iter_mut().enumerate() {
             if *c > own || (*c == own && i != g) {
@@ -270,16 +272,17 @@ pub fn model_classes(theta: &[f64], value: &[f64]) -> Result<(Vec<u8>, Vec<f64>)
 /// [`model_classes`] with the arithmetic and harmonic means of each (`class_means`): the split
 /// good has the means of its own lines, the class it left those of the joint class.
 pub fn model_class_means(
+    apart: usize,
     values: &[[f64; 20]],
     theta: &[f64],
     value: &[f64],
 ) -> Result<ClassTable, String> {
     let (joint, _) = classes(theta, value)?;
-    let (of, _) = model_classes(theta, value)?;
+    let (of, _) = model_classes(apart, theta, value)?;
     let (mut arithmetic, mut harmonic) = class_means(values, &joint);
     if arithmetic.len() < MODEL_CLASSES {
-        let at = usize::from(of[OWN_CLASS_GOOD]);
-        let (a, h) = class_means(&values[OWN_CLASS_GOOD..=OWN_CLASS_GOOD], &[0]);
+        let at = usize::from(of[apart]);
+        let (a, h) = class_means(&values[apart..=apart], &[0]);
         arithmetic.insert(at, a[0]);
         harmonic.insert(at, h[0]);
     }
@@ -290,29 +293,43 @@ pub fn model_class_means(
 /// and harmonic means of each class.
 pub type ClassTable = (Vec<u8>, Vec<f64>, Vec<f64>);
 
-/// [`ClassTable`] from BACI values of `year` through the OECD HS to CPA key.
-pub fn class_table(baci: &Path, hs_key: &Path, year: i64) -> Result<ClassTable, String> {
-    let hs_cpa = read_hs_cpa(hs_key)?;
-    let lines = hs_goods(&hs_cpa);
-    let value = baci_values(baci, year)?;
-    let (theta, v) = by_good(&hs_cpa, &lines, &value);
-    model_class_means(
-        &sector_values(&hs_cpa, &lines, &value)[..TRADED],
-        &theta[..TRADED],
-        &v[..TRADED],
-    )
-}
-
-/// Theta per good (0 for the local goods 7 to 9), from BACI values of `year`.
-pub fn caliendo_parro_by_good(
+/// [`ClassTable`] from BACI values of `year` through the OECD HS to CPA key. Where coal is a good of its own the classes are those of
+/// [`classes`]: the split of ADR 0408 was made for what coal shares its good with.
+pub fn class_table(
+    goods: &Goods,
     baci: &Path,
     hs_key: &Path,
     year: i64,
-) -> Result<[f64; N_GOODS], String> {
-    Ok(caliendo_parro_with_value(baci, hs_key, year)?.0)
+) -> Result<ClassTable, String> {
+    let hs_cpa = read_hs_cpa(hs_key)?;
+    let lines = goods.hs(&hs_cpa);
+    let value = baci_values(baci, year)?;
+    let (theta, v) = by_good(goods.len(), &hs_cpa, &lines, &value);
+    let values = sector_values(goods.len(), &hs_cpa, &lines, &value);
+    let (values, theta, v) = (
+        &values[..goods.traded],
+        &theta[..goods.traded],
+        &v[..goods.traded],
+    );
+    if goods.list[goods.coal()].industries == ["B05"] {
+        let (of, _) = classes(theta, v)?;
+        let (arithmetic, harmonic) = class_means(values, &of);
+        return Ok((of, arithmetic, harmonic));
+    }
+    model_class_means(goods.coal(), values, theta, v)
 }
 
-/// Sort the thetas by value and split them into the fewest classes (3 to 5) of consecutive
+/// Theta per good (0 for the local goods), from BACI values of `year`.
+pub fn caliendo_parro_by_good(
+    goods: &Goods,
+    baci: &Path,
+    hs_key: &Path,
+    year: i64,
+) -> Result<Vec<f64>, String> {
+    Ok(caliendo_parro_with_value(goods, baci, hs_key, year)?.0)
+}
+
+/// Sort the thetas by value and split them into the fewest classes (3 to 7) of consecutive
 /// goods whose largest theta is at most `CLASS_SPREAD` times their smallest; among such splits
 /// the one with the smallest largest spread, then the first in order. Returns the class of each
 /// good (0 for the lowest thetas) and each class's theta, the trade-value-weighted harmonic mean
