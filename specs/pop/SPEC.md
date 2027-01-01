@@ -64,6 +64,7 @@ fixture carries the same tables. A missing column in a source fails the build.
 | `econ_mortality.arrow` | country | beta (1), national alpha (0), alpha by education 0..3 (education 0 at 0), e100 by sex (ADR 0723), `rate_gap`: the largest relative gap of the kernel's 2000 death rates by age group and sex (the mean over the 2000 cohorts of each education level's Brass hazard, times the group's rate factor, groups with persons) against WPP's m, groups 0 and 1 against its rows of ages 0 and 1 (ADRs 0897, 0958); the World line's at its one level against the World table's; the CI pack's rest of world, which has no WPP rows, the largest of its members', a bound on its own; by sex and kernel age group 0..21, from the national WPP 2024 2000 table (not the education-adjusted standard): the rate factor `m_a / h_a` (groups 0 and 1 from WPP's age-0 and age-1 rows, the open group 1) and the exit rate `l_{a+1} / L_a` (groups 0..20; zero-mortality rule as in Equations, ageing), and the country's 2000 births and `L_0` by sex for the age-0 start; a `PARTS` country's from the life table of its parts' pooled rates: each band's deaths and exits to the next band pooled over the parts' WPP 2000 persons of the sex and band, ages 0 and 1-4 over band 0-4's persons split in the ratio of each part's `L_0` to `L_{1-4}`, then `l_{b+1} = l_b x / (m + x)`, `L_b = l_b / (m + x)`, `e_100 = 1 / m_100`, `e_x = T_x / l_x`, births summed; a country with one part as its part's, bit for bit (ADRs 0917 to 0920, 0941 to 0943) |
 | `econ_fertility.arrow` | country, education | TFR (births per woman), mu (years); Boolean columns `tfr_estimated` (tertiary's ratio) and `mu_estimated` (the offsets) mark the estimates (ADR 0740) |
 | `econ_progression.arrow` | country, sex, start band 2..6 | rho into education 1, 2, 3 (ADR 0720, the record) and rate into 1, 2, 3: start band 2 the fitted entry split `r_k` (ADR 0731), bands 3..6 the fitted yearly rates `m_{b,k}` (ADR 0730); clamped ratios and rates counted in the build log |
+| `econ_paces.arrow` | country | `births_before`, `births` (TFR) and `life_before`, `life` (life expectancy at birth of both sexes) of ten years before the origin and of it, WPP's, a country of several economies their mean by the people of the origin; `known` false and zeros without figures; optional (RFC 0722) |
 | `econ_headship.arrow` | country, band 0..20, sex | `h` (households per person, in [0, 1], zero in bands 0 to 2), `year` of the census (0 on a fallback row), Boolean `fallback` (the rates are a group's, not the country's own); a country split from both-sex rows or scaled from all-ages households has its own `year` and `fallback` false; the build log counts the records (those scaled from all-ages households among them, which count toward the data test's floor of 50), the fallback levels, the clamped bands, the unusable records and the records with groups that leave out sizes (ADR 0775), and names the split and scaled countries with their group's level (RFC 0497, ADRs 0767, 0771, 0772) |
 
 The CI pack's rest of world takes its members' rates by the people they act on (ADR 1192): `tfr` by the women from 15 to 49 of the level, `mu` by
@@ -201,7 +202,8 @@ sex (all at education 0) and held to their count, ages 1 to 4 keeping the rest (
 the year's deaths (ADRs 1175 to 1177, `health.rs`). `e_c(d)` is the period life expectancy at birth of both sexes, each group dying at the mean rate of its persons by education. In the first month
 `v = P290 / (-de_J/dd)` for the leader J, the country of the largest `e_c(0)` among those of P319 = 100,000 persons (ADR 1214), and `u_c = ln(e_c(0) / e_J(0)) - P291 ln(y_c / y_J)`, `y_c` GDP per person of 2000 over the country's price level, relative to that of the countries from P213's high-income floor. In year t
 `d_c` solves `e_c(d_c) = e_J(-v t) (y_c g_c / (y_J g_R))^P291 exp(u_c 2^(-t / P292))`, `g_c` the drivers' income ratio, a P293-year running mean, and `g_R` its mean over the high-income countries by their persons of 2000. Health spending is
-not in it. In Branch B alpha is the sum of cause-group components:
+not in it. Where the pack has `econ_paces`, `exp` also takes `b_ct`, what the country's own pace has come to (RFC 0722, `paces.rs`): `b_ct = b_c,t-1 2^(-1 / P292) + w_c @P2^t`, `b_c0 = 0`, `w_c` the yearly log by which
+it gained on the leader from 1990 to 2000 beyond what closes by itself, `(ln(e_c / e_J)_2000 - 2^(-10 / P292) ln(e_c / e_J)_1990) / 10`, less the median country's. In Branch B alpha is the sum of cause-group components:
 `alpha = sum_k alpha_k` plus additive hazards (epidemics, conflict, famine, heat) that are zero
 until P7 and P8. A cell's annual death rate is `m_c = h_c * m_a / h_a`, `h_c = -12 ln(1 - q_c)`
 the hazard of its Brass monthly risk and `m_a / h_a` the national 2000 table's band rate over its
@@ -235,7 +237,8 @@ rows of ages 0 and 1 weighted by its members' births and its births their sum.
 
 (spec 6.2; not built). As built (ADRs 1189 to 1191 and 1212, `births.rs`), system 223 moves the levels of `econ_fertility` once a year, before the
 year's education. `T_c` is the mean of the country's rates over its women from 15 to 49 by education. Above P304 = 1.77,
-`T'_c = T_c - P303 min(1, T_c - P304)`, and below it `T'_c = P304 - P318^(1/5) (P304 - T_c)`; each level's distance to secondary's is then scaled by `w(T'_c) / w(T_c)`,
+`T'_c = T_c - (P303 + f_c @P1^t) min(1, T_c - P304)`, and below it `T'_c = P304 - P318^(1/5) (P304 - T_c)`. `f_c` is the country's own pace (RFC 0722): the yearly fall of its TFR from 1990 to 2000 in the pack's `econ_paces` over the mean of
+`min(1, T_c - P304)` in those years, less the median country's; 0 where that mean is under a half and without the table. Each level's distance to secondary's is then scaled by `w(T'_c) / w(T_c)`,
 `w(T) = min(1, max(0.12, (T - 1.5) / 1.5))` of ADR 0719, and all levels by one factor so that their mean is `T'_c`. Schooling moves
 `T_c` through the women. Age-specific rates follow a parametric schedule (Hadwiger or Gamma) whose mean age
 `mu` is shifted by tempo (P165: responds to female education and housing cost). Births in period of
@@ -516,6 +519,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P164 | Education progression response to spending and income | WCDE prior | free, calibrated |
 | P303, P304 | Yearly fall of the TFR at the same schooling; where it ends | 0.049; 1.77 (ADR 1190) | literature |
 | P318 | Part of the distance below P304 left after five years | 0.89 (ADR 1212) | literature |
+| @P1, @P2 | Part of a country's own pace of births, and of lives, left after a year | @V1; @V2 (@R2) | fitted to WPP, 1950 to 2000 |
 | P165 | Fertility tempo response to female education and housing cost | Bongaarts-Feeney range | free |
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |
 | P167, P168 | Congestion cost; slum share rise | 0.03; 0 (ADR 0998) | literature (Combes et al. 2019); free |
