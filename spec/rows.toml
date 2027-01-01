@@ -1698,7 +1698,6 @@ status = "accepted"
 rows = "0271"
 topic = "[Goods at the ICIO industry level](../rfcs/0271-full-icio-goods-list.md)"
 sections = "7.1, 7.2, 8.3, 8.6, 16.1, 19.2"
-status = "accepted (RFC 0711)"
 status = "accepted"
 
 [[entry]]
