@@ -7,10 +7,11 @@
 #   mkdir -p ~/ceteris-logs/p5-gate; WT=<clean worktree at the commit> PACK=<full pack, calibrated> \
 #     nohup caffeinate -imsu bash scripts/p5-gate.sh > ~/ceteris-logs/p5-gate/run.log 2>&1 &
 #
-# ONLY="speed books" runs some of: books couplings rate pegs swings border speed flat regress. Timings come first, and the machine should
-# be left alone for them, about two hours. Reads PACK. Writes logs to a new folder in ~/ceteris-logs/p5-gate and WT's build, pauses this
-# machine's CI runners during the benchmarks (scripts/bench_quiet.sh) and puts back the two report files that they change in WT. Pushes,
-# commits, deletes and downloads nothing and blesses no golden. A failed step doesn't stop the others.
+# ONLY="speed books" runs some of: books couplings rate pegs swings border speed flat regress, and cores, which only runs when named.
+# Timings come first, and the machine should be left alone for them, about two hours. Reads PACK. Writes logs to a new folder in
+# ~/ceteris-logs/p5-gate and WT's build, pauses this machine's CI runners during the benchmarks (scripts/bench_quiet.sh) and puts back the
+# two report files that they change in WT. Pushes, commits, deletes and downloads nothing and blesses no golden. A failed step doesn't
+# stop the others.
 set -uo pipefail
 WT=${WT:?path of a clean worktree} PACK=${PACK:?path of the full pack}
 YEARS=${YEARS:-20} MEMBERS=${MEMBERS:-32} TICKS=${TICKS:-1200} FLAT_YEARS=${FLAT_YEARS:-100}
@@ -66,6 +67,12 @@ if wants speed; then
     flat "banks-$i" "$YEARS" "$CORES" "$BANKS"
   done
   for n in 1 6 10; do flat "banks-t$n" 6 "$n" "$BANKS"; done
+fi
+# which number of threads makes the month shortest: some of the cores may be slow ones
+if wants cores; then
+  for i in 1 2 3; do
+    for n in $((CORES - 6)) $((CORES - 4)) $((CORES - 2)) "$CORES"; do flat "cores-$n-$i" 12 "$n" "$BANKS"; done
+  done
 fi
 if wants flat; then flat flat-money "$FLAT_YEARS" 1 "$MONEY"; fi
 if wants regress; then
@@ -124,6 +131,12 @@ for n in sorted(names, key=lambda n: -over("banks", lambda r: mid(r, n))):
 threads = [n for n in ("banks-t1", "banks-t6", "banks-t10") if (out / f"{n}.csv").exists()]
 if threads:
     print("\nbanks, ms a month by threads:", *(f"{n[7:]}: {mid(n, 'tick', 3):.1f}" for n in threads))
+counts = sorted({int(f.stem.split("-")[1]) for f in out.glob("cores-*.csv")})
+if counts:
+    print("\nbanks, ms a month without the clock, years 6 to 12, by threads and run")
+    for n in counts:
+        v = [month(f"cores-{n}-{i}") for i in (1, 2, 3)]
+        print(f"{n}:", *(f"{x:.2f}" for x in v), "median", f"{st.median(v):.2f}")
 
 lines = []
 def verdict(line, asked, got, ok):
