@@ -10,7 +10,6 @@ use std::path::Path;
 
 use csv::StringRecord;
 
-use super::icio::N_GOODS;
 use super::people::parts;
 use super::wdi::Names;
 use super::xlsx::{self, Cell};
@@ -307,37 +306,50 @@ pub fn trade_by_country(
 }
 
 /// One pack country's goods trade of one year by good, USD.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Trade {
-    pub exports: [f64; N_GOODS],
-    pub imports: [f64; N_GOODS],
+    pub exports: Vec<f64>,
+    pub imports: Vec<f64>,
+}
+
+impl Trade {
+    /// No trade in any of `goods` goods.
+    pub fn none(goods: usize) -> Self {
+        let zero = vec![0.0; goods];
+        Trade {
+            exports: zero.clone(),
+            imports: zero,
+        }
+    }
 }
 
 /// Exports and imports (USD) in `year` by good of each pack country in `codes` that BACI lists,
-/// summing the economies a country combines as [`trade_by_country`] does; `goods` gives the good of
-/// an HS line, and lines it leaves out and flows without a value are left out.
+/// summing the economies a country combines as [`trade_by_country`] does; `lines` gives the good of
+/// an HS line, one of `goods`, and lines it leaves out and flows without a value are left out.
 pub fn trade_by_good(
     baci: &Path,
-    goods: &BTreeMap<&str, usize>,
+    lines: &BTreeMap<&str, usize>,
+    goods: usize,
     iso: &Names,
     codes: &[String],
     year: i64,
 ) -> Result<BTreeMap<String, Trade>, String> {
     let numeric = country_codes(baci)?;
+    let none = || Trade::none(goods);
     let mut by_code: BTreeMap<i64, Trade> = BTreeMap::new();
     let mut line = String::new();
     for_each_flow(baci, year, |flow| {
         let Some(f) = flow else { return };
         line.clear();
         line.push_str(&lpad6(&f.k.to_string()));
-        let Some(&g) = goods.get(line.as_str()) else {
+        let Some(&g) = lines.get(line.as_str()) else {
             return;
         };
         if f.v.is_nan() {
             return;
         }
-        by_code.entry(f.i).or_default().exports[g] += f.v * 1000.0;
-        by_code.entry(f.j).or_default().imports[g] += f.v * 1000.0;
+        by_code.entry(f.i).or_insert_with(none).exports[g] += f.v * 1000.0;
+        by_code.entry(f.j).or_insert_with(none).imports[g] += f.v * 1000.0;
     })?;
     let mut by_iso: BTreeMap<String, Trade> = BTreeMap::new();
     for (k, t) in by_code {
@@ -347,8 +359,8 @@ pub fn trade_by_good(
             .find(|(a, _)| a == c)
             .map_or(c.as_str(), |(_, b)| b);
         let c = if c == "SCG" { "SRB" } else { c };
-        let e = by_iso.entry(c.to_owned()).or_default();
-        for g in 0..N_GOODS {
+        let e = by_iso.entry(c.to_owned()).or_insert_with(none);
+        for g in 0..goods {
             e.exports[g] += t.exports[g];
             e.imports[g] += t.imports[g];
         }
@@ -359,9 +371,9 @@ pub fn trade_by_good(
         if found.is_empty() {
             continue;
         }
-        let mut t = Trade::default();
+        let mut t = none();
         for f in found {
-            for g in 0..N_GOODS {
+            for g in 0..goods {
                 t.exports[g] += f.exports[g];
                 t.imports[g] += f.imports[g];
             }

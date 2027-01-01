@@ -567,7 +567,8 @@ pub(crate) fn run_epsilon_fit(
     let (nu_target, icio) = border::target_shares(pack, &groups)?;
     let data = pack_data(pack, &Cache::workspace(&sources::workspace_root())?)?;
     let t = Targets {
-        theta_fit: true,
+        // good 2 of the ten holds coal, ores and stone, which no class fits; of the fifty each has its own class (RFC 0711)
+        theta_fit: inp.traded.len() == ceteris_pack::econ::goods::TEN.len(),
         nu_target: &nu_target,
         icio: &icio,
         theta_class,

@@ -84,6 +84,20 @@ Recommendation: A, and then B's estimates as the calibration of the fifty makes 
 Decision: A, recommended, taken under the same rule, 2026-12-31.
 Row: ADR 1289
 
+### D5. How is a pack with the fifty asked for?
+
+Options:
+
+- A. `ceteris pack build --econ-only --goods 50` on a copy of a built pack, whose map and people don't depend on the goods. Without `--goods` a pack keeps the goods it has, so building one again can't turn the fifty into the ten.
+- B. A line in `pack.toml`. It is pinned by the manifest of every pack, and the two lists are to be compared from the same configuration.
+
+With either, the fit of the calibration leaves every trade elasticity of the fifty where its class puts it. It moves the one of good 2 among the ten, which held coal, ores and stone together (RFC 0355, D3). Coal's answer, that the fit says whether it can stay in its class (D3), is then read from its border cost.
+
+Recommendation: A.
+
+Decision: A, recommended, taken under the same rule, 2027-01-01.
+Row: ADR 1318
+
 ## Tests
 
 Written before the results:
@@ -93,6 +107,8 @@ Written before the results:
 3. Every division of the statistics of trade and of labour finds its goods among the fifty.
 4. Each part of the model finds the goods of the table in D2, and a small world with goods of the fifty opens the sections that look for one and runs.
 5. A world with seven classes runs and is read back from a snapshot. Of the fifty, coal, oil, ores, stone and refined fuels pay the freight of bulk, and no other good does.
+
+6. A pack built again without `--goods` keeps its list, and a number other than 10 or 50 is refused.
 
 The model's half (1, 4 and 5) comes first. The builder's half waits for the data rebuild of #1529, which changes the same reader.
 

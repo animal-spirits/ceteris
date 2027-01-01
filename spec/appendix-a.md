@@ -1295,4 +1295,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 1315 | [A primary balance the fiscal space workbook lacks is the one of the country's own central government accounts of the origin year, else a donor's (#2193)](../rfcs/0721-budgets-whose-revenue-and-balance-belong-together.md) | 9.6, 16 | accepted |
 | 1316 | [Births go on falling faster or slower in each country than in the middle one, by what its births fell more or less from 1990 to 2000, and a part of that is lost every year; lives keep one pace for all](../rfcs/0722-countries-keep-their-own-pace.md) | 6.2 | accepted |
 | 1317 | [P365 = 0.82 of a country's own pace of births is left after a year, fitted to the births of 197 countries from 1950 to 2000 and to nothing after](../rfcs/0722-countries-keep-their-own-pace.md) | 6.2, 17.1 | accepted |
+| 1318 | [`ceteris pack build --econ-only --goods 50` gives a built pack the fifty goods; without `--goods` a pack keeps its own (#206)](../rfcs/0711-the-fifty-goods.md) | 7.1 | accepted |
 <!-- rows:end -->

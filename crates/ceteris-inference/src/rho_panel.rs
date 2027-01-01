@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::io::BufRead;
 use std::path::Path;
 
-use ceteris_pack::econ::goods::{TRADED, hs_goods};
+use ceteris_pack::econ::goods::TEN;
 use ceteris_pack::econ::theta::class_table;
 use ceteris_pack::read::baci::{country_codes, for_each_flow_in, member, read_hs_cpa};
 
@@ -28,11 +28,12 @@ const CLASS_YEAR: i64 = 2000;
 /// Class label of each HS 6-digit line (BACI's integer code) that belongs to a traded good, by
 /// the ADR 0023 classes of the 2000 BACI flows.
 pub fn hs_classes(baci: &Path, hs_key: &Path) -> Result<BTreeMap<i64, String>, String> {
-    let (of, _, _) = class_table(baci, hs_key, CLASS_YEAR)?;
+    let (of, _, _) = class_table(&TEN, baci, hs_key, CLASS_YEAR)?;
     let hs_cpa = read_hs_cpa(hs_key)?;
-    Ok(hs_goods(&hs_cpa)
+    Ok(TEN
+        .hs(&hs_cpa)
         .into_iter()
-        .filter(|&(_, g)| g < TRADED)
+        .filter(|&(_, g)| g < TEN.traded)
         .filter_map(|(hs, g)| Some((hs.parse::<i64>().ok()?, class_label(of[g]))))
         .collect())
 }

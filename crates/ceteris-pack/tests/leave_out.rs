@@ -2,31 +2,35 @@
 
 use std::collections::BTreeMap;
 
+use ceteris_pack::econ::goods::TEN;
 use ceteris_pack::econ::icio::{Rules, impute};
 use ceteris_pack::econ::leave_out::{
     HeldOut, METRICS, errors, leave_one_out, sign_test, terciles, verdicts,
 };
 use ceteris_pack::read::baci::Trade;
-use ceteris_pack::read::icio::{CountryIo, HOUSEHOLDS_ONLY, N_GOODS, Wdi};
+use ceteris_pack::read::icio::{CountryIo, HOUSEHOLDS_ONLY, Wdi};
 use ceteris_pack::read::people::Observed;
 use ceteris_pack::read::wdi::Names;
+
+/// The goods of the fixtures, those of P2.
+const N_GOODS: usize = 10;
 
 const VA: [f64; N_GOODS] = [10.0, 4.0, 1.0, 6.0, 2.0, 1.0, 1.0, 3.0, 2.0, 70.0];
 
 /// Every coefficient `a`, so each input column takes 10 a of output.
 fn economy(a: f64) -> CountryIo {
     CountryIo {
-        output: VA.map(|v| v / (1.0 - 10.0 * a)),
-        va: VA,
-        io: [[a; N_GOODS]; N_GOODS],
-        final_demand_shares: [0.1; N_GOODS],
-        final_demand_split: HOUSEHOLDS_ONLY,
+        output: VA.map(|v| v / (1.0 - 10.0 * a)).to_vec(),
+        va: VA.to_vec(),
+        io: vec![vec![a; N_GOODS]; N_GOODS],
+        final_demand_shares: vec![0.1; N_GOODS],
+        final_demand_split: vec![HOUSEHOLDS_ONLY; N_GOODS],
         coal_share: 0.0,
-        extraction: [0.0; N_GOODS],
+        extraction: vec![0.0; N_GOODS],
         extraction_output: 0.0,
-        phi: [[1.0; N_GOODS]; N_GOODS],
-        extraction_flow: [0.0; N_GOODS],
-        extraction_rated: [0.0; N_GOODS],
+        phi: vec![vec![1.0; N_GOODS]; N_GOODS],
+        extraction_flow: vec![0.0; N_GOODS],
+        extraction_rated: vec![0.0; N_GOODS],
     }
 }
 
@@ -53,10 +57,10 @@ fn errors_are_zero_on_the_truth_and_known_on_a_doubled_table() {
 fn openness_compares_import_shares_at_the_two_outputs() {
     let truth = economy(0.0);
     let mut got = truth.clone();
-    got.output = truth.output.map(|x| 2.0 * x);
+    got.output = truth.output.iter().map(|x| 2.0 * x).collect();
     let t = Trade {
-        exports: [0.0; N_GOODS],
-        imports: [100e6 / N_GOODS as f64; N_GOODS],
+        exports: vec![0.0; N_GOODS],
+        imports: vec![100e6 / N_GOODS as f64; N_GOODS],
     };
     // X = 100, M = 100: 1/2; X = 200: 1/3.
     let open = errors(&truth, &got, Some(&t))[3];
@@ -107,6 +111,7 @@ fn run(w: &World) -> Vec<HeldOut> {
         .map(|c| (c.to_owned(), c.to_owned()))
         .to_vec();
     leave_one_out(
+        &TEN,
         &countries,
         &w.icio,
         &w.wdi,
@@ -137,6 +142,7 @@ fn each_icio_economy_is_imputed_from_the_others_by_the_production_procedure() {
     let mut without = w.icio.clone();
     without.remove("AAA");
     let e = impute(
+        &TEN,
         &[("AAA".into(), "AAA".into())],
         &without,
         &w.wdi,

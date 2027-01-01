@@ -19,7 +19,7 @@ use arrow_ipc::reader::FileReader;
 use ceteris_pack::econ::build::{BACI, HS_KEY};
 use ceteris_pack::econ::build::{BuildReport, BuildStats, OPTIONAL, TABLES, build, worldpop};
 use ceteris_pack::econ::downscale::{GEM, Level, kummu};
-use ceteris_pack::econ::goods::hs_goods;
+use ceteris_pack::econ::goods::TEN;
 use ceteris_pack::econ::icio::{ICIO, INSIDE};
 use ceteris_pack::read::baci::{read_hs_cpa, trade_by_good};
 use ceteris_pack::read::natural_earth::read_codes;
@@ -112,7 +112,7 @@ fn full() -> Option<&'static Full> {
         let (pack, cache) = inputs()?;
         let out = TempDir::new().unwrap();
         let fixture = Cache::fixture(&cache);
-        let report = build(&pack, out.path(), &fixture).unwrap();
+        let report = build(&TEN, &pack, out.path(), &fixture).unwrap();
         let files = TABLES.map(|t| (t, fixture.files_of(t))).into();
         Some(Full {
             pack,
@@ -227,7 +227,7 @@ fn econ_goods_records_both_class_means() {
 fn econ_build_is_reproducible() {
     let Some(f) = full() else { return };
     let again = TempDir::new().unwrap();
-    let second = build(&f.pack, again.path(), &Cache::fixture(&f.cache)).unwrap();
+    let second = build(&TEN, &f.pack, again.path(), &Cache::fixture(&f.cache)).unwrap();
     assert_eq!(second.tables, f.report.tables);
 }
 
@@ -248,7 +248,7 @@ fn missing_optional_source_falls_back() {
     for (missing, gone) in cases {
         let cache = cache_without(&f.cache, missing);
         let out = TempDir::new().unwrap();
-        let report = build(&f.pack, out.path(), &Cache::fixture(cache.path())).unwrap();
+        let report = build(&TEN, &f.pack, out.path(), &Cache::fixture(cache.path())).unwrap();
         assert!(
             !cache.path().join(missing).exists(),
             "{missing} was fetched"
@@ -275,7 +275,7 @@ fn missing_manual_icio_stops_the_build() {
     let Some(f) = full() else { return };
     let cache = cache_without(&f.cache, ICIO);
     let out = TempDir::new().unwrap();
-    let err = build(&f.pack, out.path(), &Cache::fixture(cache.path())).unwrap_err();
+    let err = build(&TEN, &f.pack, out.path(), &Cache::fixture(cache.path())).unwrap_err();
     assert!(err.contains(ICIO), "{err}");
     assert!(!cache.path().join(ICIO).exists());
 }
@@ -345,7 +345,15 @@ fn donor_tables_are_balanced_to_domestic_use() {
     assert_eq!((count("icio"), count("ras"), count("donor")), (82, 88, 72));
     let (iso, _) = read_codes(&f.cache.join("ne_10m_admin_0_countries.zip")).unwrap();
     let hs = read_hs_cpa(&f.cache.join(HS_KEY)).unwrap();
-    let trade = trade_by_good(&f.cache.join(BACI), &hs_goods(&hs), &iso, &code, ORIGIN).unwrap();
+    let trade = trade_by_good(
+        &f.cache.join(BACI),
+        &TEN.hs(&hs),
+        N_GOODS,
+        &iso,
+        &code,
+        ORIGIN,
+    )
+    .unwrap();
     let a = values::<Float64Type>(&f.out.path().join("econ_io.arrow"), "a");
     let per_good = |name: &str| -> Vec<Vec<f64>> {
         (0..N_GOODS)

@@ -10,7 +10,7 @@
 //! ceteris pack build [--year Y [--sealed-gate NAME --date YYYY-MM-DD]] [--out DIR]
 //! ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
 //! ceteris pack archive-stage DIR [--source ID]...
-//! ceteris pack build --econ-only [--pack DIR] [--sealed-gate NAME --date YYYY-MM-DD] [--out DIR]
+//! ceteris pack build --econ-only [--pack DIR] [--sealed-gate NAME --date YYYY-MM-DD] [--out DIR] [--goods 10|50]
 //! ceteris pack impute-check [--pack DIR]
 //! ceteris reference solve --inputs DIR --out DIR [--from DIR]
 //! ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--iceberg-paths] [--fit-cache DIR] [--epsilon-from FILE [--refit-border]] | --inputs DIR [--out DIR]
@@ -168,7 +168,7 @@ const USAGE: &str = "usage:
   ceteris pack build [--year Y [--sealed-gate NAME --date YYYY-MM-DD]] [--out DIR]
   ceteris pack subset --pack DIR [--config FILE] (--out DIR | --schema)
   ceteris pack archive-stage DIR [--source ID]...
-  ceteris pack build --econ-only [--pack DIR] [--sealed-gate NAME --date YYYY-MM-DD] [--out DIR]
+  ceteris pack build --econ-only [--pack DIR] [--sealed-gate NAME --date YYYY-MM-DD] [--out DIR] [--goods 10|50]
   ceteris pack impute-check [--pack DIR]
   ceteris reference solve --inputs DIR --out DIR [--from DIR]
   ceteris calibrate --pack DIR [--no-border-fit] [--storage|--re-storage] [--iceberg-paths] [--fit-cache DIR] [--epsilon-from FILE [--refit-border]] | --inputs DIR [--out DIR]

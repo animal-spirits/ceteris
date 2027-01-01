@@ -89,3 +89,12 @@ fn an_econ_only_build_of_a_sealed_origin_needs_the_flag() {
     let err = econ_only(2022, &["--date", "2026-12-19"]);
     assert!(err.contains("go together"), "{err}");
 }
+
+/// The fifty goods are for the econ tables of a built pack, and no other number has a list.
+#[test]
+fn the_goods_of_an_econ_only_build_are_ten_or_fifty() {
+    let err = build(&["--goods", "50"]);
+    assert!(err.contains("--goods needs --econ-only"), "{err}");
+    let err = econ_only(2000, &["--goods", "45"]);
+    assert!(err.contains("10 or 50"), "{err}");
+}

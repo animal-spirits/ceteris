@@ -8,13 +8,16 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
-use ceteris_pack::econ::goods::TRADED;
+use ceteris_pack::econ::goods::TEN;
 use ceteris_pack::numeric::repr_f64;
 use ceteris_pack::read::icio::{
-    CRITICAL_QUANTILE, CountryIo, IMPORTANT_QUANTILE, N_GOODS, aggregate, bilateral,
-    critical_thresholds, exports, home_use, income_by_year, rating, use_by_origin,
+    CRITICAL_QUANTILE, CountryIo, IMPORTANT_QUANTILE, aggregate, bilateral, critical_thresholds,
+    exports, home_use, income_by_year, rating, use_by_origin,
 };
 use common::{Uniform, approx, cached, write_zip};
+
+/// The goods of the fixtures, those of P2.
+const N_GOODS: usize = 10;
 
 /// The origin year of the fixtures and of the 2000 pack.
 const ORIGIN: i64 = 2000;
@@ -24,7 +27,7 @@ fn aggregate_limits_zip_member_header() {
     let dir = tempfile::tempdir().unwrap();
     let header = format!("V1,{},OUT\n", "x".repeat(256 * 1024));
     let path = write_zip(&dir.path().join("icio.zip"), &[("2000_SML.csv", &header)]);
-    let error = aggregate(&path, 2000).unwrap_err();
+    let error = aggregate(&TEN, &path, 2000).unwrap_err();
     assert!(error.contains("CSV record exceeds"), "{error}");
 }
 
@@ -120,7 +123,7 @@ fn write_table(
     (path, parts)
 }
 
-fn col_sum(io: &[[f64; N_GOODS]; N_GOODS], g: usize) -> f64 {
+fn col_sum(io: &[Vec<f64>], g: usize) -> f64 {
     io.iter().map(|row| row[g]).sum()
 }
 
@@ -128,7 +131,7 @@ fn col_sum(io: &[[f64; N_GOODS]; N_GOODS], g: usize) -> f64 {
 fn aggregation_preserves_output_totals() {
     let dir = tempfile::tempdir().unwrap();
     let (path, parts) = write_table(dir.path(), "2000_SML.csv", None, None);
-    let got = aggregate(&path, 2000).unwrap();
+    let got = aggregate(&TEN, &path, 2000).unwrap();
     assert_eq!(got.keys().collect::<Vec<_>>(), ["AAA", "BBB"]);
     for (k, code) in ["AAA", "BBB"].iter().enumerate() {
         let block = k * 6..k * 6 + 6;
@@ -162,7 +165,7 @@ fn good_1_and_5_totals_follow_the_c19_move() {
     let (text, parts) = table_of(&industries, None, None, 3);
     let path = dir.path().join("2000_SML.csv");
     fs::write(&path, text).unwrap();
-    let got = aggregate(&path, 2000).unwrap();
+    let got = aggregate(&TEN, &path, 2000).unwrap();
     let n = industries.len();
     for (k, code) in ["AAA", "BBB"].iter().enumerate() {
         let c = &got[*code];
@@ -186,11 +189,11 @@ fn good_1_and_5_totals_follow_the_c19_move() {
 fn exports_sum_sales_to_foreign_columns() {
     let dir = tempfile::tempdir().unwrap();
     let (path, parts) = write_table(dir.path(), "2000_SML.csv", None, None);
-    let got = exports(&path, 2000).unwrap();
+    let got = exports(&TEN, &path, 2000).unwrap();
     let n_fd = FINAL.len();
     for (k, code) in ["AAA", "BBB"].iter().enumerate() {
         let other = 1 - k;
-        let mut want = [0.0; N_GOODS];
+        let mut want = vec![0.0; N_GOODS];
         for i in k * 6..k * 6 + 6 {
             let abroad: f64 = (other * 6..other * 6 + 6)
                 .map(|j| parts.z[i][j])
@@ -210,12 +213,12 @@ fn exports_sum_sales_to_foreign_columns() {
 fn bilateral_sales_are_the_buyer_columns_and_sum_to_exports() {
     let dir = tempfile::tempdir().unwrap();
     let (path, parts) = write_table(dir.path(), "2000_SML.csv", None, None);
-    let got = bilateral(&path, 2000).unwrap();
+    let got = bilateral(&TEN, &path, 2000).unwrap();
     let n_fd = FINAL.len();
     let economies = ["AAA", "BBB"];
     for (k, seller) in economies.iter().enumerate() {
         for (b, buyer) in economies.iter().enumerate() {
-            let mut want = [0.0; N_GOODS];
+            let mut want = vec![0.0; N_GOODS];
             for i in k * 6..k * 6 + 6 {
                 want[GOOD[i % 6]] += (b * 6..b * 6 + 6).map(|j| parts.z[i][j]).sum::<f64>()
                     + (b * n_fd..(b + 1) * n_fd)
@@ -227,7 +230,7 @@ fn bilateral_sales_are_the_buyer_columns_and_sum_to_exports() {
             }
         }
     }
-    let abroad = exports(&path, 2000).unwrap();
+    let abroad = exports(&TEN, &path, 2000).unwrap();
     for (seller, buyers) in &got {
         for g in 0..N_GOODS {
             let sum: f64 = buyers
@@ -249,7 +252,7 @@ const EU27: [&str; 27] = [
 
 /// #560's report-only exposure comparison (structure contingency 2026-11-30, section 3 A): GBR
 /// trade with the EU27, as a share of GBR value added, in 2000 (the base year) and 2014 (the
-/// year before the referendum), split into the goods the model trades (the first `TRADED`) and
+/// year before the referendum), split into the goods the model trades (the first `TEN.traded`) and
 /// the rest (utilities, construction, services). Owner-side: run with
 /// `cargo test -p ceteris-pack --release --test read_icio -- --ignored --nocapture gbr_eu27`.
 #[test]
@@ -259,14 +262,14 @@ fn gbr_eu27_exposure_2000_against_2014() {
     for (file, year) in [("1995-2000_SML.zip", 2000), ("2011-2015_SML.zip", 2014)] {
         let path =
             cached(file).unwrap_or_else(|| panic!("no {file}; fetch it with `ceteris pack fetch`"));
-        let va: f64 = aggregate(&path, year).unwrap()["GBR"].va.iter().sum();
-        let trade = bilateral(&path, year).unwrap();
+        let va: f64 = aggregate(&TEN, &path, year).unwrap()["GBR"].va.iter().sum();
+        let trade = bilateral(&TEN, &path, year).unwrap();
         let mut traded = [0.0; 2];
         let mut untraded = [0.0; 2];
         for eu in EU27 {
-            for (k, v) in [trade["GBR"][eu], trade[eu]["GBR"]].iter().enumerate() {
-                traded[k] += v[..TRADED].iter().sum::<f64>();
-                untraded[k] += v[TRADED..].iter().sum::<f64>();
+            for (k, v) in [&trade["GBR"][eu], &trade[eu]["GBR"]].iter().enumerate() {
+                traded[k] += v[..TEN.traded].iter().sum::<f64>();
+                untraded[k] += v[TEN.traded..].iter().sum::<f64>();
             }
         }
         let share = |x: f64| 100.0 * x / va;
@@ -297,11 +300,11 @@ fn gbr_eu27_exposure_2000_against_2014() {
 fn home_shares_follow_the_icio_aggregation() {
     let dir = tempfile::tempdir().unwrap();
     let (path, parts) = write_table(dir.path(), "2000_SML.csv", None, None);
-    let got = home_use(&path, 2000).unwrap();
+    let got = home_use(&TEN, &path, 2000).unwrap();
     assert_eq!(got.keys().collect::<Vec<_>>(), ["AAA", "BBB"]);
     let n_fd = FINAL.len();
     for (k, code) in ["AAA", "BBB"].iter().enumerate() {
-        let (mut home, mut total) = ([0.0; N_GOODS], [0.0; N_GOODS]);
+        let (mut home, mut total) = (vec![0.0; N_GOODS], vec![0.0; N_GOODS]);
         for (i, (z, fd)) in parts.z.iter().zip(&parts.fd).enumerate() {
             let used: f64 = (k * 6..k * 6 + 6).map(|j| z[j]).sum::<f64>()
                 + (k * n_fd..k * n_fd + 5).map(|j| fd[j]).sum::<f64>();
@@ -328,8 +331,8 @@ fn home_shares_follow_the_icio_aggregation() {
 fn use_by_origin_splits_the_home_shares_total_by_origin() {
     let dir = tempfile::tempdir().unwrap();
     let (path, _) = write_table(dir.path(), "2000_SML.csv", None, None);
-    let (home, by_origin) = use_by_origin(&path, 2000).unwrap();
-    assert_eq!(home, home_use(&path, 2000).unwrap());
+    let (home, by_origin) = use_by_origin(&TEN, &path, 2000).unwrap();
+    assert_eq!(home, home_use(&TEN, &path, 2000).unwrap());
     assert_eq!(by_origin.keys().collect::<Vec<_>>(), ["AAA", "BBB"]);
     for (buyer, from) in &by_origin {
         assert_eq!(from.keys().collect::<Vec<_>>(), ["AAA", "BBB"]);
@@ -349,7 +352,7 @@ fn use_by_origin_splits_the_home_shares_total_by_origin() {
 fn value_added_closes_the_identity() {
     let dir = tempfile::tempdir().unwrap();
     let (path, _) = write_table(dir.path(), "2000_SML.csv", None, None);
-    for c in aggregate(&path, 2000).unwrap().values() {
+    for c in aggregate(&TEN, &path, 2000).unwrap().values() {
         for g in 0..N_GOODS {
             assert!(approx(
                 c.va[g] + col_sum(&c.io, g) * c.output[g],
@@ -364,7 +367,7 @@ fn value_added_closes_the_identity() {
 fn intermediates_count_inputs_from_every_source_economy() {
     let dir = tempfile::tempdir().unwrap();
     let (path, parts) = write_table(dir.path(), "2000_SML.csv", None, None);
-    let a = &aggregate(&path, 2000).unwrap()["AAA"];
+    let a = &aggregate(&TEN, &path, 2000).unwrap()["AAA"];
     // Input of good 9 (rows G, K of both economies) per unit of AAA's good 0 (columns A01, A02).
     let rows: Vec<usize> = (0..12).filter(|i| GOOD[i % 6] == 9).collect();
     let used: f64 = rows
@@ -382,7 +385,7 @@ fn intermediates_count_inputs_from_every_source_economy() {
 fn io_coefficients_below_one() {
     let dir = tempfile::tempdir().unwrap();
     let (path, _) = write_table(dir.path(), "2000_SML.csv", None, None);
-    for c in aggregate(&path, 2000).unwrap().values() {
+    for c in aggregate(&TEN, &path, 2000).unwrap().values() {
         assert!(c.io.iter().flatten().all(|x| *x >= 0.0));
         assert!((0..N_GOODS).all(|g| col_sum(&c.io, g) < 1.0));
     }
@@ -392,7 +395,7 @@ fn io_coefficients_below_one() {
 fn goods_without_output_have_an_empty_column() {
     let dir = tempfile::tempdir().unwrap();
     let (path, _) = write_table(dir.path(), "2000_SML.csv", None, None);
-    let a = &aggregate(&path, 2000).unwrap()["AAA"];
+    let a = &aggregate(&TEN, &path, 2000).unwrap()["AAA"];
     // Goods 2, 4 to 8 have no industry in the hand table.
     assert_eq!(a.output[2], 0.0);
     assert!(a.io.iter().all(|row| row[2] == 0.0));
@@ -403,7 +406,7 @@ fn goods_without_output_have_an_empty_column() {
 fn final_demand_shares_sum_to_one() {
     let dir = tempfile::tempdir().unwrap();
     let (path, parts) = write_table(dir.path(), "2000_SML.csv", None, None);
-    let got = &aggregate(&path, 2000).unwrap()["BBB"];
+    let got = &aggregate(&TEN, &path, 2000).unwrap()["BBB"];
     assert!((got.final_demand_shares.iter().sum::<f64>() - 1.0).abs() < 1e-12);
     assert!(
         [2, 4, 5, 6, 7, 8]
@@ -433,7 +436,7 @@ fn final_demand_shares_sum_to_one() {
 fn final_demand_splits_into_three_demanders() {
     let dir = tempfile::tempdir().unwrap();
     let (path, parts) = write_table(dir.path(), "2000_SML.csv", None, None);
-    let got = &aggregate(&path, 2000).unwrap()["BBB"];
+    let got = &aggregate(&TEN, &path, 2000).unwrap()["BBB"];
     for (g, split) in got.final_demand_split.iter().enumerate() {
         assert!((split.iter().sum::<f64>() - 1.0).abs() < 1e-12, "good {g}");
         assert!(split.iter().all(|s| *s >= 0.0), "good {g}");
@@ -463,7 +466,11 @@ fn inventory_changes_enter_final_demand() {
     let dir = tempfile::tempdir().unwrap();
     let (a, _) = write_table(dir.path(), "a.csv", Some(0.0), None);
     let (b, _) = write_table(dir.path(), "b.csv", Some(5.0), None);
-    let share = |p: &Path| aggregate(p, 2000).unwrap()["AAA"].final_demand_shares;
+    let share = |p: &Path| {
+        aggregate(&TEN, p, 2000).unwrap()["AAA"]
+            .final_demand_shares
+            .clone()
+    };
     let (a, b) = (share(&a), share(&b));
     assert!(a.iter().zip(b).any(|(x, y)| !approx(*x, y, 1e-5)));
 }
@@ -472,7 +479,7 @@ fn inventory_changes_enter_final_demand() {
 fn negative_final_demand_share_stops_the_build() {
     let dir = tempfile::tempdir().unwrap();
     let (path, _) = write_table(dir.path(), "neg.csv", Some(1.0), Some(-1e6));
-    let e = aggregate(&path, 2000).unwrap_err();
+    let e = aggregate(&TEN, &path, 2000).unwrap_err();
     assert!(e.contains("negative final demand"), "{e}");
 }
 
@@ -488,8 +495,8 @@ fn aggregate_reads_a_zip_of_yearly_files() {
     );
     let total = |m: &BTreeMap<String, CountryIo>| m["AAA"].output.iter().sum::<f64>();
     assert_eq!(
-        total(&aggregate(&z, 2000).unwrap()),
-        total(&aggregate(&plain, 2000).unwrap())
+        total(&aggregate(&TEN, &z, 2000).unwrap()),
+        total(&aggregate(&TEN, &plain, 2000).unwrap())
     );
 }
 
@@ -502,7 +509,7 @@ fn combined_coal_industry_is_not_supported() {
         "V1,AAA_B05_06,AAA_HFCE,OUT\nAAA_B05_06,1,1,2\nTLS,1,0,1\nVA,1,0,1\nOUT,3,0,3\n",
     )
     .unwrap();
-    assert!(aggregate(&path, 2000).unwrap_err().contains("B05_06"));
+    assert!(aggregate(&TEN, &path, 2000).unwrap_err().contains("B05_06"));
 }
 
 #[test]
@@ -531,7 +538,7 @@ fn income_is_gdp_per_person_of_the_year_nearest_2000_within_1995_to_2010() {
 
 fn real() -> Option<(PathBuf, BTreeMap<String, CountryIo>)> {
     let path = cached("1995-2000_SML.zip")?;
-    let got = aggregate(&path, 2000).unwrap();
+    let got = aggregate(&TEN, &path, 2000).unwrap();
     Some((path, got))
 }
 
@@ -622,7 +629,7 @@ fn extraction_sums_b06_and_b09_without_refining() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("2000_SML.csv");
     fs::write(&path, lines.join("\n") + "\n").unwrap();
-    let got = &aggregate(&path, 2000).unwrap()["AAA"];
+    let got = &aggregate(&TEN, &path, 2000).unwrap()["AAA"];
     assert!(approx(got.extraction_output, out[1] + out[2], 1e-12));
     for g in 0..N_GOODS {
         let want: f64 = (0..n)
@@ -646,7 +653,7 @@ fn critical_input_weights_rate_industry_pairs_by_cost_share() {
     let (text, parts) = table_of(&industries, None, None, 5);
     let path = dir.path().join("2000_SML.csv");
     fs::write(&path, text).unwrap();
-    let got = aggregate(&path, 2000).unwrap();
+    let got = aggregate(&TEN, &path, 2000).unwrap();
 
     // seller industry s summed over both source economies, per buyer column j
     let flow = |s: usize, j: usize| parts.z[s][j] + parts.z[n + s][j];

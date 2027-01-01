@@ -798,7 +798,7 @@ mod full {
             return Err(format!("the geography build wrote {geo_tables:?}"));
         }
 
-        let report = econ::build::build_at(out, out, &cache, year)?;
+        let report = econ::build::build_at(&econ::goods::TEN, out, out, &cache, year)?;
         for line in &report.summary {
             eprintln!("{line}");
         }

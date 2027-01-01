@@ -2,38 +2,49 @@
 //! (ADRs 0098, 0286).
 
 use ceteris_pack::econ::ras::balance;
-use ceteris_pack::read::icio::N_GOODS;
 
-type Table = [[f64; N_GOODS]; N_GOODS];
+/// The goods of the fixtures, those of P2.
+const N_GOODS: usize = 10;
+
+type Table = Vec<Vec<f64>>;
 
 /// A dense seed with a few structural zeros.
 fn seed() -> Table {
-    std::array::from_fn(|k| {
-        std::array::from_fn(|g| {
-            if (k + 2 * g) % 7 == 3 {
-                0.0
-            } else {
-                1.0 + ((k * 31 + g * 17) % 13) as f64
-            }
-        })
-    })
+    let cell = |k: usize, g: usize| {
+        if (k + 2 * g) % 7 == 3 {
+            0.0
+        } else {
+            1.0 + ((k * 31 + g * 17) % 13) as f64
+        }
+    };
+    (0..N_GOODS)
+        .map(|k| (0..N_GOODS).map(|g| cell(k, g)).collect())
+        .collect()
 }
 
-fn sums(t: &Table) -> ([f64; N_GOODS], [f64; N_GOODS]) {
-    let rows = std::array::from_fn(|k| t[k].iter().sum());
-    let cols = std::array::from_fn(|g| t.iter().map(|r| r[g]).sum());
+fn sums(t: &Table) -> (Vec<f64>, Vec<f64>) {
+    let rows = t.iter().map(|r| r.iter().sum()).collect();
+    let cols = (0..t[0].len())
+        .map(|g| t.iter().map(|r| r[g]).sum())
+        .collect();
     (rows, cols)
 }
 
 /// The seed scaled unevenly by row and column, so a solution with its totals exists.
 fn scaled() -> Table {
     let s = seed();
-    let r: [f64; N_GOODS] = std::array::from_fn(|k| 0.5 + k as f64 * 0.3);
-    let c: [f64; N_GOODS] = std::array::from_fn(|g| 2.0 - g as f64 * 0.15);
-    std::array::from_fn(|k| std::array::from_fn(|g| r[k] * s[k][g] * c[g]))
+    let r: Vec<f64> = (0..N_GOODS).map(|k| 0.5 + k as f64 * 0.3).collect();
+    let c: Vec<f64> = (0..N_GOODS).map(|g| 2.0 - g as f64 * 0.15).collect();
+    times(&r, &s, &c)
 }
 
-fn targets() -> ([f64; N_GOODS], [f64; N_GOODS]) {
+/// The table with every row k times r_k and every column g times c_g.
+fn times(r: &[f64], s: &Table, c: &[f64]) -> Table {
+    let row = |(r, s): (&f64, &Vec<f64>)| s.iter().zip(c).map(|(s, c)| r * s * c).collect();
+    r.iter().zip(s).map(row).collect()
+}
+
+fn targets() -> (Vec<f64>, Vec<f64>) {
     sums(&scaled())
 }
 
@@ -85,7 +96,7 @@ fn ras_returns_the_seed_when_it_already_matches() {
 #[test]
 fn ras_zero_target_empties_its_row() {
     let mut t = scaled();
-    t[4] = [0.0; N_GOODS];
+    t[4] = vec![0.0; N_GOODS];
     let (rows, cols) = sums(&t);
     let got = balance(&seed(), &rows, &cols, 1e-10, 200).unwrap().table;
     assert!(got[4].iter().all(|&x| x == 0.0));
@@ -103,7 +114,7 @@ fn ras_refuses_inconsistent_totals() {
 #[test]
 fn ras_refuses_a_target_on_an_empty_row() {
     let mut s = seed();
-    s[2] = [0.0; N_GOODS];
+    s[2] = vec![0.0; N_GOODS];
     let (rows, cols) = targets();
     assert!(balance(&s, &rows, &cols, 1e-10, 200).is_err());
 }
@@ -118,20 +129,18 @@ fn ras_reports_no_convergence_within_the_cap() {
 /// A use table [Z | F]: more columns than rows, scaled unevenly so a solution exists.
 #[test]
 fn ras_balances_a_rectangular_table() {
-    let seed: [[f64; 4]; 3] = [
-        [1.0, 2.0, 0.0, 4.0],
-        [3.0, 1.0, 2.0, 1.0],
-        [0.5, 0.0, 1.0, 6.0],
+    let seed: Table = vec![
+        vec![1.0, 2.0, 0.0, 4.0],
+        vec![3.0, 1.0, 2.0, 1.0],
+        vec![0.5, 0.0, 1.0, 6.0],
     ];
     let (r, c) = ([2.0, 0.5, 1.5], [1.0, 3.0, 0.7, 1.2]);
-    let want: [[f64; 4]; 3] =
-        std::array::from_fn(|k| std::array::from_fn(|g| r[k] * seed[k][g] * c[g]));
-    let rows: [f64; 3] = std::array::from_fn(|k| want[k].iter().sum());
-    let cols: [f64; 4] = std::array::from_fn(|g| want.iter().map(|w| w[g]).sum());
+    let want = times(&r, &seed, &c);
+    let (rows, cols) = sums(&want);
     let got = balance(&seed, &rows, &cols, 1e-10, 200).unwrap();
     assert!(got.passes >= 1 && got.passes <= 200);
-    for ((row, w), total) in got.table.iter().zip(&want).zip(rows) {
-        assert!(rel(row.iter().sum(), total) <= 1e-10);
+    for ((row, w), total) in got.table.iter().zip(&want).zip(&rows) {
+        assert!(rel(row.iter().sum(), *total) <= 1e-10);
         for (x, y) in row.iter().zip(w) {
             // The biproportional solution is unique: the seed scaled by r and c.
             assert!(rel(*x, *y) <= 1e-8 || *y == 0.0);

@@ -1,12 +1,12 @@
 //! Biproportional (RAS) balancing of a table to row and column totals (Stone 1961; ADR 0098 as
 //! amended by ADR 0286, the use tables of the economies outside ICIO).
 
-fn row_sums<const R: usize, const C: usize>(t: &[[f64; C]; R]) -> [f64; R] {
-    std::array::from_fn(|k| t[k].iter().sum())
+fn row_sums(t: &[Vec<f64>]) -> Vec<f64> {
+    t.iter().map(|r| r.iter().sum()).collect()
 }
 
-fn col_sums<const R: usize, const C: usize>(t: &[[f64; C]; R]) -> [f64; C] {
-    std::array::from_fn(|g| t.iter().map(|r| r[g]).sum())
+fn col_sums(t: &[Vec<f64>], n: usize) -> Vec<f64> {
+    (0..n).map(|g| t.iter().map(|r| r[g]).sum()).collect()
 }
 
 /// Largest relative miss of `got` against `want`; a zero target counts its absolute miss.
@@ -19,8 +19,8 @@ pub fn worst(got: &[f64], want: &[f64]) -> f64 {
 
 /// A balanced table and the passes it took.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Balanced<const R: usize, const C: usize> {
-    pub table: [[f64; C]; R],
+pub struct Balanced {
+    pub table: Vec<Vec<f64>>,
     pub passes: usize,
 }
 
@@ -29,15 +29,16 @@ pub struct Balanced<const R: usize, const C: usize> {
 /// then a column scaling. Zeros of the seed stay zero. Errors on negative or non-finite inputs,
 /// on totals that disagree by more than `tol`, on a positive target for a row or column the seed
 /// leaves empty, and when the passes run out.
-pub fn balance<const R: usize, const C: usize>(
-    seed: &[[f64; C]; R],
+pub fn balance(
+    seed: &[Vec<f64>],
     rows: &[f64],
     cols: &[f64],
     tol: f64,
     max_iter: usize,
-) -> Result<Balanced<R, C>, String> {
-    if rows.len() != R || cols.len() != C {
-        return Err(format!("RAS needs {R} row and {C} column totals"));
+) -> Result<Balanced, String> {
+    let (r, c) = (seed.len(), seed.first().map_or(0, Vec::len));
+    if rows.len() != r || cols.len() != c {
+        return Err(format!("RAS needs {r} row and {c} column totals"));
     }
     let valid = |x: &f64| x.is_finite() && *x >= 0.0;
     if !(seed.iter().flatten().all(valid) && rows.iter().all(valid) && cols.iter().all(valid)) {
@@ -49,9 +50,9 @@ pub fn balance<const R: usize, const C: usize>(
             "RAS totals disagree: rows {total_rows}, columns {total_cols}"
         ));
     }
-    let mut x = *seed;
-    let (have_rows, have_cols) = (row_sums(&x), col_sums(&x));
-    for i in 0..R {
+    let mut x = seed.to_vec();
+    let (have_rows, have_cols) = (row_sums(&x), col_sums(&x, c));
+    for i in 0..r {
         if rows[i] > 0.0 && have_rows[i] == 0.0 {
             return Err(format!(
                 "RAS row {i} is empty in the seed, target {}",
@@ -59,7 +60,7 @@ pub fn balance<const R: usize, const C: usize>(
             ));
         }
     }
-    for g in 0..C {
+    for g in 0..c {
         if cols[g] > 0.0 && have_cols[g] == 0.0 {
             return Err(format!(
                 "RAS column {g} is empty in the seed, target {}",
@@ -77,7 +78,7 @@ pub fn balance<const R: usize, const C: usize>(
             };
             row.iter_mut().for_each(|v| *v *= f);
         }
-        let have = col_sums(&x);
+        let have = col_sums(&x, c);
         for row in &mut x {
             for (g, v) in row.iter_mut().enumerate() {
                 *v *= if have[g] > 0.0 {
@@ -87,7 +88,7 @@ pub fn balance<const R: usize, const C: usize>(
                 };
             }
         }
-        if worst(&row_sums(&x), rows) <= tol && worst(&col_sums(&x), cols) <= tol {
+        if worst(&row_sums(&x), rows) <= tol && worst(&col_sums(&x, c), cols) <= tol {
             return Ok(Balanced {
                 table: x,
                 passes: pass,
@@ -97,6 +98,6 @@ pub fn balance<const R: usize, const C: usize>(
     Err(format!(
         "RAS did not reach {tol} in {max_iter} iterations: rows {:e}, columns {:e}",
         worst(&row_sums(&x), rows),
-        worst(&col_sums(&x), cols)
+        worst(&col_sums(&x, c), cols)
     ))
 }
