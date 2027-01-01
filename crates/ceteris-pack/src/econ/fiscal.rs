@@ -392,15 +392,28 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
             .map(|(k, _)| k),
     );
     let mut taxes = own.clone();
-    let person = |area: &str| -> Result<f64, String> {
+    let rents = |area: &str| -> f64 {
+        let of = |i: usize| wdi(SPENDING[i], &none, area).map_or(0.0, |d| d.value);
+        of(3) + of(4)
+    };
+    let oil_state =
+        |of: &[String]| combine(of, places.gdp, |p| Some(rents(p))).is_some_and(|r| r > OIL_STATE);
+    // what persons pay of taxes on income: a donor's share, and in an oil state at most what the
+    // donor's persons pay over GDP, since most of it comes from oil companies (ADR 1321)
+    let persons = |area: &str, income: f64| -> Result<f64, String> {
         let d = own[&donor_among(area, area, &whole)?].revenue;
-        Ok(d[INCOME] / (d[INCOME] + d[CORPORATE]))
+        let share = income * d[INCOME] / (d[INCOME] + d[CORPORATE]);
+        Ok(if oil_state(&[area.to_owned()]) {
+            share.min(d[INCOME])
+        } else {
+            share
+        })
     };
     for (area, t) in &mut taxes {
         let whole = at(&inputs.revenue, "T_1300", revenue_rules, area, t.year) / 100.0;
         if t.revenue[INCOME] + t.revenue[CORPORATE] == 0.0 && whole > 0.0 {
-            let share = person(area)?;
-            (t.revenue[INCOME], t.revenue[CORPORATE]) = (whole * share, whole * (1.0 - share));
+            let paid = persons(area, whole)?;
+            (t.revenue[INCOME], t.revenue[CORPORATE]) = (paid, whole - paid);
             t.income_split = true;
         }
     }
@@ -417,10 +430,10 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
             continue;
         }
         let d = own[&donor_among(area, area, &whole)?];
-        let person = person(area)?;
+        let paid = persons(area, income)?;
         let mut revenue = [0.0; INSTRUMENTS];
-        revenue[INCOME] = income * person;
-        revenue[CORPORATE] = income * (1.0 - person);
+        revenue[INCOME] = paid;
+        revenue[CORPORATE] = income - paid;
         revenue[PAYROLL] = of(4);
         revenue[VAT] = goods * d.goods[0];
         revenue[EXCISES] = goods * d.goods[1];
@@ -439,12 +452,6 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
     }
     // an oil state's taxes are another oil state's: with its neighbours' it would collect a third
     // of GDP where it collects almost nothing
-    let rents = |area: &str| -> f64 {
-        let of = |i: usize| wdi(SPENDING[i], &none, area).map_or(0.0, |d| d.value);
-        of(3) + of(4)
-    };
-    let oil_state =
-        |of: &[String]| combine(of, places.gdp, |p| Some(rents(p))).is_some_and(|r| r > OIL_STATE);
     let alike = |of: &[String], all: &BTreeMap<String, ()>| -> BTreeMap<String, ()> {
         let same = |a: &&String| oil_state(std::slice::from_ref(*a)) == oil_state(of);
         let found = keys(&mut all.keys().filter(same));
@@ -846,7 +853,7 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
                 };
                 let revenue = (spending + row.primary_balance).max(0.0);
                 if row.revenue_imputed && named > revenue {
-                    // a donor's taxes give way to the country's own spending (ADR 1317)
+                    // a donor's taxes give way to the country's own spending (ADR 1319)
                     let scale = revenue / named;
                     row.revenue.iter_mut().for_each(|r| *r *= scale);
                 }
