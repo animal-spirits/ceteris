@@ -7,7 +7,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 use ceteris_pack::cache::Cache;
-use ceteris_pack::econ::fiscal::{self, GDP, Inputs, Places, Row, WDI, columns, rows};
+use ceteris_pack::econ::fiscal::{self, GDP, Inputs, Places, Row, SPENDING, WDI, columns, rows};
 use ceteris_pack::read::ByYear;
 use ceteris_pack::read::people::Observed;
 
@@ -29,7 +29,8 @@ fn map(v: &[(&str, f64)]) -> BTreeMap<String, f64> {
 }
 
 /// FRA reports everything through Eurostat; AUS by fiscal year through the OECD; KEN has WDI
-/// alone; TCD only a debt and a balance; ERI nothing.
+/// alone; TCD only a debt and a balance; ERI nothing. KWT, SAU and IRN live off oil: KWT's revenue is
+/// of 1998, SAU has none and IRN no balance. SDN's revenue is in another unit than its GDP.
 fn inputs() -> Inputs {
     let mut i = Inputs::default();
     for (code, v) in [
@@ -145,6 +146,49 @@ fn inputs() -> Inputs {
         set(&mut i.wdi, "KEN", y, &[(WDI[4], 0.0), (WDI[6], 12.0)]);
     }
     set(&mut i.wdi, "KEN", 2000, &[(WDI[7], 5.0), (WDI[8], 2.0)]);
+    // the spending of their own accounts: 17 + 1 less 2.4 of interest, 1.3 times consumption
+    let spending = [(SPENDING[0], 12.0), (SPENDING[1], 17.0), (SPENDING[2], 1.0)];
+    set(&mut i.wdi, "KEN", 2000, &spending);
+    set(&mut i.wdi, "TCD", 2000, &[(SPENDING[0], 10.0)]);
+    for (area, year, revenue, income, goods, interest, consumption, expense, net) in [
+        // spending 45 + 3 less 2, a ratio of 46 to 30
+        ("KWT", 1998, 40.0, 2.0, 0.0, 5.0, 30.0, 45.0, 3.0),
+        ("IRN", 2000, 21.0, 13.0, 7.0, 10.0, 13.0, 15.0, 4.0),
+        ("SDN", 1999, 799.0, 14.5, 35.0, 9.0, 6.5, 759.0, 83.0),
+    ] {
+        let v = [
+            (WDI[0], revenue),
+            (WDI[1], income),
+            (WDI[2], goods),
+            (WDI[3], 3.0),
+            (WDI[6], interest),
+            (SPENDING[0], consumption),
+            (SPENDING[1], expense),
+            (SPENDING[2], net),
+        ];
+        set(&mut i.wdi, area, year, &v);
+    }
+    for (area, consumption) in [("KWT", 20.0), ("SAU", 26.0), ("SDN", 18.0)] {
+        set(&mut i.wdi, area, 2000, &[(SPENDING[0], consumption)]);
+    }
+    for (area, oil, gas) in [
+        ("KWT", 50.0, 1.0),
+        ("SAU", 41.0, 1.0),
+        ("IRN", 8.0, 3.0),
+        ("SDN", 7.0, 0.0),
+    ] {
+        set(
+            &mut i.wdi,
+            area,
+            2000,
+            &[(SPENDING[3], oil), (SPENDING[4], gas)],
+        );
+    }
+    for (area, balance) in [("KWT", 50.0), ("SAU", 7.0), ("SDN", 0.5)] {
+        set(&mut i.fiscal_space, area, 1999, &[("ggdy", 20.0)]);
+        let v = [("pby", balance), ("fby", balance - 1.0)];
+        set(&mut i.fiscal_space, area, 2000, &v);
+    }
     i.military.insert("KEN".into(), ByYear::from([(2000, 1.5)]));
     for (area, share) in [("FRA", 0.15), ("KEN", 0.34), ("AUS", 0.14)] {
         i.shadow.insert(area.into(), ByYear::from([(2000, share)]));
@@ -152,16 +196,22 @@ fn inputs() -> Inputs {
     i
 }
 
+const COUNTRIES: [&str; 9] = [
+    "FRA", "AUS", "KEN", "TCD", "ERI", "KWT", "SAU", "IRN", "SDN",
+];
+
 fn built(inputs: &Inputs) -> Result<Vec<Row>, String> {
-    let countries: Vec<(String, String)> = ["FRA", "AUS", "KEN", "TCD", "ERI"]
-        .map(|c| (c.to_owned(), c.to_owned()))
-        .into();
+    let countries: Vec<(String, String)> = COUNTRIES.map(|c| (c.to_owned(), c.to_owned())).into();
     let regions = [
         ("FRA", "E"),
         ("AUS", "P"),
         ("KEN", "S"),
         ("TCD", "S"),
         ("ERI", "S"),
+        ("KWT", "M"),
+        ("SAU", "M"),
+        ("IRN", "M"),
+        ("SDN", "M"),
     ];
     let obs = Observed {
         gdp_per_capita: map(&[
@@ -170,6 +220,10 @@ fn built(inputs: &Inputs) -> Result<Vec<Row>, String> {
             ("KEN", 400.0),
             ("TCD", 160.0),
             ("ERI", 150.0),
+            ("KWT", 15000.0),
+            ("SAU", 10000.0),
+            ("IRN", 4000.0),
+            ("SDN", 390.0),
         ]),
         region: regions.map(|(c, r)| (c.to_owned(), r.to_owned())).into(),
         ..Observed::default()
@@ -180,6 +234,10 @@ fn built(inputs: &Inputs) -> Result<Vec<Row>, String> {
         ("KEN", 0.01),
         ("TCD", 0.02),
         ("ERI", 0.0),
+        ("KWT", 0.0),
+        ("SAU", 0.0),
+        ("IRN", 0.0),
+        ("SDN", 0.0),
     ]);
     let places = Places {
         countries: &countries,
@@ -295,6 +353,72 @@ fn wdi_groups_are_split_as_the_donors_and_the_rest_is_a_donors() {
     }
 }
 
+/// Revenue of 1998 less the balance of 2000 would leave Kuwait without spending: its spending is
+/// consumption times what its own accounts of 1998 show, and revenue pays for it and the balance.
+#[test]
+fn revenue_of_another_year_than_the_balance_closes_at_the_spending() {
+    let all = built(&inputs()).unwrap();
+    let k = &all[5];
+    near(
+        k.spending.iter().sum(),
+        0.2 * 46.0 / 30.0,
+        "Kuwait's spending",
+    );
+    near(
+        k.revenue.iter().sum::<f64>() + k.other_revenue,
+        0.2 * 46.0 / 30.0 + 0.5,
+        "its revenue",
+    );
+    assert!(k.other_revenue_imputed && !k.revenue_imputed && !k.primary_balance_imputed);
+    near(
+        k.revenue[0] + k.revenue[3],
+        0.4 * 0.02,
+        "its own income taxes",
+    );
+
+    // an oil state without revenue: the taxes of Kuwait and the middle ratio of Kenya's, Iran's and
+    // Kuwait's, never the taxes of a richer neighbour that lives off them
+    let s = &all[6];
+    assert!(s.revenue_imputed && s.other_revenue_imputed);
+    near(s.revenue[0], k.revenue[0], "Saudi Arabia's income taxes");
+    near(s.spending.iter().sum(), 0.26 * 16.9 / 13.0, "its spending");
+    near(s.primary_balance, 0.07, "its balance");
+
+    // a balance the workbook lacks is the one of the country's own accounts of 2000
+    let i = &all[7];
+    near(i.primary_balance, 0.21 - 0.169, "Iran's balance");
+    near(i.spending.iter().sum(), 0.169, "its spending");
+    assert!(!i.primary_balance_imputed && !i.other_revenue_imputed);
+}
+
+#[test]
+fn a_revenue_in_another_unit_is_no_revenue() {
+    let d = built(&inputs()).unwrap().remove(8);
+    assert!(d.revenue_imputed && d.other_revenue_imputed);
+    near(d.spending.iter().sum(), 0.18 * 1.3, "Sudan's spending");
+    // spending above GDP stops the build, as spending below zero does
+    let mut i = inputs();
+    set(&mut i.wdi, "SDN", 2000, &[(SPENDING[0], 99.0)]);
+    let e = built(&i).unwrap_err();
+    assert!(e.contains("SDN: primary spending"), "{e}");
+}
+
+/// Revenue of 20% of GDP less a balance of 1% does not pay for a consumption of 25%: grants or a part
+/// of government are missing from it, and the country's own accounts give the spending.
+#[test]
+fn revenue_that_does_not_pay_for_consumption_is_not_the_total() {
+    let mut i = inputs();
+    set(
+        &mut i.wdi,
+        "KEN",
+        2000,
+        &[(SPENDING[0], 25.0), (SPENDING[1], 40.0)],
+    );
+    let k = built(&i).unwrap().remove(2);
+    near(k.spending.iter().sum(), 0.4 + 0.01 - 0.024, "its spending");
+    assert!(k.other_revenue_imputed && !k.revenue_imputed);
+}
+
 #[test]
 fn a_group_nobody_reports_and_a_negative_budget_stop_the_build() {
     let mut i = inputs();
@@ -336,8 +460,8 @@ fn the_columns_are_keyed_by_country_and_instrument_or_category() {
         names(&spending),
         "country category spending year cofog spending_imputed"
     );
-    assert!(revenue.iter().all(|c| c.1.len() == 40));
-    assert!(fiscal.iter().all(|c| c.1.len() == 5));
+    assert!(revenue.iter().all(|c| c.1.len() == 8 * COUNTRIES.len()));
+    assert!(fiscal.iter().all(|c| c.1.len() == COUNTRIES.len()));
 }
 
 /// Rows of an SDMX CSV: `dims` are its fixed columns, `key` and `area` the open ones.
@@ -468,15 +592,15 @@ fn files(dir: &Path, i: &Inputs) {
         .fiscal_space
         .iter()
         .map(|(name, series)| {
-            let row = |(code, by_year): (&'static str, &ByYear)| {
+            let row = |(code, by_year): (&&'static str, &ByYear)| {
                 let mut row = vec![("Country Code", common::V::T(code))];
                 for (y, v) in by_year {
                     row.push((if *y == 1999 { "1999" } else { "2000" }, common::V::N(*v)));
                 }
                 row
             };
-            let rows = ["AUS", "FRA", "KEN", "TCD"].map(|c| row((c, &series[c])));
-            (name.as_str(), rows.into())
+            let known = COUNTRIES.iter().filter_map(|c| Some((c, series.get(*c)?)));
+            (name.as_str(), known.map(row).collect())
         })
         .collect();
     common::write_rows(&p(fiscal::FISCAL_SPACE), &sheets);
@@ -505,13 +629,14 @@ fn files(dir: &Path, i: &Inputs) {
     }
     std::fs::write(p(fiscal::MILITARY), text).unwrap();
 
-    for indicator in WDI.iter().chain([&GDP]) {
+    for indicator in WDI.iter().chain(&SPENDING).chain([&GDP]) {
         let none = BTreeMap::new();
         let series = i.wdi.get(*indicator).unwrap_or(&none);
-        let mut text = "\"Country Name\",\"Country Code\",\"1999\",\"2000\",\"2001\"\n".to_owned();
+        let mut text =
+            "\"Country Name\",\"Country Code\",\"1998\",\"1999\",\"2000\",\"2001\"\n".to_owned();
         for (code, by_year) in series {
-            let v =
-                [1999, 2000, 2001].map(|y| by_year.get(&y).map_or(String::new(), f64::to_string));
+            let v = [1998, 1999, 2000, 2001]
+                .map(|y| by_year.get(&y).map_or(String::new(), f64::to_string));
             writeln!(
                 text,
                 "\"{code}\",\"{code}\",{}",

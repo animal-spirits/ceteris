@@ -64,7 +64,7 @@ balance lies beyond that, or whose financier account lies beyond the ledger, is 
 with a `DecodeError`, never moved step by step
 (`restore_rejects_a_financier_balance_a_peg_cannot_move_in_bounded_steps`).
 
-## Pack tables (ADRs 0883 to 0891, 0980 to 0985)
+## Pack tables (ADRs 0883 to 0891, 0980 to 0985, 1312 to 1315)
 
 Written by `pack build` (`econ::fiscal`) when every source below is cached and the origin has its
 `vat_rates_Y.toml`, else left out together (ADR 0983). Built from `oecd-stats` (Global Revenue Statistics, Corporate
@@ -98,9 +98,14 @@ the regional editions' non-tax tables, else general government rent revenue D.45
 (ADR 0892), taxes left unallocated (1300) by the country's own split of 1100 to 1200, else a donor's
 (ADR 0982); else WDI's GFS group totals
 split by the donor (instrument 2 at the donor's 5110 share of 5100; same World Bank region, closest log GDP per person, `econ::people::donor`);
-else the donor's ratios (ADR 0886). Total revenue: Eurostat's TR, else Table 12's total over its own taxes times Revenue Statistics'
-total, else taxes plus the regional editions' or WDI's non-tax revenue, else WDI's, else a donor's
-other revenue (ADR 0982). Spending: pensions (COFOG 10.2, 10.3), health (07),
+else the ratios of a donor among all countries with taxes, an oil state's (oil and gas rents above 10% of GDP) from another oil state (ADR 1314). Total revenue: Eurostat's TR, else Table 12's total over its own taxes times Revenue Statistics'
+total, else taxes plus the regional editions' or WDI's non-tax revenue, else WDI's, the last two only of the balance's year
+and where revenue less the balance is at least government consumption (ADR 1312), else, where the year's taxes are measured outside an oil state, taxes plus a donor's
+other revenue (ADR 0982); else the primary balance plus the spending that government consumption gives, `NE.CON.GOVT.ZS` times
+(`GC.XPN.TOTL.GD.ZS` + `GC.NFN.TOTL.GD.ZS` less interest) over consumption in the country's latest year with them from 1995, else
+the middle ratio of the countries without general government accounts (ADR 1313). A WDI revenue or consumption below 1% or above 100% of GDP is missing.
+Primary balance: `wb-fiscal-space`, else the country's own central government accounts of 2000, else a donor's (ADR 1315). The build stops, naming every
+country, where primary spending is not above 0 and at most GDP. Spending: pensions (COFOG 10.2, 10.3), health (07),
 education (09), social transfers (10 less 10.2, 10.3), defence (02), infrastructure (04 to 06
 less 04.3), energy subsidies (0: system 233's wedges), general services (01 less 01.7, 03, 08);
 from COFOG where published, else WDI health (GHED) and education (UIS) and `gmsd` defence (ADR 0984) with the
