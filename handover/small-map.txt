@@ -1,0 +1,5 @@
+ M tests/fixtures/pack-ci/manifest.json
+?? tests/fixtures/pack-ci/econ_energy_wedges.arrow
+?? tests/fixtures/pack-ci/econ_fiscal.arrow
+?? tests/fixtures/pack-ci/econ_revenue.arrow
+?? tests/fixtures/pack-ci/econ_spending.arrow
