@@ -29,7 +29,7 @@ At the same schooling births fall by 0.049 a year in every country. In 2010 they
 B was the recommendation when the limits below were written. Lives failed the first of them, so it is C. It takes one number, and the own pace fades, so that in the long run schooling decides as before.
 
 Decision: C, recommended, taken under Antonio's standing rule (law 9, ADR 0528), 2027-01-01.
-Row: 1312
+Row: 1316
 
 ### D2. What is a country's own pace, and how long does it last?
 
@@ -41,7 +41,7 @@ The yearly fall from 1990 to 2000 over the part of the last child that is left (
 Recommendation: A.
 
 Decision: A, recommended, taken under the same rule, 2027-01-01.
-Row: 1313
+Row: 1317
 
 ## Limits
 

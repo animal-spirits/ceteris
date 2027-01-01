@@ -518,7 +518,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P164 | Education progression response to spending and income | WCDE prior | free, calibrated |
 | P303, P304 | Yearly fall of the TFR at the same schooling; where it ends | 0.049; 1.77 (ADR 1190) | literature |
 | P318 | Part of the distance below P304 left after five years | 0.89 (ADR 1212) | literature |
-| P365 | Part of a country's own pace of births left after a year | 0.82 (ADR 1313) | fitted to WPP, 1950 to 2000 |
+| P365 | Part of a country's own pace of births left after a year | 0.82 (ADR 1317) | fitted to WPP, 1950 to 2000 |
 | P165 | Fertility tempo response to female education and housing cost | Bongaarts-Feeney range | free |
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |
 | P167, P168 | Congestion cost; slum share rise | 0.03; 0 (ADR 0998) | literature (Combes et al. 2019); free |
