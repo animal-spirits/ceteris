@@ -17,7 +17,9 @@ pub const KEPT_LIVES: f64 = 0.9;
 /// Births per woman and life expectancy of a country, [`BEFORE`] years before the origin and at it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Before {
+    /// Births per woman.
     pub births: [f64; 2],
+    /// Life expectancy at birth of both sexes, years.
     pub life: [f64; 2],
 }
 
