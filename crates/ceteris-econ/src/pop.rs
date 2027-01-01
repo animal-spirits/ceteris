@@ -2684,6 +2684,7 @@ mod tests {
             x[1][0] = 0.9 + 0.01 * k as f64;
         }
         d.education.as_mut().unwrap().rate[2] = [[[0.05; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX];
+        d.own_falls = Some(vec![0.05, -0.02, 0.0]);
         let mut e = Encoder::default();
         d.encode(&c, &mut e);
         let bytes = e.into_bytes();

@@ -24,12 +24,14 @@ use ceteris_pack::read::people::PARTS;
 use ceteris_pack::read::wpp::{
     INDICATORS, POPULATION, read_indicators, read_population, read_rates,
 };
-use ceteris_pack::read::wup::{CITIES_AND_TOWNS, read_urban};
+use ceteris_pack::read::wup::read_urban;
 
 /// Months from the start of the run to 1 July 2010, the day of the United Nations' figures.
 const MONTHS: usize = 126;
 /// The first year and the gate's.
 const YEARS: [i64; 2] = [2000, 2010];
+/// The United Nations' people by degree of urbanisation (WUP 2025), in the fetch cache.
+const CITIES_AND_TOWNS: &str = "WUP2025-F01-Degree-of-Urbanization_Pop_by_category.xlsx";
 /// The mid-years at which people in cities and towns are counted, and the months of a run until them.
 const COUNTED: [(i64, usize); 3] = [(2000, 6), (2005, 66), (2010, MONTHS)];
 /// ADR 0335: births per woman, years, share of the people, of those in cities and towns, and the share of the world's people that

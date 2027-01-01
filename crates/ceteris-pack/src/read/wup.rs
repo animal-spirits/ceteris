@@ -5,9 +5,6 @@ use std::path::Path;
 
 use super::xlsx::{Row, sheet};
 
-/// The file in the fetch cache.
-pub const CITIES_AND_TOWNS: &str = "WUP2025-F01-Degree-of-Urbanization_Pop_by_category.xlsx";
-
 /// The share of people of `year` who live in cities and towns, by ISO code.
 pub fn read_urban(path: &Path, year: i64) -> Result<BTreeMap<String, f64>, String> {
     let of = |name: &str| -> Result<BTreeMap<String, f64>, String> {
