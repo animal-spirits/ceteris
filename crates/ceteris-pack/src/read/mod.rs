@@ -25,6 +25,7 @@ pub mod tariffs;
 pub mod wdi;
 pub mod wid;
 pub mod wpp;
+pub mod wup;
 pub mod xlsx;
 
 use std::collections::BTreeMap;

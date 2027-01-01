@@ -16,13 +16,12 @@
 //! times are not exactly the stable population's within a group; these tolerances allow for that
 //! and nothing else. (The first runs below were under ADR 0722's yearly fifth.)
 //!
-//! Z36 finding (first runs, recorded): read after 600 years the ratio is 1.012 against 1.238,
-//! because the cohort model's own growth at replacement fertility is -0.0003 per year (integer
-//! rounding and mixed residence times) and the transient decays; the horizon is therefore 150
-//! years, which is a post-hoc change, and there the simulator gives 1.158 (its peak is 1.186)
-//! against 1.238, 6.4% low, outside the 2% pass number. The test stays at 2% and is ignored
-//! until the gap is explained (within-band age mixing of the ageing rule is the first suspect);
-//! run it with `--ignored`.
+//! Z36 finding. Under ADR 0722's yearly fifth the ratio was 1.158 after 150 years and 1.012 after 600 against 1.238, and the
+//! test was ignored. The cause was that rule (#2050): a fifth of a band left each year whatever its deaths, so fewer women
+//! reached childbearing than the life table lets through, and at replacement fertility the population shrank by 0.0003 a year.
+//! With the exit rates of RFC 0556 a band passes on `l_{x+n} / l_x` of those who enter it and holds them `L_x / l_x` years, both
+//! exact, so a daughter replaces her mother and the ratio stays: 1.206 after 150 years and after 600, where the reproductive value
+//! gives 1.221. The 1.2% left are the ages mixed within a band.
 
 use ceteris_econ::pop::{
     Ageing, Brass, Cohorts, CountryMortality, Demography, Fertility, N_AGE, N_BANDS, N_EDU, OPEN,
@@ -101,6 +100,7 @@ fn demography(tfr: f64) -> Demography {
         fertility: Some(Fertility::uniform(1, tfr, MU)),
         education: None,
         health: None,
+        own_falls: None,
     }
 }
 
@@ -165,6 +165,8 @@ const TFR: f64 = 3.0;
 const BURN_IN: u32 = 500;
 /// Years after the switch to replacement at which momentum is read.
 const HORIZON: u32 = 150;
+/// Years after it at which it is read again: at replacement nothing grows or shrinks any more.
+const LATER: u32 = 600;
 
 #[test]
 fn z35_lotka_stable_population() {
@@ -202,7 +204,6 @@ fn z35_lotka_stable_population() {
 }
 
 #[test]
-#[ignore = "Z36 finding: 6.4% below the reproductive-value momentum, see module docs"]
 fn z36_population_momentum() {
     let mut c = seeded();
     run(&mut c, &demography(TFR), 0, BURN_IN);
@@ -214,6 +215,8 @@ fn z36_population_momentum() {
     let d = demography(rep);
     run(&mut c, &d, 12 * BURN_IN, HORIZON);
     let end: f64 = females(&c).iter().sum();
+    run(&mut c, &d, 12 * (BURN_IN + HORIZON), LATER - HORIZON);
+    let later: f64 = females(&c).iter().sum();
 
     // Reproductive value at replacement, then conservation of the cohort-weighted sum.
     let m = |x: f64| maternity(x, rep);
@@ -242,9 +245,15 @@ fn z36_population_momentum() {
     let l_sum: f64 = grid().map(|x| survival(x) * STEP).sum();
     let exact = n0_v / l_v * l_sum / start;
     let sim = end / start;
+    let later = later / start;
+    println!("momentum: simulator {sim:.4}, {later:.4} later, reproductive value {exact:.4}");
     assert!(exact > 1.05, "a growing start must have momentum: {exact}");
     assert!(
         (sim / exact - 1.0).abs() < 0.02,
         "momentum: simulator {sim}, reproductive value {exact}"
+    );
+    assert!(
+        (later / exact - 1.0).abs() < 0.02,
+        "momentum: simulator {later} after {LATER} years, reproductive value {exact}"
     );
 }

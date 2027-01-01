@@ -43,6 +43,8 @@ use crate::settlement::Settlement;
 
 mod base;
 mod builders;
+mod eased;
+mod essentials;
 mod layout;
 mod limits;
 mod prices;
@@ -55,6 +57,7 @@ mod stocked;
 mod tests;
 
 pub use base::*;
+pub use essentials::{ENERGY_NEED, FOOD_NEED};
 pub use layout::*;
 pub use limits::*;
 use prices::*;
@@ -392,6 +395,9 @@ pub struct EconWorld<T: Real = f64> {
     /// Whether no enterprise lets more of its workers go in a month than left in the worst month of the record (RFC 0706,
     /// `section.slow_layoffs`).
     pub slow_layoffs: bool,
+    /// The units of each good at each province that a person needs in a month, where needs come first in a shortage (RFC 0720,
+    /// `section.essentials`).
+    pub essentials: Option<Arc<Vec<f64>>>,
     /// Whether sellers' prices look at what their market has in stock (RFC 0716, `section.stocked_prices`).
     pub stocked_prices: bool,
     /// Whether people expect their central bank's target in part, and not only the inflation of the past (RFC 0707,

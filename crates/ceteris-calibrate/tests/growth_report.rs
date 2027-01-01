@@ -320,6 +320,21 @@ fn made_by(w: &EconWorld) -> Vec<[f64; 2]> {
     of
 }
 
+/// The mean log price of each traded good over the markets of country `c`.
+fn goods_prices(w: &EconWorld, c: usize) -> Vec<f64> {
+    let inp = w.inputs();
+    let ng = inp.n_goods();
+    let mut sums = vec![[0.0; 2]; inp.goods.traded];
+    for i in (0..inp.n_provinces()).filter(|&i| inp.country_of(i) == c) {
+        for (g, sum) in sums.iter_mut().enumerate() {
+            if w.markets.active[i * ng + g] {
+                *sum = [sum[0] + 1.0, sum[1] + w.markets.price[i * ng + g].ln()];
+            }
+        }
+    }
+    sums.iter().map(|[n, sum]| sum / n.max(1.0)).collect()
+}
+
 /// The part of what makers buy in the value of what they make, by country (RFC 0717).
 fn bought_part(w: &EconWorld) -> Vec<f64> {
     let inp = w.inputs();
@@ -511,12 +526,25 @@ fn the_run_to_2150() {
                 let traded = sim.world().inputs().goods.traded;
                 let mut stocks = vec![[0.0; 2]; large.len() * traded];
                 let mut parts = Vec::new();
+                // the monthly changes of the log price of each good in each of them, summed over the first and the last 50 years:
+                // how many, their sum and that of their squares
+                let mut changes = vec![[[0.0; 3]; 2]; large.len() * traded];
+                let mut was = Vec::new();
                 for month in 1..=1800 {
                     (sim.step()).unwrap_or_else(|e| panic!("member {seed}, month {month}: {e}"));
                     if month == 1200 {
                         then = (made(sim.world()), price_levels(sim.world()));
                     }
                     let w = sim.world();
+                    let prices = at.map(|c| goods_prices(w, c)).concat();
+                    if (13..=600).contains(&month) || month > 1200 {
+                        for (sums, (now, was)) in changes.iter_mut().zip(prices.iter().zip(&was)) {
+                            let x: f64 = now - was;
+                            let sum = &mut sums[usize::from(month > 1200)];
+                            *sum = [sum[0] + 1.0, sum[1] + x, sum[2] + x * x];
+                        }
+                    }
+                    was = prices;
                     if month == 12 || (month > 1200 && month % 12 == 0) {
                         parts.push(bought_part(w));
                     }
@@ -546,12 +574,15 @@ fn the_run_to_2150() {
                     let last: f64 = parts[1..].iter().map(|x| x[c]).sum();
                     [parts[0][c], last / (parts.len() - 1) as f64]
                 });
+                let spread =
+                    |[n, sum, squares]: [f64; 3]| (squares / n - (sum / n).powi(2)).max(0.0).sqrt();
                 (
                     a_year(made(w), then.0),
                     work,
                     inflation,
                     stocks.collect::<Vec<_>>(),
                     parts,
+                    changes.iter().map(|c| c.map(spread)).collect::<Vec<_>>(),
                 )
             })
         };
@@ -565,7 +596,7 @@ fn the_run_to_2150() {
         pairs.flatten().collect()
     });
     let mut met = true;
-    for (seed, (pace, work, inflation, stocks, parts)) in seeds.iter().zip(&runs) {
+    for (seed, (pace, work, inflation, stocks, parts, swings)) in seeds.iter().zip(&runs) {
         let of = |code: &str| inflation[codes.iter().position(|c| c == code).unwrap()];
         eprintln!(
             "member {seed}, 2100 to 2150: per worker {pace:.2}% a year, {:.1}% in work; prices beside their target, points a year: {}",
@@ -585,7 +616,17 @@ fn the_run_to_2150() {
                 "  {code}, what makers buy beside what they make: {open:.3} at the start, {last:.3} from 2100"
             );
         }
+        for (code, of) in large.iter().zip(swings.chunks_exact(traded)) {
+            let of: Vec<String> = (of.iter())
+                .map(|[early, late]| format!("{:.2}>{:.2}", 100.0 * early, 100.0 * late))
+                .collect();
+            eprintln!(
+                "  {code}, spread of the monthly change of each price, %, to 2050 and from 2100: {}",
+                of.join(" ")
+            );
+        }
         met &= stocks.iter().all(|x| (0.5..=1.5).contains(x));
+        met &= (swings.iter()).all(|[early, late]| *late <= (1.5 * early).max(0.01));
         met &= (pace - 100.0 * YEARLY).abs() < 0.3 && of("USA").abs() < 0.3 && *work > 0.8;
         met &= large.iter().all(|c| of(c).abs() < 0.5);
     }
@@ -651,7 +692,7 @@ fn stock_added_to_warehouses_goes() {
 }
 
 /// Every finished section, in an order in which each finds what it needs. Public budgets come last, sized on what is open by then.
-const EVERY_PART: [&str; 38] = [
+const EVERY_PART: [&str; 39] = [
     "population",
     "skills",
     "sector_switching",
@@ -690,6 +731,7 @@ const EVERY_PART: [&str; 38] = [
     "contract_shares",
     "markdowns",
     "stocked_prices",
+    "essentials",
 ];
 /// The sections on public budgets, after [`EVERY_PART`].
 const BUDGETS: [&str; 2] = ["fiscal", "energy_policy"];

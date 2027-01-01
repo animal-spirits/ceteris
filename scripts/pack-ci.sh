@@ -83,6 +83,8 @@ if runs bench; then
   # every finished section at once, two worlds for 40 years within limits (RFC 0698)
   check every-part cargo test --release -p ceteris-calibrate --test growth_report -- --exact \
     every_part_together --nocapture
+  # basic food and energy reach people first in a shortage, and a calm run keeps its bits (RFC 0720), a minute
+  check essentials cargo test --release -p ceteris-calibrate --test essentials_ci -- --nocapture
   # what diseases as deadly as the pandemics since 1918 cost (RFC 0697), two and a half minutes
   report pandemics cargo test --release -p ceteris-calibrate --test pandemics -- --nocapture
 fi

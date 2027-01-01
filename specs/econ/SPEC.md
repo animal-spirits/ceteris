@@ -739,6 +739,8 @@ With `section.capital` on, the order adds the goods `n_k` that the enterprise's 
 
 With `section.local_refill` on (the default, ADR 1196), the order of a local good closes P229 = 40% of the gap to its target `(1 + cover) coef_k Y_plan,k` a month; stock above the target is used first, and `n_k` is ordered in full (ADRs 1049, 1086 and 1087, `LOCAL_REFILL`, `world/tests/rfc0602.rs`).
 
+With `section.essentials` on (off by default; RFC 0720, ADRs 1310 and 1311; `world/essentials.rs`), the producer of a local good j leaves its users (1 - a_jj) Y - K_j in place of (1 - a_jj) Y, by the part of its capped output that K_j is, K_j what people ordered of it last month that they need: at most (P363 or P364) / 12 a head at the goods' shares of 2000. A calm run keeps its bits (`a_calm_year_keeps_its_bits`).
+
 With `section.contract_shares` on (the default, ADR 1196; RFC 0667, ADR 1197; `contract_shares.rs`), a province whose fills fall short shares its local goods by contract instead, in E2 and in E1's labour cap. Outputs start at their caps and only fall. Good by good, where its users' uncovered needs exceed what its producer leaves, user u draws at most
 
 ```
@@ -1126,7 +1128,11 @@ value added in the good's cost in the input-output table of 2000 and b_g the pri
 exp((1 - r) q_h)` over the two groups h, services and the rest, w_h their parts of what is bought, q_h the mean of t_k over the group's goods by
 their parts, r = P355 for makers of goods and P356 for those of services. After it each month, value added per unit is that of the recipe times
 `exp(t_g - m_c + x_s)` and input k `exp(t_g - b_g - r (q_h - b_g) + q_h - t_k)`, but for fuels that are burnt (RFC 0717, ADRs 1298 and 1299);
-a world read back works them out from x_s and m_c. What
+a world read back works them out from x_s and m_c.
+T4's kappa1 and kappa2 of a market are multiplied by `min(1, J(eps_0) / J(eps))` (ADR 1303, `world::eased`), J as the caps have it, eps_0 the calibration's
+and eps the largest over the market's makers of `sigma_FL s_L (L / L0)^rho / ((1 - s_L) max(1 - c / p, 0.001))`, c the cost of a unit's inputs
+at the buyers' prices and p the market's price. With `section.stocked_prices` on, `full_cost::raise` counts all of a market's stock
+among its goods, so the share of its orders that it cannot fill is `max(0, 1 - (Q + S) / D)` (ADR 1304). What
 T4 adds is `t_g` less its mean over the country's basket `b` at this month's prices. The basket opens as the base consumption of 12.2; after T2
 each month `b += P357 (q (b p) / (q p) - b)`, q what households ask for by province and good, p the buyer prices, b p and q p summed over the
 country, so its price level `b p / (b_0 1)` stays (ADR 1300). `d_c` sums

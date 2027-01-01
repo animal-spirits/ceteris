@@ -220,8 +220,8 @@ fn above_cost<T: Real + Send + Sync>(w: &mut EconWorld<T>, rule: impl FnOnce(&mu
     if !w.full_cost {
         return rule(w);
     }
-    let costs = crate::full_cost::unit_costs(w);
     rule(w);
+    let costs = crate::full_cost::raising_costs(w);
     crate::full_cost::raise(w, &costs);
 }
 
@@ -245,6 +245,16 @@ fn reprice_by_rule(w: &mut EconWorld) {
     reprice_rule(w);
 }
 
+/// Each market's `gains` times the factor `by` on them, or as they are.
+fn ease<'a, T: Real>(gains: &'a [f64], by: Option<&[f64]>) -> std::borrow::Cow<'a, [T]> {
+    match by {
+        Some(by) => (gains.iter().zip(by))
+            .map(|(gain, by)| T::cst(gain * by))
+            .collect(),
+        None => T::csts(gains),
+    }
+}
+
 /// T4 without the money anchor, which a gradient run has off ([`EconWorld::lift`]); nothing
 /// under fixed prices (ADR 0911).
 pub fn reprice_rule<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
@@ -252,15 +262,17 @@ pub fn reprice_rule<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         return;
     }
     let world = w.world_step();
-    let gain = T::csts(&w.layout.price_gain);
-    let stock_gain = T::csts(&w.layout.inventory_gain);
+    let eased = w.eased_reactions();
+    let gain = ease(&w.layout.price_gain, eased.as_deref());
+    let stock_gain = ease(&w.layout.inventory_gain, eased.as_deref());
     let pi: Vec<T> = (0..w.inputs.n_provinces())
         .map(|i| w.expected_inflation_at(i))
         .collect();
     let (inp, trend) = (&*w.inputs, &w.scratch.price_trend);
     let ng = inp.n_goods();
+    let cut_while_selling = !w.stocked_prices;
     w.markets
-        .reprice_with(&w.trade, &gain, &stock_gain, |i, g| {
+        .reprice_with(&w.trade, &gain, &stock_gain, cut_while_selling, |i, g| {
             let step = match trend.get(inp.country_of(i) * ng + g) {
                 Some(&x) => pi[i] + T::cst(x),
                 None => pi[i],
