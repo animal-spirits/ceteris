@@ -1279,7 +1279,7 @@
       "USA"
     ],
     "row": "ROW",
-    "source_manifest_sha256": "0d82de089196949c570625d51d56a8b6910cc228b80706b9f42482f6626bc639"
+    "source_manifest_sha256": "6cd4031bd145be9058fa7952195495e8e761ace76bc8e94ce6f13f83bf2c7c4a"
   },
   "tables": {
     "cells.arrow": "dc848eb2573a3ea7cd25a3e2d6a87dfe581b7420b9e2acf1b32492f5df17e9af",
@@ -1304,9 +1304,9 @@
     "econ_pops.arrow": "03c40b0bf2b8c68063d4f81cf77c4dc4dfa9eba22c4b0c4ec7c84bc773398b71",
     "econ_progression.arrow": "63a72a3fadc7afaa7e027ece2d68b89286bcb9661ef5586bc49c965b22240018",
     "econ_provinces.arrow": "15481ae7f7f9b1a3a1fbd614fe6351733e74bdb984816b844c87b5a64e783539",
-    "econ_revenue.arrow": "3128f3a186c04afb801ed0a339e3d0c4aa6cbd81424b9b36baaedf7269710cd0",
+    "econ_revenue.arrow": "f094de7e98d780c0ace24f7302ccc16c44ed6992befd49f3a341a77677c0a179",
     "econ_settlement.arrow": "25d8fee1b5c2344cae96ead9a404b77bbc89ab76e2f746e17e76942aedc03295",
-    "econ_spending.arrow": "ed338cf4aefb61b83a12c4fd6360386f2e85efb68333f4220d9be08683818ad8",
+    "econ_spending.arrow": "600670beb0bd6b4c4f36a72c8abae242dc787bf8e8d670c3971e2998c1d4b9fd",
     "econ_supply_shocks.arrow": "c14245d79ae9d8818a31c771958f41f8c3917385ba966b588081b247ba5ba794",
     "econ_tariffs.arrow": "99cc998c9e57b60e9c04e29f741956c40feb260cb11407a0ea23f0376afeb11c",
     "econ_use_by_origin.arrow": "c2b19b134eaa23a394335b3d77704ad8aff9d1e4e1ebd1e5bb12eb284bd49086",
