@@ -144,6 +144,10 @@ fn stocked_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(STOCKED_TAG as usize)
 }
 
+fn essentials_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(ESSENTIALS_TAG as usize)
+}
+
 fn anchored_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(ANCHORED_TAG as usize)
 }
@@ -566,6 +570,10 @@ impl State for EconWorld {
         if stocked_prices {
             d.u32()?;
         }
+        let essentials = essentials_next(d);
+        if essentials {
+            d.u32()?;
+        }
         let anchored_expectations = anchored_next(d);
         if anchored_expectations {
             d.u32()?;
@@ -815,6 +823,7 @@ impl State for EconWorld {
             slow_farms,
             slow_layoffs,
             stocked_prices,
+            essentials: None,
             anchored_expectations,
             pay_growth,
             lent_deficits,
@@ -894,6 +903,7 @@ impl State for EconWorld {
         if restored.sector_growth.is_some() || self.sector_growth.is_some() {
             restored.fit_recipes();
         }
+        restored.set_essentials(essentials);
         if restored.stocked_prices || self.stocked_prices {
             restored.fit_stock_gains();
         }
