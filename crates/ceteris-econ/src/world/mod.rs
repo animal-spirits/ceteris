@@ -395,6 +395,8 @@ pub struct EconWorld<T: Real = f64> {
     /// Whether no enterprise lets more of its workers go in a month than left in the worst month of the record (RFC 0706,
     /// `section.slow_layoffs`).
     pub slow_layoffs: bool,
+    /// What merchants owe for unsold goods, while `section.stock_credit` is on (RFC 0724).
+    pub stock_credit: Option<crate::stock_credit::StockCredit>,
     /// The units of each good at each province that a person needs in a month, where needs come first in a shortage (RFC 0720,
     /// `section.essentials`).
     pub essentials: Option<Arc<Vec<f64>>>,

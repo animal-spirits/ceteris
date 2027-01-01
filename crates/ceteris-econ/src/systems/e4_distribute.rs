@@ -4,7 +4,8 @@ use std::ops::Range;
 
 use super::*;
 use crate::fiscal::{ROYALTIES, TARIFFS};
-use crate::payout;
+use crate::{payout, stock_credit};
+use ceteris_trade::market::Markets;
 
 /// E4 (national ownership, owner 2026-10-25; limited liability of enterprises, owner
 /// 2026-10-26; loss write-off, ADR 0112): every enterprise pays its balance into its country's
@@ -340,6 +341,17 @@ pub(super) fn in_countries<C: Send, R: Send>(
     results.into_iter().flatten().collect()
 }
 
+/// What province `i`'s stock beyond the usual one, P02 months of its orders, is worth at the month's prices.
+fn beyond_usual<T: Real>(m: &Markets<T>, coverage: &[f64], i: usize) -> f64 {
+    let extra = |(o, cover): (usize, &f64)| m.inventory[o].value() - cover * m.demand[o].value();
+    (i * coverage.len()..)
+        .zip(coverage)
+        .map(|cell| (extra(cell), m.price[cell.0].value()))
+        .filter(|&(stock, _)| stock > 0.0)
+        .map(|(stock, price)| stock * price)
+        .sum()
+}
+
 /// The payouts of [`distribute`]: every enterprise's into its country's pool, and abroad with foreign owners, and every
 /// market's cash flow, [`in_blocks`]. Returns what each province paid, and the tangent postings in turn.
 fn pay_out<T: Real + Send + Sync>(
@@ -356,14 +368,34 @@ fn pay_out<T: Real + Send + Sync>(
     let slow = !usual.is_empty();
     let sizes = || blocks(inp.n_provinces()).map(|r| enterprises_in(lay, &r).len());
     let slow_sizes = || sizes().map(|n| if slow { n } else { 0 });
+    // what each province's merchants owe for unsold goods, empty with `section.stock_credit` off
+    let (worth, debts) = match &mut w.stock_credit {
+        Some(x) => {
+            assert!(
+                !T::TANGENTS,
+                "stock credit carries no tangents (lift rejects it)"
+            );
+            (&mut x.worth[..], &mut x.owed[..])
+        }
+        None => (&mut [][..], &mut [][..]),
+    };
+    let credit = !worth.is_empty();
+    let on_credit = || blocks(inp.n_provinces()).map(|r| if credit { r.len() } else { 0 });
     let columns = (split_runs(&mut w.profit, sizes()).into_iter())
         .zip(split_runs(usual, slow_sizes()))
-        .zip(split_runs(kept, slow_sizes()));
+        .zip(split_runs(kept, slow_sizes()))
+        .zip(
+            split_runs(worth, on_credit())
+                .into_iter()
+                .zip(split_runs(debts, on_credit())),
+        );
     let (bt, sales) = (&w.balance_t, &w.sales);
     let (fiscal, banks, cells, currencies) = (&w.fiscal, &w.banks, &w.state_cells, &w.currencies);
     let foreign = &inp.countries.foreign;
+    let (markets, coverage) = (&w.markets, &w.trade.coverage[..]);
     let done = in_blocks(&mut w.ledger, lay, columns, |provinces, columns, ledger| {
-        let ((profit, usual), kept) = columns;
+        let (((profit, usual), kept), (worth, debts)) = columns;
+        let from = provinces.start;
         let first = lay.enterprises(provinces.start).start;
         let mut out = Vec::with_capacity(provinces.len());
         let (mut posts, mut parts_t) = (Vec::new(), Vec::new());
@@ -467,8 +499,14 @@ fn pay_out<T: Real + Send + Sync>(
             let cash = i64::try_from(wide).unwrap_or_else(|_| {
                 overflow("ledger overflow: a market's cash beyond one payment".into())
             });
-            ledger.settle(DIVIDEND, market, pool, cash);
-            post_t(market, pool, held_t(bt, market, wide));
+            if let (Some(worth), Some(owed)) = (worth.get_mut(i - from), debts.get_mut(i - from)) {
+                let now = beyond_usual(markets, coverage, i);
+                let debt = stock_credit::carry(worth, owed, now, -to_numeraire(cash));
+                ledger.settle(DIVIDEND, market, pool, cash + to_minor(debt));
+            } else {
+                ledger.settle(DIVIDEND, market, pool, cash);
+                post_t(market, pool, held_t(bt, market, wide));
+            }
             out.push(sums);
         }
         (out, posts)

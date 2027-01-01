@@ -95,6 +95,9 @@
 //! `section.slow_layoffs` has no enterprise let more of its workers go in a month than left in the worst month of the record
 //! ([`crate::systems::MOST_LEAVE`], RFC 0706).
 //!
+//! `section.stock_credit` has people pay for the goods that merchants couldn't sell when these spoil or lose value, and not when
+//! they go into the stock ([`crate::stock_credit`], RFC 0724).
+//!
 //! `section.stocked_prices` has a seller's price look at the stock of its market, at the pace at which such gaps close in the record
 //! ([`crate::world::stocked_gains`], RFC 0716).
 //!
@@ -715,6 +718,20 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "slow_layoffs" => {
             w.slow_layoffs = on;
+            Ok(())
+        }
+        "stock_credit" => {
+            // merchants who pay when they sell hold goods that they don't own
+            if on && w.trade().anchor.is_some_and(|a| a.e3) {
+                return Err(EditError::Excludes {
+                    target: target.to_string(),
+                    other: "trade.anchor".into(),
+                });
+            }
+            if on && w.stock_credit.is_none() {
+                let n = w.inputs().n_provinces();
+                w.stock_credit = Some(crate::stock_credit::StockCredit::new(n));
+            }
             Ok(())
         }
         "essentials" => {

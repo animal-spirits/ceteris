@@ -605,6 +605,9 @@ impl Encode for EconWorld {
         if self.slow_layoffs {
             e.u32(SLOW_LAYOFFS_TAG);
         }
+        if let Some(x) = &self.stock_credit {
+            x.encode(e);
+        }
         if self.stocked_prices {
             e.u32(STOCKED_TAG);
         }

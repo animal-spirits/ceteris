@@ -48,6 +48,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || moving_parity_next(d)
         || slow_farms_next(d)
         || slow_layoffs_next(d)
+        || stock_credit_next(d)
         || stocked_next(d)
         || anchored_next(d)
         || pay_growth_next(d)
@@ -138,6 +139,10 @@ fn slow_farms_next(d: &Decoder) -> bool {
 
 fn slow_layoffs_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(SLOW_LAYOFFS_TAG as usize)
+}
+
+fn stock_credit_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::stock_credit::SNAPSHOT_TAG as usize)
 }
 
 fn stocked_next(d: &Decoder) -> bool {
@@ -566,6 +571,12 @@ impl State for EconWorld {
         if slow_layoffs {
             d.u32()?;
         }
+        let stock_credit = if stock_credit_next(d) {
+            let n = self.inputs.n_provinces();
+            Some(crate::stock_credit::StockCredit::decode(d, n)?)
+        } else {
+            None
+        };
         let stocked_prices = stocked_next(d);
         if stocked_prices {
             d.u32()?;
@@ -822,6 +833,7 @@ impl State for EconWorld {
             moving_parity,
             slow_farms,
             slow_layoffs,
+            stock_credit,
             stocked_prices,
             essentials: None,
             anchored_expectations,

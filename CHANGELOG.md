@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### People pay for unsold goods when these are lost (RFC 0724, #1904)
+
+- With `section.stock_credit` on, off by default, what merchants paid for goods beyond their usual stock stays their debt until the goods sell, spoil or lose value. By default people pay for them in the month in which they go into the stock. With borders three times dearer and the other defaults the CI pack's world makes 0.99 of what it did after 20 years, and 0.71 without the section.
+
 ### Faster repricing (#2200)
 
 - The full cost rule works out the cost of the last unit only where it can raise a price. Every result stays the same to the last bit. Repricing takes 1.7 ms instead of 4.1 at 10 goods and 7.5 instead of 18.8 at 45, on one thread of a cloud machine with the CI pack.
