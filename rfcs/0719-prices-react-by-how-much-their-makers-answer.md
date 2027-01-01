@@ -86,7 +86,64 @@ Written before any run with D1 had been read. The first version of D1 took the v
 
 ## Results
 
-Open: the runs on the data of #1529 are not all in.
+CI pack with the data of #1529, 2027-01-01, commit of this PR.
+
+1. Met. The sections are off by default, `pack_ci_golden` passes, and the first test of `world/tests/rfc0719.rs` holds the factor at 1 at the opening.
+
+2. to 4. Limit 2 is not met in every world, and neither is limit 4. In 44 runs to 2150 10 miss the limit on stocks, in 70 of 1848 markets, and 8 the one on late swings. 30 worlds meet all three limits: 0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 13, 14, 15, 16, 17, 20, 21, 23, 24, 25, 26, 28, 31, 33, 34, 37, 38, 40, 41, 42. Worlds 0 and 1, which the run of the P8 gate takes, are among them. Limit 3 is met in all 44: the world makes 1.83 to 1.86% more a year per worker, 94 to 100% of workers have a job, and prices stay within 0.44 points a year of their targets.
+
+These worlds miss a limit. P03d is the part of what a market takes without swinging that the world's reactions use. 36 to 43 had never been run.
+
+| World | P03d | Stock over target outside 0.5 to 1.5 | Price swings more late than early, a month |
+|---|---|---|---|
+| 3 | 0.310 | none | German oil 0.57% to 1.11% |
+| 9 | 0.053 | British farm goods 1.62; British oil 0.18; British coal 1.82; Japanese farm goods 0.46; Japanese oil 1.91; other countries' oil 0.32 | none |
+| 12 | 0.072 | British oil 0.26; British coal 1.61; Japanese oil 1.70; other countries' oil 0.36 | none |
+| 18 | 0.076 | British oil 0.28; British coal 1.80; Japanese oil 1.65 | none |
+| 19 | 0.144 | British oil 0.37 | none |
+| 22 | 0.034 | German farm goods 0.10; British farm goods 1.72; British coal 1.84; British light goods 1.57; Japanese farm goods 0.41; Japanese oil 1.57; Japanese food 0.37 | British oil 0.06% to 1.09% |
+| 27 | 0.978 | German coal 1.94 | none |
+| 29 | 0.856 | none | German oil 0.1% to 1.24% |
+| 30 | 0.569 | none | American coal 0.36% to 1.13%; Japanese coal 0.26% to 9.14%; Japanese chemicals 0.2% to 1.46% |
+| 32 | 0.336 | British oil 1.67 | British oil 0.09% to 3.92% |
+| 35 | 0.559 | none | American coal 0.46% to 1.39%; Japanese coal 0.26% to 8.97%; Japanese chemicals 0.26% to 3.6%; Chinese chemicals 0.38% to 1.52% |
+| 36, new | 0.043 | German farm goods 0.25; British farm goods 1.69; British coal 1.68; British light goods 1.59; Japanese farm goods 0.39; Chinese oil 2.29; other countries' oil 0.43 | British oil 0.06% to 1.17%; Chinese oil 0.26% to 1.47% |
+| 39, new | 0.033 | American oil 0.45; German farm goods 0.09; German coal 0.47; British farm goods 1.65; British coal 1.54; British light goods 1.79; Japanese farm goods 0.27; Japanese coal 0.33; Japanese food 0.41; Japanese light goods 1.61; Chinese oil 0.47; other countries' oil 0.39 | British oil 0.07% to 2.41% |
+| 43, new | 0.003 | American light goods 0.45; American chemicals 0.48; German farm goods 0.35; German oil 1.83; German coal 1.58; German light goods 1.87; German chemicals 1.62; German machinery 1.82; British farm goods 1.69; British coal 1.87; British food 1.78; British light goods 1.92; British chemicals 1.83; British machinery 1.93; Japanese light goods 1.80; Japanese chemicals 1.62; Japanese machinery 1.83; Chinese oil 0.08; Chinese coal 0.06; Chinese food 0.32; Chinese light goods 0.31; Chinese chemicals 0.27; Chinese machinery 0.30; other countries' coal 1.69; other countries' food 0.18; other countries' light goods 1.95; other countries' chemicals 1.89; other countries' machinery 1.92 | none |
+
+Four causes are left. None is a reaction that grows with the century, which is what this RFC mends. On the data before #1529 and without it eight worlds missed the limit on stocks, with up to 7.6 times the target.
+
+- **Reactions near zero.** Eight worlds (9, 12, 18, 19, 22, 36, 39, 43) drew a P03d under 0.15, and all of them miss. A stock that has left its target is hardly called back there (#2196).
+- **Reactions near the most a market takes.** World 27 draws 98% of it at the opening, so any later change takes it past.
+- **Industries that die out.** In world 35 Japan's coal makers fall from 620 million a year to 0.4 million by 2130. Their price nears the cost of what they buy, output answers a price 5,000 times as strongly as in 2000, and coal swings, with chemicals behind it. World 30 has the same swings. In worlds 3 and 29 it is German oil, whose workers fall from over 100,000 in 2010 to one or two by 2150; in world 3 it also swings from the start, with pay (#2037). An industry has no way to close (#2194).
+- **A cycle of one oil market.** In world 32 Britain's oil goes round in about three years after 2110. A shortage takes the price up, buyers abroad leave by half within a year, stock reaches five times its target, makers send 98% of their workers home, and then the stock runs out. Buyers who look abroad follow prices with a half-life of 31 months (S12), so they leave and come back late and together. It is the swing that Japan's oil has after a strait closes (#2195).
+
+5. Met. Every line of the P5a and P5b gates is met with both sections on (`policy_shock_ci`). The 40 years with every part on pass in both worlds with their own chances, with 821 to 828 and with 829 to 836, which nobody had run.
+
+6. Met. D3 makes no difference that shows: the price index and output are within 1% of those without it at every line of all four runs (10% asked). With `section.stocked_prices` alone prices are at rest at the end, with D3 and without. With both sections they aren't in either case: they move by 0.42% a year at ten times and 0.34% at twice, and as they rest with the second section alone, that comes from `section.sector_growth`, under which costs go on changing by sector. The runaway that the border test was written against stays away: at ten times the index ends at 1.08 and 1.04, where it more than doubles with no section on.
+
+The runs also have the sections that the test always switches on (`section.consumption`, `section.output_target`, `section.markdowns`); the last column has none.
+
+| Border | Sections | Month | Index, output with D3 | Without D3 | With no section |
+|---|---|---|---|---|---|
+| ten times | both | 100 | 0.969, 0.974 | 0.968, 0.977 | 3.605, 0.919 |
+| ten times | both | 400 | 0.991, 0.986 | 0.990, 0.984 | 1.771, 0.976 |
+| ten times | both | 800 | 1.052, 1.002 | 1.052, 0.999 | 2.083, 0.985 |
+| ten times | both | 1200 | 1.082, 1.035 | 1.082, 1.035 | 2.311, 0.986 |
+| twice | both | 100 | 0.965, 1.004 | 0.965, 1.004 | 1.062, 1.012 |
+| twice | both | 400 | 0.995, 1.001 | 0.995, 1.001 | 1.046, 1.013 |
+| twice | both | 800 | 1.022, 1.015 | 1.022, 1.016 | 1.060, 1.013 |
+| twice | both | 1200 | 1.052, 1.047 | 1.052, 1.047 | 1.069, 1.013 |
+| ten times | `stocked_prices` | 100 | 0.941, 0.988 | 0.943, 0.988 | 3.605, 0.919 |
+| ten times | `stocked_prices` | 400 | 1.020, 0.974 | 1.021, 0.975 | 1.771, 0.976 |
+| ten times | `stocked_prices` | 800 | 1.042, 0.977 | 1.042, 0.977 | 2.083, 0.985 |
+| ten times | `stocked_prices` | 1200 | 1.043, 0.977 | 1.044, 0.977 | 2.311, 0.986 |
+| twice | `stocked_prices` | 100 | 0.974, 1.007 | 0.974, 1.007 | 1.062, 1.012 |
+| twice | `stocked_prices` | 400 | 0.998, 1.007 | 0.998, 1.007 | 1.046, 1.013 |
+| twice | `stocked_prices` | 800 | 0.998, 1.006 | 0.999, 1.007 | 1.060, 1.013 |
+| twice | `stocked_prices` | 1200 | 0.998, 1.007 | 0.999, 1.006 | 1.069, 1.013 |
+
+Households owe at most 1.1% of the money of the start at any line with the sections on, and up to 2.1 times it with none.
 
 ## What it does not do
 
