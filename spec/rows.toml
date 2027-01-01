@@ -7835,3 +7835,27 @@ rows = "1311"
 topic = "[In a shortage a seller fills what people need of their orders first, then enterprises, then people's other orders, and the producer of a local good keeps what people ordered of it last month that they need; under `section.essentials`, off by default](../rfcs/0720-basic-food-and-energy-come-first.md)"
 sections = "8.2"
 status = "accepted"
+
+[[entry]]
+rows = "1312"
+topic = "[Primary spending is total revenue less the primary balance only where revenue is general government's, or is of the balance's year and the difference pays at least for government consumption; a share of GDP below 1 or above 100 percent in the source counts as missing (#2193)](../rfcs/0721-budgets-whose-revenue-and-balance-belong-together.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1313"
+topic = "[Elsewhere primary spending is government consumption times the ratio of the country's own latest central government accounts from 1995, else the middle ratio of the countries without general government accounts, and other revenue is what pays for it and leaves the balance; where the year's taxes are measured and the country is no oil state, other revenue stays a donor's (#2193)](../rfcs/0721-budgets-whose-revenue-and-balance-belong-together.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1314"
+topic = "[A country without taxes takes those of the closest country by income in its region among all with taxes, and an oil state, with oil and gas rents above a tenth of GDP, only those of another oil state (#2193)](../rfcs/0721-budgets-whose-revenue-and-balance-belong-together.md)"
+sections = "9.6, 16"
+status = "accepted"
+
+[[entry]]
+rows = "1315"
+topic = "[A primary balance the fiscal space workbook lacks is the one of the country's own central government accounts of the origin year, else a donor's (#2193)](../rfcs/0721-budgets-whose-revenue-and-balance-belong-together.md)"
+sections = "9.6, 16"
+status = "accepted"

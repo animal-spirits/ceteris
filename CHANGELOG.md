@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Budgets whose revenue and balance belong together (RFC 0721, #2193)
+
+- The builder of the budget tables took a country's spending as revenue less the balance even where the two were of different years or governments, or a donor's. Kuwait and the United Arab Emirates came out with negative spending, which stopped the build, and Sudan with eight times its GDP. Spending now comes from government consumption in those countries, and oil states without tax data take the taxes of another oil state. No pack has the tables yet.
+
 ### Factories by province from regional accounts (RFC 0690, #1974, #1975)
 
 - The pack build places manufacturing in 31 countries by their own regional accounts of the origin: Eurostat's NUTS 3 regions, BEA, ONS, Statistics Canada, INEGI, and wages for Belgium before 2003. `config/factory_regions.tsv` says which regions make up which provinces. `va_level_*` gains `accounts` (10) and `dose_output` (11), and level 6 is now the mean of the shares of gridded GDP and population.
