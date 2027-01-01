@@ -19,6 +19,7 @@ use ceteris_econ::banks::MINIMUM;
 use ceteris_econ::edit::{EditError, apply_edit};
 use ceteris_econ::fiscal::{Budget, CORPORATE, EXCISES, PAYROLL, PERSONAL_INCOME, VAT};
 use ceteris_econ::fixture::{made_up_government, united_states_banks};
+use ceteris_econ::migration::IRREGULAR;
 use ceteris_econ::migration_start::{Migrants, Pair};
 use ceteris_econ::params::EconParams;
 use ceteris_econ::pop::{Cohorts, WORKING_BANDS};
@@ -539,6 +540,73 @@ fn migration_switches_on() {
         eprintln!("country {d}: {arrived} arrivals in a year, {due:.0} in the table");
         assert!((arrived - due).abs() < 0.1 * due + 100.0);
     }
+}
+/// The country that takes in most people caps them at half of what its table counts (RFC 0725): in the year after, it lets in no
+/// more than that, and the share of those turned away who come all the same is P170. Where the odds of moving there double, twice
+/// as many apply.
+#[test]
+fn a_cap_halves_who_comes_in() {
+    let Some(pack) = data::dir("CETERIS_PACK", "the calibrated CI pack") else {
+        return;
+    };
+    let world = benchmark::world(&pack, &[], None).unwrap();
+    let nc = world.inputs().n_countries();
+    let mut world = with_moves(&pack, world);
+    for section in ["section.population", "section.migration"] {
+        apply_edit(&mut world, &switch(section)).unwrap();
+    }
+    let table = world.inputs().migrants.clone().unwrap();
+    let due = |d: usize| -> f64 {
+        (table.pairs.iter())
+            .filter(|p| p.destination == d && p.origin != d)
+            .map(|p| p.flow)
+            .sum()
+    };
+    let into = (0..nc).max_by(|&a, &b| due(a).total_cmp(&due(b))).unwrap();
+    let cap = (due(into) / 2.0).round();
+    // who came, and who of them was let in
+    let year = |policy: &[(String, EditOp, f64)]| {
+        let mut w = world.clone();
+        for (target, op, value) in policy {
+            let edit = Edit {
+                kind: EditKind::Policy,
+                op: *op,
+                value: *value,
+                ..switch(target)
+            };
+            apply_edit(&mut w, &edit).unwrap();
+        }
+        let settled = |w: &EconWorld| -> u64 {
+            let m = w.migration.as_ref().unwrap();
+            (0..nc).map(|o| m.diaspora[o * nc + into]).sum()
+        };
+        let start = settled(&w);
+        let mut sim = Sim::new(w, schedule(), SEED);
+        for _ in 0..12 {
+            sim.step().expect("invariants hold");
+        }
+        let w = sim.world();
+        let let_in = w.migration.as_ref().unwrap().accounts[into].used;
+        ((settled(w) - start) as f64, let_in as f64)
+    };
+    let (open, _) = year(&[]);
+    let limit = (format!("admission_cap.{into}"), EditOp::Set, cap);
+    let (came, let_in) = year(std::slice::from_ref(&limit));
+    let eased = (0..nc).filter(|&o| o != into).filter_map(|o| {
+        let moves = table
+            .pairs
+            .iter()
+            .any(|p| (p.origin, p.destination) == (o, into) && p.flow > 0.0);
+        moves.then(|| (format!("migration_ease.{o}.{into}"), EditOp::Mul, 2.0))
+    });
+    let (twice, _) = year(&eased.collect::<Vec<_>>());
+    eprintln!(
+        "country {into}: {open} come in a year, {twice} where it is twice as easy; under a cap of {cap} {let_in} are let in and {came} come"
+    );
+    assert!(let_in <= cap && let_in > 0.999 * cap);
+    let irregular = (came - let_in) / (open - let_in);
+    assert!((irregular - IRREGULAR).abs() < 0.005, "{irregular}");
+    assert!((twice / open - 2.0).abs() < 0.02, "{}", twice / open);
 }
 section_test!(
     disease_switches_on,

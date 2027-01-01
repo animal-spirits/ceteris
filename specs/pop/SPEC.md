@@ -379,11 +379,11 @@ origin country's 24 largest destinations and each destination's 3 largest origin
 destination's total.
 
 `V` by the Caliendo-Dvorkin-Parro recursion, one update per tick, on utility `ln(w_p e_c)`: the province wage valued in the numeraire at its currency's rate, 1 without the currency layer, so units never differ across a border (ADR 0714, #1358). International admissions, for a country
-under a cap `Q_d` (none is at the start, ADR 0993): if
+under a cap `Q_d` (none is at the start, ADR 0993; `admission_cap.<country>` sets one from a tick on, ADR 1321): if
 `sum_o A_od > Q_d / 12` the destination rations proportionally to `A_od` weighted by a
-diaspora preference `(1 + chi * stock_share_od)`, the origin country's share of the destination's
-residents from abroad; rejected applicants stay, and a fraction `z`,
-in [0, 1], of them migrate irregularly at extra cost. Settlement classes (D3): within a province, class
+diaspora preference `(1 + M_od)^chi`, `M_od` the persons of the origin country who live in the
+destination (ADR 1323); rejected applicants stay, and a fraction `z`,
+in [0, 1], of them migrate irregularly. `migration_ease.<origin>.<destination>` multiplies the odds of a move against staying and takes `nu ln` of the factor off `m_od` (ADR 1322). Settlement classes (D3): within a province, class
 shares move by the same logit with short distances; cities grow with agglomeration net of
 congestion (P167), slum share rises when housing supply lags (P168). Class utility is
 `u_pc = r_c(y) + ln w_p + B_pc + A_c ln(N_pc + 1) - P167 N_pc / H_pc`: the class real wage is the
@@ -532,7 +532,8 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P339 | Part of a sector's own shortage in what moves its wage | 0.05 (ADR 1268) | data |
 | P340 | Part of a sector's jobless who find work in another each month | 0.072 (ADR 1270) | literature |
 | Q_d | Admission cap per country, persons a year | none at the start; set by a scenario (ADR 0993) | scenario |
-| z | Irregular share of rejected applicants | 0 at the start; 0 to 0.2 (P170) | calibrated with the first cap |
+| z | Irregular share of rejected applicants | 0 at the start, 0.1 from the first cap on; 0 to 0.2 (P170, ADR 1323) | free |
+| chi | Elasticity of the chance to be let in to the diaspora | 0 at the start, 0.25 from the first cap on (P17, ADR 1323) | literature (Beine et al. 2015) |
 | beta, mu_move | Discount factor a month; share reconsidering a month | 0.99^(1/3); 1 (ADR 0990) | literature (Caliendo et al. 2019) |
 | nu (P16) | Migration dispersion a month | 102.0: yearly flows answer income as in Ortega and Peri 2013, 0.76 (ADR 0990) | literature |
 | m_od | Moving costs | inverted on `econ_migrants` (ADR 0989) | data |

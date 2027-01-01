@@ -4395,3 +4395,4 @@ mod rfc0716;
 mod rfc0719;
 mod rfc0720;
 mod rfc0724;
+mod rfc0725;
