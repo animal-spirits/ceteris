@@ -233,7 +233,8 @@ fn a_country_without_a_price_level_is_not_the_highest() {
 
 /// Members `MEMBERS` (`3`) for `TICKS` (240) months in the configuration of the rate-shock score, with banks unless `BANKS` is
 /// 0 and with the sections of `EXTRA` too: first the country whose prices end highest over the start's, then that country every
-/// `STEP` (3) months from `FROM` (1), with its province of the steepest prices, its largest and its median by labour force.
+/// `STEP` (3) months from `FROM` (1), with its province of the steepest prices, its largest and its median by labour force. With
+/// `COUNTRY` (`KOR,IRQ`) those countries in its place.
 #[test]
 #[ignore = "minutes on the full pack; owner-side (#1188)"]
 fn the_country_whose_prices_run_away() {
@@ -285,39 +286,51 @@ fn the_country_whose_prices_run_away() {
             level = over(sim.world());
             price.clone_from(&sim.world().markets.price);
         }
-        let c = highest(&level);
-        let mut own: Vec<usize> = (0..inputs.n_provinces())
-            .filter(|&i| inputs.country_of(i) == c)
+        let named = env("COUNTRY", "");
+        let mut followed: Vec<usize> = (named.split(',').filter(|s| !s.is_empty()))
+            .map(|s| codes.iter().position(|x| x == s).expect("a country code"))
             .collect();
+        if followed.is_empty() {
+            followed.push(highest(&level));
+        }
         let rise = |&i: &usize| {
             (i * ng..(i + 1) * ng)
                 .filter(|&x| first[x] > 0.0)
                 .map(|x| price[x] / first[x])
                 .fold(0.0, f64::max)
         };
-        let steepest = *(own.iter())
-            .max_by(|&a, &b| rise(a).total_cmp(&rise(b)))
-            .unwrap();
         let people = &sim.world().people.supply;
-        own.sort_by(|&a, &b| people[a].total_cmp(&people[b]));
-        let mut shown = vec![steepest, own[own.len() - 1], own[own.len() / 2]];
-        shown.dedup();
-        println!(
-            "m{member}: {} (c{c}) at {:.3} after {last} months",
-            codes[c], level[c]
-        );
+        let shown = followed.iter().map(|&c| {
+            let mut own: Vec<usize> = (0..inputs.n_provinces())
+                .filter(|&i| inputs.country_of(i) == c)
+                .collect();
+            let steepest = *(own.iter())
+                .max_by(|&a, &b| rise(a).total_cmp(&rise(b)))
+                .unwrap();
+            own.sort_by(|&a, &b| people[a].total_cmp(&people[b]));
+            let mut shown = vec![steepest, own[own.len() - 1], own[own.len() / 2]];
+            shown.dedup();
+            println!(
+                "m{member}: {} (c{c}) at {:.3} after {last} months",
+                codes[c], level[c]
+            );
+            (c, shown)
+        });
+        let shown: Vec<(usize, Vec<usize>)> = shown.collect();
         let mut sim = start(member);
         for t in 1..=last {
             sim.step().unwrap();
             if t >= from && (t.is_multiple_of(step) || t == last) {
                 let levels = over(sim.world());
                 let top = highest(&levels);
-                print!(
-                    "m{member} {t}: highest level {} {:.3}\n{}",
-                    codes[top],
-                    levels[top],
-                    country_lines(sim.world(), c, &shown, &first)
+                println!(
+                    "m{member} {t}: highest level {} {:.3}",
+                    codes[top], levels[top]
                 );
+                for (c, shown) in &shown {
+                    let lines = country_lines(sim.world(), *c, shown, &first);
+                    print!("  {}{}", codes[*c], &lines[1..]);
+                }
             }
         }
     }
