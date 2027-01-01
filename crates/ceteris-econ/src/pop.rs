@@ -1449,6 +1449,9 @@ pub struct PackTables {
     /// `econ_headship`'s `h` per country, pack band and sex, households per person; `None` for
     /// a pack without the table (the CI pack until #1604).
     pub headship: Option<Vec<[[f64; N_SEX]; N_BANDS]>>,
+    /// By country, births and lives ten years before the origin and at it from the pack's `econ_paces` (RFC 0722); `None` for a
+    /// country without figures and for a pack without it.
+    pub paces: Option<Vec<Option<crate::paces::Before>>>,
 }
 
 /// Demography on the monthly clock: education progression (yearly, system 223), then deaths
@@ -1586,9 +1589,13 @@ impl Demography {
             e.f64s(&[p.eps_spend, p.eps_income]);
             p.drivers.encode(e);
         }
-        e.u8(u8::from(self.health.is_some()));
+        let paces = self.health.as_ref().and_then(|h| h.paces.as_ref());
+        e.u8(u8::from(self.health.is_some()) + u8::from(paces.is_some()));
         if let Some(h) = &self.health {
             h.encode(e);
+        }
+        if let Some(p) = paces {
+            p.encode(e);
         }
     }
 
@@ -1723,9 +1730,18 @@ impl Demography {
                 drivers,
             });
         }
-        if take_flag(d)? {
+        // 2 with each country's own pace (RFC 0722)
+        let health = d.u8()?;
+        if health > 2 {
+            return Err(DecodeError(format!("invalid presence byte {health}")));
+        }
+        if health > 0 {
             let countries = demography.mortality.as_ref().map_or(0, Brass::n_countries);
-            demography.health = Some(crate::health::Health::decode(d, countries)?);
+            let mut h = crate::health::Health::decode(d, countries)?;
+            if health == 2 {
+                h.paces = Some(crate::paces::Paces::decode(d, countries)?);
+            }
+            demography.health = Some(h);
         }
         // #1747: a rate outside its domain would grow its flows' carries without bound
         match demography.out_of_domain() {

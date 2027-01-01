@@ -15,6 +15,7 @@ pub mod export;
 pub mod fiscal;
 pub mod history;
 pub mod migrants;
+pub mod paces;
 pub mod pack;
 pub mod population;
 pub mod settlement;

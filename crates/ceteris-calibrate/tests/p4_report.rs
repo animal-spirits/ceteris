@@ -89,7 +89,8 @@ fn live_on(w: &mut EconWorld) {
             let health = d.health.as_mut().expect("health is on");
             health.year(table, cohorts, &country, |_| 1.0);
             let f = d.fertility.as_mut().expect("fertility is on");
-            births::year(&mut f.tfr, cohorts, &country);
+            let own = health.paces.as_ref().map_or(&[][..], |p| &p.births);
+            births::year(&mut f.tfr, cohorts, &country, own);
         }
         d.step_in(cohorts, tick, &country, None);
     }

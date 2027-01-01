@@ -247,6 +247,7 @@ pub fn with_population(mut inputs: EconInputs) -> EconInputs {
             .map(|c| [[[0.1 * (c + 1) as f64; pop::N_EDU - 1]; PROGRESSION_ROWS]; N_SEX])
             .collect(),
         headship: None,
+        paces: None,
     }));
     inputs
 }

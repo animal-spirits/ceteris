@@ -64,31 +64,36 @@ pub fn by_country(
         .collect()
 }
 
-/// A year on: each country's rate falls by [`PACE`], less in the last child above [`FLOOR`], or rises towards it from below
-/// ([`LEFT_BELOW`]), and its levels of education come closer as [`apart`] says.
-pub fn year(rates: &mut [[f64; N_EDU]], cohorts: &Cohorts, country: &[usize]) {
+/// The part of a full year's fall that a country at `rate` takes: less in the last child above [`FLOOR`], none below it.
+pub fn slow(rate: f64) -> f64 {
+    (rate - FLOOR).clamp(0.0, 1.0)
+}
+
+/// A year on: each country's rate falls by [`PACE`] and its `own` ([`crate::paces`]; empty for none), less in the last child above
+/// [`FLOOR`], or rises towards it from below ([`LEFT_BELOW`]), and its levels of education come closer as [`apart`] says.
+pub fn year(rates: &mut [[f64; N_EDU]], cohorts: &Cohorts, country: &[usize], own: &[f64]) {
     let n = country.iter().max().map_or(0, |c| c + 1);
     let women = women(cohorts);
-    for own in provinces(country, n) {
-        let now = national(rates, &women, &own);
+    for (c, of) in provinces(country, n).into_iter().enumerate() {
+        let now = national(rates, &women, &of);
         // not a number where nobody lives
         if now.is_nan() {
             continue;
         }
         let next = if now > FLOOR {
-            now - PACE * (now - FLOOR).min(1.0)
+            now - (PACE + own.get(c).unwrap_or(&0.0)) * slow(now)
         } else {
             FLOOR - (FLOOR - now) * libm::pow(LEFT_BELOW, 0.2)
         };
         let closer = apart(next) / apart(now);
-        for &p in &own {
+        for &p in &of {
             let secondary = rates[p][2];
             for x in &mut rates[p] {
                 *x = secondary + (*x - secondary) * closer;
             }
         }
-        let scale = next / national(rates, &women, &own);
-        for p in own {
+        let scale = next / national(rates, &women, &of);
+        for p in of {
             rates[p] = rates[p].map(|x| x * scale);
         }
     }
@@ -135,14 +140,14 @@ mod tests {
         let low = split(1.3, of(2));
         let mut rates = vec![split(6.0, of(0)), split(6.0, of(0)), low];
         for _ in 0..10 {
-            year(&mut rates, &c, &COUNTRY);
+            year(&mut rates, &c, &COUNTRY, &[]);
         }
         let now = by_country(&rates, &c, &COUNTRY, 2);
         assert!((now[0] - (6.0 - 10.0 * PACE)).abs() < 1e-9, "{now:?}");
         let back = FLOOR - (FLOOR - 1.3) * 0.89 * 0.89;
         assert!((now[1] - back).abs() < 1e-9, "{now:?}");
         for _ in 0..300 {
-            year(&mut rates, &c, &COUNTRY);
+            year(&mut rates, &c, &COUNTRY, &[]);
         }
         let now = by_country(&rates, &c, &COUNTRY, 2)[0];
         assert!(now > FLOOR && now < FLOOR + 1e-3, "{now}");
@@ -157,7 +162,7 @@ mod tests {
         let unschooled = cohorts([[90, 10, 0, 0], [0; 4], [0; 4]]);
         let schooled = cohorts([[10, 10, 80, 0], [0; 4], [0; 4]]);
         let mut rates = vec![split(5.0, [90.0, 10.0, 0.0, 0.0]); 3];
-        year(&mut rates, &unschooled, &COUNTRY);
+        year(&mut rates, &unschooled, &COUNTRY, &[]);
         let before = by_country(&rates, &unschooled, &COUNTRY, 2)[0];
         assert!((before - (5.0 - PACE)).abs() < 1e-9);
         let after = by_country(&rates, &schooled, &COUNTRY, 2)[0];

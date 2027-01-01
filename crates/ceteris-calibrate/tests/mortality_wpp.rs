@@ -1027,6 +1027,7 @@ fn the_kernel_year_counts_the_newborns_deaths() {
         mu: vec![[28.0; N_EDU]],
         progression: vec![[[[0.0; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX]],
         headship: None,
+        paces: None,
     };
     let (without, _) = year(&tables(0.0), 0, &cells);
     let (with, _) = year(&tables(6.0), 0, &cells);

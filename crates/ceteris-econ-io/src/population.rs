@@ -342,6 +342,7 @@ pub fn read(
         mu: by_edu(&mu),
         progression,
         headship,
+        paces: crate::paces::read(dir, nc)?,
     }))
 }
 
