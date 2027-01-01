@@ -57,6 +57,8 @@ pub struct Sim<W> {
     seed: Seed,
     tick: u32,
     store: SnapshotStore,
+    /// Whether a snapshot is kept every [`SNAPSHOT_EVERY`] ticks.
+    snapshots: bool,
     /// Interventions by the tick they apply at, in the order made. A snapshot at a tick is
     /// taken before that tick's interventions.
     interventions: Vec<(u32, Intervention<W>)>,
@@ -70,10 +72,16 @@ impl<W: State> Sim<W> {
             seed,
             tick: 0,
             store: SnapshotStore::default(),
+            snapshots: true,
             interventions: Vec::new(),
         };
         sim.snapshot();
         sim
+    }
+
+    /// Keeps no more snapshots, for a run too long to hold them all: a seek back then replays from the last one there is.
+    pub fn stop_snapshots(&mut self) {
+        self.snapshots = false;
     }
 
     pub fn world(&self) -> &W {
@@ -152,7 +160,7 @@ impl<W: State> Sim<W> {
             self.world.end_tick(t)?;
         }
         self.tick = t + 1;
-        if self.tick.is_multiple_of(SNAPSHOT_EVERY) {
+        if self.snapshots && self.tick.is_multiple_of(SNAPSHOT_EVERY) {
             let _span = timing::span("snapshot", timing::NONE);
             self.snapshot();
         }

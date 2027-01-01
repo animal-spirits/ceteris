@@ -49,6 +49,7 @@ mod prices;
 mod scratch;
 mod snapshot;
 mod state;
+mod stocked;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests;
@@ -61,6 +62,7 @@ pub use prices::{FREE_FALL, GAIN_OF_A_FREE_FALL, PAST_INFLATION};
 pub use scratch::*;
 use snapshot::*;
 pub(crate) use state::place_in;
+pub use stocked::stocked_gains;
 
 /// Buyers per block of the good-major spending arrays (`Scratch::pop_spend_t`).
 pub(crate) const SPEND_BLOCK: usize = 512;
@@ -234,18 +236,16 @@ pub struct EconWorld<T: Real = f64> {
     /// adjustment, else its crossings lagged behind the target (S12, ADR 0027). Its crossing k
     /// are dynamic state when lagged.
     pub(crate) kernel: Arc<Kernel>,
-    /// The kernel of the network, tariffs and parameters now in force; under S12 the price
-    /// index and buyer price read it (ADR 0634).
+    /// The kernel of the network, tariffs and parameters now in force; under S12 what a held basket is worth
+    /// is counted by it (ADR 1294).
     pub(crate) target: Arc<Kernel>,
-    /// Smoothed origin quantity weights of the short-run adjustment (S12, ADRs 0027, 0633),
-    /// state: per cell `[province * ng + g]` of the traded goods the log
-    /// `-(theta + 1) ln p~` with `p~^-(theta + 1)` the blend
-    /// `(1 - rho) p~^-(theta + 1) + rho p^-(theta + 1)` of the posted prices. Empty under
-    /// instant adjustment, and until the first tick.
+    /// Smoothed quantity weights of each country's sellers for the short-run adjustment (S12, ADRs 0027, 0633, 1295), state: per
+    /// `[country * ng + g]` of the traded goods the log `-(theta + 1) ln p~` of what their prices come to
+    /// ([`country_prices`]), [`NO_SELLER_YET`] until someone sells. Empty under instant adjustment, and until the first tick.
     pub(crate) smooth: Vec<T>,
-    /// The price whose `-theta` power is `p~^-(theta + 1) p` (the held quantity weight at the
-    /// posted price), as the origin shares read it, with the posted price where `p~` is `p`;
-    /// empty when `smooth` is. Derived, not state.
+    /// Each seller's posted price times by how much its country's sellers weigh as if they were dearer: their held quantity weight
+    /// at today's prices to the power `-1 / theta`, over the same of a free choice. The origin shares read it, so within a country
+    /// they are free and between countries slow. Empty when `smooth` is. Derived, not state.
     pub(crate) weight_price: Vec<T>,
     pub(crate) params: EconParams,
     pub(crate) trade: TradeParams,
@@ -392,6 +392,8 @@ pub struct EconWorld<T: Real = f64> {
     /// Whether no enterprise lets more of its workers go in a month than left in the worst month of the record (RFC 0706,
     /// `section.slow_layoffs`).
     pub slow_layoffs: bool,
+    /// Whether sellers' prices look at what their market has in stock (RFC 0716, `section.stocked_prices`).
+    pub stocked_prices: bool,
     /// Whether people expect their central bank's target in part, and not only the inflation of the past (RFC 0707,
     /// `section.anchored_expectations`).
     pub anchored_expectations: bool,
@@ -403,6 +405,8 @@ pub struct EconWorld<T: Real = f64> {
     pub transfer_fade: Option<f64>,
     /// How much fuel each country has come to save, while `section.fuel_saving` is on (RFC 0695).
     pub fuel_saving: Option<crate::fuel_saving::FuelSaving>,
+    /// What oil fields remember of their prices, while `section.oil_market` is on (RFC 0712).
+    pub oil_market: Option<crate::oil_market::OilMarket>,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

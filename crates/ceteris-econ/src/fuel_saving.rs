@@ -117,11 +117,19 @@ impl<T: Real> EconWorld<T> {
         true
     }
 
+    /// Has everyone need `more` log units of fuel for the same work from now on, for scenarios.
+    pub fn need_fuel(&mut self, more: f64) {
+        if let Some(f) = &mut self.fuel_saving {
+            f.from.iter_mut().for_each(|x| *x += more / f.part);
+        }
+        self.save_fuel();
+    }
+
     /// Has everyone burn what they did before the section went on.
     pub(crate) fn close_fuel_saving(&mut self) {
         if let Some(f) = &mut self.fuel_saving {
             f.saved.fill(0.0);
-            self.fit_fuel();
+            self.burn();
             self.fuel_saving = None;
         }
     }
@@ -155,8 +163,8 @@ impl<T: Real> EconWorld<T> {
         let homes = self.layout.pigl.iter().map(|w| w.within.clone()).collect();
         if let Some(f) = &mut self.fuel_saving {
             f.homes = homes;
-            self.fit_fuel();
         }
+        self.fit_fuel();
     }
 
     /// Takes over the layout of the run `from` that this world was read back into, which may have saved more, less or nothing.
@@ -174,6 +182,10 @@ impl<T: Real> EconWorld<T> {
                 homes: Vec::new(),
             };
             self.fuel_saving.get_or_insert(none).homes = homes;
+        }
+        if self.fuel_saving.is_some() || from.oil_market.is_some() {
+            self.burn();
+        } else {
             self.fit_fuel();
         }
         if !on {
@@ -181,9 +193,17 @@ impl<T: Real> EconWorld<T> {
         }
     }
 
-    /// Sets what makers burn for a unit of their good and how much of what households want is fuel.
-    fn fit_fuel(&mut self) {
-        let (Some(f), Some(fuels)) = (&self.fuel_saving, Fuels::of(&self.inputs)) else {
+    /// [`Self::burn`] where a section is on that changes what is burnt.
+    pub(crate) fn fit_fuel(&mut self) {
+        if self.fuel_saving.is_some() || self.oil_market.is_some() {
+            self.burn();
+        }
+    }
+
+    /// Sets what makers burn for a unit of their good, by what their country saves and by what oil costs in their province (RFC 0712), and
+    /// how much of what households want is fuel.
+    fn burn(&mut self) {
+        let Some(fuels) = Fuels::of(&self.inputs) else {
             return;
         };
         let inp = &*self.inputs;
@@ -192,17 +212,31 @@ impl<T: Real> EconWorld<T> {
             Technology::PuttyClay => &ent.coef,
             Technology::FixedLeontief => &ent.column,
         };
-        let left: Vec<f64> = f.saved.iter().map(|s| libm::exp(-s)).collect();
+        let left: Vec<f64> = match &self.fuel_saving {
+            Some(f) => f.saved.iter().map(|s| libm::exp(-s)).collect(),
+            None => vec![1.0; inp.n_countries()],
+        };
+        let thrift = self.oil_market.as_ref().map(|m| &m.thrift);
         let lay = Arc::make_mut(&mut self.layout);
         for e in 0..inp.n_enterprises() {
-            let left = left[inp.country_of(ent.province[e] as usize)];
-            for k in fuels.all() {
+            let i = ent.province[e] as usize;
+            let left = left[inp.country_of(i)];
+            // oil comes first among the fuels
+            for (n, k) in fuels.all().enumerate() {
                 if fuels.burnt(usize::from(ent.good[e]), k) {
-                    lay.coef[e][k] = recipe[e][k] * left;
+                    let kept = match thrift {
+                        Some(t) if n < fuels.oil.len() => libm::exp(t[i * fuels.oil.len() + n]),
+                        _ => 1.0,
+                    };
+                    lay.coef[e][k] = recipe[e][k] * left * kept;
                 }
             }
         }
-        for ((w, homes), left) in lay.pigl.iter_mut().zip(&f.homes).zip(left) {
+        let homes = self.fuel_saving.as_ref().map(|f| &f.homes);
+        for ((w, homes), left) in (lay.pigl.iter_mut())
+            .zip(homes.into_iter().flatten())
+            .zip(left)
+        {
             w.within.clone_from(homes);
             if left == 1.0 {
                 continue;

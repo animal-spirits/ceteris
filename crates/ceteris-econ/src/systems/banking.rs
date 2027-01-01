@@ -711,7 +711,7 @@ pub(super) fn lend_for_homes(w: &mut EconWorld, value: &[f64], homes: &[f64], de
         (loans, deposits)
     });
     for (i, part) in lent.iter().flat_map(|(loans, _)| loans) {
-        state.debt[*i] += part;
+        state.debt[*i] = to_payment(i128::from(state.debt[*i]) + i128::from(*part));
     }
     let Some(rule) = &mut w.consumption else {
         return;

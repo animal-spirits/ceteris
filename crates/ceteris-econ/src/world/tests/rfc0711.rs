@@ -1,5 +1,4 @@
-//! The tests of RFC 0711: a world with goods of the fifty opens the parts that look for a good. That each good is found is in
-//! `ceteris-calibrate`'s `fifty_goods.rs`, which knows the pack's lists.
+//! The tests of RFC 0711: a world with goods of the fifty opens the parts that look for a good, and takes a pack's own trade elasticities.
 
 use ceteris_trade::PackGoods;
 
@@ -104,7 +103,11 @@ fn seven_classes() -> EconWorld {
 /// It runs for a year, and read back from a snapshot it has its classes and the same bits.
 #[test]
 fn a_world_with_seven_classes_runs_and_is_read_back() {
-    let mut s = Sim::new(seven_classes(), crate::systems::schedule(), ceteris_core::rng::Seed(1));
+    let mut s = Sim::new(
+        seven_classes(),
+        crate::systems::schedule(),
+        ceteris_core::rng::Seed(1),
+    );
     s.run_until(12).unwrap_or_else(|v| panic!("{v}"));
     let w = s.world().clone();
     assert!(w.output.iter().all(|x| x.is_finite()));

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Record only.** This plan is done or superseded: nothing in it is planned, and its open boxes are not open work. `python/` is gone (ADR 0113).
+
 **Goal:** Replace all Python under `python/` (pack pipeline, GE reference model, PPML and calibration) with Rust crates that produce the same tables, then delete `python/`, before pre-P3 branches B and C (which are then built in Rust).
 
 **Architecture:** Three new crates, `ceteris-pack`, `ceteris-reference`, `ceteris-calibrate`, plus `ceteris-cli`, which takes over the `ceteris` binary so it can depend on all of them without a cycle. Each module is ported behind a parity harness that builds the same Arrow tables with Python and Rust and compares them column by column; the Python is deleted only after its parity passes. Five branches, one per ADR step, each its own PR.

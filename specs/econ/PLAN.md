@@ -4,6 +4,8 @@
 
 > **Superseded in part.** This plan was written before the economy migrated onto ADRs 0015 to 0022 and ADR 0089, and is kept as the record of the original tasks. Where it disagrees, `specs/econ/MIGRATION.md`, the as-built `specs/econ/SPEC.md` and `specs/trade/SPEC.md`, and the ADRs win. Replaced: `route.rs`, `route()`, the FOB flow and netback (below) by value-based trade flows and `source`/`dispatch` (ADR 0015, trade SPEC, Payments), and the joint productivity calibration (Task 18, Steps 2 to 5) by the steady-state calibration of ADR 0089 (econ SPEC, Calibration).
 
+> **Record only.** This plan is done or superseded: nothing in it is planned, and its open boxes are not open work. The P2 gate passed on 2026-10-26.
+
 **Goal:** Build the P2 economic core on the full globe with 2000 data and pass the P2 gate (V0, V1, H2, 100 years, budgets).
 
 **Architecture:** `ceteris-trade` (markets, two-level kernel, logit routing, transit) and `ceteris-econ` (pops, enterprises, labour, demand, world, schedule) are pure Rust over a graph-independent `EconInputs`, so everything is built and tested first on a generated small world. The Python pack pipeline adds the 2000 economic tables; a Rust `ceteris` binary exports inputs and runs to Arrow; the Python GE reference model reads the export, calibrates productivity and checks V1 and H2.

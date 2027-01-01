@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(hp, hq);
         assert_eq!(std::fs::read(&p).unwrap(), std::fs::read(&q).unwrap());
         let back = arrow_ipc::reader::FileReader::try_new(File::open(&p).unwrap(), None).unwrap();
-        assert_eq!(back.schema().metadata()["pack_format"], "3");
+        assert_eq!(back.schema().metadata()["pack_format"], "4");
     }
 
     #[cfg(unix)]

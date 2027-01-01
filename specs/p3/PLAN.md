@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Record only.** This plan is done or superseded: nothing in it is planned, and its open boxes are not open work. The P3 gate closed on 2026-12-26. What it left has issues: the replay tape (#2091), the outcomes of a comparison (#2116) and the lab UI (#208).
+
 **Goal:** Turn the P2 economy as left by pre-P3 into the workbench of spec/14 and spec/21 (21.1 item 4): branches, the interventions of 14.2, common random numbers, ensembles of lone worlds (ADR 0662), effect estimation, difference maps and fan charts, the `ceteris` CLI with scenario files and Arrow exports, run hashes, the replay loader and calendar-blind runs (ADR 0241), and the performance gates P3 owns (ADRs 0234, 0235, 0236). 1.0 is a pure simulator (ADRs 0239, 0240): nothing here is a seat, score, objective, narration or flavour.
 
 **Gate (spec/21 section 21.1 item 4, ADRs 0234, 0241):**

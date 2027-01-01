@@ -82,6 +82,8 @@
 //! `section.catch_up` has poorer countries gain on the United States ([`crate::catch_up`], RFC 0691). It needs the pack's `econ_catch_up`.
 //!
 //! `section.fuel_saving` has firms and households burn less fuel for the same work as their country grows ([`crate::fuel_saving`], RFC 0695).
+//! `section.oil_market` has the whole world set the price of oil, and fields answer it slowly ([`crate::oil_market`], RFC 0712).
+//!
 //! `section.moving_parity` has each currency go back to the average of its own past real rates, not to that of the opening, and
 //! `section.fading_transfers` has the transfers of 2000 fade (RFC 0694).
 //!
@@ -92,6 +94,9 @@
 //!
 //! `section.slow_layoffs` has no enterprise let more of its workers go in a month than left in the worst month of the record
 //! ([`crate::systems::MOST_LEAVE`], RFC 0706).
+//!
+//! `section.stocked_prices` has a seller's price look at the stock of its market, at the pace at which such gaps close in the record
+//! ([`crate::world::stocked_gains`], RFC 0716).
 //!
 //! `section.anchored_expectations` has people expect their central bank's target in part, and not only the inflation of the past
 //! ([`crate::world::PAST_INFLATION`], RFC 0707).
@@ -609,6 +614,28 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             }
             Ok(())
         }
+        "oil_market" => {
+            // both would set the same price
+            let taken = [
+                (w.trade().anchor.is_some(), "trade.anchor"),
+                (w.params().clearing_prices, "econ.price_formation"),
+            ];
+            if let Some((_, other)) = taken.iter().find(|(is, _)| on && *is) {
+                return Err(EditError::Excludes {
+                    target: target.to_string(),
+                    other: (*other).into(),
+                });
+            }
+            if !on {
+                w.close_oil_market();
+            } else if w.oil_market.is_none() && !w.open_oil_market() {
+                return Err(EditError::NoTable {
+                    target: target.to_string(),
+                    table: "econ_goods with oil".into(),
+                });
+            }
+            Ok(())
+        }
         "lent_deficits" => {
             if on && w.currencies.as_ref().is_none_or(|c| c.fx.is_none()) {
                 return Err(EditError::NeedsSection {
@@ -684,6 +711,10 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         }
         "slow_layoffs" => {
             w.slow_layoffs = on;
+            Ok(())
+        }
+        "stocked_prices" => {
+            w.set_stocked_prices(on);
             Ok(())
         }
         "fading_transfers" => {

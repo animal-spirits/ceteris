@@ -42,6 +42,41 @@ pub(super) fn sourcing_weight_price<T: Real>(p: T, theta: f64, smooth: T) -> T {
 /// table 2; RFC 0707).
 pub const PAST_INFLATION: f64 = 0.36;
 
+/// The smoothed weight of a country that has had no seller of the good.
+pub(super) const NO_SELLER_YET: f64 = f64::MIN;
+
+/// What all sellers of a good in a country come to for a buyer who chooses among them, `(sum_o p_o^-theta)^(-1 / theta)` over its
+/// active markets, by country and good; `None` for a local good and where nobody sells. `rate` turns each province's prices into
+/// the numeraire, empty for one currency.
+pub(super) fn country_prices<T: Real>(
+    markets: &Markets<T>,
+    rate: &[f64],
+    theta: &[f64],
+    (nc, ng): (usize, usize),
+    country: impl Fn(usize) -> usize,
+) -> Vec<Option<T>> {
+    let sellers = || {
+        (markets.price.iter().zip(&markets.active).enumerate())
+            .filter(|(cell, (p, on))| cell % ng < theta.len() && **on && p.value() > 0.0)
+            .map(|(cell, (&p, _))| {
+                let (i, g) = (cell / ng, cell % ng);
+                (country(i) * ng + g, rate.get(i).map_or(p, |&e| p * e))
+            })
+    };
+    let mut least: Vec<Option<T>> = vec![None; nc * ng];
+    for (at, p) in sellers() {
+        least[at] = Some(least[at].map_or(p, |x| x.min(p)));
+    }
+    let mut sum = vec![T::cst(0.0); nc * ng];
+    for (at, p) in sellers() {
+        let least = least[at].expect("set above");
+        sum[at] += ((p / least).ln() * -theta[at % ng]).exp();
+    }
+    (least.iter().zip(&sum).enumerate())
+        .map(|(at, (least, sum))| least.map(|p| p * (sum.ln() * (-1.0 / theta[at % ng])).exp()))
+        .collect()
+}
+
 impl<T: Real + Send + Sync> EconWorld<T> {
     /// Whether the pipeline holds the government buyers of ADR 0910, one per province numbered
     /// after the pops and enterprises, opened at the first `final_demand` purchase.
@@ -57,6 +92,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
     where
         T: 'static,
     {
+        let basket = self.held_basket();
         let sc = &mut self.scratch;
         // one begun and never taken (systems run singly) is dropped: prices may have moved
         if let Some(stale) = sc.refresh.0.take() {
@@ -72,7 +108,6 @@ impl<T: Real + Send + Sync> EconWorld<T> {
             lead: sc.lead.clone(),
         };
         let (kernel, layout) = (Arc::clone(&self.kernel), Arc::clone(&self.layout));
-        let target = Arc::clone(&self.target);
         let (price, active) = (self.markets.price.clone(), self.markets.active.clone());
         let weight_price = self.weight_price.clone();
         let rate = crate::systems::province_rates(&self.currencies, &self.inputs);
@@ -84,7 +119,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
                 delivered_prices(
                     false,
                     &kernel,
-                    &target,
+                    &basket,
                     &price,
                     &weight_price,
                     &active,
@@ -109,48 +144,38 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         });
     }
 
-    /// Blends the posted prices, in the numeraire at the month's exchange rates, into the smoothed origin quantity weights (P53,
-    /// ADR 0633), so sourcing answers a move of an exchange rate as slowly as one of a price, and
-    /// refreshes the prices the origin shares read. A class at rho 1, an inactive market and a price within 1e-12
-    /// of its smoothed value read the posted price.
+    /// Blends each country's [`country_prices`], in the numeraire at the month's exchange rates, into its smoothed quantity weight
+    /// (P53, ADRs 0633, 1295), so sourcing across borders answers a move of an exchange rate as slowly as one of a price, and
+    /// refreshes the prices the origin shares read. A class at rho 1, a country without a seller and a price within 1e-12 of its
+    /// smoothed value read the posted price.
     pub(super) fn advance_smoothing(&mut self) {
-        let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
-        let cells = self.markets.price.len();
+        let (ng, nc) = (self.inputs.n_goods(), self.inputs.n_countries());
         let rate = crate::systems::province_rates(&self.currencies, &self.inputs);
-        let fresh = self.smooth.len() != cells;
-        if fresh {
-            self.smooth = vec![T::cst(0.0); cells];
+        let country = |i: usize| self.inputs.country_of(i);
+        let theta: Vec<f64> = (0..self.inputs.goods.traded)
+            .map(|g| self.kernel.theta(g))
+            .collect();
+        let index = country_prices(&self.markets, &rate, &theta, (nc, ng), country);
+        if self.smooth.len() != nc * ng {
+            self.smooth = vec![T::cst(NO_SELLER_YET); nc * ng];
         }
-        for cell in 0..cells {
-            let g = cell % ng;
-            let p = self.markets.price[cell];
-            if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
+        // by how much a country's sellers weigh as if they were dearer than they are
+        let mut dearer = vec![T::cst(1.0); nc * ng];
+        for (at, p) in index.into_iter().enumerate() {
+            let (g, Some(p)) = (at % ng, p) else {
                 continue;
+            };
+            let held = Some(self.smooth[at]).filter(|x| x.value() != NO_SELLER_YET);
+            self.smooth[at] = next_smoothed_price(p, theta[g], self.trade.rho_of(g), held);
+            let weight = sourcing_weight_price(p, theta[g], self.smooth[at]);
+            if weight.value() != p.value() {
+                dearer[at] = weight / p;
             }
-            let p = rate.get(cell / ng).map_or(p, |&e| p * e);
-            let (theta, rho) = (self.kernel.theta(g), self.trade.rho_of(g));
-            let held = (!fresh).then_some(self.smooth[cell]);
-            self.smooth[cell] = next_smoothed_price(p, theta, rho, held);
         }
-        self.refresh_weight_prices();
-    }
-
-    /// `p~` of every cell from [`EconWorld::smooth`]; the posted price where it equals the
-    /// current one in logs, for local goods and for inactive markets.
-    pub(crate) fn refresh_weight_prices(&mut self) {
-        let (ng, nt) = (self.inputs.n_goods(), self.inputs.goods.traded);
-        let rate = crate::systems::province_rates(&self.currencies, &self.inputs);
         self.weight_price.clear();
-        self.weight_price.extend((0..self.smooth.len()).map(|cell| {
-            let g = cell % ng;
-            let p = self.markets.price[cell];
-            if g >= nt || p.value() <= 0.0 || !self.markets.active[cell] {
-                return p;
-            }
-            let weight = |p| sourcing_weight_price(p, self.kernel.theta(g), self.smooth[cell]);
-            rate.get(cell / ng)
-                .map_or_else(|| weight(p), |&e| weight(p * e) * (1.0 / e))
-        }));
+        let price = self.markets.price.iter().enumerate();
+        self.weight_price
+            .extend(price.map(|(cell, &p)| p * dearer[country(cell / ng) * ng + cell % ng]));
     }
 
     /// E0: under partial adjustment (S12), moves the lagged crossings toward the target
@@ -167,12 +192,27 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         Arc::make_mut(&mut self.kernel).adjust_toward(&self.target, |g| trade.rho_of(g));
     }
 
+    /// [`Kernel::held_basket`] of the lagged kernel, made anew once either kernel has changed.
+    pub(crate) fn held_basket(&mut self) -> Arc<Kernel> {
+        let of = (self.kernel.id(), self.target.id());
+        if let Some((held, basket)) = &self.scratch.basket
+            && *held == of
+        {
+            return Arc::clone(basket);
+        }
+        let basket = (self.kernel.held_basket(&self.target))
+            .map_or_else(|| Arc::clone(&self.kernel), Arc::new);
+        self.scratch.basket = Some((of, Arc::clone(&basket)));
+        basket
+    }
+
     /// Recomputes [`EconWorld::price_index`] and `Scratch::lead` at the current prices. For a
     /// traded good, every destination spends one unit, sourced over the origin weights
     /// (`ceteris_trade::source`) and dispatched in full: q_d = Gamma_d P_d (ADR 0200), and the
     /// lead is the mean arrival slot of the units arriving.
     pub fn refresh_price_index(&mut self) {
         let _span = timing::span("e3.price_refresh", timing::NONE);
+        let basket = self.held_basket();
         let sc = &mut self.scratch;
         if let Some(slot) = sc.refresh.0.take() {
             let parts = Refresh::wait(&slot).expect("background price refresh failed");
@@ -183,7 +223,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         delivered_prices(
             false,
             &self.kernel,
-            &self.target,
+            &basket,
             &self.markets.price,
             &self.weight_price,
             &self.markets.active,
@@ -293,22 +333,23 @@ impl<T: Real> EconWorld<T> {
     }
 
     /// What the base consumption ([`basket`]) of each group of `provinces` costs, a unit, over its cells with a finite price; NaN without
-    /// one.
+    /// one. While sectors grow apart the basket is renewed as people come to buy other things (ADR 1300).
     pub(crate) fn price_levels(&self, provinces: &[Vec<u32>]) -> Vec<f64>
     where
         T: Send + Sync,
     {
         let ng = self.inputs.n_goods();
+        let (base, basket) = (&self.layout.basket, self.basket());
         (provinces.par_iter())
             .map(|own| {
                 let (mut num, mut den) = (0.0, 0.0);
                 for &i in own {
                     let row = i as usize * ng..(i as usize + 1) * ng;
                     let prices = &self.price_index[row.clone()];
-                    let cells = self.layout.basket[row].iter().zip(prices);
-                    for (&a, &p) in cells.filter(|(_, p)| p.is_finite()) {
+                    let cells = basket[row.clone()].iter().zip(&base[row]).zip(prices);
+                    for ((&a, &unit), &p) in cells.filter(|(_, p)| p.is_finite()) {
                         num += a * p.value();
-                        den += a;
+                        den += unit;
                     }
                 }
                 num / den

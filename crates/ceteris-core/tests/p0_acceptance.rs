@@ -66,6 +66,18 @@ fn seek_to_a_tick_between_snapshots_matches_a_direct_run() {
     }
 }
 
+/// A run that keeps no more snapshots runs as before, and a seek replays from the last one it has.
+#[test]
+fn a_run_without_snapshots_is_the_same_run() {
+    let mut sim = run(4, 10, SNAPSHOT_EVERY);
+    sim.stop_snapshots();
+    sim.run_until(TICKS).unwrap();
+    assert_eq!(sim.snapshot_hashes().len(), 2);
+    assert_eq!(sim.state_hash(), run(4, 10, TICKS).state_hash());
+    sim.seek(100).unwrap();
+    assert_eq!(sim.state_hash(), run(4, 10, 100).state_hash());
+}
+
 #[test]
 fn different_seeds_diverge() {
     let mut other = Toy::sim(10, Seed(43));

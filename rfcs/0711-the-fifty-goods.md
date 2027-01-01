@@ -8,7 +8,7 @@ Research: ADRs 0271 and 0273; the ICIO 2025 edition's list of industries
 
 ## Summary
 
-Oil, gas, power, carbon prices and the switch to new energy (P8, branches B to D) need goods that the ten of P2 merge: crude oil with petrol, coal with gravel, power with water. ADR 0271 proposed one good per industry of the ICIO tables and has waited since October. The pack builder had the ten built in, and nine places of the model look for a good by its name among the ten. This RFC accepts the fifty, makes the list a value that the builder is given, and says which of the fifty stands where one of the ten stood. The ten stay the default until a pack with the fifty is built and calibrated, which needs the full data.
+Oil, gas, power, carbon prices and the switch to new energy (P8, branches B to D) need goods that the ten of P2 merge: crude oil with petrol, coal with gravel, power with water. ADR 0271 proposed one good per industry of the ICIO tables and has waited since October. The pack builder had the ten built in, and nine places of the model look for a good by its name among the ten. This RFC accepts the fifty, makes the list a value that the builder is given, and says which of the fifty stands where one of the ten stood and with which parameters each starts. The ten stay the default until a pack with the fifty is built and calibrated, which needs the full data.
 
 ## Decisions
 
@@ -69,6 +69,21 @@ Recommendation: A.
 Decision: A, recommended, taken under the same rule, 2026-12-31.
 Row: ADR 1288
 
+### D4. Where do a good's other parameters come from?
+
+A good's trade elasticity comes from the pack, by its class. The cost of a day in transit (P43), what a store loses and costs (P56, P144, P145), the freight of tankers and bulk ships (P154, P155) and how fast buyers switch (P53) were set for the ten.
+
+Options:
+
+- A. The pack says which of the ten each good was part of, and the good starts with that one's values. Freight goes by the ten's class and not by the good's own: ADR 0274 puts electrical equipment and paper in one class with coal, and neither travels in bulk.
+- B. Each parameter is estimated again for the fifty before anything runs. Transit costs can be (ADR 0277's method on the lines of each good), but the pack has to exist first.
+- C. Freight goes by the class of the trade elasticity, as with the ten.
+
+Recommendation: A, and then B's estimates as the calibration of the fifty makes them.
+
+Decision: A, recommended, taken under the same rule, 2026-12-31.
+Row: ADR 1289
+
 ## Tests
 
 Written before the results:
@@ -76,7 +91,9 @@ Written before the results:
 1. The ten give every table and every run the bits they had.
 2. The fifty are the industries of the 2025 edition, each once, in its order but for mining services.
 3. Every division of the statistics of trade and of labour finds its goods among the fifty.
-4. A made-up world with the names of the fifty opens every section that looks for a good, and each finds those of the table in D2.
-5. A pack with the fifty, built from made-up sources, loads and runs. That comes with the next change, with the classes above five.
+4. Each part of the model finds the goods of the table in D2, and a small world with goods of the fifty opens the sections that look for one and runs.
+5. A world with seven classes runs and is read back from a snapshot. Of the fifty, coal, oil, ores, stone and refined fuels pay the freight of bulk, and no other good does.
+
+The model's half (1, 4 and 5) comes first. The builder's half waits for the data rebuild of #1529, which changes the same reader.
 
 The pack of 2000 with the fifty, its calibration and the test of the elasticities (H2) need the full data and the Mac.

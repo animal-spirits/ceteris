@@ -32,12 +32,12 @@ why P2 is as it is, not that X is unbuilt.
 | Input-output coefficients a_kg as quantities (7.2) | ICIO coefficients are cost shares at base delivered prices: coef_e,k = a_kg p_o / q_k(base), q_k(base) the base delivered unit price of k at the enterprise's province (`ProvinceData::base_price`: the country's price level p_c for local goods (ADR 0098), sourcing at prices 1 for traded goods, tariffs and iceberg included; coefficient 0 where unreachable), under both S09 settings (owner decision, 2026-10-25; ADR 0020 mapping) | At base prices every enterprise's input cost share equals the ICIO share, a_VA = 1 - sum_k a_kg > 0, and the national IO value structure is exact; read as quantities, delivered prices above 1 made inputs cost more than output for 11.5% of traded VA at prices 1 |
 | Within-tick rationing, inventories as the buffer (8.2, 19.4, ADR 0020) | Local goods (utilities, construction, services): a same-tick chain at E2 per province (`local.rs`, Production below): a shortage of a local good cuts its users' output in the tick it happens. Traded goods keep their stocks and transit lags. Departures from the migration brief's chain, each needed for exact Leontief use: (1) a producer's own use of its good comes out of its output first, since cutting the producer pro rata with its users leaves the ratio of output to need unchanged and with empty stocks drives the pair to zero; (2) each user covers its residue from its own stock (the ledger holds stocks per enterprise), so the stock that counts for a good is sum min(b, n), and output is split so that each user's residue fits its stock; (3) one fill per local good, every user of the good at the smallest fill of its local inputs, solved exactly as the limit of the fill iteration (ADR 0093, Amendment), with no clearing step; the passes stop at `local::PASS_CAP` (1,024) at the latest, so input use equals coef Y within the Leontief invariant's allowance (Invariants) | ADR 0020 Mapping (owner, 2026-10-24): local goods have no transit, so their production, input use and rationing run as one pass within the tick |
 | VA over K, effective L by education, land or resources T (7.2) | Normalized CES over one fixed factor F (capital, land and resources together) and effective labour | No investment in P2, so K and T never move separately; one fixed factor keeps the reference model small |
-| Pops keyed by province, ethnic group, education, labour status (6.1) | Province x education (3 levels); labour status as employed and unemployed counts inside each pop | Ethnicity and status transitions are P4 |
+| Pops keyed by province, ethnic group, education, labour status (6.1) | Province x education (3 levels); labour status as employed and unemployed counts inside each pop | Ethnicity is P6 (ADR 0207; #2163); kinds of work and moves between them are after 1.0 (#2155) |
 | Wage posting and matching function (8.7) | Wage moves with excess labour demand, with downward rigidity; employment rationed pro rata | Matching and occupational mobility are P4 |
 | Explicit fiat money through banks (A9) | Numeraire-only mode (A9 alternative); every account may run a negative balance at an interest-free clearing facility. With `section.banks` on, enterprises' debts are bank loans at interest | No banks in P2 |
 | Final demand split into households, government, investment | One final demander per pop, with country shares from all ICIO final demand; where the inputs split it, three demanders (households, government, investment; ADRs 0099, 0301 to 0306, Final demand below) | No state or investment in P2 |
 | Observed 2000 trade imbalances | Exogenous transfers D_c through a world transfer account (ADR 0100 as amended by ADRs 0299, 0300 and 0318 to 0321, Transfers below): pops spend their income plus their share of D_c; balanced trade is the switch's Off setting | Endogenous current accounts need finance (P5) |
-| Agglomeration in productivity (A5, P09) | Off by default | Ablation rule: on only once it improves a test |
+| Agglomeration in productivity (A5, P09) | Not built (#2123) | Ablation rule: on only once it improves a test |
 | Buyers face posted prices (8.6, 7.3) | Traded goods are bought at the buyer price q_d = Gamma_d P_d of the buyer's province, the CES index times a selection constant per cell fixed at the calibration point (trade SPEC, Sourcing; ADR 0200, owner ruling 2026-10-30), in household demand, input orders and the value-added price | Destination sourcing gives no single posted price at a destination; with selection on trade links (Eaton-Kortum) every source delivers at the index, and Gamma keeps q_d at the calibrated point where 1 / alpha_d put it before ADR 0200 (owner decision, 2026-10-24) |
 | Inventory coverage at the market (7.3) | Enterprises order inputs up to an inventory position (stock plus goods on order) of (1 + cover + L) months of capacity use, cover = 1, L the expected months in transit (owner decision, 2026-10-24); an input that caps the enterprise's labour is ordered on its notional output instead (effective demand, owner decision 2026-10-30T22:43Z, ADR 0266) | Goods paid at dispatch and delivered after transit must be counted, and the target must hold them: a two-month position cannot hold a month in transit |
 
@@ -60,12 +60,13 @@ prices, per country.
 | 8 | Construction | F | no (P2) |
 | 9 | Services | G to T | no (P2) |
 
-**The fifty (ADRs 0271, 0273, RFC 0711).** A pack can be built with one good per industry of the 2025 edition instead
-(`ceteris_pack::econ::goods::FIFTY`): 26 traded in the order of ICIO, then 24 local with mining services (B09) first. The builder
-takes the list as a value. The parts of the model that look for a good do so by name, in one list for both
-(`ceteris_econ::named_goods`, ADR 1287): farms are A01 to A03, soils and herds A01, processes C20, C23, C24A and C24B, fuels B06, C19
-and B05, royalties B05 to B08, energy wedges B06, C19 and D, the state's part B06 and D, homes L. The ten stay the default until the
-pack of 2000 with the fifty is calibrated.
+**The fifty (ADRs 0271, 0273, RFC 0711).** A pack may have one good per industry of the 2025 edition instead
+(`ceteris_pack::econ::goods::FIFTY`, which the builder takes as a value): 26 traded in the
+order of ICIO, then 24 local with mining services (B09) first. The parts of the model that look for a good do so by name, in one list
+for both (`ceteris_econ::named_goods`, ADR 1287): farms are A01 to A03, soils and herds A01, processes C20, C23, C24A and C24B, fuels
+B06, C19 and B05, royalties B05 to B08, energy wedges B06, C19 and D, the state's part B06 and D, homes L. Each good's trade
+elasticity and its class are the pack's, and its other parameters start as those of the good of the ten it was part of (`part_of`,
+`TradeParams::for_pack`, ADR 1289). The ten stay the default until the pack of 2000 with the fifty is calibrated.
 
 ## Pack additions (pack format 3)
 
@@ -74,7 +75,7 @@ licences in `sources.toml`, byte-identical rebuilds, `tests/golden/p2-pack.txt`)
 
 | Table | Rows | Content | Sources |
 |---|---|---|---|
-| `econ_goods.arrow` | 10 | name, traded flag, weight per value w_g (t per unit), inventory coverage prior; optional storable flag, tariff group (0 primary, 1 manufactured) and PIGL category (0 A, 1 M, 2 S) | BACI HS92 2000 (tonnes and values, OECD BTiGE HS to CPA key) |
+| `econ_goods.arrow` | 10 | name, traded flag, weight per value w_g (t per unit), inventory coverage prior; optional storable flag, tariff group (0 primary, 1 manufactured) and PIGL category (0 A, 1 M, 2 S); in a pack with other goods than the ten also `part_of`, the good of the ten each was part of | BACI HS92 2000 (tonnes and values, OECD BTiGE HS to CPA key) |
 | `econ_countries.arrow` | 243 | ICIO economy or imputation donor, World Bank region (`region`, every country's: the override table's, else its first economy's or sovereign's in WDI; empty for an aggregate; ADR 0430), VA basis and income source, IO basis (`io_basis`: `icio`, `ras` or `donor`, ADR 0286; Donor table balance, below), national VA by good (10), final demand shares (10) and government's (`gov_g`, GGFC and NPISH) and investment's (`inv_g`, GFCF) parts of them (10 each, ADRs 0099, 0302: each good's inventory change shared over the three in proportion to their purchases, households the rest), labour share, unemployment rate, natural rate u* (mean unemployment rate 1995 to 2005, ADR 0089), the labour share of each good (`labour_share_g`, 10, with `labour_share_pooled` and `labour_share_clipped`) and the wealth shares of the bottom 50%, middle 40% and top 10% (`wealth_0` to `wealth_2`, from the Gini 2000 for every country; Factor shares, below; ADRs 0307, 0308, 0311), labour shares where SEA is in the fetch cache, the share of each good's surplus that goes to owners abroad (`foreign_g`, 10, nonzero for goods 1 to 6) and each host's owners by country index (`owner_c`, one per country, summing to 1 where a share is nonzero), with `foreign_source` `aamne`, `donor` or `none`, `foreign_capped` and `foreign_wear`, the part of the surplus that the share leaves out (Foreign owners, below; ADRs 0309, 1233), where AAMNE is in the fetch cache, participation rate, working-age share, education shares (3), GDP 2000, Gini 2000 and its source (`gini_source`: `swiid`, `wdi` or `donor`), coal share of good 2, price level p_c (`price_level`, the base price of local goods, ADR 0098, with `price_level_source` `pwt`, `wdi` or `donor`, `price_level_imputed` where it is not PWT's and `price_level_basis`, PWT's `i_cig` of 2000 for a PWT level, ADR 0429; Price levels, below); current account 2000 (`ca_2000`, USD, 0 where missing, with `ca_missing`), the transfer ratio -CA_c / GDP_c of 2000 (`transfer`) and of each year 2000 to 2024 (`transfer_2000` to `transfer_2024`; Transfers, below; ADR 0315); the initial drift (`g_a` per year, `f_gap`, `drift_source`; Initial drift, below; ADR 0103); how strongly investment follows the growth of an industry (`investment_elasticity`, Wurgler 2000, Table 2, 0.429 outside his 65 countries with `investment_elasticity_imputed`; ADR 0695); an imputed flag per series | ICIO, PWT 11 (labsh; rtfpna, rnna, rgdpna, csh_i, delta and pop 1995 to 2000 for the drift), ILOSTAT (modelled estimates: 2000 rates, and 1995 to 2005 for u*), WIC reconstruction (Barro-Lee cross-check), WDI; Gini (ADR 0098): SWIID disposable-income Gini (CC0) nearest year 1995 to 2005, else WDI SI.POV.GINI (income and consumption surveys mixed, flagged imputed), else the donor's (flagged imputed); WIID is non-commercial; price level (ADRs 0282, 0289, 0317): PWT 11 pl_da, else the level WDI's NY.GDP.MKTP.CD, NY.GDP.PCAP.PP.CD and SP.POP.TOTL imply (CC BY 4.0), else the donor's; current account (ADRs 0100, 0319, 0300): WDI BN.CAB.XOKA.CD (CC BY 4.0), GDP of each year WDI NY.GDP.MKTP.CD; labour shares by good: WIOD SEA 2016 LAB and VA of 2000 (CC BY 4.0); wealth shares: the Gini 2000 above and P161, the Federal Reserve DFA 2000Q1 top-10% net worth share (US government work); foreign owners: OECD Analytical AMNE 2026 edition (ICIO 2025 grid), GVA by ownership and the bilateral output matrix of 2000 (OECD terms) |
 | `econ_io.arrow` | countries x 10 x 10 | input coefficient a_kg (units of k per unit of g); binding weight phi_kg (ADR 0577), absent in packs before it | ICIO 2000, aggregated; imputed economies the donor's, RAS-balanced where `io_basis` is `ras` (BACI 2000 trade by good) |
 | `econ_provinces.arrow` | 4,594 | population 2000, working-age population, VA by good (10, million USD per year), with an imputed flag and the proxy level per good | WorldPop 2000 aggregated through the H3 cells, scaled to WDI national totals, else UN WPP 2024 totals (Western Sahara: WDI has no row, WorldPop's cells give 811 people against WPP's 271,943; ADR 0098); VA downscaled as below |
@@ -142,9 +143,20 @@ oil and gas in the United States by EIA 2000 state production (SEDS, crude oil a
 by heat content, federal offshore to the nearest coastal provinces by GEM fields), elsewhere by
 GEM extraction assets, flagged imputed in a country where assets with no start or discovery year
 carry more than half of its GEM weight; coal and other mining by GEM coal mines and P1 mineral
-sites; manufacturing goods by DOSE manufacturing GVA where a DOSE region matches a province by
-exact name within its country (never through GADM geometry), else by Kummu
-gridded GDP, which serves the manufacturing chain only. Each fallback falls back to population.
+sites. Manufacturing goods (RFC 0690) go by the first of these with a value from the five years up to
+the origin:
+
+1. section C of the regional accounts, by `config/factory_regions.tsv`, which says which regions of a
+   source make up which provinces (ADR 1243);
+2. DOSE's industry, ISIC sections B to F, less the country's ICIO crude oil and gas extraction where
+   good 1's fields are, not below zero (ADR 1244). A DOSE region matches a province by exact name
+   within its country or by the same table, never through GADM geometry. The share of the regions DOSE
+   lacks goes to the provinces without one;
+3. DOSE's output of all sectors, less extraction in the same way (ADR 1245);
+4. the mean of the country shares of Kummu gridded GDP and of population (ADR 1245).
+
+Provinces that share a region split it by the weight of 4. Such rows, Belgium's wages, and steps 3 and
+4 are flagged imputed. Each fallback falls back to population.
 Local goods get a base point only: national VA split by population (their equilibrium output
 follows local demand). Provinces with fewer than 1,000 working-age people get no VA; theirs is
 reallocated within the country by the same proxy, so every enterprise has workers to hire. Every row carries an imputation flag.
@@ -276,8 +288,8 @@ the econ tables; WDI GDP at PPP is held out, R, and opens only through `ceteris_
 TFP: the OLS trend of ln rtfpna of each economy with all six years, less the world's (the mean
 trend weighted by rgdpna 2000), shrunk to its WDI region's mean by empirical Bayes, g = m_r +
 B (g_raw - m_r), B = tau^2 / (tau^2 + se^2), se^2 the trend's squared standard error and tau^2 the
-mean squared deviation from the regional means less the mean se^2 (at least 0). ADR 0108's
-catch-up term is not built, so nothing is netted out of it yet. Capital does not drift: on
+mean squared deviation from the regional means less the mean se^2 (at least 0). Where
+`section.catch_up` runs it takes the place of this drift (ADR 1247), so nothing is netted out. Capital does not drift: on
 1960 to 1990 origins no rule for its gap to a steady state predicts the capital-output ratio 10 or 20 years on better than no change (ADR 1039), so no system reads the column `f_gap`, the log gap to `s / (n + g + delta)` over the labour share. A pack country
 takes the rgdpna-weighted mean over its economies (`parts`); with no TFP trend, its first economy's regional mean g_A
 (`drift_source` `pwt`, `region` or `none`).
@@ -1109,8 +1121,18 @@ and g their mean by what the world makes, each country's parts by its enterprise
 by output at the opening's prices. A country's own mean `m_c` moves by its parts in the same way and joins what grows with the world's growth:
 A by the labour share where capital is on, wage floors, money, orders for capital. An enterprise's A takes `exp(x_s - m_c)` on top. With capital on,
 each sector's orders and their references are multiplied by the month's change of its part in the country's value added, smoothed at P226. T4 adds
-to expected inflation, by country and good, `t_g = v_g (dm_c - dx_s) + sum_k a_gk t_k`, v_g and a_gk the parts of value added and of input k in
-the good's cost in the input-output table of 2000. Potential output is `sum_e VA_e(L_e N_c / L_c)`, N_c the country's natural-rate employment and
+to expected inflation, by country and good, the month's change of the good's log cost `t_g = v_g (m_c - x_s) + (1 - v_g) b_g`, v_g the part of
+value added in the good's cost in the input-output table of 2000 and b_g the price of what its makers buy: `exp((1 - r) b_g) = sum_h w_h
+exp((1 - r) q_h)` over the two groups h, services and the rest, w_h their parts of what is bought, q_h the mean of t_k over the group's goods by
+their parts, r = P355 for makers of goods and P356 for those of services. After it each month, value added per unit is that of the recipe times
+`exp(t_g - m_c + x_s)` and input k `exp(t_g - b_g - r (q_h - b_g) + q_h - t_k)`, but for fuels that are burnt (RFC 0717, ADRs 1298 and 1299);
+a world read back works them out from x_s and m_c. What
+T4 adds is `t_g` less its mean over the country's basket `b` at this month's prices. The basket opens as the base consumption of 12.2; after T2
+each month `b += P357 (q (b p) / (q p) - b)`, q what households ask for by province and good, p the buyer prices, b p and q p summed over the
+country, so its price level `b p / (b_0 1)` stays (ADR 1300). `d_c` sums
+those means over the months. Real value added is counted as `VA_e exp(m_c - x_s - d_c)` wherever it is read (gaps, house prices, lending limits, the
+pay that people expect), and the countries are weighed by `VA_e exp(m_c - x_s)`; households' money grows by the month's change of `-d_c` on top of
+`m_c` (ADR 1301). Potential output is `sum_e VA_e(L_e N_c / L_c)`, N_c the country's natural-rate employment and
 L_c its employment. Snapshot tag `SectorGrowth`. Tests: `world/tests/rfc0693.rs`, `half_a_century_of_sectors_apart`.
 
 **Fuel saved (RFC 0695; ADR 1259; `econ::fuel_saving`, `section.fuel_saving`, off by default).** `s_c = P335 (x_c(t) - x_c(t0))`, x_c the log of
@@ -1120,6 +1142,20 @@ section goes on. After E0's growth, each month, the input coefficients of fuels 
 are the fuels' weights within their category of what households want, the category's other goods taking up what fuel leaves. Value added per unit
 is as before, so what is saved lowers costs. The snapshot has x_c(t0) and s_c (tag `FuelSaving`); coefficients and weights follow from them.
 Tests: `world/tests/rfc0695.rs`.
+
+**Oil (RFC 0712; ADRs 1290 to 1293; `econ::oil_market`, `section.oil_market`, off by default).** For the good g named as crude oil
+(`named_goods::CRUDE`) T4 adds to every seller's step, beside what it expects of inflation,
+`w_g = clip(ln((U_g + P354 (m_g V_g - S_g)) / Q_g) / (P352 + P353 P54), -c_max, c_max)`: U_g the units that the month destroyed (used by firms, bought by
+households, spoilt), `V_g += P190 (U_g - V_g)` the usual month's, Q_g what the month's supply holds as the step reads it, S_g the units in all
+accounts, those on the way included, and m_g = S_g / U_g and V_g = U_g at the first step after the section goes on. The enterprises that make g don't hire by the wage: at E1 the target of field e is
+the labour for the value added `A_e VA0_e exp(x_e)`, with `x_e += P353 (P54 ln(r_e / r_e(t0)) - x_e)` and r_e its posted price over its
+province's consumer price index. Stocks at which sellers mark down, inputs and people still hold it back; what `section.output_target`
+expects to sell does not. A firm
+that burns oil (`Fuels::burnt`, crude or refined) takes `exp(-P352 (q_ik - q_ik(t0)))` of its recipe's amount, on top of what `section.fuel_saving`
+saves, q_ik the log of the buyer price of that oil in its province over the consumer price index there. It refuses the money-anchored rule and prices that clear every market, which set the same price. The snapshot has
+r_e(t0), x_e, V_g, m_g, q_ik(t0) and the log of what is taken (tag `OilMarket`). `EconWorld::scale_fields` and `EconWorld::need_fuel` are shocks for scenarios. Tests:
+`world/tests/rfc0712.rs`; against the record `oil_moves_its_price_as_in_the_record` and `oil_keeps_its_price_in_the_long_run`
+(`ceteris-calibrate/tests/oil_market.rs`, on the CI pack, by hand).
 
 **Initial drift (ADR 0103; S23 `EconParams::drift`, P153 `drift_half_life`).** At E0 each
 country's multipliers are set from the tick (`systems::drift_factors`): with fade(t) = 1 -
@@ -1377,9 +1413,9 @@ PLAN Tasks 18b to 18d). Values are held fixed and prices solved first:
    (or its share at the fitted nu by at most 1e-13 once the spending is retaken). A group whose
    target is below its share at the bracket's upper end in a round stays at that end for the
    round, and is an error only if it is still there once the rounds settle. A target within `MET_REL` of the share's
-   floor is met at target (1 + MET_REL) instead of at the bracket's end (ADR 0635). RFC 0364 (ADRs 0398 to 0402, P183; not yet in code, #664)
-   replaces Brent by a bracketed Newton iteration per group, takes the upper ends in one scaling and
-   seeds later rounds from the previous round's roots. Until it lands: a trial's border fits bracket each nu around the
+   floor is met at target (1 + MET_REL) instead of at the bracket's end (ADR 0635). RFC 0364 (ADRs 0398 to 0402, P183)
+   would replace Brent by a bracketed Newton iteration per group; its spike was a no-go (#664), so
+   Brent stays: a trial's border fits bracket each nu around the
    inputs' own, widened fourfold until the root is inside (ADR 1213), and theta_2 is searched the same
    way; a group whose share lies on its floor, and a fit outside a trial, takes the wide bracket: within a
    round the roots (five on the 2000 pack) are found by Brent's method per group, its bracket narrowed to 1e-9 in
@@ -1853,11 +1889,11 @@ province's labour supply since last month (`systems::labour_growth`, `EconWorld:
 stay near constant as the economy grows; on fixed money they fall for years while expected inflation
 learns. A workforce that shrinks gives money back. The balance the consumption rule carried over and the
 money anchor's M0 grow alike, and the postings are `money_scale`'s (ADR 0909). Productivity joins the
-factor when P8 brings its trend (#220).
+factor with `section.growth` and `section.catch_up` (ADR 1229).
 
 **Wage rule, with P8.** The wage step of the natural-rate rule becomes
 `dlnw = pi^e + g_i + clip( kappa_w (x_i + u*_i), -c_max, c_max )`, times (1 - delta_w) when negative:
-g_i, trend productivity growth, passes the clip beside pi^e (ADR 0106; ADR 0421). Not built (#220).
+g_i, trend productivity growth, passes the clip beside pi^e (ADR 0106; ADR 0421). Built as `section.pay_growth` (RFC 0703, ADR 1275).
 
 **Path solver.** `ceteris-reference::path` also solves the equilibrium along constant growth rates of
 labour (n_i) and productivity (g_i), population growing with the labour force, so that income per person
@@ -2260,7 +2296,7 @@ texture fed from core columns.
   `p2_properties.rs`); AAMNE shares, caps, owners and fallbacks
   (`shares_owners_donors_and_the_rest_of_the_world`, pack crate). Open: the calibration's stability
   blocks (`block.rs`) still treat each country's pool as wholly its own enterprises' (no foreign
-  part, no inflow), to be revisited with the C6 recalibration.
+  part, no inflow) (#2122).
 - Unit per equation: Leontief binding input, normalized CES and the closed-form L* against
   numerical maximization, wage step and clip, rigidity on nominal cuts
   (`wage_rigidity_applies_to_nominal_cuts`), frictionless wage root, income split, rounding of payments. PIGL (`demand.rs`): pop

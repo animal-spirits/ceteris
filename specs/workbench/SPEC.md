@@ -175,7 +175,8 @@ interventions, exact up to five and sampled beyond, is in the library with no ve
 branch's edits beyond its baseline by leave-one-out effect, with the baseline's edits and the replay
 events in every run; for a tariff branch the
 `ceteris-reference` counterfactual equilibrium is reported beside the simulated long-run effect.
-Predictability horizons (14.6) and Sobol (14.7) need an emulator and wait for P9.
+Predictability horizons (14.6) and Sobol (14.7) on the real model are P9 (#2110); the emulator and
+Sobol indices are in `ceteris-inference`, tested on toy worlds.
 
 ## Calendar-blind and replay
 

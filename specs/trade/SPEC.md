@@ -71,7 +71,7 @@ them too (below, parked):
 - Least-cost legs (S05; the P2 default, the fixture and the pack): for a leg with least-cost path cost c (USD per tonne)
   and transit time T (days, hours along the same path / 24),
   `tau_leg,g = 1 + c * w_g + lambda_g * T` (iceberg; geo SPEC mapping at p = 1).
-  *Bulk freight rate (ADR 0247).* For a good of a theta class c with P154 `bulk_sea[c]` or P155
+  *Bulk freight rate (ADR 0247).* For a good of a class of freight c (`TradeParams::freight_class`, the theta class among the ten goods, ADR 1289) with P154 `bulk_sea[c]` or P155
   `bulk_port[c]` other than 1, c and T are those of the least-cost path on the graph repriced
   with the sea cost per tonne-km (P04c, sea and canal edges) times `bulk_sea[c]` and the listed
   and minor port fees (P04m) times `bulk_port[c]`, everything else at P04 (`Network.bulk`, legs
@@ -239,16 +239,23 @@ Gamma^-1 (K_od / pi_od)^(1/theta); that is p_o / P_d, without the trade cost; er
 The arrival slots (0 home, 1 domestic or a lag-0 crossing, 2 to 4 a crossing with lag 1 to 3)
 weighted by delivered units, which is by value, give the expected lead L_d,g in months.
 
-**Sourcing inertia (S12; ADRs 0027, 0633, 0634, 1117; built, off by default under ADRs 0590 and
+**Sourcing inertia (S12; ADRs 0027, 0633, 1117, 1294, 1295; built, off by default under ADRs 0590 and
 0638).** Design in spec 8.3. With S12 on, each cross-border source holds a quantity weight, the
-gateway weight per unit delivered K_ab / (tau (1 + nu) (1 + t)) (nu P05) and the origin price, in
-the numeraire at the month's exchange rates (ADR 1117), at power -(theta_g + 1) (theta_g P01), and both move toward the kernel above in logs (ADR 1142) at the
+gateway weight per unit delivered K_ab / (tau (1 + nu) (1 + t)) (nu P05) and the price of the
+origin country's sellers together, (sum_o p_o^-theta_g)^(-1/theta_g), in the numeraire at the month's exchange rates (ADR
+1117), at power -(theta_g + 1) (theta_g P01), and both move toward the kernel above in logs (ADR 1142) at the
 monthly rate rho (P53, one rate for every class, ADR 0588; `TradeParams::rho`,
 `partial_adjustment`, and
-`world::next_smoothed_price`); the spending weight is each times its current cost, and buyers
-pay the current delivered price at once (ADR 0634). At rho = 1, the default, every weight is
+`world::next_smoothed_price`); the spending weight is each times its current cost, every seller of a
+country carries the country's gap, so buyers choose freely among them (ADR 1295), and buyers
+pay the current delivered price at once. What they get for it is the CES aggregate of what the sellers they hold ship them
+(ADR 1294): with s_r = w~_r / Phi~ the spending held on a route and w_r = K_r p_o^-theta that of a free choice, a unit costs
+(sum_r w_r^(1/(theta+1)) s_r^(theta/(theta+1)))^-((theta+1)/theta), a second pass of the low-rank evaluation below over
+`Kernel::held_basket`, whose k is k*^(1/(theta+1)) k^(theta/(theta+1)), at the origin prices p^(1/(theta+1)) p~^(theta/(theta+1)). At rho = 1, the default, every weight is
 its target and the run is the rule above bit for bit. Tests: `sticky_sourcing_runs_through_a_tariff_edit`,
-`sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price`,
+`sticky_sourcing_is_as_slow_for_an_exchange_rate_as_for_a_price`, `a_duty_reaches_a_slow_buyer_at_once`,
+`buyers_are_free_within_a_country_and_slow_between_countries`,
+`a_held_basket_brings_what_was_shipped` (every traded good),
 `smoothed_prices_round_trip`, `restore_rejects_invalid_sourcing_state`; V1 does not nest above a
 half-life of 2 to 4 months (#1213).
 
@@ -815,6 +822,17 @@ pending B8 and an owner ruling (ADR 0263, As built). Frictionless it slows the t
 above 20 (298 on the 0256 pack) and removes the São Tomé cycle below. J2 bounds one market only: coupled modes
 across goods (Albania g5 to g1 and g2) are bounded by the block gain below (ADR 0267).
 
+Stock term of the record (`section.stocked_prices`, RFC 0716, off by default; `econ::world::stocked_gains`). While a gap closes slowly
+the price is near where the rule's two terms cancel, kappa1 (D - Q) / Q = kappa2 (S - S*) / S*, so the part of the gap that goes in a
+month is kappa2 / (kappa1 s_g). That of P261 a quarter is r = -ln(1 - P261) / 3 = 0.0445 a month, and kappa2_cell = r kappa1_cell s_g
+(ADR 1296), at most the share m = P03d of the cell's limit and of its block's, as below. The cell's limit is the lower of two (ADR
+1297): L^k2 of the region above, and `slow_stability::kappa2_limit_slow`, where the orders are -E z with z' = z + rho (x' - z) (S12,
+P53), a fourth state. With a = 1 - eta and b = 1 - rho its polynomial is (l - 1)^2 (l - a)(l - b) + (l - 1) kappa2 E rho l (l - a) +
+((l - 1) kappa1 + l kappa2 / s_g)(E rho l (l - a) + eta eps l (l - b)), tested by Schur-Cohn. At rho = 1 it is l times that of the region
+above. The money-anchored rule keeps its own stock term. Tests: `slow_buyers_at_rate_one_react_at_once`,
+`slow_buyers_leave_less_room_for_the_stock_term`, `stocks_go_back_to_their_target`, `the_stock_term_comes_and_goes_with_the_section`,
+`slow_buyers_hold_the_stock_term_back`.
+
 Per-market inventory gain (ADR 0506). Each stocked cell's inventory gain is kappa2_cell =
 min(kappa2, m L2_cell), m = P03d, where L2_cell is the cell's kappa2 limit at its own gain
 kappa1_cell: the first kappa2 on the 0.0005 grid of the table above at which the cell's
@@ -1230,8 +1248,8 @@ collapse ADR 0090 places beyond P2's range.
 | P145 | Convenience-yield elasticity zeta_g, `TradeParams::convenience` | 1.8, 13, 3.5, 3.5 (DESIGN 17) | Free |
 | P146 | Gain g_s of the per-market expectation pi^e_og, `TradeParams::storage_gain` | 0.006 per month (0.004 to 0.65; DESIGN 17) | Free |
 | P04 | Mode costs | geo SPEC (direct PPML estimate recorded as a diagnostic, ADR 0022: not identified) | Literature + calibrated |
-| P154 | Bulk freight rate: multiplier on the sea cost per tonne-km per theta class, `TradeParams::bulk_sea` (ADR 0247) | 1, 1, 1, 0.017 and 0.017 (classes 3 and 4, the bulk classes since ADR 0408 split fuels into class 4; 0.026 over the old P04c 0.008, rescaled to P04c's 0.0121 by ADR 0269, owner 2026-10-31), on by default (owner ruling 2026-10-30; ADR 0247, As built): the slope s = 2.05e-4 USD per tonne-km (s.e. 7.0e-5) of a least-squares line through the 2000 voyage rates per tonne of class-3 cargoes in UNCTAD's Review of Maritime Transport 2001 (ch. IV, paras. 82 and 96, pp. 51 and 54) and 2002 (ch. VII, pp. 107 to 108), eight routes (iron ore and coal in Capesize bulk carriers, crude and products in tankers) against their sea km on the pack graph (Port Hedland to Rotterdam round the Cape, 19,450 km: no loaded Capesize transited Suez in 2000; no route canal-routed, so no canal fee netted), over P04c; dry-bulk routes alone 0.039 over 0.008, 0.026 over 0.0121. Not fitted to the cross-border share | Literature |
-| P155 | Bulk freight rate: multiplier on the listed and minor port fees per theta class, `TradeParams::bulk_port` (ADR 0247) | 1, 1, 1, 0.40 and 0.40 (classes 3 and 4), on by default (as P154): half the line's fixed part F = 6.47 USD/t (s.e. 0.89; one port call at each end) over P04m's listed-port fee of 8; dry-bulk routes alone 0.29. The quoted rates are port to port, so terminal cargo handling is not identified | Literature |
+| P154 | Bulk freight rate: multiplier on the sea cost per tonne-km per class of freight, `TradeParams::bulk_sea` (ADRs 0247, 1289) | 1, 1, 1, 0.017 and 0.017 (classes 3 and 4, the bulk classes since ADR 0408 split fuels into class 4; 0.026 over the old P04c 0.008, rescaled to P04c's 0.0121 by ADR 0269, owner 2026-10-31), on by default (owner ruling 2026-10-30; ADR 0247, As built): the slope s = 2.05e-4 USD per tonne-km (s.e. 7.0e-5) of a least-squares line through the 2000 voyage rates per tonne of class-3 cargoes in UNCTAD's Review of Maritime Transport 2001 (ch. IV, paras. 82 and 96, pp. 51 and 54) and 2002 (ch. VII, pp. 107 to 108), eight routes (iron ore and coal in Capesize bulk carriers, crude and products in tankers) against their sea km on the pack graph (Port Hedland to Rotterdam round the Cape, 19,450 km: no loaded Capesize transited Suez in 2000; no route canal-routed, so no canal fee netted), over P04c; dry-bulk routes alone 0.039 over 0.008, 0.026 over 0.0121. Not fitted to the cross-border share | Literature |
+| P155 | Bulk freight rate: multiplier on the listed and minor port fees per class of freight, `TradeParams::bulk_port` (ADRs 0247, 1289) | 1, 1, 1, 0.40 and 0.40 (classes 3 and 4), on by default (as P154): half the line's fixed part F = 6.47 USD/t (s.e. 0.89; one port call at each end) over P04m's listed-port fee of 8; dry-bulk routes alone 0.29. The quoted rates are port to port, so terminal cargo handling is not identified | Literature |
 | P05 | Border friction nu per good, ad valorem equivalent (ADRs 0092, 0276) | Calibrated per theta class to ICIO 2000's cross-border share of its goods (ADR 0408, which subsumes ADR 0276's split; `ceteris_calibrate::border`, econ SPEC Calibration), read from the calibration tables into `TradeParams::border_nu`, one value per good (`EconInputs::trade_params`); default (uncalibrated worlds and the fixture) 0.3 for every good, the start of the old prior log-uniform 0.1 to 1.0. Direct PPML estimate recorded as a diagnostic, ADR 0022 (2000 BACI with ICIO domestic flows; value kept, owner 2026-10-24): 0.204 (s.e. 0.035) at the same-fit thetas (11 to 14); about 3.0 for food at the class value 2.62 | Calibrated |
 | P158 | Elasticity epsilon of the distance cost D (ADR 0272) | Calibrated: the pooled PPML distance coefficient of the model equals the data's (`ceteris_calibrate::epsilon`, econ SPEC Calibration); 0 without the distance tables | Calibrated |
 | P179 | Scale s_c of epsilon per theta class (ADR 0415) | Calibrated to each class's own distance coefficient | Calibrated |
@@ -1489,7 +1507,7 @@ with the per-cell gain of ADR 0263, M4 Pro on AC, the B scratch pack, criterion 
   US-China records are in the econ SPEC, "Pre-P3 benchmark". H2 distance (-0.45) and the Brexit
   magnitudes were tier-2 misses then; the distance cost of ADR 0272 is built and fitted since. Since 2026-12-03 (#560)
   both Brexit cases are in band (hard -1.617%, soft -0.846%, flagship rescore on #802); the
-  like-for-like shortfall, untraded services and 2000 exposure, is P8's (ADR 0550).
+  like-for-like shortfall, untraded services and 2000 exposure (ADR 0550), is P5b's services trade (#158).
 
 - Gateway count and selection rule are an agent default (22.2); the rule is in the econ SPEC
   pack section. As built (Task 17, controller ruling): 600 gateways (286 ports, 171 airports,
@@ -1513,11 +1531,11 @@ with the per-cell gain of ADR 0263, M4 Pro on AC, the B scratch pack, criterion 
   With the masses and the nu fit (2026-10-30, ADR 0097): the 300 pack fits nu but its calibration
   fails in pass 3's Sinkhorn (100,000 sweeps, residual 4.2e-5); no count is proposed.
 - Expectations are adaptive only (S04); sourcing uses posted prices (naive). Each currency area has its own pi^e,
-  every float at the one gain P45; the gain of the freely falling class, 0.17 a month (ADR 1208), waits for a rule
-  that says when a currency falls freely (`specs/money/SPEC.md`, Expectations; ADRs 0484 to 0487).
+  every float at the one gain P45; the gain of the freely falling class, 0.17 a month (ADR 1208), holds
+  while prices have risen by P325 in a year (ADR 1232; `specs/money/SPEC.md`, Expectations; ADRs 0484 to 0487).
   Heuristic switching (12.2, P19) stays out of 1.0 unless an ablation shows an out-of-sample
   gain (ADR 0488).
-- Freight capacity and endogenous freight rates (8.4) are P8.
+- Freight capacity and endogenous freight rates (8.4) are after 1.0 (ADR 0180).
 - Storage parameters (ADR 0091, DESIGN 17 P56, P144 to P146) are weakly sourced: delta_g and the
   physical part of k_g rest on 1995 and 2017 extension rates, post-2008 tank and warehouse rents
   and judgement for fuels and coal (no 2000-dated storage rates were found); psi_g is derived from

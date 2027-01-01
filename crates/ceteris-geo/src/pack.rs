@@ -13,7 +13,7 @@ use crate::graph::{EdgeList, Mode, NodeKind, NodeList, TransportGraph, Transport
 
 /// The pack format, written by `ceteris_pack::table` and checked here: the one definition
 /// (#1466).
-pub const PACK_FORMAT: &str = "3";
+pub const PACK_FORMAT: &str = "4";
 
 /// Schema metadata key under which [`read_table`] records the table's file stem, so a column
 /// error can name its table.

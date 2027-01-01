@@ -48,11 +48,13 @@ fn tagged_next(d: &Decoder) -> bool {
         || moving_parity_next(d)
         || slow_farms_next(d)
         || slow_layoffs_next(d)
+        || stocked_next(d)
         || anchored_next(d)
         || pay_growth_next(d)
         || lent_deficits_next(d)
         || transfer_fade_next(d)
         || fuel_saving_next(d)
+        || oil_market_next(d)
         || demand_next(d)
         || crate::money_scale::pending_next(d)
         || crate::events::next(d)
@@ -138,6 +140,10 @@ fn slow_layoffs_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(SLOW_LAYOFFS_TAG as usize)
 }
 
+fn stocked_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(STOCKED_TAG as usize)
+}
+
 fn anchored_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(ANCHORED_TAG as usize)
 }
@@ -156,6 +162,10 @@ fn transfer_fade_next(d: &Decoder) -> bool {
 
 fn fuel_saving_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::fuel_saving::SNAPSHOT_TAG as usize)
+}
+
+fn oil_market_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::oil_market::SNAPSHOT_TAG as usize)
 }
 
 fn contract_shares_next(d: &Decoder) -> bool {
@@ -533,7 +543,10 @@ impl State for EconWorld {
             let recipes = (self.recipes())
                 .ok_or_else(|| DecodeError("sector growth where no good is farmed".into()))?;
             let n = self.inputs.n_countries();
-            Some(crate::sector_growth::SectorGrowth::decode(d, recipes, n)?)
+            let cells = self.layout.basket.len();
+            Some(crate::sector_growth::SectorGrowth::decode(
+                d, recipes, n, cells,
+            )?)
         } else {
             None
         };
@@ -547,6 +560,10 @@ impl State for EconWorld {
         }
         let slow_layoffs = slow_layoffs_next(d);
         if slow_layoffs {
+            d.u32()?;
+        }
+        let stocked_prices = stocked_next(d);
+        if stocked_prices {
             d.u32()?;
         }
         let anchored_expectations = anchored_next(d);
@@ -578,6 +595,11 @@ impl State for EconWorld {
         let fuel_saving = if fuel_saving_next(d) {
             let n = self.inputs.n_countries();
             Some(crate::fuel_saving::FuelSaving::decode(d, n)?)
+        } else {
+            None
+        };
+        let oil_market = if oil_market_next(d) {
+            Some(crate::oil_market::OilMarket::decode(d, &self.inputs)?)
         } else {
             None
         };
@@ -657,7 +679,14 @@ impl State for EconWorld {
             )));
         }
         expect_len("market provinces", markets.n_provinces(), np)?;
-        validate_sourcing_state(&markets, &trade, &smooth_state)?;
+        let country = |i: usize| self.inputs.country_of(i);
+        validate_sourcing_state(
+            &markets,
+            &trade,
+            &smooth_state,
+            self.inputs.n_countries(),
+            country,
+        )?;
         // with government buyers once a purchase was set (ADR 0910)
         if pipeline.n_buyers() != n_pops + n_ent + np {
             expect_len("pipeline buyers", pipeline.n_buyers(), n_pops + n_ent)?;
@@ -785,11 +814,13 @@ impl State for EconWorld {
             moving_parity,
             slow_farms,
             slow_layoffs,
+            stocked_prices,
             anchored_expectations,
             pay_growth,
             lent_deficits,
             transfer_fade,
             fuel_saving,
+            oil_market,
             disease,
             demand_base: None,
             events: events.unwrap_or_default(),
@@ -860,6 +891,12 @@ impl State for EconWorld {
             (None, None) => {}
         }
         restored.restore_fuel(self);
+        if restored.sector_growth.is_some() || self.sector_growth.is_some() {
+            restored.fit_recipes();
+        }
+        if restored.stocked_prices || self.stocked_prices {
+            restored.fit_stock_gains();
+        }
         if restored.trade.partial_adjustment() {
             let mut kernel = (*restored.target).clone();
             if !kernel.set_crossing_k(&lagged) {
