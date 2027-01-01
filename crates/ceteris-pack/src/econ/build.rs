@@ -16,9 +16,9 @@ use super::downscale::{self, Downscaled, GEM, Geography, Provinces, RESOURCES};
 use super::gateways::{self, Edges, Nodes};
 use super::theta::{self, ClassTable};
 use super::{
-    catch_up, cohorts, currencies, drift, elasticities, emissions, factors, fertility, fiscal,
-    foreign, fuels, goods, headship, icio, internal_moves, migrants, monetary, mortality, people,
-    price_level, progression, settlement, shocks, tariffs, transfers,
+    catch_up, cohorts, currencies, drift, elasticities, emissions, factors, fertility,
+    fertility_trend, fiscal, foreign, fuels, goods, headship, icio, internal_moves, migrants,
+    monetary, mortality, people, price_level, progression, settlement, shocks, tariffs, transfers,
 };
 use crate::json::Json;
 use crate::numeric::pairwise_sum;
@@ -62,8 +62,8 @@ pub const TABLES: [&str; 18] = [
 
 /// The tables written after [`TABLES`] where their sources are cached (ADRs 0983 and 0988): the
 /// public finances, all or none, the migrants, the settlement classes, the
-/// fuel taxes, the emissions and what the catch-up starts from.
-pub const OPTIONAL: [&str; 8] = [
+/// fuel taxes, the emissions, what the catch-up starts from and how births changed before the origin.
+pub const OPTIONAL: [&str; 9] = [
     fiscal::TABLES[0],
     fiscal::TABLES[1],
     fiscal::TABLES[2],
@@ -72,6 +72,7 @@ pub const OPTIONAL: [&str; 8] = [
     fuels::TABLE,
     emissions::TABLE,
     catch_up::TABLE,
+    fertility_trend::TABLE,
 ];
 
 /// Whether the econ build writes `table`: [`TABLES`] and [`OPTIONAL`].
@@ -597,6 +598,7 @@ pub fn build_at(
                 fertility_t,
                 progression_t,
                 headship_t,
+                fertility_trend::TABLE,
             ],
             || cache.open(name),
         )
@@ -735,6 +737,15 @@ pub fn build_at(
         .and_then(|b| fertility::row(b, world_women))
         .map_err(|e| format!("fertility: World: {e}"))?;
     let country_fertility = fertility::rows(&codes, rows_of, &built, world_fertility);
+    // how births changed before the origin, from the same WPP rows (RFC 0722)
+    let sources: Vec<Vec<String>> = (codes.iter())
+        .map(|code| parts(&rows_of(code), &iso))
+        .collect();
+    let trend = fertility_trend::rows(
+        &sources,
+        &fertility_trend::load(&open_people(INDICATORS)?, year)?,
+        &wpp_population,
+    );
     // ADRs 0720, 0730: the reconstruction rows the cohorts use, the donor's outside it, with
     // the survival of the pack country those rows belong to, else the country's own.
     let wic_before = read_wic_cohorts(&open_people(WIC)?, year - 5, &m49_to_iso)?;
@@ -924,6 +935,11 @@ pub fn build_at(
     if let Some((rows, _)) = &behind {
         tables.push(write(out, catch_up::TABLE, catch_up::columns(rows))?);
     }
+    tables.push(write(
+        out,
+        fertility_trend::TABLE,
+        fertility_trend::columns(&trend),
+    )?);
     let lineage = tables
         .iter()
         .map(|(t, _)| {

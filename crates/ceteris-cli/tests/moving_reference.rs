@@ -61,6 +61,7 @@ fn people(country: &[usize]) -> (Demography, Cohorts) {
         fertility: Some(fertility),
         education: start.education,
         health: None,
+        own_falls: None,
     };
     (demography, cohorts)
 }

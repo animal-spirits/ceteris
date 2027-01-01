@@ -12,6 +12,7 @@ pub mod distance;
 pub mod emissions;
 pub mod equilibrium;
 pub mod export;
+pub mod fertility_trend;
 pub mod fiscal;
 pub mod history;
 pub mod migrants;

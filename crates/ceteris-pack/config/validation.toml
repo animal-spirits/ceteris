@@ -58,3 +58,11 @@ manual = true
 sha256 = "ebe97e67492a2e317c41b17e1a6bf7c3f2d45b79cfb5ae885695afcfa3bac3cc"
 bytes = 195059254
 url = "https://www.mortality.org/File/Download/hmd.v6/zip/all_hmd/hmd_statistics_20261111.zip"
+
+# People by degree of urbanisation (#2040, ADR 0611): the urban line of the P4 gate, read only by crates/ceteris-calibrate/tests/p4_report.rs. No holdout class.
+[[file]]
+source = "un-wup"
+name = "WUP2025-F01-Degree-of-Urbanization_Pop_by_category.xlsx"
+sha256 = "c9877c81cbb5f4dd4c66a8d28895c7567da0b187ff097c3fb17dabb60708df88"
+bytes = 1704537
+url = "https://population.un.org/wup/assets/Download/Countries%20and%20Aggregates/WUP2025-F01-Degree-of-Urbanization_Pop_by_category.xlsx"

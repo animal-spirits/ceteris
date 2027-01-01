@@ -100,6 +100,15 @@ pub fn headship(t: &Table, people: &People) -> Result<Table, String> {
     )
 }
 
+/// `econ_fertility_trend` with each country's persons, none where it has no figures.
+pub fn fertility_trend(t: &Table, people: &People) -> Result<Table, String> {
+    let known = t.f64s("now")?;
+    with(t, ["persons".into()], ["country"], |r, [c]| {
+        let all: f64 = people[c].iter().flatten().flatten().sum();
+        [if known[r] > 0.0 { all } else { 0.0 }]
+    })
+}
+
 /// `t` without its last `n` columns.
 pub fn without(mut t: Table, n: usize) -> Table {
     let left = t.names.len() - n;

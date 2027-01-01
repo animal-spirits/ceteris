@@ -7859,3 +7859,15 @@ rows = "1315"
 topic = "[A primary balance the fiscal space workbook lacks is the one of the country's own central government accounts of the origin year, else a donor's (#2193)](../rfcs/0721-budgets-whose-revenue-and-balance-belong-together.md)"
 sections = "9.6, 16"
 status = "accepted"
+
+[[entry]]
+rows = "1316"
+topic = "[Births go on falling faster or slower in each country than in the middle one, by what its births fell more or less from 1990 to 2000, and a part of that is lost every year; lives keep one pace for all](../rfcs/0722-countries-keep-their-own-pace.md)"
+sections = "6.2"
+status = "accepted"
+
+[[entry]]
+rows = "1317"
+topic = "[P365 = 0.82 of a country's own pace of births is left after a year, fitted to the births of 197 countries from 1950 to 2000 and to nothing after](../rfcs/0722-countries-keep-their-own-pace.md)"
+sections = "6.2, 17.1"
+status = "accepted"

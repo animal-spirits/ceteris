@@ -238,6 +238,7 @@ pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static
             drivers: Drivers::default(),
         }),
         health: Some(health),
+        own_falls: t.fertility_trend.as_deref().map(crate::births::own_falls),
     };
     Ok((demography, cohorts))
 }
