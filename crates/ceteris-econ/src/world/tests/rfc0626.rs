@@ -151,3 +151,45 @@ fn normal_employment_follows_the_workforce() {
         }
     }
 }
+
+/// The costs that are left out move no price by a bit (#2200): with them and without every price comes out the same, whatever the
+/// wages, the prices of inputs, the orders and the workforce are.
+#[test]
+fn costs_that_raise_no_price_are_left_out() {
+    let (mut left_out, mut raised) = (0, 0);
+    let cases = [
+        (1.0, 1.0),
+        (1.0, 1.01),
+        (1.1, 1.01),
+        (0.9, 1.5),
+        (3.0, 0.5),
+        (10.0, 1e6),
+    ];
+    for (j, (dearer, over)) in cases.into_iter().enumerate() {
+        for (stocked, people) in [(false, 1.0), (true, 1.0), (false, 0.8), (true, 1.7)] {
+            let (mut w, _) = repriced(false, dearer, over);
+            w.stocked_prices = stocked;
+            w.people.supply.iter_mut().for_each(|x| *x *= people);
+            for (x, price) in w.markets.price.iter_mut().enumerate() {
+                *price *= [1.0, 0.7, 1.3, 2.0][(x + j) % 4];
+            }
+            let (all, needed) = (unit_costs(&w), crate::full_cost::raising_costs(&w));
+            let mut short = w.clone();
+            crate::full_cost::raise(&mut short, &needed);
+            let before = w.markets.price.clone();
+            crate::full_cost::raise(&mut w, &all);
+            assert_eq!(
+                w.markets.price, short.markets.price,
+                "{dearer} {over} {stocked} {people}"
+            );
+            left_out += all.len() - needed.len();
+            raised += (before.iter().zip(&w.markets.price))
+                .filter(|(a, b)| a != b)
+                .count();
+        }
+    }
+    assert!(
+        left_out > 100 && raised > 100,
+        "{left_out} left out, {raised} raised"
+    );
+}

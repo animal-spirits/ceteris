@@ -220,8 +220,8 @@ fn above_cost<T: Real + Send + Sync>(w: &mut EconWorld<T>, rule: impl FnOnce(&mu
     if !w.full_cost {
         return rule(w);
     }
-    let costs = crate::full_cost::unit_costs(w);
     rule(w);
+    let costs = crate::full_cost::raising_costs(w);
     crate::full_cost::raise(w, &costs);
 }
 
