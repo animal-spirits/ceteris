@@ -43,6 +43,7 @@ use crate::settlement::Settlement;
 
 mod base;
 mod builders;
+mod eased;
 mod essentials;
 mod layout;
 mod limits;
