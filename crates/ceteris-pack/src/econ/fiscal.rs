@@ -61,6 +61,16 @@ pub const WDI: [&str; 9] = [
     "SE.XPD.TOTL.GD.ZS",
     "SH.XPD.GHED.GD.ZS",
 ];
+/// What measures a government's spending where its revenue does not belong to its balance: general
+/// government consumption, the central government's expense and its net investment in nonfinancial
+/// assets, and the oil and gas rents that tell oil states apart, all over GDP.
+pub const SPENDING: [&str; 5] = [
+    "NE.CON.GOVT.ZS",
+    "GC.XPN.TOTL.GD.ZS",
+    "GC.NFN.TOTL.GD.ZS",
+    "NY.GDP.PETR.RT.ZS",
+    "NY.GDP.NGAS.RT.ZS",
+];
 /// GDP in local currency, for the debt of one year over the GDP of the next.
 pub const GDP: &str = "NY.GDP.MKTP.CN";
 
@@ -103,6 +113,12 @@ const GROUPS: [(&str, &str); 4] = [
     ("GF1003", "GF10"),
 ];
 
+/// Government consumption, expense or revenue over GDP outside this range is an error of unit in the
+/// source: WDI has Sudan's revenue of 1999 at eight times GDP and Venezuela's consumption at zero.
+const PLAUSIBLE: std::ops::RangeInclusive<f64> = 0.01..=1.0;
+/// Oil and gas rents over GDP above which a country takes its taxes from another oil state.
+const OIL_STATE: f64 = 0.1;
+
 /// Values of source economies by year.
 type Series = BTreeMap<String, ByYear>;
 
@@ -131,7 +147,7 @@ pub struct Inputs {
     pub fiscal_space: Codes,
     /// Shadow economy over official GDP.
     pub shadow: Series,
-    /// The [`WDI`] series and [`GDP`], by indicator.
+    /// The [`WDI`] and [`SPENDING`] series and [`GDP`], by indicator.
     pub wdi: Codes,
     /// Military spending, percent of GDP.
     pub military: Series,
@@ -178,7 +194,8 @@ pub struct Row {
     pub informality_imputed: bool,
     /// Total revenue less the instruments.
     pub other_revenue: f64,
-    /// It is a donor's.
+    /// No source has total revenue of the balance's year: it is a donor's, or what closes the
+    /// budget at the spending that government consumption gives.
     pub other_revenue_imputed: bool,
     /// Gross debt at the end of the year before the origin.
     pub debt: f64,
@@ -333,7 +350,7 @@ fn group_shares(functions: &Codes, rules: &Rules, year: i64) -> [BTreeMap<String
 /// # Errors
 ///
 /// A country no source and no donor gives a value, a group no country reports (ADR 0892), and
-/// primary spending at or below zero.
+/// primary spending at or below zero or above GDP.
 pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, String), String> {
     let years = fiscal_years::parse(fiscal_years::CONFIG)?;
     let (revenue_rules, account_rules, gfs, space, health) = (
@@ -359,6 +376,9 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
             ..d
         })
     };
+    let plausible = |d: &Dated| PLAUSIBLE.contains(&d.value);
+    // central government's revenue, the base of WDI's other shares of it
+    let central = |area: &str| wdi(WDI[0], gfs, area).filter(plausible);
 
     // taxes: Revenue Statistics, else WDI's groups split as a donor's
     let whole = keys(
@@ -388,7 +408,7 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
         if own.contains_key(area) {
             continue;
         }
-        let Some(total) = wdi(WDI[0], gfs, area) else {
+        let Some(total) = central(area) else {
             continue;
         };
         let of = |i: usize| at(&inputs.wdi, WDI[i], gfs, area, total.year) / 100.0 * total.value;
@@ -417,7 +437,20 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
             },
         );
     }
-    let tax_donors = keys(&mut own.keys());
+    // an oil state's taxes are another oil state's: with its neighbours' it would collect a third
+    // of GDP where it collects almost nothing
+    let rents = |area: &str| -> f64 {
+        let of = |i: usize| wdi(SPENDING[i], &none, area).map_or(0.0, |d| d.value);
+        of(3) + of(4)
+    };
+    let oil_state =
+        |of: &[String]| combine(of, places.gdp, |p| Some(rents(p))).is_some_and(|r| r > OIL_STATE);
+    let alike = |of: &[String], all: &BTreeMap<String, ()>| -> BTreeMap<String, ()> {
+        let same = |a: &&String| oil_state(std::slice::from_ref(*a)) == oil_state(of);
+        let found = keys(&mut all.keys().filter(same));
+        if found.is_empty() { all.clone() } else { found }
+    };
+    let tax_donors = keys(&mut taxes.keys());
 
     // rents and royalties: the regional editions, else D.45 (ADR 0903), scaled in its own accounts
     let mut royalties: BTreeMap<String, Dated> = BTreeMap::new();
@@ -573,7 +606,7 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
         let gross = functions
             .get(area)
             .and_then(|f| Some(f.interest * (total_revenue.get(area)? - overall?.value)))
-            .or_else(|| Some(wdi(WDI[6], gfs, area)?.value * wdi(WDI[0], gfs, area)?.value));
+            .or_else(|| Some(wdi(WDI[6], gfs, area)?.value * central(area)?.value));
         if let Some(i) = gross {
             return Some((i / debt, false));
         }
@@ -586,30 +619,77 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
         .flat_map(BTreeMap::keys)
         .collect();
     let interest_donors = keys(&mut areas.iter().copied().filter(|a| interest_of(a).is_some()));
-    let balance_donors = keys(
-        &mut areas
-            .iter()
-            .copied()
-            .filter(|a| space_value("pby", a).is_some()),
-    );
-    // revenue outside the instruments, for the donors of countries without a total
+    // total revenue, where it is of the balance's year: between 1998 and 2000 the revenue of an
+    // oil state can double
     let total_of = |area: &str| -> Option<f64> {
         if let Some(&t) = total_revenue.get(area) {
             return Some(t);
         }
+        let balance = space_value("pby", area).map_or(year, |b| b.year);
+        let same = |d: &Dated| d.year == balance;
         let t = taxes.get(area)?;
         if t.split {
-            return Some(t.total);
+            return central(area).filter(same).map(|d| d.value);
         }
         let non_tax = dated(inputs.non_tax.get("T_NONTAX"), revenue_rules, area, year)
+            .filter(same)
             .map(|d| d.value / 100.0)
-            .or_else(|| Some(wdi(WDI[5], gfs, area)?.value * wdi(WDI[0], gfs, area)?.value))?;
+            .or_else(|| Some(wdi(WDI[5], gfs, area)?.value * central(area).filter(same)?.value))?;
         Some(t.total + non_tax)
     };
+    let consumption = |area: &str| wdi(SPENDING[0], &none, area).filter(plausible);
+    // primary spending in a country's latest central government accounts, and their year
+    let accounts_of = |area: &str| -> Option<Dated> {
+        let revenue = central(area)?;
+        let of = |code: &str| {
+            let series = inputs.wdi.get(code)?.get(area)?;
+            fiscal_years::at(gfs.get(area), series, revenue.year).map(|d| d.value / 100.0)
+        };
+        let value = of(SPENDING[1])? + of(SPENDING[2])? - of(WDI[6])? * revenue.value;
+        (value > 0.0).then_some(Dated { value, ..revenue })
+    };
+    // that spending over government consumption of the same year
+    let own_ratio = |area: &str| -> Option<f64> {
+        let spent = accounts_of(area)?;
+        let bought = inputs.wdi.get(SPENDING[0])?.get(area)?.get(&spent.year)? / 100.0;
+        PLAUSIBLE.contains(&bought).then(|| spent.value / bought)
+    };
+    // the middle one of the countries without accounts of general government, like those it is for;
+    // a source's own groups of countries have no region
+    let mut ratios: Vec<f64> = inputs
+        .wdi
+        .get(SPENDING[1])
+        .unwrap_or(&empty)
+        .keys()
+        .filter(|a| !total_revenue.contains_key(*a) && places.obs.region.contains_key(*a))
+        .filter_map(|a| own_ratio(a))
+        .collect();
+    ratios.sort_by(f64::total_cmp);
+    let middle = ratios.get(ratios.len() / 2).copied();
+    let consumers = keys(
+        &mut inputs
+            .wdi
+            .get(SPENDING[0])
+            .unwrap_or(&empty)
+            .keys()
+            .filter(|a| consumption(a).is_some()),
+    );
+    let spending_of = |area: &str| -> Option<f64> {
+        Some(consumption(area)?.value * own_ratio(area).or(middle)?)
+    };
+    // the workbook's balance, else the one in the origin year's own accounts
+    let balance_of = |area: &str| -> Option<f64> {
+        let own = || {
+            let spent = accounts_of(area).filter(|s| s.year == year)?;
+            Some(central(area)?.value - spent.value)
+        };
+        space_value("pby", area).map(|b| b.value).or_else(own)
+    };
+    let balance_donors = keys(&mut areas.iter().copied().filter(|a| balance_of(a).is_some()));
+    // revenue outside the instruments, for the donors of countries whose taxes alone are known
     let other_of = |area: &str| -> Option<f64> {
-        let t = taxes.get(area)?;
-        let named: f64 =
-            t.revenue.iter().sum::<f64>() + royalties.get(area).map_or(0.0, |r| r.value);
+        let named: f64 = taxes.get(area)?.revenue.iter().sum::<f64>()
+            + royalties.get(area).map_or(0.0, |r| r.value);
         Some((total_of(area)? - named).max(0.0))
     };
     let other_donors = keys(&mut own.keys().filter(|a| other_of(a).is_some()));
@@ -655,7 +735,7 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
             .collect();
         row.revenue_imputed = known.is_empty();
         let from = if known.is_empty() {
-            vec![donor(&tax_donors)?]
+            vec![donor(&alike(&of, &tax_donors))?]
         } else {
             known
         };
@@ -722,17 +802,49 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
             }
         };
 
-        // the total less the instruments; a donor's taxes come with the donor's other revenue
-        let other = if row.revenue_imputed {
+        row.primary_balance = match mean(&balance_of) {
+            Some(b) => b,
+            None => {
+                row.primary_balance_imputed = true;
+                balance_of(&donor(&balance_donors)?).expect("a donor has it")
+            }
+        };
+        // the total less the instruments, where the source has it; else a donor's, if that is the
+        // smaller part of revenue
+        let named: f64 = row.revenue.iter().sum();
+        let total = if row.revenue_imputed {
             None
         } else {
-            mean(&|p| total_of(p)).map(|t| (t - row.revenue.iter().sum::<f64>()).max(0.0))
+            mean(&total_of)
         };
+        let taxed = |p: &String| own.get(p).is_some_and(|t| t.year == year);
+        let other = match total {
+            Some(t) => Some((t - named).max(0.0)),
+            None if !row.revenue_imputed && !oil_state(&of) && from.iter().all(taxed) => {
+                Some(other_of(&donor(&other_donors)?).expect("a donor has it"))
+            }
+            None => None,
+        };
+        // a government spends what it consumes and more: revenue that does not pay for it misses
+        // grants or a part of government
+        let bought = mean(&|p| consumption(p).map(|g| g.value));
+        let pays = |o: &f64| bought.is_none_or(|b| named + o - row.primary_balance >= b);
+        let other = other.filter(pays);
+        row.other_revenue_imputed = total.is_none() || other.is_none();
         row.other_revenue = match other {
             Some(o) => o,
             None => {
-                row.other_revenue_imputed = true;
-                other_of(&donor(&other_donors)?).expect("a donor has it")
+                // the revenue that pays for the spending and leaves the balance
+                let spending = match mean(&spending_of) {
+                    Some(s) => s,
+                    None => {
+                        let middle =
+                            middle.ok_or_else(|| fail("no country's spending is known".into()))?;
+                        let d = donor(&alike(&of, &consumers))?;
+                        consumption(&d).expect("a donor has it").value * middle
+                    }
+                };
+                (spending + row.primary_balance - named).max(0.0)
             }
         };
 
@@ -740,15 +852,6 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
             Some(d) => row.debt = d,
             None => row.debt_missing = true,
         }
-        row.primary_balance = match mean(&|p| Some(space_value("pby", p)?.value)) {
-            Some(b) => b,
-            None => {
-                row.primary_balance_imputed = true;
-                space_value("pby", &donor(&balance_donors)?)
-                    .expect("a donor has it")
-                    .value
-            }
-        };
         // parts weigh by their debts, whose interest it is (ADR 0893)
         let parts: Vec<(f64, bool, f64)> = of
             .iter()
@@ -774,7 +877,7 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
 
         // spending: the level closes the budget, the composition is COFOG's or a donor's
         let level = row.revenue.iter().sum::<f64>() + row.other_revenue - row.primary_balance;
-        if level <= 0.0 {
+        if level <= 0.0 || level > 1.0 {
             return Err(fail(format!("primary spending of {level} of GDP")));
         }
         if let Some(f) = of.iter().find_map(|p| functions.get(p)) {
@@ -822,7 +925,13 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
     if !faults.is_empty() {
         return Err(faults.join("; "));
     }
-    let report = report(places.countries, &out, year);
+    let mut report = report(places.countries, &out, year);
+    if let Some(middle) = middle {
+        report.push_str(&format!(
+            "; spending over government consumption {middle:.3}, the middle one of {}",
+            ratios.len()
+        ));
+    }
     Ok((out, report))
 }
 
@@ -841,7 +950,7 @@ fn report(countries: &[(String, String)], rows: &[Row], year: i64) -> String {
     format!(
         "fiscal {year}: {} countries; taxes from Revenue Statistics {}, WDI groups {}, donors {}; \
          VAT rates {}, corporate rates {}; royalties of donors {}, informality of donors {}; \
-         spending by COFOG {}; no debt: {}; interest net {}, of donors {}; one fiscal year of two: \
+         spending by COFOG {}; revenue of donors or from the spending: {}; no debt: {}; interest net {}, of donors {}; one fiscal year of two: \
          {}; tax years before {year}: {}",
         rows.len(),
         count(&|r| !r.revenue_imputed && !r.revenue_split),
@@ -852,6 +961,7 @@ fn report(countries: &[(String, String)], rows: &[Row], year: i64) -> String {
         count(&|r| r.royalty_imputed),
         count(&|r| r.informality_imputed),
         count(&|r| r.cofog),
+        names(&|r| r.other_revenue_imputed),
         names(&|r| r.debt_missing),
         count(&|r| r.interest_net),
         count(&|r| r.interest_imputed),
@@ -1016,7 +1126,8 @@ pub fn files() -> Vec<String> {
         SHADOW,
         MILITARY,
     ];
-    let wdi = WDI.iter().chain([&GDP]).map(|s| format!("wdi_{s}.zip"));
+    let wdi = WDI.iter().chain(&SPENDING).chain([&GDP]);
+    let wdi = wdi.map(|s| format!("wdi_{s}.zip"));
     fixed.map(str::to_owned).into_iter().chain(wdi).collect()
 }
 
@@ -1133,6 +1244,7 @@ pub fn load(cache: &Cache, iso3: &Names, year: i64) -> Result<Option<Inputs>, St
     let shadow = by_code(read_shadow(&text, SHADOW)?)?;
     let wdi = WDI
         .iter()
+        .chain(&SPENDING)
         .chain([&GDP])
         .map(|s| Ok(((*s).to_owned(), read_wdi(path(&format!("wdi_{s}.zip")))?)))
         .collect::<Result<Codes, String>>()?;
@@ -1150,6 +1262,7 @@ pub fn load(cache: &Cache, iso3: &Names, year: i64) -> Result<Option<Inputs>, St
         ),
         (EUROSTAT_MAIN, &main, &["TR", "TR_PC", "D45REC"]),
         ("WDI", &wdi, &WDI),
+        ("WDI", &wdi, &SPENDING),
         ("WDI", &wdi, &[GDP]),
     ] {
         let has = |code: &&&str| codes.get(**code).is_some_and(|s| !s.is_empty());
