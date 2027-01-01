@@ -56,24 +56,31 @@ Row: ADR 1304
 With every part on and D1 and D2, world 0 shows what that does. A strait closes in year 26, and Japan's one oil market runs dry and then makes too much. Sellers cut its price for 30 months on end, to a third of where it was, although orders come to four times what is made. Buyers from importers follow prices slowly (S12), so they are still coming when the stock is gone. The price then rises fivefold, everyone leaves, and it starts again. By year 39 Japan's factories stand still for want of oil. On main the same swing runs at a steady size of about 1.3 log points, within the limits of the run.
 
 - A. As now.
-- B. Sellers cut the price only for the stock above twice the target that is still there after six months at today's orders and output: Kim's two quarters, no new number.
+- B. Sellers cut the price as long as orders are no more than what is made. Once they are more, the stock sells, and as long as it is over twice the target its price stays: no further cut, and no rise for orders that the stock fills. No new number.
 - C. Sellers stop at 16.5 points below the price that buyers pay on average, the depth that Kim measures.
 - D. No cuts where prices look at warehouses, whose stock term answers a surplus too.
+- E. Sellers cut the price only for the stock that is still there after six months at the month's orders and output, Kim's two quarters.
+- F. As B, but orders above what is made may raise the price while the stock sells.
 
-Recommendation: B. In that world the swing stays bounded and the run meets its limits. A first version of B counted the orders of six months and left out what is made in them. It met every limit of the run to 2150 in 22 of 28 worlds, but in world 3 Bulgaria's makers fell from 12 billion a year to 2 million after year 50: full warehouses were never far enough above what six months of orders take, so no price came down, the runaway of RFC 0592. With the output counted a market whose orders its makers can meet marks down as before. C lets it grow, since a market that its country turns to is most of that average itself. D calms most, but the runaway of small industries behind borders that RFC 0592 ended needs the cuts: kappa2 is capped by what the small market of 2000 could take.
+Recommendation: B. Buyers come back slowly, so a cut that goes on after orders have passed output brings in more of them than the stock and the makers can serve. That is the month at which B stops. The others were tried:
+
+- C lets the swing grow, since a market that its country turns to is most of that average itself.
+- D calms most, but the runaway of small industries behind borders that RFC 0592 ended needs the cuts: kappa2 is capped by what the small market of 2000 could take.
+- E was the first choice. Its first version counted the orders and left out what is made in the six months. In world 3 Bulgaria's makers then fell from 12 billion a year to 2 million after year 50: full warehouses were never far enough above what six months of orders take, so no price came down, the runaway of RFC 0592. With the output counted that is gone, but with the chances 826 Japan's sellers cut the price for seven more months after orders had passed output, the swing of its oil price grew to 3.5 log points, and Japan's prices rose by 2.5 points a year over ten years.
+- F keeps that swing at 0.9 log points, the calmest of all. But with a border ten times as dear prices are 9% up after 33 years and households owe 2.2 times the money of the start, where they owe 0.3% of it without D3. A seller whose makers have stopped asks more there every month although its warehouse is full.
 
 Decision: B where `section.stocked_prices` is on, under Antonio's standing rule (law 9, ADR 0528). Without it the rule stays, and no stored result moves.
 Row: ADR 1305
 
 ## Limits
 
-Written before any run with D1 had been read. The first version of D1 took the value added of 2000 and had no D2. It met every limit in 6 of the worlds 0 to 7 and then in 2 of 8 to 15, which nobody had run. Both causes above, and the choice of C over B, come from those 16 worlds. The limits stay. Worlds 16 to 23, which nobody had run, were then read once with D1 and D2 (see Results). D3 came after them, from a run with every part on, so the worlds that nobody had run were then 24 to 31, and for every part the chances 811 to 818. They were read once with the first version of D3. The version that stands came after them, from world 3, so the worlds that nobody has run are now 32 to 39, and for every part the chances 821 to 828.
+Written before any run with D1 had been read. The first version of D1 took the value added of 2000 and had no D2. It met every limit in 6 of the worlds 0 to 7 and then in 2 of 8 to 15, which nobody had run. Both causes above, and the choice of C over B, come from those 16 worlds. The limits stay. Worlds 16 to 23, which nobody had run, were then read once with D1 and D2 (see Results). D3 came after them, from a run with every part on, so the worlds that nobody had run were then 24 to 31, and for every part the chances 811 to 818. They were read once with the first version of D3. The second version of D3 came after them, from world 3. Worlds 32 to 35 and the chances 821 to 828 were read with it, and the chances 826 missed. The version that stands came from those, so the worlds that nobody has run are now 36 to 43, and for every part the chances 829 to 836.
 
 1. Without `section.sector_growth` and `section.stocked_prices` no stored result moves, and with them the first month is as it was.
-2. Limit 4 of RFC 0716 as it stands: from 2100 to 2150 the stock of each traded good in each of the six large economies is on average between a half and one and a half of its target. In worlds 0 to 31, which are known, and in worlds 32 to 39.
+2. Limit 4 of RFC 0716 as it stands: from 2100 to 2150 the stock of each traded good in each of the six large economies is on average between a half and one and a half of its target. In worlds 0 to 35, which are known, and in worlds 36 to 43.
 3. The limits of the run to 2150 as they stand, in the same worlds.
 4. In those runs no market of the six economies swings more late than early: the standard deviation of the monthly change of the log price from 2100 to 2150 is at most one and a half times that of 2001 to 2050, or 0.01 where that is more. The source is the record above.
-5. Every line of the P5a and P5b gates is met with both on, and 40 years with every part on pass, in both worlds with their own chances and with the chances 821 to 828.
+5. Every line of the P5a and P5b gates is met with both on, and 40 years with every part on pass, in both worlds with their own chances and with the chances 821 to 836.
 
 6. A border ten times and twice as dear for 100 years on the CI pack (`border_report`, RFC 0592), with both sections and with `section.stocked_prices` alone. The price index and the world's output at every line that the report prints are within 10% of those without D3, and prices are at rest at the end wherever they are without D3. Added on 2026-12-31 at the review of this RFC, before the runs with D3 as it stands.
 

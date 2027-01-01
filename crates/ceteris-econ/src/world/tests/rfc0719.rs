@@ -113,13 +113,13 @@ fn sellers_with_goods_in_store_are_not_short() {
     }
 }
 
-/// Where prices look at warehouses sellers cut the price only of the stock that half a year of orders does not clear, by as much for each
-/// unit beyond it as without the section.
+/// Where prices look at warehouses sellers with far too much stock cut the price as long as orders are no more than what is made. While
+/// the stock sells they keep it: without markdowns they would ask more.
 #[test]
-fn sellers_whose_orders_clear_the_stock_do_not_cut_the_price() {
-    use ceteris_trade::market::{CLEARED_IN, MARKDOWN, MARKDOWN_FROM};
-    // `part` of the orders made in the month, and the stock: what six months take of it, and `times` the target
-    let step = |marks: f64, part: f64, times: f64| {
+fn sellers_whose_stock_sells_do_not_cut_the_price() {
+    use ceteris_trade::market::{MARKDOWN, MARKDOWN_FROM};
+    // `made` of the orders made in the month, and the stock `times` the target
+    let step = |marks: f64, made: f64, times: f64| {
         let world = EconWorld::new(
             Arc::new(invest_world()),
             EconParams::default(),
@@ -135,22 +135,19 @@ fn sellers_whose_orders_clear_the_stock_do_not_cut_the_price() {
             .find(|&x| w.trade.coverage[x % ng] > 0.0 && w.markets.active[x])
             .unwrap();
         w.markets.demand[x] = w.markets.supply[x];
-        w.markets.supply[x] *= part;
-        let taken = CLEARED_IN * (1.0 - part);
-        w.markets.inventory[x] = (taken + times * w.trade.coverage[x % ng]) * w.markets.demand[x];
+        w.markets.supply[x] *= made;
+        w.markets.inventory[x] = times * w.trade.coverage[x % ng] * w.markets.demand[x];
         let was = w.markets.price[x];
         crate::systems::reprice_rule(&mut w);
         libm::log(w.markets.price[x] / was)
     };
-    for made in [0.5, 1.0] {
-        let below = MARKDOWN_FROM - 0.01;
-        assert_eq!(step(1.0, made, below), step(0.0, made, below));
-        for (times, part) in [(1.5, 0.5), (2.0, 1.0), (9.0, 1.0)] {
-            let cut = step(1.0, made, times * MARKDOWN_FROM);
-            assert!(
-                (cut + part * MARKDOWN).abs() < 1e-3,
-                "{made} {times}: {cut}"
-            );
-        }
+    let below = MARKDOWN_FROM - 0.01;
+    assert_eq!(step(1.0, 1.0, below), step(0.0, 1.0, below));
+    for (times, part) in [(1.5, 0.5), (2.0, 1.0), (9.0, 1.0)] {
+        let cut = step(1.0, 1.0, times * MARKDOWN_FROM);
+        assert!((cut + part * MARKDOWN).abs() < 1e-3, "{times}: {cut}");
+        let sells = step(1.0, 0.5, times * MARKDOWN_FROM);
+        assert!(sells.abs() < 1e-3, "{times}: {sells}");
+        assert!(step(0.0, 0.5, times * MARKDOWN_FROM) > 0.01);
     }
 }

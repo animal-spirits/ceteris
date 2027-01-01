@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::world::Spare;
-use ceteris_trade::market::CLEARED_IN;
 
 /// The currency of each province, 0 for all without the currency layer, and how many there are.
 fn currency_groups(w: &EconWorld) -> (Vec<usize>, usize) {
@@ -271,9 +270,9 @@ pub fn reprice_rule<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .collect();
     let (inp, trend) = (&*w.inputs, &w.scratch.price_trend);
     let ng = inp.n_goods();
-    let cleared_in = if w.stocked_prices { CLEARED_IN } else { 0.0 };
+    let cut_while_selling = !w.stocked_prices;
     w.markets
-        .reprice_with(&w.trade, &gain, &stock_gain, cleared_in, |i, g| {
+        .reprice_with(&w.trade, &gain, &stock_gain, cut_while_selling, |i, g| {
             let step = match trend.get(inp.country_of(i) * ng + g) {
                 Some(&x) => pi[i] + T::cst(x),
                 None => pi[i],

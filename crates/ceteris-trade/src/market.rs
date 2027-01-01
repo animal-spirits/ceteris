@@ -78,23 +78,19 @@ pub const MARKDOWN: f64 = 0.0275;
 /// [`MARKDOWN`]. Above every US stock-to-sales ratio since 1992, whose highest is 1.25 times its median.
 pub const MARKDOWN_FROM: f64 = 2.0;
 
-/// The months in which the sellers of [`MARKDOWN`]'s source ran down their stock. Where prices look at warehouses
-/// (`section.stocked_prices`), sellers mark down only what their orders beyond what is made don't clear in that time (ADR 1305).
-pub const CLEARED_IN: f64 = 6.0;
-
-/// The price step of a seller holding `stock` against `target` (RFC 0592), `cleared` of it gone in time at today's orders and output: `step`,
-/// or the drift of prices less a markdown where that is lower. `step` at a good without a target stock and at a market
+/// The price step of a seller holding `stock` against `target` (RFC 0592): `step`, or the drift of prices
+/// less a markdown of at most `most` where that is lower. `step` at a good without a target stock and at a market
 /// without orders.
-fn marked_down<T: Real>(step: T, drift: T, stock: T, target: T, cleared: T) -> T {
+fn marked_down<T: Real>(step: T, drift: T, stock: T, target: T, most: f64) -> T {
     if target.value().is_nan() || target.value() <= 0.0 {
         return step;
     }
     let one = T::cst(1.0);
-    let over = (stock - cleared) / (T::cst(MARKDOWN_FROM) * target) - one;
+    let over = stock / (T::cst(MARKDOWN_FROM) * target) - one;
     if over.value().is_nan() || over.value() <= 0.0 {
         return step;
     }
-    let cut = drift - T::cst(MARKDOWN) * over.min(one);
+    let cut = drift - T::cst(most) * over.min(one);
     if cut.value() < step.value() {
         cut
     } else {
@@ -448,18 +444,19 @@ impl<T: Real> Markets<T> {
     where
         T: Send + Sync,
     {
-        self.reprice_with(p, gain, stock_gain, 0.0, |_, _| expected_inflation);
+        self.reprice_with(p, gain, stock_gain, true, |_, _| expected_inflation);
     }
 
     /// [`Markets::reprice`] with the expected inflation of each market's merchants,
     /// `expected_inflation(market, good)`: their currency area's pi^e (RFC 0398, ADR 0484), and what the good's own cost adds to it
-    /// (RFC 0693).
+    /// (RFC 0693). Without `cut_while_selling` a seller with too much stock
+    /// whose orders are above what it made keeps its price: it neither marks down nor asks more (ADR 1305).
     pub fn reprice_with(
         &mut self,
         p: &TradeParams,
         gain: &[T],
         stock_gain: &[T],
-        cleared_in: f64,
+        cut_while_selling: bool,
         expected_inflation: impl Fn(usize, usize) -> T + Sync,
     ) where
         T: Send + Sync,
@@ -508,8 +505,13 @@ impl<T: Real> Markets<T> {
                     );
                     if markdowns && !stores {
                         let target = T::cst(coverage) * demand[g];
-                        let cleared = T::cst(cleared_in) * (demand[g] - supply[g]).max(T::cst(0.0));
-                        step = marked_down(step, drift, inventory[g], target, cleared);
+                        let sells = demand[g].value() > supply[g].value();
+                        let most = if sells && !cut_while_selling {
+                            0.0
+                        } else {
+                            MARKDOWN
+                        };
+                        step = marked_down(step, drift, inventory[g], target, most);
                     }
                     if gap.value().abs() > c_max {
                         clip_ticks[g] += 1;
@@ -658,7 +660,7 @@ impl<T: Real> Markets<T> {
                 let mut step = gap.clip(c_max, smooth);
                 if good.marks {
                     let target = T::cst(good.coverage) * demand[g];
-                    step = marked_down(step, -nominal, inventory[g], target, T::cst(0.0));
+                    step = marked_down(step, -nominal, inventory[g], target, MARKDOWN);
                 }
                 price[g] = price[g] * step.exp();
                 if good.learns {
