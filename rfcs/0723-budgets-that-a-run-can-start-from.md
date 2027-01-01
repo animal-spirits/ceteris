@@ -94,6 +94,8 @@ Row: ADR 1321
 
 PENDING
 
+Known gap: Nigeria's government spends 12.5 percent of GDP, where the IMF's notice has about 32 (RFC 0721). The World Bank has neither its consumption nor its taxes, so its spending is a donor's and only its balance is its own. #2204 holds it.
+
 ## What it does not do
 
 - With no central bank on, a budget moves the price level without end: prices fall where governments run surpluses, and rise where they don't. That holds for any budget, and the long runs switch the central banks on.
