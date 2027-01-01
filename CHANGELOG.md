@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Faster repricing (#2200)
+
+- The full cost rule works out the cost of the last unit only where it can raise a price. Every result stays the same to the last bit. Repricing takes 1.7 ms instead of 4.1 at 10 goods and 7.5 instead of 18.8 at 45, on one thread of a cloud machine with the CI pack.
+
 ### Births fall at each country's own pace (RFC 0722, #1920, #2040)
 
 - On a pack with the new table `econ_fertility_trend`, a country whose births fell faster from 1990 to 2000 than the middle country's goes on faster, and one that fell slower goes on slower; 82% of that is left after each year, as in 197 countries from 1950 to 2000. The same rule for lives did not hold for those years and is not taken. The CI pack has no such table, so no stored result moves.
