@@ -7877,3 +7877,15 @@ rows = "1318"
 topic = "[`ceteris pack build --econ-only --goods 50` gives a built pack the fifty goods; without `--goods` a pack keeps its own (#206)](../rfcs/0711-the-fifty-goods.md)"
 sections = "7.1"
 status = "accepted"
+
+[[entry]]
+rows = "1319"
+topic = "[With `section.stock_credit` on, what a province's merchants paid for a rise of their stock beyond the usual one (P02) stays their debt as long as the goods are there and worth it at the month's posted prices; the owners pay when goods spoil or lose value; amends ADR 0112 (Markets) (#1904)](../rfcs/0724-unsold-stock-is-no-loss.md)"
+sections = "7.3, 8.2"
+status = "accepted"
+
+[[entry]]
+rows = "1320"
+topic = "[`section.stock_credit` is off by default until the stored results that it moves are approved, and excludes the E3 package, whose merchants pay when they sell (#1904)](../rfcs/0724-unsold-stock-is-no-loss.md)"
+sections = "7.3, 14.2"
+status = "accepted"

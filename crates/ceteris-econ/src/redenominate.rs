@@ -118,6 +118,9 @@ impl EconWorld {
                 }
             }
             self.wage[i] *= r;
+            if let Some(x) = &mut self.stock_credit {
+                x.restate(i, r);
+            }
         }
         for &k in &pops {
             self.income[k] *= r;

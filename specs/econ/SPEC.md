@@ -1044,7 +1044,7 @@ plus the losses it carries, paid only when positive (limited liability, owner 20
 loss stays with the enterprise as retained losses and later cash flow repays it before any
 payout, so enterprises pay no negative dividend), and in the profit pool each province market's
 signed cash flow (trade SPEC), so the pool is sum over the country's enterprises and markets.
-Markets keep the signed rule (ADR 0112, Markets), except that with `section.output_target` on they pay for a local good when it is sold (ADR 1151). Retained losses beyond M months of base sales
+Markets keep the signed rule (ADR 0112, Markets), except that with `section.output_target` on they pay for a local good when it is sold (ADR 1151), and that with `section.stock_credit` on a market goes on owing D = min(short, D' + W - W'), held in [0, W] (RFC 0724, ADRs 1319 and 1320, off by default; `stock_credit.rs`): `short` what it lacks before the payouts, D' its debt a month before, and W the worth at the month's posted prices of its stock beyond P02 months of its orders, W' the same a month before. The pool takes the rest, signed. Retained losses beyond M months of base sales
 are written off against the country's pops (loss write-off, ADR 0112, below). Transfers D_c
 (below) are paid after the rebates and are not income. Shares are fixed
 at load. At a steady state profit_e = (1 - s_L) VA0_e > 0, no loss is carried, nothing is
