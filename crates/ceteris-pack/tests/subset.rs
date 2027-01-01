@@ -413,7 +413,7 @@ fn pack(dir: &Path) {
     monetary(dir, Some("EUR"));
     std::fs::write(
         dir.join("manifest.json"),
-        r#"{"pack_format":3,"year":2000,"sources":[
+        r#"{"pack_format":4,"year":2000,"sources":[
             {"source":"baci","name":"b.zip","sha256":"1"},
             {"source":"epr-v1","name":"e.zip","sha256":"2"},
             {"source":"epr-v1","name":"e2.zip","sha256":"5"},

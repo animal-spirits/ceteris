@@ -9,7 +9,7 @@ use csv::StringRecord;
 use super::natural_earth::{iso_by_name, read_codes};
 use super::wdi::{Names, read_wdi, read_wdi_regions};
 use super::xlsx::{self, Cell};
-use super::{ByYear, Csv, cell, float, int, nearest, open_csv, with_member};
+use super::{ByYear, Csv, cell, float, int, latest, open_csv, with_member};
 use crate::numeric::{fsum, pairwise_sum};
 
 /// UN World Population Prospects 2024 total population by sex and year (gzip CSV).
@@ -425,7 +425,8 @@ pub fn read_pwt(path: &Path, at_year: i64) -> Result<Pwt, String> {
     Ok(out)
 }
 
-/// Series from the sources, keyed by ISO 3166-1 alpha-3; scalars are the year nearest the origin.
+/// Series from the sources, keyed by ISO 3166-1 alpha-3; scalars are the latest year within five
+/// years before the origin (ADR 0812).
 #[derive(Debug, Default)]
 pub struct Observed {
     pub participation: BTreeMap<String, f64>,
@@ -486,15 +487,15 @@ pub fn load_observed(
             U_STAR_YEARS.1,
         )?,
         working_age: scaled(
-            nearest(&read_wdi(&cache.open("wdi_SP.POP.1564.TO.ZS.zip")?)?, year),
+            latest(&read_wdi(&cache.open("wdi_SP.POP.1564.TO.ZS.zip")?)?, year),
             100.0,
         ),
         edu_wic: read_wic(&cache.open(WIC)?, &m49_to_iso, year)?,
         edu_barro_lee: read_barro_lee(&cache.open("BL_v3_MF1564.csv")?, year)?,
-        labour_share: nearest(&pwt.labour_share, year),
-        gini_wdi: scaled(nearest(&read_wdi(&gini_zip)?, year), 100.0),
-        gini_swiid: nearest(&read_swiid(&cache.open("swiid9_92.zip")?, &names)?, year),
-        gdp_per_capita: nearest(&pwt.income, year),
+        labour_share: latest(&pwt.labour_share, year),
+        gini_wdi: scaled(latest(&read_wdi(&gini_zip)?, year), 100.0),
+        gini_swiid: latest(&read_swiid(&cache.open("swiid9_92.zip")?, &names)?, year),
+        gdp_per_capita: latest(&pwt.income, year),
         price_level_pwt: std::mem::take(&mut pwt.price_level),
         price_basis_pwt: std::mem::take(&mut pwt.price_basis),
         drift_pwt: {

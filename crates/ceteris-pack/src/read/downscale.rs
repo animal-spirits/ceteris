@@ -7,7 +7,7 @@ use std::path::Path;
 use csv::StringRecord;
 
 use super::xlsx::{self, Cell, Row};
-use super::{ByYear, cell, float, int, nearest_year, open_csv};
+use super::{ByYear, cell, float, int, latest_entry, open_csv};
 use crate::numeric::median;
 
 /// Cubic metres of natural gas per barrel of oil equivalent (5,800 cubic feet).
@@ -24,20 +24,27 @@ pub const COAL_OPEN: [&str; 2] = ["Operating", "Mothballed"];
 /// Statuses of oil and gas fields that may have produced in the origin year.
 pub const FIELD_PRODUCED: [&str; 4] = ["operating", "mothballed", "abandoned", "decommissioning"];
 
-/// One country's DOSE regions in the year nearest the origin.
+/// One country's DOSE regions in the latest year up to the origin.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dose {
-    /// Manufacturing GVA (local currency) by region name, in the order of the regions' first rows.
+    /// The column read (local currency) by region name, in the order of the regions' first rows.
     pub values: Vec<(String, f64)>,
     /// Population of these regions over the country's, at most 1.
     pub coverage: f64,
 }
 
-/// DOSE manufacturing GVA by region for each ISO country, of the year nearest `year` within
-/// `window` years. `coverage` is the regions' people over the national `population` (of `year`),
+/// DOSE's industry a person: ISIC Rev 4 sections B to F, not manufacturing alone (Wenz et al. 2023,
+/// Table 2).
+pub const INDUSTRY: &str = "man_grp_pc_lcu";
+/// DOSE's output a person of all sectors.
+pub const OUTPUT: &str = "grp_pc_lcu";
+
+/// A DOSE column a person times the people, by region for each ISO country, of the latest year from
+/// `year - window` to `year`. `coverage` is the regions' people over the national `population` (of `year`),
 /// 1 where that is unknown.
 pub fn read_dose(
     path: &Path,
+    column: &str,
     population: &BTreeMap<String, f64>,
     year: i64,
     window: i64,
@@ -47,7 +54,7 @@ pub fn read_dose(
         csv.col("GID_0")?,
         csv.col("year")?,
         csv.col("region")?,
-        csv.col("man_grp_pc_lcu")?,
+        csv.col(column)?,
         csv.col("pop")?,
     );
     let origin = path.display().to_string();
@@ -83,11 +90,10 @@ pub fn read_dose(
     }
     let mut out = BTreeMap::new();
     for (code, mut years) in values {
-        let index: ByYear = years.keys().map(|y| (*y, *y as f64)).collect();
-        let Some(found) = nearest_year(&index, year, window) else {
+        let index: ByYear = years.keys().map(|y| (*y, 0.0)).collect();
+        let Some((found, _)) = latest_entry(&index, year, window) else {
             continue;
         };
-        let found = found as i64;
         let coverage = match population.get(&code) {
             Some(total) if *total != 0.0 => {
                 let share = people[&code][&found] / total;

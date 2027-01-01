@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Factories by province from regional accounts (RFC 0690, #1974, #1975)
+
+- The pack build places manufacturing in 31 countries by their own regional accounts of the origin: Eurostat's NUTS 3 regions, BEA, ONS, Statistics Canada, INEGI, and wages for Belgium before 2003. `config/factory_regions.tsv` says which regions make up which provinces. `va_level_*` gains `accounts` (10) and `dose_output` (11), and level 6 is now the mean of the shares of gridded GDP and population.
+- Elsewhere DOSE's industry places it, less oil and gas extraction, and its regions cover the provinces split from them. DOSE's column holds mining, power and construction too, which the pack had taken for manufacturing.
+
+### Changed: a gap in a series fills from the five years before the origin only (RFC 0518, ADR 0812, #226)
+
+- `read::latest`, `latest_year` and `latest_entry` take a series' value from the latest year in [origin - 5, origin], never a later year; `read::nearest` is gone. The WDI tables, the WDI tariff rates, the EIA energy balances and motor fuel use, ICIO's industry accounts, DOSE's manufacturing GVA, the Penn World Table and inequality series and the price levels read this way. `nearest_year` stays for validation data only (WID). Headship census years (ADR 0721) and ICIO's income years are unchanged (#1530).
+- The pack format goes from 3 to 4 (RFC 0519, ADR 0814), so a build from before the origin year refuses the new packs. The full 2000 pack and the CI pack were built again on 31 December, and every digest of their tables moves with the format. GDP, people, tariffs and output by province change where a 2000 value had come from a later year; 71 countries lose a measured value to an estimate, none is left without one.
+- The trade fit was made again on that pack: `GOOD2_THETA_FITTED` goes from 8.9075 to 8.6041 and epsilon from 0.39019 to 0.38991 (`fits/epsilon-3e0b732.json`; the fit of 19 December, which nothing reads any more, is gone). Only runs on a pack take it, so the fixture's hashes stay (#1555, #1552).
+- The fit of that elasticity rebuilt only the border crossings at each value it tried, so its answer depended on the value it began from. It now rebuilds every leg, and leaves the gateway masses alone (RFC 0688).
+- The shadow economy's reader joins country names broken over lines and checks each table against the count in its title; military spending is read by its column's name. A build whose budgets do not add up names every country that fails. The pack has no tables of the public finances yet.
+
 ### Sectors that grow at their own speed (RFC 0693, #221)
 
 - `section.sector_growth` (off by default) has what a worker makes grow fastest on farms and slowest in services, as in 29 countries from 1956 to 2000, while the world as a whole grows as before. Food and goods get cheaper beside services, and work moves to services.
@@ -37,6 +50,7 @@
 ### The last stage of the distance fit finishes (RFC 0688, #1529)
 
 - `calibrate` with the distance fit on gives each class of goods its own scale after the search for epsilon. On the full pack of 2000 that stage ran out of time: it looked for scales at the far end of what is allowed, where trade hardly balances, and threw them away. It now searches outwards from the scale a class has, solves world trade once per look, and prints each look. With `--fit-cache` a fit that was stopped goes on where it was. The fit moves within its own tolerance.
+- A class whose trade falls with distance more than the data's on freight alone takes s_c 0. The search could stop just above 0 on halved steps and end the fit in an error; it now goes to 0 (#1974).
 
 ### Credit while prices run away (RFC 0684, #1904)
 

@@ -621,10 +621,45 @@ sha256 = "327777938877d613b748d27288701be228a6bad5a45fbda8ded32f52e6a4b7a2"
 bytes = 41527
 url = "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/mineral-pubs/aluminum/alplants2.pdf"
 
+# Manufacturing by region, regional accounts (RFC 0690). Eurostat and BEA revise their files, and the pins break then, by design.
+[[file]]
+source = "eurostat-regional-accounts"
+name = "eurostat_nama_10r_3gva.tsv.gz"
+sha256 = "c95926ff1b6102c3229a97dee302a95ea927be4410dc5a1616e7ec6bee38573f"
+bytes = 3946787
+url = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/nama_10r_3gva?format=TSV&compressed=true"
+
+[[file]]
+source = "bea-gdp-by-state"
+name = "bea_SAGDP.zip"
+sha256 = "3d3c5bc7bd243138cd4ec07d6f5e862bdb533683a538c3a6db61aa2fbc7085ef"
+bytes = 10381511
+url = "https://apps.bea.gov/regional/zip/SAGDP.zip"
+
+[[file]]
+source = "ons-gva-local-authority"
+name = "ons_gva_by_industry_by_local_authority_v1.csv"
+sha256 = "4f59538cae82638ee4c4746b9f56a3071ba9bbea8b8eb4aab1eb062c8e53e8be"
+bytes = 268883370
+url = "https://download.ons.gov.uk/downloads/datasets/gva-by-industry-by-local-authority/editions/time-series/versions/1.csv"
+
+[[file]]
+source = "statcan-gdp-by-province"
+name = "statcan_36100402-eng.zip"
+sha256 = "33c33d696e198bdf9a166a3c02317a7f181cb7d72c9669a410c29c1f214b15e2"
+bytes = 8715413
+url = "https://www150.statcan.gc.ca/n1/tbl/csv/36100402-eng.zip"
+
+[[file]]
+source = "inegi-textil-vestido-2005"
+name = "inegi_textil_vestido_2005_cap1.pdf"
+sha256 = "9c9824080f871bd365c714649333985e505e20a3f210b554aab150d5ece2bacd"
+bytes = 5641964
+url = "https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/historicos/2104/702825170530/702825170530_4.pdf"
+
 [[file]]
 source = "eurostat-sbs-regional"
 name = "eurostat_sbs_r_nuts03.tsv.gz"
-optional = true
 sha256 = "9df6be2133ae76306e9242918cf27ea8ddc5cb35a9661d5524c6508b603a7cf3"
 bytes = 4238783
 url = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/sbs_r_nuts03?format=TSV&compressed=true"
