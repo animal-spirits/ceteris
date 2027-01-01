@@ -6,3 +6,4 @@ app/target/
 .claude/settings.local.json
 .claude/worktrees/
 flamegraph.svg
+__pycache__/
