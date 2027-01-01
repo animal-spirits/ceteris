@@ -16,26 +16,8 @@ WT=${WT:?path of a clean worktree} PACK=${PACK:?path of the full pack}
 YEARS=${YEARS:-20} MEMBERS=${MEMBERS:-32} TICKS=${TICKS:-1200} FLAT_YEARS=${FLAT_YEARS:-100}
 OUT=${OUT:-$HOME/ceteris-logs/p5-gate/$(date +%m%d-%H%M%S)}
 mkdir -p "$OUT"
-say() { echo "$(date -u +%H:%M:%SZ) $1"; }
-stop() { say "stopped: $1"; exit 1; }
+. "$WT/scripts/gate_lib.sh"
 wants() { case " ${ONLY:-books couplings rate pegs swings border speed flat regress} " in *" $1 "*) ;; *) false ;; esac; }
-# step NAME COMMAND...: the command with its log, and a line here every 10 minutes
-step() {
-  local name=$1 log=$OUT/$1.log start=$SECONDS told=0; shift
-  say "$name"
-  "$@" > "$log" 2>&1 &
-  local pid=$!
-  while kill -0 "$pid" 2> /dev/null; do
-    sleep 1
-    local ran=$(((SECONDS - start) / 60))
-    [ "$ran" -lt $((told + 10)) ] || { told=$ran; say "  $ran min: $(tail -n 1 "$log" | cut -c1-160)"; }
-  done
-  wait "$pid"; local rc=$?
-  echo "$rc" > "$OUT/$name.exit"
-  say "$name exit $rc after $((SECONDS - start)) s"
-  return "$rc"
-}
-
 cd "$WT" || exit 1
 [ -f "$PACK/econ_calib.arrow" ] || stop "$PACK is not calibrated"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || stop "uncommitted changes in $WT"
@@ -54,31 +36,11 @@ step build cargo test --release --no-run -p ceteris-calibrate --test sfc_ci --te
   --test member_report || { tail "$OUT/build.log"; stop "build failed"; }
 step build-bench cargo bench --no-run -p ceteris-econ --bench flatness --bench goods --bench econ --bench trade \
   || { tail "$OUT/build-bench.log"; stop "build failed"; }
-# The program that the build step NAME made for SOURCE, copied: cargo would build again before each run and heat the cores
-built() { cp "$(sed -n "s|.*Executable $2 (\(.*\)).*|\1|p" "$OUT/$1.log" | tail -n 1)" "$OUT/$3" || stop "no program $3"; }
 for t in sfc_ci policy_shock_ci border_report swings_report member_report; do built build "tests/$t.rs" "$t"; done
 built build-bench benches/flatness.rs flatness
 # report PROGRAM ARGUMENTS...: a test of ceteris-calibrate, run where cargo runs it
 report() { local p=$1; shift; cd crates/ceteris-calibrate && exec "$OUT/$p" --nocapture "$@"; }
 
-# What everything but the timing itself takes of the cores, percent of one core, every 20 seconds
-others() {
-  while sleep 20; do
-    ps -axo pcpu=,command= | awk -v own="$OUT/flatness" 'index($0, own) == 0 { s += $1 } END { print s }'
-  done
-}
-# flat NAME YEARS THREADS SECTIONS: one timing, once the machine is quiet or after 20 minutes
-flat() {
-  local name=$1
-  for _ in $(seq 120); do [ "$(ps -axo pcpu= | awk '{ s += $1 } END { print (s < 150) }')" = 1 ] && break; sleep 10; done
-  others > "$OUT/$name.others" & local watch=$!
-  FLATNESS_YEARS=$2 FLATNESS_THREADS=$3 FLATNESS_SECTIONS=$4 FLATNESS_SPANS=$OUT/$name.csv step "$name" bench
-  local rc=$?
-  kill "$watch" 2> /dev/null; wait "$watch" 2> /dev/null
-  [ ! -f tests/perf/flatness.md ] || cp tests/perf/flatness.md "$OUT/$name.md"
-  return "$rc"
-}
-bench() { cd crates/ceteris-econ && exec "$OUT/flatness" --bench; }
 # criterion NAME THREADS BENCH [FILTER]: the medians in ms
 criterion() {
   local name=$1 threads=$2; shift 2
