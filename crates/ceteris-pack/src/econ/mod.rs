@@ -8,6 +8,7 @@ pub mod downscale;
 pub mod drift;
 pub mod elasticities;
 pub mod emissions;
+pub mod factories;
 pub mod factors;
 pub mod fertility;
 pub mod fiscal;

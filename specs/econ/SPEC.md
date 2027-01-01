@@ -142,9 +142,20 @@ oil and gas in the United States by EIA 2000 state production (SEDS, crude oil a
 by heat content, federal offshore to the nearest coastal provinces by GEM fields), elsewhere by
 GEM extraction assets, flagged imputed in a country where assets with no start or discovery year
 carry more than half of its GEM weight; coal and other mining by GEM coal mines and P1 mineral
-sites; manufacturing goods by DOSE manufacturing GVA where a DOSE region matches a province by
-exact name within its country (never through GADM geometry), else by Kummu
-gridded GDP, which serves the manufacturing chain only. Each fallback falls back to population.
+sites. Manufacturing goods (RFC 0690) go by the first of these with a value from the five years up to
+the origin:
+
+1. section C of the regional accounts, by `config/factory_regions.tsv`, which says which regions of a
+   source make up which provinces (ADR 1243);
+2. DOSE's industry, ISIC sections B to F, less the country's ICIO crude oil and gas extraction where
+   good 1's fields are, not below zero (ADR 1244). A DOSE region matches a province by exact name
+   within its country or by the same table, never through GADM geometry. The share of the regions DOSE
+   lacks goes to the provinces without one;
+3. DOSE's output of all sectors, less extraction in the same way (ADR 1245);
+4. the mean of the country shares of Kummu gridded GDP and of population (ADR 1245).
+
+Provinces that share a region split it by the weight of 4. Such rows, Belgium's wages, and steps 3 and
+4 are flagged imputed. Each fallback falls back to population.
 Local goods get a base point only: national VA split by population (their equilibrium output
 follows local demand). Provinces with fewer than 1,000 working-age people get no VA; theirs is
 reallocated within the country by the same proxy, so every enterprise has workers to hire. Every row carries an imputation flag.

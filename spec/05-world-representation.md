@@ -16,7 +16,7 @@ Provinces are first-level administrative regions from Natural Earth (public doma
 | --- | --- | --- |
 | Area, terrain, ruggedness | Raster | No |
 | Population by age, sex, urban share | Gridded population, census tables | Yes |
-| Output by broad sector | Subnational output datasets (DOSE), gridded GDP, night lights; reconciled to national ICIO totals | Yes |
+| Output by broad sector | Regional accounts, subnational output datasets (DOSE), gridded GDP, population (ADRs 1243 to 1245); reconciled to national ICIO totals | Yes |
 | Arable land and yields | GAEZ v4, land cover | Yields yes; area by land conversion |
 | Energy and mineral resources | Open energy-asset trackers, geological deposit data | Discovery, depletion |
 | Infrastructure (roads, rail, ports, airports, pipelines, power) | Natural Earth and OurAirports for the transport graph (ADR 0007); OpenStreetMap (ODbL) fetched with no reader yet (#1470, ADR 0854) | Built by investment |

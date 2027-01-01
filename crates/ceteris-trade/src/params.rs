@@ -23,11 +23,11 @@ pub const N_CLASSES: usize = 5;
 /// 8.0 gave shares 0.2057, 0.2209 and 0.2780 against 0.2583), within two s.e. of the Mining
 /// estimate 13.53 (3.67). A Mac fit refines it.
 pub const GOOD2_THETA: f64 = 9.27;
-/// theta of good 2 as the Mac fit of run-20261219T150318Z (epsilon 0.39019, commit 993bcdd8) refined it;
-/// the run-20261211T202605Z fit (epsilon 0.39017, commit 71832eee) gave 8.9251, the run-20261202T185252Z fit (epsilon 0.38952, commit 5dcc661) gave 8.9658 and the earlier d5e2 fit 9.0531. The P01 default and the fixture keep
+/// theta of good 2 as the Mac fit of 2026-12-31 on the pack of ADRs 0812 and 1242 (epsilon 0.38991, commit 3e0b7320 with the
+/// search of RFC 0688, #1529) refined it, the first whose answer does not depend on the theta it began from; the run-20261219T150318Z fit (epsilon 0.39019, commit 993bcdd8) gave 8.9075, the run-20261211T202605Z fit (epsilon 0.39017, commit 71832eee) gave 8.9251, the run-20261202T185252Z fit (epsilon 0.38952, commit 5dcc661) gave 8.9658 and the earlier d5e2 fit 9.0531. The P01 default and the fixture keep
 /// [`GOOD2_THETA`]: the x10 border shock test of the fixture is a knife-edge in theta_2 (#673), so
 /// moving the default would be a coin flip. Runs on the pack take this value ([`TradeParams::fitted`]).
-pub const GOOD2_THETA_FITTED: f64 = 8.907_480_159_099_475;
+pub const GOOD2_THETA_FITTED: f64 = 8.604091797359933;
 
 /// P45: the share of last month's surprise in inflation by which people move the inflation they expect. Cieslak and Povala
 /// (2015, p. 2865) fit this rule to surveys of expected inflation and keep 0.987 of the old value a month (RFC 0671, ADR 1207).

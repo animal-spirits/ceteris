@@ -305,6 +305,13 @@ fn a_group_nobody_reports_and_a_negative_budget_stop_the_build() {
     set(&mut i.fiscal_space, "FRA", 2000, &[("pby", 60.0)]);
     let e = built(&i).unwrap_err();
     assert!(e.contains("FRA: primary spending"), "{e}");
+    // every country that fails is named
+    set(&mut i.fiscal_space, "AUS", 2000, &[("pby", 60.0)]);
+    let e = built(&i).unwrap_err();
+    assert!(
+        e.contains("FRA: primary spending") && e.contains("AUS: primary spending"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -482,13 +489,19 @@ fn files(dir: &Path, i: &Inputs) {
         ("Table 3.3.3", "France", 9, "15"),
         ("Table 3.3.4", "Australia", 9, "14"),
     ]
-    .map(|(table, name, years, v)| format!("{table}\n{}", line(name, years, v)))
+    .map(|(table, name, years, v)| {
+        let title =
+            format!("{table}. Ranking of 1 Countries According to Size of the Shadow Economy");
+        format!("{title}\n{}", line(name, years, v))
+    })
     .concat();
     std::fs::write(p(fiscal::SHADOW), shadow).unwrap();
 
-    let mut text = "Entity,Code,Year,Military spending\n".to_owned();
+    let mut text =
+        "Entity,Code,Year,Military expenditure (% of GDP),World region according to OWID\n"
+            .to_owned();
     for (code, by_year) in &i.military {
-        writeln!(text, "{code},{code},2000,{}", by_year[&2000]).unwrap();
+        writeln!(text, "{code},{code},2000,{},Region", by_year[&2000]).unwrap();
     }
     std::fs::write(p(fiscal::MILITARY), text).unwrap();
 

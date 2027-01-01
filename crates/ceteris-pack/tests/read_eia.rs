@@ -13,7 +13,7 @@ fn row(id: &str, data: &str) -> String {
 }
 
 #[test]
-fn read_intl_keeps_country_mtoe_series_for_the_nearest_year() {
+fn read_intl_keeps_country_mtoe_series_for_the_latest_year() {
     let dir = tempfile::tempdir().unwrap();
     let text = [
         row(
@@ -21,7 +21,7 @@ fn read_intl_keeps_country_mtoe_series_for_the_nearest_year() {
             "[[\"2001\",900.0],[\"2000\",800.5],[\"1999\",1.0]]",
         ),
         row("57-1-SAU-MTOE", "[[\"2000\",400.0]]"),
-        row("5-2-SAU-MTOE", "[[\"2003\",99.0]]"),
+        row("5-2-SAU-MTOE", "[[\"2003\",1.0],[\"1998\",99.0]]"),
         row("26-2-DEU-MTOE", "[[\"2000\",70.0]]"),
         row("7-1-WLD-MTOE", "[[\"2000\",1.0]]"),
         row("7-1-CHN+IND-MTOE", "[[\"2000\",1.0]]"),

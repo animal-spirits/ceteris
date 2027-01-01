@@ -456,6 +456,8 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
             }
         }
     }
+    // every fault is named, not the first alone: the files are read on the owner's machine
+    let mut faults = Vec::new();
     if let Some(otr) = inputs.accounts.get("OTR") {
         for area in otr.keys() {
             let (Some(total), Some(t)) =
@@ -469,9 +471,10 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
                 .map(|c| money(c))
                 .sum::<f64>();
             if money("D2") <= 0.0 || money("D5") <= 0.0 {
-                return Err(format!(
+                faults.push(format!(
                     "{ACCOUNTS}: {area} has revenue but no taxes D2 and D5"
                 ));
+                continue;
             }
             // Revenue Statistics gives the same taxes over GDP
             let scale = t.total / tax;
@@ -532,7 +535,8 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
             c[GENERAL] = v("GF01") * (1.0 - interest) + v("GF03") + v("GF08");
             let primary: f64 = c.iter().sum();
             if primary <= 0.0 {
-                return Err(format!("COFOG: {area} has no primary spending"));
+                faults.push(format!("COFOG: {area} has no primary spending"));
+                continue;
             }
             functions.insert(
                 area.clone(),
@@ -636,8 +640,7 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
         keys(&mut areas.filter(|a| measure(series, rules, a).is_some()))
     });
 
-    let mut out = Vec::with_capacity(places.countries.len());
-    for (code, sovereign) in places.countries {
+    let row_of = |(code, sovereign): &(String, String)| -> Result<Row, String> {
         let fail = |e: String| format!("fiscal: {code}: {e}");
         let of = parts(code, places.iso);
         let mean = |f: &dyn Fn(&str) -> Option<f64>| combine(&of, places.gdp, f);
@@ -807,7 +810,17 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
                 row.spending_imputed = std::array::from_fn(|i| share[i] > 0.0);
             }
         }
-        out.push(row);
+        Ok(row)
+    };
+    let mut out = Vec::with_capacity(places.countries.len());
+    for country in places.countries {
+        match row_of(country) {
+            Ok(row) => out.push(row),
+            Err(e) => faults.push(e),
+        }
+    }
+    if !faults.is_empty() {
+        return Err(faults.join("; "));
     }
     let report = report(places.countries, &out, year);
     Ok((out, report))
