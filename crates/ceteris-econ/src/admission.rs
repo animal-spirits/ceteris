@@ -1,6 +1,6 @@
 //! International admissions under annual caps (P4 Branch D2, ADR 0109, `specs/pop/SPEC.md`,
 //! Migration). A destination receives applications `A_od` from the logit, admits up to its room
-//! proportionally to `A_od (1 + chi s_od)`, and a fraction `z` of the rejected migrate
+//! proportionally to `A_od (1 + M_od)^chi`, `M_od` the persons of the origin it has (ADR 1323), and a fraction `z` of the rejected migrate
 //! irregularly. Counts are exact integers; `admitted + irregular + stay = A_od` per entry, the
 //! roundings carried (ADR 0931). The migration system 227 ([`crate::migration`]) rations each
 //! destination's applications here.
@@ -22,6 +22,16 @@ impl Account {
         Self {
             cap: u64::MAX,
             used: 0,
+        }
+    }
+
+    /// A cap that takes force in `month` (0..12): the months before it have spent their part, so
+    /// the rest of the year has room for the rest of the cap, whoever came before.
+    pub fn from_month(cap: u64, month: u64) -> Self {
+        let used = u128::from(cap) * u128::from(month % MONTHS) / u128::from(MONTHS);
+        Self {
+            cap,
+            used: used as u64,
         }
     }
 
@@ -76,7 +86,7 @@ impl Carries {
 }
 
 /// Rations `applications` (one per choice-set entry applying) to `room` with diaspora
-/// preference `chi` on `stock_share`, then sends a share `z` of the rejected to irregular
+/// preference `chi` on `stock`, the persons of each origin there, then sends a share `z` of the rejected to irregular
 /// migration, carrying both roundings (ADR 0931). Where the room binds, the integer room is the
 /// carried split ([`carried_split`]) of the entries' exact rationed admissions, each capped at
 /// its applications; the irregular total is `min(R, max(0, round(z R + k)))` of the rejected
@@ -85,7 +95,7 @@ impl Carries {
 /// carry moves. Deterministic: sequential, fixed order.
 pub fn ration(
     applications: &[u64],
-    stock_share: &[f64],
+    stock: &[u64],
     room: u64,
     chi: f64,
     z: f64,
@@ -93,8 +103,8 @@ pub fn ration(
 ) -> Rationed {
     let n = applications.len();
     assert!(
-        carry.admitted.len() == n && carry.irregular.len() == n && stock_share.len() == n,
-        "one share and carry per application"
+        carry.admitted.len() == n && carry.irregular.len() == n && stock.len() == n,
+        "one stock and carry per application"
     );
     let total: u64 = applications.iter().sum();
     if total <= room {
@@ -108,8 +118,8 @@ pub fn ration(
     if room > 0 {
         let w: Vec<f64> = applications
             .iter()
-            .zip(stock_share)
-            .map(|(&a, &s)| a as f64 * (1.0 + chi * s))
+            .zip(stock)
+            .map(|(&a, &m)| a as f64 * libm::pow(1.0 + m as f64, chi))
             .collect();
         let exact = proportional(applications, &w, room);
         let room_f = room as f64;
@@ -192,7 +202,7 @@ mod tests {
         let a = [120, 0, 7, 3000];
         let r = ration(
             &a,
-            &[0.1, 0.2, 0.0, 0.5],
+            &[10, 20, 0, 50],
             Account::uncapped().room(0),
             4.0,
             0.1,
@@ -205,10 +215,10 @@ mod tests {
     #[test]
     fn diaspora_weight_raises_the_admission_rate() {
         let a = [1000, 1000];
-        let r = ration(&a, &[0.0, 0.5], 1000, 2.0, 0.0, &mut Carries::zero(2));
-        assert_eq!(r.admitted.iter().sum::<u64>(), 1000);
-        assert!(r.admitted[1] > r.admitted[0]);
-        let flat = ration(&a, &[0.0, 0.5], 1000, 0.0, 0.0, &mut Carries::zero(2));
+        // 15 compatriots for each of the other's: 16^0.25 = 2 times the chance
+        let r = ration(&a, &[0, 15], 900, 0.25, 0.0, &mut Carries::zero(2));
+        assert_eq!(r.admitted, [300, 600]);
+        let flat = ration(&a, &[0, 15], 1000, 0.0, 0.0, &mut Carries::zero(2));
         assert_eq!(flat.admitted, [500, 500]);
     }
 
@@ -216,9 +226,9 @@ mod tests {
     fn a_preferred_origin_is_never_admitted_above_its_applications() {
         let r = ration(
             &[100, 1000],
-            &[1.0, 0.0],
+            &[1000, 0],
             1050,
-            10.0,
+            1.0,
             0.0,
             &mut Carries::zero(2),
         );
@@ -233,12 +243,12 @@ mod tests {
     fn a_binding_cap_records_its_irregular_migration() {
         let n = 7;
         let mut carry = Carries::zero(n);
-        let share = [0.0, 0.1, 0.0, 0.3, 0.0, 0.0, 0.2];
+        let stock = [0, 1, 0, 3, 0, 0, 2];
         let a = vec![1u64; n];
         let room = 3;
         let (mut irregular, mut exact) = (0u64, 0.0f64);
         for month in 0..120 {
-            let r = ration(&a, &share, room, 1.0, 0.1, &mut carry);
+            let r = ration(&a, &stock, room, 1.0, 0.1, &mut carry);
             assert_eq!(r.admitted.iter().sum::<u64>(), room, "month {month}");
             for (i, &ai) in a.iter().enumerate() {
                 assert!(
@@ -267,15 +277,18 @@ mod tests {
         acc.new_year();
         assert_eq!(acc.room(0), 100);
         assert_eq!(Account { cap: 1200, used: 0 }.room(11), 1200);
+        // one that comes in July leaves half of its year
+        let july = Account::from_month(1200, 6);
+        assert_eq!((july.room(6), july.room(11)), (100, 600));
     }
 
     proptest! {
         #[test]
         fn admissions_never_exceed_the_cap_and_shares_sum_to_one(
             a in prop::collection::vec(0u64..100_000, 1..12),
-            s in prop::collection::vec(0.0f64..1.0, 12),
+            s in prop::collection::vec(0u64..10_000_000, 12),
             room in 0u64..400_000,
-            chi in 0.0f64..10.0,
+            chi in 0.0f64..1.0,
             z in 0.0f64..0.2,
         ) {
             let mut carry = Carries::zero(a.len());

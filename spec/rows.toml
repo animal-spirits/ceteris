@@ -7889,3 +7889,21 @@ rows = "1320"
 topic = "[`section.stock_credit` is off by default until the stored results that it moves are approved, and excludes the E3 package, whose merchants pay when they sell (#1904)](../rfcs/0724-unsold-stock-is-no-loss.md)"
 sections = "7.3, 14.2"
 status = "accepted"
+
+[[entry]]
+rows = "1321"
+topic = "[`admission_cap.<country>` caps a country's admissions from abroad in persons a year from the month it is set, a twelfth of it each month with what is left going on to the year's next months; those who came before in that year don't count (#2048)](../rfcs/0725-who-may-come-in.md)"
+sections = "6.5, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1322"
+topic = "[`migration_ease.<origin>.<destination>` multiplies the odds of a move against staying, not its cost, since the costs are what is left of the flows and half of one would send a hundred times as many (amends the example of 14.2) (#2048)](../rfcs/0725-who-may-come-in.md)"
+sections = "6.5, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1323"
+topic = "[Under a cap the chance to be let in goes with one plus the persons of the origin there to the power P17 = 0.25, and P170 = 0.1 of those turned away come all the same; both start with a run's first cap (amends ADRs 0109 and 0993) (#2048)](../rfcs/0725-who-may-come-in.md)"
+sections = "6.5, 17.1"
+status = "accepted"

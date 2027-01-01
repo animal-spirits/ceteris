@@ -363,6 +363,13 @@ impl Origin<'_> {
     }
 }
 
+/// P17 once a country has a cap: Beine, Docquier and Ozden's (2015) 0.247 for the part of a diaspora's pull that the rules of
+/// admission make, United States, 1990 to 2000 (ADR 1323).
+pub const DIASPORA: f64 = 0.25;
+
+/// P170 once a country has a cap: the middle of the range of ADR 0109, 0 to 0.2 (ADR 1323).
+pub const IRREGULAR: f64 = 0.1;
+
 /// Migration state and parameters: costs, values, the per-country admission accounts and the
 /// rounding carries of RFCs 0562 and 0563 (ADRs 0933 and 0938: `f64`, zero at the start of a
 /// run, in the snapshot).
@@ -374,7 +381,7 @@ pub struct Migration {
     pub nu: f64,
     /// Monthly share of each cell that reconsiders.
     pub mu_move: f64,
-    /// Diaspora preference in admissions.
+    /// Elasticity of the chance to be let in to the persons of one's country there (P17, ADR 1323).
     pub chi: f64,
     /// Share of rejected applicants who migrate irregularly.
     pub z: f64,
@@ -429,6 +436,37 @@ impl Migration {
             irregular: vec![0.0; entries],
             irregular_total: vec![0.0; n_countries],
         }
+    }
+
+    /// Caps the admissions of country `c` at `cap` persons a year from `tick` on. The first cap of a run starts the diaspora's
+    /// weight and the irregular share at [`DIASPORA`] and [`IRREGULAR`], which act under a cap alone (ADR 1323).
+    pub fn cap(&mut self, c: usize, cap: u64, tick: u32) {
+        if !self.capped() {
+            (self.chi, self.z) = (DIASPORA, IRREGULAR);
+        }
+        self.accounts[c] = Account::from_month(cap, u64::from(tick));
+    }
+
+    /// Whether some country has had a cap.
+    pub fn capped(&self) -> bool {
+        self.accounts.iter().any(|a| a.cap != u64::MAX)
+    }
+
+    /// Multiplies the odds of moving, against staying, by `factor` between every two provinces of which `between` holds (ADR 1322),
+    /// and returns how many pairs that are. The cost of a move is `-nu ln` of its odds at given values.
+    pub fn ease(&mut self, factor: f64, between: impl Fn(usize, usize) -> bool) -> usize {
+        let less = self.nu * libm::log(factor);
+        let mut eased = 0;
+        for o in 0..self.choice.n() {
+            for k in self.choice.row(o) {
+                let d = self.choice.dest[k] as usize;
+                if d != o && between(o, d) {
+                    self.choice.cost[k] -= less;
+                    eased += 1;
+                }
+            }
+        }
+        eased
     }
 
     /// Starts the departure carries of a run on `cohorts` spread over each origin province's
@@ -548,11 +586,10 @@ impl Migration {
                 continue;
             }
             let a: Vec<u64> = apps.iter().map(|&(e, _)| applied[e]).collect();
-            // each origin's share of the country's residents from abroad (ADR 0993)
-            let abroad: u64 = (0..nc).map(|oc| self.diaspora[oc * nc + dc]).sum();
-            let stock_share: Vec<f64> = apps
+            // the persons of each origin country who live there
+            let stock: Vec<u64> = apps
                 .iter()
-                .map(|&(_, o)| self.diaspora[country[o] * nc + dc] as f64 / abroad.max(1) as f64)
+                .map(|&(_, o)| self.diaspora[country[o] * nc + dc])
                 .collect();
             let mut carry = Carries {
                 admitted: apps.iter().map(|&(e, _)| self.admitted[e]).collect(),
@@ -560,7 +597,7 @@ impl Migration {
                 total: self.irregular_total[dc],
             };
             let room = self.accounts[dc].room(month);
-            let r = ration(&a, &stock_share, room, self.chi, self.z, &mut carry);
+            let r = ration(&a, &stock, room, self.chi, self.z, &mut carry);
             self.accounts[dc].record(r.admitted.iter().sum());
             self.irregular_total[dc] = carry.total;
             for (i, &(e, _)) in apps.iter().enumerate() {

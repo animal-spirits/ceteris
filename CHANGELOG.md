@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Who may come in, and how easily people move (RFC 0725, #2048)
+
+- A scenario can cap a country's yearly admissions (`admission_cap.<country>`, in persons) and multiply the odds of moving between two countries or inside one (`migration_ease.<origin>.<destination>`). Under a cap those with more compatriots in the country are likelier to be let in (P17 = 0.25, from the record of the United States), and a tenth of those turned away come all the same (P170, no measured share). No country starts with a cap and no stored result changes.
+
 ### People pay for unsold goods when these are lost (RFC 0724, #1904)
 
 - With `section.stock_credit` on, off by default, what merchants paid for goods beyond their usual stock stays their debt until the goods sell, spoil or lose value. By default people pay for them in the month in which they go into the stock. With borders three times dearer and the other defaults the CI pack's world makes 0.99 of what it did after 20 years, and 0.71 without the section.

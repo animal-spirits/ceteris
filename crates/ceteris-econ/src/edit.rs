@@ -4,7 +4,7 @@
 //! within-category weights per country and good, tariffs, non-tariff barriers, wages per
 //! province, merchant stocks per traded market, currency-union entries (RFC 0472), export taxes,
 //! money-stock scales and government purchases (RFC 0553), tax rates, spending shares and monthly
-//! transfers (RFC 0575), bank capital buffers (RFC 0610), the frictionless switch, the S09 and
+//! transfers (RFC 0575), bank capital buffers (RFC 0610), admission caps and the ease of moving (RFC 0725), the frictionless switch, the S09 and
 //! S11 alternatives, fixed prices and the section switches ([`crate::sections`]). Event injection, decision override and replay entries have no targets
 //! until later phases and are rejected by name.
 
@@ -34,6 +34,10 @@ pub enum EditError {
     QueryNeedsState,
     /// `op = mul` is accepted for parameters and non-tariff barriers only (RFC 0358).
     MulNotSupported(String),
+    /// `op = set` on a target that is only multiplied.
+    OnlyMul(String),
+    /// Two countries between which nobody moves in the run, so that no cost can be changed.
+    NoMoves(String),
     /// A section whose calibration is computed under it (RFC 0419 D7) on inputs calibrated
     /// without it.
     NotCalibratedUnder(String),
@@ -112,6 +116,8 @@ impl fmt::Display for EditError {
             Self::Query(e) => e.fmt(f),
             Self::QueryNeedsState => write!(f, "edit: only state edits select by query"),
             Self::MulNotSupported(t) => write!(f, "edit: `{t}` does not take a multiply edit"),
+            Self::OnlyMul(t) => write!(f, "edit: `{t}` takes a multiply edit only"),
+            Self::NoMoves(t) => write!(f, "edit: `{t}`: nobody moves between the two"),
             Self::NotCalibratedUnder(t) => {
                 write!(f, "edit: `{t}` needs inputs calibrated under it")
             }
@@ -187,6 +193,8 @@ fn sets_tariff(e: &Edit) -> bool {
         && !e.target.starts_with("energy_tax.")
         && !e.target.starts_with("capital_buffer.")
         && !e.target.starts_with("mortgage_limit.")
+        && !e.target.starts_with("admission_cap.")
+        && !e.target.starts_with("migration_ease.")
 }
 
 /// The tariff or export-tax edit `e` on `wedges`.
@@ -223,7 +231,9 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
     let target = e.target.as_str();
     let takes_mul = match e.kind {
         EditKind::Param => true,
-        EditKind::Policy => target.starts_with("ntb.") || target.starts_with("energy_tax."),
+        EditKind::Policy => {
+            (["ntb.", "energy_tax.", "migration_ease."].iter()).any(|t| target.starts_with(t))
+        }
         _ => false,
     };
     if e.op == EditOp::Mul && (e.query.is_some() || !takes_mul) {
@@ -243,6 +253,9 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         EditKind::Param if target.starts_with("econ.alpha.") => set_alpha(w, target, e.op, e.value),
         EditKind::Param if target.starts_with("econ.consume.") => {
             set_consume(w, target, e.op, e.value)
+        }
+        EditKind::Param if target.starts_with("migration.") => {
+            set_admission_param(w, target, e.op, e.value)
         }
         EditKind::Param => set_param(w, target, e.op, e.value),
         EditKind::Policy if target.starts_with("ntb.") => set_ntb(w, target, e.op, e.value),
@@ -266,6 +279,15 @@ pub fn apply_edit(w: &mut EconWorld, e: &Edit) -> Result<(), EditError> {
         }
         EditKind::Policy if target.starts_with("mortgage_limit.") => {
             set_mortgage_limit(w, target, e.value)
+        }
+        EditKind::Policy if target.starts_with("admission_cap.") => {
+            set_admission_cap(w, target, e.value, e.tick)
+        }
+        EditKind::Policy if target.starts_with("migration_ease.") => {
+            if e.op != EditOp::Mul {
+                return Err(EditError::OnlyMul(target.into()));
+            }
+            ease_migration(w, target, e.value)
         }
         EditKind::Policy => set_tariff(w, target, e.value),
         EditKind::State if target.starts_with("inventory.") => set_inventory(w, target, e.value),
@@ -759,6 +781,77 @@ fn set_mortgage_limit(w: &mut EconWorld, target: &str, v: f64) -> Result<(), Edi
         }
         _ => Err(EditError::OutOfRange(target.to_string())),
     }
+}
+
+/// The run's migration, or what the edit needs.
+fn migration_of<'a>(
+    w: &'a mut EconWorld,
+    target: &str,
+) -> Result<&'a mut crate::migration::Migration, EditError> {
+    w.migration.as_mut().ok_or_else(|| EditError::NeedsSection {
+        target: target.into(),
+        needs: "section.migration".into(),
+    })
+}
+
+/// `admission_cap.<country>` (ADR 1321): at most `v` persons from abroad a year are let in, a twelfth of them each month, from
+/// this tick until set again. Any number above those who apply is no cap. Refused below 0.
+fn set_admission_cap(w: &mut EconWorld, target: &str, v: f64, tick: u32) -> Result<(), EditError> {
+    /// More persons than any world holds.
+    const ALL: f64 = 1e15;
+    let [c] = indices::<1>(target, "admission_cap")?;
+    let m = migration_of(w, target)?;
+    if c >= m.accounts.len() || !(v.is_finite() && v >= 0.0) {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    m.cap(c, v.min(ALL).round() as u64, tick);
+    Ok(())
+}
+
+/// `migration_ease.<origin>.<destination>` (ADR 1322), a multiply edit: the odds of moving from a province of the one country to
+/// one of the other, against staying, times `v`, from this tick on. With the same country twice the moves inside it.
+fn ease_migration(w: &mut EconWorld, target: &str, v: f64) -> Result<(), EditError> {
+    let [from, to] = indices::<2>(target, "migration_ease")?;
+    let nc = w.inputs().n_countries();
+    if from >= nc || to >= nc || !(v.is_finite() && v > 0.0) {
+        return Err(EditError::OutOfRange(target.to_string()));
+    }
+    let inputs = w.inputs.clone();
+    let of = |p: usize| inputs.country_of(p);
+    let eased = migration_of(w, target)?.ease(v, |o, d| of(o) == from && of(d) == to);
+    if eased == 0 {
+        return Err(EditError::NoMoves(target.into()));
+    }
+    Ok(())
+}
+
+/// `migration.diaspora_weight` (P17) and `migration.irregular_share` (P170), each in [0, 1]. They act under a cap alone and start
+/// with the first one, so they are refused before it.
+fn set_admission_param(
+    w: &mut EconWorld,
+    target: &str,
+    op: EditOp,
+    v: f64,
+) -> Result<(), EditError> {
+    let m = migration_of(w, target)?;
+    let capped = m.capped();
+    let slot = match target {
+        "migration.diaspora_weight" => &mut m.chi,
+        "migration.irregular_share" => &mut m.z,
+        _ => return Err(EditError::UnknownTarget(target.into())),
+    };
+    if !capped {
+        return Err(EditError::NeedsSection {
+            target: target.into(),
+            needs: "admission_cap.<country>".into(),
+        });
+    }
+    let new = combine(op, *slot, v);
+    if !crate::migration::is_share(new) {
+        return Err(EditError::OutOfRange(target.into()));
+    }
+    *slot = new;
+    Ok(())
 }
 
 /// `transfer.<country>` (ADR 0973): `v` model money per person a month from the country's
