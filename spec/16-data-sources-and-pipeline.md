@@ -13,7 +13,8 @@ The 2000 pack is built from pinned sources; each is listed with its licence, evi
 | FAO GAEZ v4 | Crop suitability, yields | Land productivity | Possibly non-commercial | Fetch |
 | OECD ICIO | Input-output, 45 industries, 1995-2022 (2025 edition), 80+ economies | Production, IO structure | OECD open terms | Fetch |
 | CEPII BACI | Bilateral trade, product level | Trade | Open licence | Fetch |
-| Subnational output (DOSE), gridded GDP | Regional output by sector | Province economies | CC BY 4.0 (likely) | Bundle aggregates |
+| Regional accounts: Eurostat `nama_10r_3gva`, BEA GDP by state, ONS value added by local authority, Statistics Canada 36-10-0402-01, INEGI by state; Eurostat `sbs_r_nuts03` for Belgium | Manufacturing by region, the latest year up to the origin | Provinces' manufacturing in 28 countries (ADR 1243) | CC BY 4.0; public domain; OGL v3; OGL Canada; INEGI free use | Bundle aggregates |
+| Subnational output (DOSE), gridded GDP | Industry (ISIC B to F) and all output by region | Provinces' manufacturing elsewhere (ADRs 1244, 1245) | CC BY 4.0 | Bundle aggregates |
 | World Bank WDI | Macro, social indicators; GDP per person at PPP; current account balance (BN.CAB.XOKA.CD, 2000 to 2024) | Initialization, targets; fallback local base prices p_c (ADR 0289); trade-imbalance transfers (ADRs 0100, 0319, 0300) | CC BY 4.0 | Bundle extracts |
 | Penn World Table 11 | GDP per person, labour share, price level of domestic absorption (pl_da) | Donor ranking, labour shares, local base prices p_c (ADRs 0282, 0317); productivity (`ctfp`) and human capital (`hc`) against the United States': `econ_catch_up` (ADR 1249) | CC BY 4.0 | Bundle |
 | UN World Population Prospects | Fertility, mortality, age structure | Demography | CC BY 3.0 IGO | Bundle extracts |

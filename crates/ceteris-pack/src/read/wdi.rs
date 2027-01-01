@@ -5,7 +5,7 @@ use std::path::Path;
 
 use csv::StringRecord;
 
-use super::{ByYear, Csv, cell, err, float, int, nearest_year, read_member_with_limit};
+use super::{ByYear, Csv, cell, err, float, int, latest_year, read_member_with_limit};
 
 // A single indicator has a few hundred economy rows by year.
 const WDI_MEMBER_MAX: usize = 4 * 1024 * 1024;
@@ -82,7 +82,7 @@ pub fn read_wdi_regions(path: &Path) -> Result<(Names, Names), String> {
     Ok((regions, names))
 }
 
-/// The tariff rate per group as a fraction, the year nearest `year` within five years, by source
+/// The tariff rate per group as a fraction, the latest year within five years before `year`, by source
 /// code.
 pub fn read_rates(
     cache: &crate::cache::Cache,
@@ -99,8 +99,8 @@ pub fn read_rates(
         .collect()
 }
 
-/// Rate as a fraction of the year nearest `year` within five years, leaving out years at or above
-/// `MAX_RATE`.
+/// Rate as a fraction, from the latest year within five years before `year` (ADR 0812), leaving
+/// out years at or above `MAX_RATE`.
 pub fn plausible_rates(series: &BTreeMap<String, ByYear>, year: i64) -> BTreeMap<String, f64> {
     series
         .iter()
@@ -110,7 +110,7 @@ pub fn plausible_rates(series: &BTreeMap<String, ByYear>, year: i64) -> BTreeMap
                 .filter(|(_, v)| **v < 100.0 * MAX_RATE)
                 .map(|(y, v)| (*y, *v))
                 .collect();
-            Some((k.clone(), nearest_year(&kept, year, super::WINDOW)? / 100.0))
+            Some((k.clone(), latest_year(&kept, year, super::WINDOW)? / 100.0))
         })
         .collect()
 }

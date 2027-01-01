@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{WINDOW, eia, err, nearest_year, with_member};
+use super::{WINDOW, eia, err, latest_year, with_member};
 
 /// Gasoline and diesel.
 pub const FUELS: usize = 2;
@@ -45,8 +45,8 @@ pub fn read_archive(path: &Path, series: &str) -> Result<BTreeMap<String, f64>, 
     Ok(out)
 }
 
-/// Litres of motor gasoline and of distillate fuel oil each country used in the year nearest to
-/// `year`, by the EIA's code.
+/// Litres of motor gasoline and of distillate fuel oil each country used in the latest year within
+/// five years before `year` (ADR 0812), by the EIA's code.
 pub fn read_use(path: &Path, year: i64) -> Result<BTreeMap<String, [f64; FUELS]>, String> {
     let days = if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) {
         366.0
@@ -76,7 +76,7 @@ pub fn read_use(path: &Path, year: i64) -> Result<BTreeMap<String, [f64; FUELS]>
                 if parts[2].len() != 3 || eia::WORLD.contains(&parts[2]) {
                     continue;
                 }
-                if let Some(v) = nearest_year(&eia::points(&row), year, WINDOW) {
+                if let Some(v) = latest_year(&eia::points(&row), year, WINDOW) {
                     out.entry(parts[2].to_owned()).or_default()[fuel] = v * LITRES * days;
                 }
             }
