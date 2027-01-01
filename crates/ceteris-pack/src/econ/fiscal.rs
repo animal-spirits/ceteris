@@ -846,7 +846,7 @@ pub fn rows(inputs: &Inputs, places: &Places, year: i64) -> Result<(Vec<Row>, St
                 };
                 let revenue = (spending + row.primary_balance).max(0.0);
                 if row.revenue_imputed && named > revenue {
-                    // a donor's taxes give way to the country's own spending (ADR 1317)
+                    // a donor's taxes give way to the country's own spending (ADR 1319)
                     let scale = revenue / named;
                     row.revenue.iter_mut().for_each(|r| *r *= scale);
                 }

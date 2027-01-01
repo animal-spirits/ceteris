@@ -197,7 +197,7 @@ fn the_inversion_follows_the_accepted_rules() {
     let (out, _) = run(&[a.clone(), u, far]).unwrap();
     assert_eq!(out[1][VAT].1, 0.5);
 
-    // a corporate tax keeps its own efficiency and lends it to no other tax (ADR 1316)
+    // a corporate tax keeps its own efficiency and lends it to no other tax (ADR 1318)
     let mut us = CountryStart::default();
     us.revenue[PERSONAL_INCOME].revenue = 0.02;
     us.revenue[CORPORATE] = Revenue {

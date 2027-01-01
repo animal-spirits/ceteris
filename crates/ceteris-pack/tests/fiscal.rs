@@ -403,7 +403,7 @@ fn a_revenue_in_another_unit_is_no_revenue() {
     assert!(e.contains("SDN: primary spending"), "{e}");
 }
 
-/// ADR 1317: a donor's taxes never come to more than the country's own spending and balance.
+/// ADR 1319: a donor's taxes never come to more than the country's own spending and balance.
 #[test]
 fn a_donors_taxes_give_way_to_the_spending() {
     let mut i = inputs();

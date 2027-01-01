@@ -11,6 +11,7 @@ pub mod emissions;
 pub mod factories;
 pub mod factors;
 pub mod fertility;
+pub mod fertility_trend;
 pub mod fiscal;
 pub mod fiscal_years;
 pub mod foreign;

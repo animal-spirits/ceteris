@@ -5282,7 +5282,7 @@ rows = "0884"
 topic = "[tau is the statutory rate where one is published (VAT standard, corporate) and kappa the collection efficiency inverted at section load against the run's tick-0 base so each inverted instrument's 2000 revenue is met exactly (tariffs keep the run's receipts with the gap logged, seigniorage is 0, and excises exceed the table where the energy wedges do); other instruments take the country's VAT efficiency, else corporate, else its donor's, and an effective tau; tariffs and royalties kappa 1 and no informality; seigniorage 0; excises net of system 233's tick-0 wedges (Keen 2013) (#1663)](../rfcs/0545-fiscal-pack-tables.md)"
 sections = "9.6"
 status = "accepted"
-status_by = "RFC 0546 D3, RFC 0550 D2, RFC 0722 D1"
+status_by = "RFC 0546 D3, RFC 0550 D2, RFC 0723 D1"
 
 [[entry]]
 rows = "0885"
@@ -7862,12 +7862,24 @@ status = "accepted"
 
 [[entry]]
 rows = "1316"
-topic = "[A country's income, payroll, excise and unrated taxes take the collection efficiency of its own VAT, else its donor's VAT, never that of its corporate tax, which serves that tax alone (amends ADRs 0884 and 0974) (#2193)](../rfcs/0722-budgets-that-a-run-can-start-from.md)"
-sections = "9.6"
+topic = "[Births go on falling faster or slower in each country than in the middle one, by what its births fell more or less from 1990 to 2000, and a part of that is lost every year; lives keep one pace for all](../rfcs/0722-countries-keep-their-own-pace.md)"
+sections = "6.2"
 status = "accepted"
 
 [[entry]]
 rows = "1317"
-topic = "[A donor's taxes that come to more than the revenue which pays for a country's spending and leaves its balance are scaled down to it, each by the same factor (amends ADR 1313) (#2193)](../rfcs/0722-budgets-that-a-run-can-start-from.md)"
+topic = "[P365 = 0.82 of a country's own pace of births is left after a year, fitted to the births of 197 countries from 1950 to 2000 and to nothing after](../rfcs/0722-countries-keep-their-own-pace.md)"
+sections = "6.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1318"
+topic = "[A country's income, payroll, excise and unrated taxes take the collection efficiency of its own VAT, else its donor's VAT, never that of its corporate tax, which serves that tax alone (amends ADRs 0884 and 0974) (#2193)](../rfcs/0723-budgets-that-a-run-can-start-from.md)"
+sections = "9.6"
+status = "accepted"
+
+[[entry]]
+rows = "1319"
+topic = "[A donor's taxes that come to more than the revenue which pays for a country's spending and leaves its balance are scaled down to it, each by the same factor (amends ADR 1313) (#2193)](../rfcs/0723-budgets-that-a-run-can-start-from.md)"
 sections = "9.6, 16"
 status = "accepted"

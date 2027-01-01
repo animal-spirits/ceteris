@@ -2,12 +2,17 @@
 
 ## Unreleased
 
-### The budgets and fuel taxes of 2000 are in the small map (RFC 0722, #2193)
+### The budgets and fuel taxes of 2000 are in the small map (RFC 0723, #2193)
 
 - The pack has `econ_revenue`, `econ_fiscal`, `econ_spending` and `econ_energy_wedges`, so `section.fiscal` and `section.energy_policy` start from each country's own taxes, spending, debt and fuel taxes of 2000. Both stay off by default, and no run changes.
 - The income, payroll and excise taxes of a country without a VAT rate take their collection efficiency from a neighbour's VAT, no longer from its own corporate tax. The United States would have needed an income tax of 121 percent.
 - The taxes that a country without tax data borrows never come to more than its own spending and balance. Sudan spent 28 percent of GDP, where its data gives 12.5.
 - A territory without GDP no longer gets empty numbers for its royalties, which would have stopped every run on the full pack.
+
+### Births fall at each country's own pace (RFC 0722, #1920, #2040)
+
+- On a pack with the new table `econ_fertility_trend`, a country whose births fell faster from 1990 to 2000 than the middle country's goes on faster, and one that fell slower goes on slower; 82% of that is left after each year, as in 197 countries from 1950 to 2000. The same rule for lives did not hold for those years and is not taken. The CI pack has no such table, so no stored result moves.
+- The P4 report also compares people in cities and towns with World Urbanization Prospects 2025, and `scripts/p4-gate.sh` runs every line of the P4 gate. `scripts/p5-gate.sh` runs the 32 calm runs that the gate asks for; it ran four.
 
 ### Budgets whose revenue and balance belong together (RFC 0721, #2193)
 

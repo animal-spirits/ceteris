@@ -254,6 +254,14 @@ rate_2 = "mean_by:from_2"
 rate_3 = "mean_by:from_3"
 "from_*" = "sum"
 
+# How births changed before the origin (RFC 0722): its members' figures by their persons.
+[rules.econ_fertility_trend]
+country = "key"
+before = "mean_by:persons"
+now = "mean_by:persons"
+known = "any"
+persons = "sum"
+
 # Headship of the rest of world: its members' rates by their persons, no census year, and a fallback row if any member's is
 [rules.econ_headship]
 country = "key"

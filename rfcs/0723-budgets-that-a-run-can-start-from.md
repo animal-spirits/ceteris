@@ -1,4 +1,4 @@
-# RFC 0722. Budgets that a run can start from
+# RFC 0723. Budgets that a run can start from
 
 Status: accepted
 Date: 2027-01-01
@@ -28,7 +28,7 @@ The two ratios measure different things. Of the small map's 28 countries with bo
 Recommendation: A. The United States' income tax then has a rate of 21 percent on wages and collects its 11.9 percent of GDP.
 
 Decision: A, under Antonio's standing rule (law 9, ADR 0528).
-Row: ADR 1316
+Row: ADR 1318
 
 ### D2. What when a donor's taxes are more than the country's revenue?
 
@@ -52,7 +52,7 @@ Six of seven come closer. Over all 47 countries that can be compared, the root m
 Recommendation: A. It keeps the level where ADR 1313 puts it, and its error there is the smaller one (0.145 against 0.358, RFC 0721 D2).
 
 Decision: A, under Antonio's standing rule (law 9, ADR 0528).
-Row: ADR 1317
+Row: ADR 1319
 
 ## Results
 
@@ -64,5 +64,5 @@ PENDING
 
 ## Spec changes
 
-- 9.6: the taxes of a country without data (ADR 1317).
+- 9.6: the taxes of a country without data (ADR 1319).
 - `specs/money/SPEC.md`: Pack tables, Fiscal start.

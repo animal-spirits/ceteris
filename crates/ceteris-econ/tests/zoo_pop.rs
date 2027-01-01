@@ -100,6 +100,7 @@ fn demography(tfr: f64) -> Demography {
         fertility: Some(Fertility::uniform(1, tfr, MU)),
         education: None,
         health: None,
+        own_falls: None,
     }
 }
 

@@ -342,6 +342,7 @@ pub fn read(
         mu: by_edu(&mu),
         progression,
         headship,
+        fertility_trend: crate::fertility_trend::read(dir, nc)?,
     }))
 }
 

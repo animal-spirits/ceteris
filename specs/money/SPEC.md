@@ -103,7 +103,7 @@ total, else taxes plus the regional editions' or WDI's non-tax revenue, else WDI
 and where revenue less the balance is at least government consumption (ADR 1312), else, where the year's taxes are measured outside an oil state, taxes plus a donor's
 other revenue (ADR 0982); else the primary balance plus the spending that government consumption gives, `NE.CON.GOVT.ZS` times
 (`GC.XPN.TOTL.GD.ZS` + `GC.NFN.TOTL.GD.ZS` less interest) over consumption in the country's latest year with them from 1995, else
-the middle ratio of the countries without general government accounts (ADR 1313). A donor's taxes and royalties above `spending + primary_balance` are scaled down to it by one factor (ADR 1317). A WDI revenue or consumption below 1% or above 100% of GDP is missing.
+the middle ratio of the countries without general government accounts (ADR 1313). A donor's taxes and royalties above `spending + primary_balance` are scaled down to it by one factor (ADR 1319). A WDI revenue or consumption below 1% or above 100% of GDP is missing.
 Primary balance: `wb-fiscal-space`, else the country's own central government accounts of 2000, else a donor's (ADR 1315). The build stops, naming every
 country, where primary spending is not above 0 and at most GDP. Spending: pensions (COFOG 10.2, 10.3), health (07),
 education (09), social transfers (10 less 10.2, 10.3), defence (02), infrastructure (04 to 06
@@ -273,7 +273,7 @@ compliance 1 (P216). VAT and corporate tax with a published statutory rate take 
 (1 - informality) B)` at the statutory rate `t` with `U* = unrated_revenue x GDP / 12`, its tau then `R* / (kappa (1 -
 informality) B)` and `R* - U* <= 0` taking the effective path with the rate logged (ADR 0905); the country's `kappa_adm` is its own VAT kappa so
 inverted with `R* > 0`, else its donor's among
-countries with their own (P2's rule on `econ_countries.region` and the run's own base GDP per person; ADR 0974), never a donated value nor its corporate kappa, which serves that tax alone (ADR 1316); every other instrument takes
+countries with their own (P2's rule on `econ_countries.region` and the run's own base GDP per person; ADR 0974), never a donated value nor its corporate kappa, which serves that tax alone (ADR 1318); every other instrument takes
 `kappa_adm` and `tau = R* / (kappa (1 - informality) B)`; tariffs and royalties kappa 1,
 informality 0, the tariff revenue being the TARIFF receipts; seigniorage tau 0. 
 `section.energy_policy` opens the same system with system 233's wedges on refined fuels and takes its place:
