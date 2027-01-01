@@ -127,7 +127,6 @@ use crate::health::Health;
 use crate::inputs::EconInputs;
 use crate::investment::Schedule;
 use crate::monetary::{CentralBank, Policy, Regime, RegimeHazards, Rule};
-use crate::paces::Paces;
 use crate::pop::{Ageing, Brass, Cohorts, Demography, Drivers, Fertility, N_EDU, Progression};
 use crate::world::EconWorld;
 
@@ -225,8 +224,7 @@ pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static
         .map(|(y, n)| 12.0 * y / n)
         .collect();
     let level = &inputs.countries.price_level;
-    let mut health = Health::open(&table, &cohorts, &country, &income, level);
-    health.paces = (t.paces.as_ref()).map(|known| Paces::open(known, health.leader));
+    let health = Health::open(&table, &cohorts, &country, &income, level);
     let demography = Demography {
         ageing: Some(Ageing {
             exit: life.exit.clone(),
@@ -240,6 +238,7 @@ pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static
             drivers: Drivers::default(),
         }),
         health: Some(health),
+        own_falls: t.fertility_trend.as_deref().map(crate::births::own_falls),
     };
     Ok((demography, cohorts))
 }

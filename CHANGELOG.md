@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Births fall at each country's own pace (RFC 0722, #1920, #2040)
+
+- On a pack with the new table `econ_fertility_trend`, a country whose births fell faster from 1990 to 2000 than the middle country's goes on faster, and one that fell slower goes on slower; 82% of that is left after each year, as in 197 countries from 1950 to 2000. The same rule for lives did not hold for those years and is not taken. The CI pack has no such table, so no stored result moves.
+- The P4 report also compares people in cities and towns with World Urbanization Prospects 2025, and `scripts/p4-gate.sh` runs every line of the P4 gate. `scripts/p5-gate.sh` runs the 32 calm runs that the gate asks for; it ran four.
+
 ### Factories by province from regional accounts (RFC 0690, #1974, #1975)
 
 - The pack build places manufacturing in 31 countries by their own regional accounts of the origin: Eurostat's NUTS 3 regions, BEA, ONS, Statistics Canada, INEGI, and wages for Belgium before 2003. `config/factory_regions.tsv` says which regions make up which provinces. `va_level_*` gains `accounts` (10) and `dose_output` (11), and level 6 is now the mean of the shares of gridded GDP and population.

@@ -7,7 +7,7 @@
 | 1, births | Births per woman of 2010 within 0.3 of the United Nations' for 90% of people (ADRs 0335, 0610) | Full pack, incomes held, nobody moves: 79.9%; 79.9% and 77.7% in the runs before | dea811a6 | no |
 | 1, lives | Life expectancy of 2010 within 1.5 years for 90% of people | The same run: 85.3%, on average 0.5 years too short by people; 80.6% and 65.7% in the runs before | dea811a6 | no |
 | 1, people | The world's people within 3% | The same run: 0.54% too few | dea811a6 | yes |
-| 1, cities | The share of people in cities | needs a table of settlement classes | | |
+| 1, cities | The share of people in cities and towns within 3 points of WUP 2025's, 76.3% in 2000 and 78.2% in 2010 (ADR 0611) | not measured; `p4_report.rs` prints it on a pack with `econ_settlement` | | |
 | 21.2 | People conserved over 100 years on the full pack | 1,200 months end without a person lost or gained, checked every month | 9ce8e48d | yes |
 | 19.2 | The tick within its budgets with the population on | Full pack, 14 threads: 31.3 ms where 35 is asked, below | 5da9bcfe | yes |
 | ADR 0257 | The literature benchmark on the P4 pack | not measured | | |

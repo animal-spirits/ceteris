@@ -20,7 +20,7 @@ pub fn education(w: &mut EconWorld) {
         {
             health.year(table, cohorts, &country, |c| p.drivers.income_ratio(c));
             if let Some(f) = &mut d.fertility {
-                let own = health.paces.as_ref().map_or(&[][..], |p| &p.births);
+                let own = d.own_falls.as_deref_mut().unwrap_or_default();
                 crate::births::year(&mut f.tfr, cohorts, &country, own);
             }
         }

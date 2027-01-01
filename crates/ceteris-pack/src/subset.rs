@@ -1164,10 +1164,10 @@ pub fn subset(pack: &Path, config: &Config, out: &Path) -> Result<Report, String
     if pack.join(name).exists() {
         tables.push((name, agg(name, &t(name)?, &["country"])?));
     }
-    // how fast births and lives changed, in a pack that has it (RFC 0722)
-    let name = crate::econ::paces::TABLE;
+    // how births changed before the origin, in a pack that has it (RFC 0722)
+    let name = crate::econ::fertility_trend::TABLE;
     if pack.join(name).exists() {
-        let weighed = people::paces(&t(name)?, &persons)?;
+        let weighed = people::fertility_trend(&t(name)?, &persons)?;
         let row = aggregate(
             config,
             &rule_name(name),

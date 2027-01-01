@@ -1449,9 +1449,9 @@ pub struct PackTables {
     /// `econ_headship`'s `h` per country, pack band and sex, households per person; `None` for
     /// a pack without the table (the CI pack until #1604).
     pub headship: Option<Vec<[[f64; N_SEX]; N_BANDS]>>,
-    /// By country, births and lives ten years before the origin and at it from the pack's `econ_paces` (RFC 0722); `None` for a
-    /// country without figures and for a pack without it.
-    pub paces: Option<Vec<Option<crate::paces::Before>>>,
+    /// By country, births per woman ten years before the origin and at it from `econ_fertility_trend` (RFC 0722); `None` for a
+    /// country without figures and for a pack without the table.
+    pub fertility_trend: Option<Vec<Option<[f64; 2]>>>,
 }
 
 /// Demography on the monthly clock: education progression (yearly, system 223), then deaths
@@ -1468,6 +1468,8 @@ pub struct Demography {
     pub education: Option<Progression>,
     /// Yearly on the education tick: moves the levels of `mortality` (RFC 0657).
     pub health: Option<crate::health::Health>,
+    /// Births per woman a year by which each country's rate falls beyond [`crate::births::PACE`], less every year (RFC 0722).
+    pub own_falls: Option<Vec<f64>>,
 }
 
 impl Demography {
@@ -1589,13 +1591,12 @@ impl Demography {
             e.f64s(&[p.eps_spend, p.eps_income]);
             p.drivers.encode(e);
         }
-        let paces = self.health.as_ref().and_then(|h| h.paces.as_ref());
-        e.u8(u8::from(self.health.is_some()) + u8::from(paces.is_some()));
+        e.u8(u8::from(self.health.is_some()) + 2 * u8::from(self.own_falls.is_some()));
         if let Some(h) = &self.health {
             h.encode(e);
         }
-        if let Some(p) = paces {
-            p.encode(e);
+        if let Some(x) = &self.own_falls {
+            e.f64s(x);
         }
     }
 
@@ -1730,18 +1731,17 @@ impl Demography {
                 drivers,
             });
         }
-        // 2 with each country's own pace (RFC 0722)
+        // 2 more where births fall at each country's own pace (RFC 0722)
         let health = d.u8()?;
-        if health > 2 {
+        if health > 3 {
             return Err(DecodeError(format!("invalid presence byte {health}")));
         }
-        if health > 0 {
-            let countries = demography.mortality.as_ref().map_or(0, Brass::n_countries);
-            let mut h = crate::health::Health::decode(d, countries)?;
-            if health == 2 {
-                h.paces = Some(crate::paces::Paces::decode(d, countries)?);
-            }
-            demography.health = Some(h);
+        let countries = demography.mortality.as_ref().map_or(0, Brass::n_countries);
+        if health & 1 == 1 {
+            demography.health = Some(crate::health::Health::decode(d, countries)?);
+        }
+        if health & 2 == 2 {
+            demography.own_falls = Some(take(d, countries)?);
         }
         // #1747: a rate outside its domain would grow its flows' carries without bound
         match demography.out_of_domain() {
@@ -1837,6 +1837,7 @@ pub fn toy(n_provinces: usize, n_countries: usize) -> (Demography, Cohorts) {
             drivers: Drivers::default(),
         }),
         health: None,
+        own_falls: None,
     };
     (demography, cohorts)
 }
@@ -2799,6 +2800,7 @@ mod tests {
             fertility: Some(fert),
             education: None,
             health: None,
+            own_falls: None,
         };
         let mut pop = c.total();
         for t in 0..240 {
@@ -3437,6 +3439,7 @@ mod tests {
                 fertility: Some(Fertility::uniform(2, 3.0, 29.0)),
                 education: None,
                 health: None,
+                own_falls: None,
             };
             let mut pop = a.total();
             for t in 0..years * 12 {
@@ -3537,6 +3540,7 @@ mod tests {
             fertility: Some(Fertility::uniform(1, radix / women, 28.0)),
             education: None,
             health: None,
+            own_falls: None,
         };
         let (mut died, mut years) = (0u64, c.total() as f64 / 2.0);
         for month in 1..=12 {

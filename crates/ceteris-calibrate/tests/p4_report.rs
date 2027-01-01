@@ -1,6 +1,7 @@
 //! The first item of the P4 gate (21.1, ADRs 0335 and 0610) on the pack at `CETERIS_PACK`: births, life expectancy and people of 2010
 //! from 2000 on against the United Nations' (WPP 2024, from the fetch cache). A calibrated pack is run whole, with migration where it
-//! has the table; on any other its people live on with incomes held and nobody moves. Cities wait for a table of settlement classes.
+//! has the table; on any other its people live on with incomes held and nobody moves. A whole run on a pack with `econ_settlement`
+//! also tells how many people live in cities and towns (ADR 0611, WUP 2025), for the world graded and by country only reported.
 
 #[path = "common/data.rs"]
 mod data;
@@ -12,6 +13,7 @@ use ceteris_core::sim::Sim;
 use ceteris_econ::health::{life_expectancy, persons};
 use ceteris_econ::pop::Cohorts;
 use ceteris_econ::sections::switch;
+use ceteris_econ::settlement::{N_CLASS, RURAL};
 use ceteris_econ::systems::{SEED, schedule};
 use ceteris_econ::{EconInputs, EconParams, EconWorld, births};
 use ceteris_econ_io::PackInputs;
@@ -22,15 +24,20 @@ use ceteris_pack::read::people::PARTS;
 use ceteris_pack::read::wpp::{
     INDICATORS, POPULATION, read_indicators, read_population, read_rates,
 };
+use ceteris_pack::read::wup::{CITIES_AND_TOWNS, read_urban};
 
 /// Months from the start of the run to 1 July 2010, the day of the United Nations' figures.
 const MONTHS: usize = 126;
 /// The first year and the gate's.
 const YEARS: [i64; 2] = [2000, 2010];
-/// ADR 0335: births per woman, years, share of the people, and the share of the world's people that must be within the first two.
+/// The mid-years at which people in cities and towns are counted, and the months of a run until them.
+const COUNTED: [(i64, usize); 3] = [(2000, 6), (2005, 66), (2010, MONTHS)];
+/// ADR 0335: births per woman, years, share of the people, of those in cities and towns, and the share of the world's people that
+/// must be within the first two.
 const BIRTHS: f64 = 0.3;
 const LIFE: f64 = 1.5;
 const PEOPLE: f64 = 0.03;
+const URBAN: f64 = 0.03;
 const WITHIN: f64 = 0.9;
 
 /// Births per woman, life expectancy and people of a country.
@@ -89,7 +96,7 @@ fn live_on(w: &mut EconWorld) {
             let health = d.health.as_mut().expect("health is on");
             health.year(table, cohorts, &country, |_| 1.0);
             let f = d.fertility.as_mut().expect("fertility is on");
-            let own = health.paces.as_ref().map_or(&[][..], |p| &p.births);
+            let own = d.own_falls.as_deref_mut().unwrap_or_default();
             births::year(&mut f.tfr, cohorts, &country, own);
         }
         d.step_in(cohorts, tick, &country, None);
@@ -117,6 +124,74 @@ fn figures(w: &EconWorld) -> Vec<Figures> {
     .collect()
 }
 
+/// Each country's people in cities and towns, and all its people, in a run with settlement on.
+fn urban(w: &EconWorld) -> Vec<[f64; 2]> {
+    let inp = w.inputs();
+    let mut of = vec![[0.0; 2]; inp.n_countries()];
+    let classes = &w
+        .settlement
+        .as_ref()
+        .expect("section.settlement is on")
+        .persons;
+    for (p, n) in classes.chunks(N_CLASS).enumerate() {
+        let [all, rural] = [n.iter().sum::<u64>(), n[RURAL]].map(|x| x as f64);
+        let c = inp.country_of(p);
+        of[c] = [of[c][0] + all - rural, of[c][1] + all];
+    }
+    of
+}
+
+/// The share of people in cities and towns beside the United Nations', for the world of the run's countries and for each of them.
+fn compare_urban(codes: &[String], runs: &[Vec<[f64; 2]>]) {
+    let path = path_of(CITIES_AND_TOWNS);
+    if !path.exists() {
+        return eprintln!(
+            "skipping cities and towns: {CITIES_AND_TOWNS} is not in the fetch cache"
+        );
+    }
+    let un: Vec<_> = (COUNTED
+        .iter()
+        .map(|&(year, _)| read_urban(&path, year).unwrap()))
+    .collect();
+    let percent = |x: f64| format!("{:.1}", 100.0 * x);
+    println!(
+        "| Country | In cities and towns, %, run, 2000 | UN | 2005 | UN | 2010 | UN |\n|---|---|---|---|---|---|---|"
+    );
+    for (c, code) in codes.iter().enumerate() {
+        let cells: Option<Vec<String>> = (runs.iter().zip(&un))
+            .map(|(run, un)| {
+                Some([percent(run[c][0] / run[c][1]), percent(*un.get(code)?)].join(" | "))
+            })
+            .collect();
+        if let Some(cells) = cells {
+            println!("| {code} | {} |", cells.join(" | "));
+        }
+    }
+    for ((run, un), (year, _)) in runs.iter().zip(&un).zip(COUNTED) {
+        // both by the run's people, so that only the shares differ
+        let (mut sum, mut near) = ([0.0; 3], 0.0);
+        for (code, [urban, all]) in codes.iter().zip(run) {
+            if let Some(share) = un.get(code) {
+                sum = [sum[0] + urban, sum[1] + share * all, sum[2] + all];
+                near += all * f64::from(u8::from((urban / all - share).abs() <= URBAN));
+            }
+        }
+        let [ours, theirs, near] = [sum[0], sum[1], near].map(|x| x / sum[2]);
+        println!(
+            "in cities and towns in {year}: {}% of the world's people, the United Nations' {}%: {}; within 3 points in the countries of \
+             {}% of people",
+            percent(ours),
+            percent(theirs),
+            if (ours - theirs).abs() <= URBAN {
+                "met"
+            } else {
+                "missed"
+            },
+            percent(near),
+        );
+    }
+}
+
 #[test]
 #[ignore = "a report, some minutes on the full pack; needs CETERIS_PACK and the United Nations' files"]
 fn births_lives_and_people_of_2010() {
@@ -137,10 +212,14 @@ fn births_lives_and_people_of_2010() {
     .unwrap();
     let trade = inputs.trade_params();
     let migrates = whole && inputs.migrants.is_some();
+    let settles = whole && inputs.settlement.is_some();
     let mut w = EconWorld::new(Arc::new(inputs), EconParams::default(), trade);
     switch(&mut w, "section.population", 1.0).unwrap();
     if migrates {
         switch(&mut w, "section.migration", 1.0).unwrap();
+    }
+    if settles {
+        switch(&mut w, "section.settlement", 1.0).unwrap();
     }
     let then = figures(&w);
     // over that of the rich countries, at the prices of 2000 (RFC 0657 D3)
@@ -148,11 +227,15 @@ fn births_lives_and_people_of_2010() {
         let (d, _) = w.pop.as_ref().expect("section.population is on");
         d.health.as_ref().expect("health is on").income.clone()
     };
+    let mut in_towns = Vec::new();
     let run = if whole {
         let mut sim = Sim::new(w, schedule(), SEED);
         for month in 1..=MONTHS {
             if let Err(stop) = sim.step() {
                 panic!("stopped in month {month}: {stop}");
+            }
+            if settles && COUNTED.iter().any(|&(_, m)| m == month) {
+                in_towns.push(urban(sim.world()));
             }
         }
         figures(sim.world())
@@ -207,6 +290,9 @@ fn births_lives_and_people_of_2010() {
         100.0 * PEOPLE,
         if migrates { "on" } else { "off" }
     );
+    if settles {
+        compare_urban(&codes, &in_towns);
+    }
 }
 
 /// The gaps between levels of schooling in a run follow the rule that the pack's rates of 2000 were split by (RFC 0662 D3).

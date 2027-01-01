@@ -3,7 +3,6 @@
 
 use rayon::prelude::*;
 
-use crate::paces::Paces;
 use crate::pop::{Brass, Cohorts, N_AGE, N_EDU, N_SEX, OPEN, cell};
 use crate::settlement::HIGH_INCOME;
 use ceteris_core::snapshot::{DecodeError, Decoder, Encoder};
@@ -111,8 +110,6 @@ pub struct Health {
     pub shift: Vec<f64>,
     /// Years since the first month.
     pub years: u32,
-    /// Each country's own pace, in a pack that knows how it went before (RFC 0722).
-    pub paces: Option<Paces>,
 }
 
 /// The persons of each of `n` countries, province p of `cohorts` in country `country[p]`.
@@ -179,7 +176,6 @@ impl Health {
             grown: vec![1.0; n],
             shift: vec![0.0; n],
             years: 0,
-            paces: None,
         }
     }
 
@@ -193,9 +189,6 @@ impl Health {
     ) {
         let n = self.gap.len();
         self.years += 1;
-        if let Some(paces) = &mut self.paces {
-            paces.year();
-        }
         for (c, x) in self.grown.iter_mut().enumerate() {
             *x += (income(c) - *x) / INCOME_YEARS;
         }
@@ -219,8 +212,7 @@ impl Health {
                 }
                 let income = health.income[c] * health.grown[c] / of_rich / ahead;
                 let income = INCOME * libm::log(income);
-                let gained = health.paces.as_ref().map_or(0.0, |p| p.gained[c]);
-                let years = record * libm::exp(income + health.gap[c] * left + gained);
+                let years = record * libm::exp(income + health.gap[c] * left);
                 Some(shift_for(levels, c, people, years))
             })
             .collect();
@@ -278,7 +270,6 @@ impl Health {
             grown,
             shift,
             years,
-            paces: None,
         })
     }
 }

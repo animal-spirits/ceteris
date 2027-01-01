@@ -241,7 +241,12 @@ fn families_get_smaller_on_the_ci_pack() {
     let opening = rates(&d, &c);
     for tick in 0..120 {
         if tick > 0 && Cohorts::is_education_tick(tick) {
-            births::year(&mut d.fertility.as_mut().unwrap().tfr, &c, &country, &[]);
+            births::year(
+                &mut d.fertility.as_mut().unwrap().tfr,
+                &c,
+                &country,
+                &mut [],
+            );
         }
         d.step_in(&mut c, tick, &country, None);
     }

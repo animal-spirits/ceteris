@@ -16,6 +16,13 @@ pub const FLOOR: f64 = 1.77;
 /// turned up again by 2010 (Raftery, Alkema and Gerland 2014).
 pub const LEFT_BELOW: f64 = 0.89;
 
+/// Years from the first figure of the pack's `econ_fertility_trend` to the origin.
+pub const BEFORE: f64 = 10.0;
+
+/// P365, the part of a country's own pace that is left after a year, fitted to the births of 197 countries from 1950 to 2000 (World
+/// Population Prospects 2024).
+pub const OWN_LEFT: f64 = 0.82;
+
 /// How far the levels of education are apart at a country's `rate`, 1 where families are large: `w` of ADR 0719, by which
 /// `ceteris_pack::econ::fertility::ratios` splits the rate of 2000.
 pub fn apart(rate: f64) -> f64 {
@@ -69,9 +76,34 @@ pub fn slow(rate: f64) -> f64 {
     (rate - FLOOR).clamp(0.0, 1.0)
 }
 
-/// A year on: each country's rate falls by [`PACE`] and its `own` ([`crate::paces`]; empty for none), less in the last child above
-/// [`FLOOR`], or rises towards it from below ([`LEFT_BELOW`]), and its levels of education come closer as [`apart`] says.
-pub fn year(rates: &mut [[f64; N_EDU]], cohorts: &Cohorts, country: &[usize], own: &[f64]) {
+/// By how much more than the middle country each one's births fell a year, from its rate [`BEFORE`] years ago and its rate now: the
+/// pace of its own that it goes on with (RFC 0722). None without figures, and where families were small already.
+pub fn own_falls(known: &[Option<[f64; 2]>]) -> Vec<f64> {
+    let fell = |x: &[f64; 2]| {
+        let part = 0.5 * (slow(x[0]) + slow(x[1]));
+        (part >= 0.5).then(|| (x[0] - x[1]) / BEFORE / part)
+    };
+    let falls: Vec<Option<f64>> = (known.iter()).map(|x| x.as_ref().and_then(fell)).collect();
+    let mut order: Vec<f64> = falls.iter().flatten().copied().collect();
+    order.sort_by(f64::total_cmp);
+    let n = order.len();
+    let middle = if n == 0 {
+        0.0
+    } else {
+        0.5 * (order[(n - 1) / 2] + order[n / 2])
+    };
+    (falls.iter())
+        .map(|x| x.map_or(0.0, |x| x - middle))
+        .collect()
+}
+
+/// A year on: [`OWN_LEFT`] of each country's `own` pace is left (empty for none), its rate falls by that and by [`PACE`], less in the
+/// last child above [`FLOOR`], or rises towards it from below ([`LEFT_BELOW`]), and its levels of education come closer as [`apart`]
+/// says.
+pub fn year(rates: &mut [[f64; N_EDU]], cohorts: &Cohorts, country: &[usize], own: &mut [f64]) {
+    for x in own.iter_mut() {
+        *x *= OWN_LEFT;
+    }
     let n = country.iter().max().map_or(0, |c| c + 1);
     let women = women(cohorts);
     for (c, of) in provinces(country, n).into_iter().enumerate() {
@@ -140,14 +172,14 @@ mod tests {
         let low = split(1.3, of(2));
         let mut rates = vec![split(6.0, of(0)), split(6.0, of(0)), low];
         for _ in 0..10 {
-            year(&mut rates, &c, &COUNTRY, &[]);
+            year(&mut rates, &c, &COUNTRY, &mut []);
         }
         let now = by_country(&rates, &c, &COUNTRY, 2);
         assert!((now[0] - (6.0 - 10.0 * PACE)).abs() < 1e-9, "{now:?}");
         let back = FLOOR - (FLOOR - 1.3) * 0.89 * 0.89;
         assert!((now[1] - back).abs() < 1e-9, "{now:?}");
         for _ in 0..300 {
-            year(&mut rates, &c, &COUNTRY, &[]);
+            year(&mut rates, &c, &COUNTRY, &mut []);
         }
         let now = by_country(&rates, &c, &COUNTRY, 2)[0];
         assert!(now > FLOOR && now < FLOOR + 1e-3, "{now}");
@@ -162,11 +194,30 @@ mod tests {
         let unschooled = cohorts([[90, 10, 0, 0], [0; 4], [0; 4]]);
         let schooled = cohorts([[10, 10, 80, 0], [0; 4], [0; 4]]);
         let mut rates = vec![split(5.0, [90.0, 10.0, 0.0, 0.0]); 3];
-        year(&mut rates, &unschooled, &COUNTRY, &[]);
+        year(&mut rates, &unschooled, &COUNTRY, &mut []);
         let before = by_country(&rates, &unschooled, &COUNTRY, 2)[0];
         assert!((before - (5.0 - PACE)).abs() < 1e-9);
         let after = by_country(&rates, &schooled, &COUNTRY, 2)[0];
         assert!(after < before - 1.0, "{before} {after}");
         assert!(rates.iter().flatten().all(|x| x.is_finite()));
+    }
+
+    /// A country whose births fell faster than the middle one's goes on faster, less every year, and one with small families or
+    /// without figures goes at the pace of all.
+    #[test]
+    fn a_country_goes_on_at_its_own_pace() {
+        let known = [[6.0, 5.5], [5.0, 4.0], [6.0, 5.8], [1.5, 1.4]].map(Some);
+        let mut own = own_falls(&[&known[..], &[None]].concat());
+        for (x, y) in own.iter().zip([0.0, 0.05, -0.03, 0.0, 0.0]) {
+            assert!((x - y).abs() < 1e-12, "{own:?}");
+        }
+        let c = cohorts([[0, 0, 100, 0], [0; 4], [0; 4]]);
+        let mut rates = vec![[5.0; N_EDU]; 3];
+        own.truncate(2);
+        own.swap(0, 1);
+        year(&mut rates, &c, &COUNTRY, &mut own);
+        let now = by_country(&rates, &c, &COUNTRY, 2)[0];
+        assert!((now - (5.0 - PACE - 0.05 * OWN_LEFT)).abs() < 1e-9, "{now}");
+        assert!((own[0] - 0.05 * OWN_LEFT).abs() < 1e-12 && own[1] == 0.0);
     }
 }

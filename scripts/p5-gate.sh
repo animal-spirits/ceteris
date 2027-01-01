@@ -81,8 +81,8 @@ fi
 if wants pegs; then step pegs report member_report --ignored when_pegs_fall; fi
 if wants border; then BORDER=10 step border report border_report --ignored; fi
 if wants swings; then
-  BANKS=1 step swings report swings_report --ignored
-  BANKS=1 step swings-defaults env $DEFAULTS bash -c 'cd crates/ceteris-calibrate && exec "$0" --nocapture --ignored' "$OUT/swings_report"
+  BANKS=1 MEMBERS=$MEMBERS step swings report swings_report --ignored
+  BANKS=1 MEMBERS=$MEMBERS step swings-defaults env $DEFAULTS bash -c 'cd crates/ceteris-calibrate && exec "$0" --nocapture --ignored' "$OUT/swings_report"
 fi
 
 for f in rate rate-defaults swings swings-defaults border pegs; do

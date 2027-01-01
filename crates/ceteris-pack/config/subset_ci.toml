@@ -254,13 +254,11 @@ rate_2 = "mean_by:from_2"
 rate_3 = "mean_by:from_3"
 "from_*" = "sum"
 
-# How fast births and lives changed (RFC 0722): its members' figures by their persons.
-[rules.econ_paces]
+# How births changed before the origin (RFC 0722): its members' figures by their persons.
+[rules.econ_fertility_trend]
 country = "key"
-births_before = "mean_by:persons"
-births = "mean_by:persons"
-life_before = "mean_by:persons"
-life = "mean_by:persons"
+before = "mean_by:persons"
+now = "mean_by:persons"
 known = "any"
 persons = "sum"
 

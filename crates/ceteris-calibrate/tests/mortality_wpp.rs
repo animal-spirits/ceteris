@@ -446,6 +446,7 @@ fn start(t: &PackTables, c: usize, cells: &[u64]) -> (Demography, Cohorts, Vec<u
             drivers: Drivers::default(),
         }),
         health: None,
+        own_falls: None,
     };
     let country = vec![c; np];
     let cohorts = Cohorts::from_bands(cells, &country, &life.start);
@@ -1027,7 +1028,7 @@ fn the_kernel_year_counts_the_newborns_deaths() {
         mu: vec![[28.0; N_EDU]],
         progression: vec![[[[0.0; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX]],
         headship: None,
-        paces: None,
+        fertility_trend: None,
     };
     let (without, _) = year(&tables(0.0), 0, &cells);
     let (with, _) = year(&tables(6.0), 0, &cells);
@@ -1270,6 +1271,7 @@ fn variant_year(
         fertility: demography.fertility.clone(),
         education: demography.education.clone(),
         health: None,
+        own_falls: None,
     };
     let mut died = vec![0.0; CELLS];
     let mut mean = n.iter().map(|x| x / 24.0).collect::<Vec<_>>();
