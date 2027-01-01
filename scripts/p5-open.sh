@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # What the full pack has to say on open questions of P5a, P5b and P9, after the P4 gate's run:
-# 1. swings: a month with banks on fewer threads than there are cores, since some cores may be slow ones (#1942). Then 32 calm runs of
-#    20 years with the gate's settings and with the defaults, whose inflation may not be less even than the record's, and South Korea
-#    and Iraq every quarter in member 3, where South Korea's was (#2199).
+# 1. swings: a month with banks on fewer threads than there are cores, since some cores may be slow ones (#1942), and each step of the
+#    month on one thread beside its baseline (#2200). Then 32 calm runs of 20 years with the gate's settings and with the defaults, whose
+#    inflation may not be less even than the record's, and South Korea and Iraq every quarter in member 3, where South Korea's was (#2199).
 # 2. s24 (#1025, ADR 0580): the rule by which a firm stops only for the inputs that it can't do without, on and off: the Brexit, tariff and
 #    border cases scored against spec 15.7, and borders ten times dearer for 1,200 months.
-# It asserts nothing and gives no verdict. A few hours on a Mac with 14 cores; the first half hour is timings, and wants a quiet machine.
+# It asserts nothing and gives no verdict. A few hours on a Mac with 14 cores; the first hour is timings, and wants a quiet machine.
 #
 #   mkdir -p ~/ceteris-logs/p5-open; WT=<clean worktree at the commit> PACK=<full pack, calibrated> \
 #     nohup caffeinate -imsu bash scripts/p5-open.sh > ~/ceteris-logs/p5-open/run.log 2>&1 &
@@ -13,7 +13,7 @@
 # ONLY="swings" runs some of: swings s24. FOLLOW names other countries, for the small pack, and H2 the h2.log of the pack's flagship run,
 # for the one case that is scored from it. Reads PACK. Writes logs to new folders in ~/ceteris-logs and WT's build, changes one line of
 # two source files in WT for the rule and puts them back at the end. Downloads, pushes, commits and deletes nothing and blesses no golden.
-# A failed step doesn't stop the others.
+# The timings pause this machine's CI runners while they last (scripts/bench_quiet.sh). A failed step doesn't stop the others.
 set -uo pipefail
 WT=${WT:?path of a clean worktree} PACK=${PACK:?path of the full pack} MEMBERS=${MEMBERS:-32} TICKS=${TICKS:-1200}
 OUT=${OUT:-$HOME/ceteris-logs/p5-open/$(date +%m%d-%H%M%S)}
@@ -30,7 +30,7 @@ report() { local p=$1; shift; cd crates/ceteris-calibrate && exec "$OUT/$p" --no
 if wants swings; then
   step build cargo test --release --no-run -p ceteris-calibrate --test member_report || stop "$(tail -n 5 "$OUT/build.log")"
   built build tests/member_report.rs member_report
-  step swings env ONLY="cores swings" OUT="$OUT/swings" PACK="$PACK" MEMBERS="$MEMBERS" bash scripts/p5-gate.sh
+  step swings env ONLY="cores regress swings" OUT="$OUT/swings" PACK="$PACK" MEMBERS="$MEMBERS" bash scripts/p5-gate.sh
   MEMBERS=3 COUNTRY=${FOLLOW:-KOR,IRQ} step korea report member_report --ignored the_country_whose_prices_run_away
 fi
 
@@ -64,7 +64,7 @@ PY
   done
 fi
 
-[ ! -f "$OUT/swings.log" ] || { echo "== swings"; grep -E "^member|runs of|^(inflation|growth|policy)|^banks, ms|^[0-9]+:.*median" "$OUT/swings.log" | cut -c1-200; }
+[ ! -f "$OUT/swings.log" ] || { echo "== swings"; grep -E "^member|runs of|^(inflation|growth|policy)|^banks, ms|^[0-9]+:.*median|^goods_pack/" "$OUT/swings.log" | cut -c1-200; }
 # each quarter's levels, and the goods of the provinces at four year ends
 [ ! -f "$OUT/korea.log" ] || { echo "== korea"; awk '/^m[0-9]+ [0-9]+:/ { full = index(" 120 132 144 156 ", " " $2 + 0 " ") } /^m[0-9]|^  level/ || full' "$OUT/korea.log" | cut -c1-200; }
 for mode in false true; do
