@@ -50,7 +50,7 @@ Recommendation: A, by the held-out flows above and by Waugh's prices.
 ### D2. One factor for each country, or one line?
 
 - A. A factor for each country, fitted exactly. 32 numbers on the CI pack, 81 on the full one.
-- B. One line: the log of a country's factor falls with its log GDP of 2000, with one slope for the world. Where the line stands needs no second number, since the class costs take it up (D4). The slope is the one with the smallest mean gap in log odds between the countries' shares bought at home and ICIO's. Each country's own gap to the line is reported.
+- B. One line: ln f of a country = -b (ln GDP - c), with one slope b for the world. GDP is that of 2000 in US dollars at market rates, the column `gdp` of `econ_countries`. b is the slope with the smallest mean gap in log odds between the ICIO countries' shares bought at home and ICIO's. c isn't fitted: it puts the mean of ln f at 0, weighted by each country's exports of goods in 2000 (BACI), so that the average crossing costs what the class says. In the trials it was -0.03 to -0.07, weighted by ICIO's exports. Each country's own gap to the line is reported.
 - C. A factor for each country and class of goods. It fits them all and leaves only flows to test.
 
 Recommendation: B. It is a change from the first draft, which had A. A has no settled solution for six countries, and does worse on what it wasn't fitted to. On the CI pack the slope of B comes out near 0.17 to 0.20.
@@ -62,11 +62,13 @@ The small ICIO edition has 81 economies (RFC 0273) and the full pack over 200 co
 - A. The same line.
 - B. No factor. Small countries without data would then trade as freely as today, beside neighbours that don't.
 
-Recommendation: A. It is tested by leaving each ICIO country out in turn.
+Recommendation: A. Most countries without ICIO data are smaller than all that have it, so leaving one country out at a time only tests the middle of the line. Limit 4 therefore also leaves out the smallest quarter of the ICIO countries together.
 
 ### D4. What happens to P05?
 
-The class costs are fitted again together with the slope, so that the world's share of each class still meets ICIO.
+The class costs are fitted again at every slope that is tried, so that the world's share of each class still meets ICIO. They can't make up for where the line stands in two places: classes at zero cost already (fuels and mining), and pairs at the floor of D5. That is why D2 fixes its level beforehand.
+
+One fit of the class costs takes about ten minutes on the full pack (RFC 0688). Eight slopes take about an hour and a half on the Mac. The fits of limit 4 with countries left out read the same eight runs: the class costs stay those of all countries, and only the choice of the slope leaves the country out. They cost nothing more.
 
 ### D5. What keeps a border cost at 1 or more?
 
@@ -76,14 +78,21 @@ The code has a weaker floor today: a crossing with its transport can't cost less
 
 With the line, only the largest sellers can reach the bound: fuels and mining from the United States and the rest of the world, whose class cost is zero already, and with a steep slope the goods whose class costs 31%. In the last row of the table no factor at all may fall below 1. That is stricter still, and the United States and the rest of the world are then the two outside the band, both buying too little abroad. The report names every pair of a seller and a good at the bound.
 
+### D6. Is it size or income?
+
+Waugh's export costs are high for poor countries, and a line by total GDP gives a large poor one, like India, Indonesia or Nigeria, a low cost. The CI pack is mostly Europe and can't tell the two apart.
+
+On the full pack, what each ICIO country's share is still off by at the fitted slope, in log odds, is set against log GDP per head. If that slope is more than two standard errors (robust to unequal variance) from zero, the line is not built, and the question goes back to an RFC with the figures. No second number gets added on the spot.
+
 ## Limits, fixed before the full pack is read
 
 1. Without the switch nothing moves.
 2. With it, at most a quarter of the ICIO countries are outside the band of 1/1.5 to 1.5 on the share that they buy abroad, and the world's share of each class is as now. A country with every good at the bound (D5) counts as outside. A class that is at zero cost today (ADR 0092) stays exempt.
 3. On the full pack each of the three held-out figures of the table is lower than today for the ICIO countries. The countries outside ICIO, where the line only extends, are reported apart against BACI 2000: from whom they buy, and their share of world exports. BACI has no purchases at home, so their imports over GDP stand in for the third. For them too none may be higher than today.
-4. With each ICIO country left out in turn, the slope moves by less than a tenth, and the country left out is nearer to its share than today in at least three cases of four.
-5. Searches for the slope from 0, from 0.15 and from 0.5 end within 0.001 of each other, with the class costs fitted again each time.
-6. Every line of RFC 0350 that holds today still holds:
+4. Left out of the choice of the slope one at a time, no ICIO country moves it by a tenth or more, and at least three in four are nearer to their share than today. With the smallest quarter left out together, at least three in four of those are nearer too.
+5. Over eight slopes from 0 to 0.5 the mean gap falls and then rises, with one lowest point, and the slope is read between its neighbours by a parabola. At that slope the class costs come out within 0.001 from a start at zero and from a start at today's.
+6. What is left over has no clear slope against GDP per head (D6).
+7. Every line of RFC 0350 that holds today still holds:
 
 | Line | Band | Full pack, 2027-01-01, commit 08fc2cc93 |
 |---|---|---|
@@ -97,7 +106,7 @@ With the line, only the largest sellers can reach the bound: fuels and mining fr
 
 Distance, soft Brexit and the median of the formula are near an edge of their bands, so these three are the likeliest to break.
 
-Reported before and after, and deciding nothing: the nightly border check, jobs behind dear borders, borders ten times as dear, and the US-China case. In trials on the CI pack the nightly check didn't move with the buyer's side (0.939 of output in month 120, with it and without). Borders ten times as dear get worse against the gains formula with a factor for each country on the seller's side: the middle country loses 6.3 times what the formula says, and 3.3 times without it, both with savings on.
+Reported before and after, and deciding nothing: the nightly border check, jobs behind dear borders, borders ten times as dear, and the US-China case. In trials on the CI pack the nightly check didn't move with the buyer's side (0.939 of output in month 120, with it and without). Borders ten times as dear stay where they were against the gains formula: with the line at slope 0.17 the middle country loses 3.4 times what the formula says, and 3.3 times without it, both with savings on and read in month 600 (RFC 0730). A factor for each country made it 6.3.
 
 It moves the calibration, epsilon with it, and every stored result on a pack. So it is off by default, and stored results move only with the owner's approval.
 

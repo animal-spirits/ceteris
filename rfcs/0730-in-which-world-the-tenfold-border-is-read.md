@@ -9,7 +9,7 @@ Release: 1.0, P4 (#2042)
 
 One line of P4's literature check makes every border ten times as dear. The run has to last 1,500 months, prices may rise by 7% at most, and the middle country's loss must be between half and twice what the gains formula says. It misses: on the full pack the run stops in month 266. What stops it is household debt. The benchmark's world has neither savings nor a limit on borrowing, so after five years households owe 2.3 times all the money there was at the start, and prices follow what they spend.
 
-This RFC proposes to read the line where households save, enterprises make what they expect to sell, and prices carry markdowns. P5a's border test reads that world already (ADR 1132). **The line still misses there.** No limit changes here.
+This RFC proposes to read the line where households save, enterprises make what they expect to sell, and prices carry markdowns. P5a's border test reads that world already (ADR 1132). **The line still misses there, and no limit changes.** On the CI pack the loss moves away from its limit in that world, 3.46 times the formula's against 2.23 today. Prices move nearer to theirs, a highest level of 1.21 against 5.17.
 
 ## Evidence
 
@@ -20,11 +20,12 @@ CI pack, commit 1117519cd, borders ten times as dear:
 | Asked | 1,500 | 1.07 | 0.5 to 2 | |
 | Today's world | 1,500 | 5.17 | 2.23 | 23 |
 | With savings, expected sales and markdowns | 1,500 | 1.21 | 3.46 | 30 |
-| and new machines that need less of what is dear (RFC 0727), 600 months | 600 | 1.20 | 1.53 | 28 |
-| and border costs by country (draft RFC 0729), 600 months | 600 | 1.20 | 6.34 | 25 |
-| and both, 600 months | 600 | 1.19 | 1.54 | 27 |
+| The same, read in month 600 | 600 | 1.21 | 3.31 | 26 |
+| and new machines that need less of what is dear (RFC 0727) | 600 | 1.20 | 1.53 | 28 |
+| and border costs by size (RFC 0729, proposed, slope 0.17) | 600 | 1.20 | 3.38 | 24 |
+| and both | 600 | 1.19 | 1.42 | 26 |
 
-**The gains formula assumes that everyone keeps their job.** It compares two economies at full work with balanced trade (Arkolakis, Costinot and Rodríguez-Clare 2012). In the world with savings 11 countries of 32 still have 99% of their jobs after 50 years, and the middle one of them loses 1.48 times what the formula says. In the other 15 that can be compared the middle one loses 3.9 times. Estonia has none of its jobs left, Cyprus 3%, Bulgaria 12% and Portugal 13%.
+**The gains formula assumes that everyone keeps their job.** It compares two economies at full work with balanced trade (Arkolakis, Costinot and Rodríguez-Clare 2012). In the world with savings 11 countries of 32 still have 99% of their jobs after 50 years, and the middle one of them loses 1.48 times what the formula says. In 15 others the middle one loses 3.9 times. The last six can't be compared in that month: Croatia, Hungary, Latvia, Slovakia and Slovenia have households that earn less than nothing in that month, as the losses of enterprises and merchants fall on them, and Estonia buys a good from home in one run and not in the other. In month 1,500, which the table shows, 30 countries can be compared. Estonia has none of its jobs left, Cyprus 3%, Bulgaria 12% and Portugal 13%.
 
 **Fixed recipes are behind the lost jobs.** An enterprise needs as much of every part as in 2000, however dear. Where parts come from abroad at ten times the border cost, what it sells is worth less than what it uses, and no wage is low enough to keep it open. That is inferred from what the next run does, and not measured enterprise by enterprise. Machines that need less of what is dear (RFC 0727, its speed and elasticity from published estimates, off by default) bring the middle country to 1.53 times the formula.
 
