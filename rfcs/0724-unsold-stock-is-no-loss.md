@@ -83,7 +83,7 @@ Written on 2027-01-01 after the first runs of A (borders twice and ten times dea
 CI pack, form D, 2027-01-01. Limits 1 and 3 were read on the code of this PR and on the scratch version with the same rule.
 
 1. Met. With the section a calm year makes the same of every good within 1.3e-9 (`a_calm_year_owes_nothing`). Without it every test of `ceteris-econ` passes, its stored results unchanged.
-2. Not met. `x10_restart`'s setting makes 0.943 in month 120 with the section and 0.939 without; 0.95 is asked. The first years are much better (0.935 against 0.853 in month 60), but from year 7 on the two are alike, 0.91 to 0.95. In that setting everyone has work whatever is sold, so goods that nobody orders are made all the time. The nightly check stays red.
+2. Not met. `x10_restart`'s setting makes 0.943 in month 120 with the section and 0.939 without; 0.95 is asked. The first years are much better (0.935 against 0.853 in month 60), but from year 7 on the two are alike, 0.91 to 0.95. The nightly check stays red. Corrected on 2027-01-02: this RFC first said that everyone has work there whatever is sold. That is wrong. In month 120 between 7 and 40% of the people of Italy's worst provinces have work. What it costs is energy: with borders ten times dearer for every good but energy and what mines dig the world makes 0.992 in month 120, and with those two alone dearer 0.964. Firms here keep the inputs of 2000 whatever they cost (#2086). After 20 years the world is at 0.973 with the section and 0.923 without it, and 1% of what it makes goes unsold where 7% does.
 3. Met. World output at the end of years:
 
 | Borders | Section | 1 | 2 | 3 | 5 | 7 | 10 | 15 | 20 |
@@ -93,7 +93,9 @@ CI pack, form D, 2027-01-01. Limits 1 and 3 were read on the code of this PR and
 | x3 | off | 0.950 | 0.899 | 0.811 | 0.872 | 0.789 | 0.743 | 0.846 | 0.711 |
 | x3 | on | 0.964 | 0.970 | 0.956 | 0.988 | 0.995 | 0.985 | 0.986 | 0.989 |
 
-4. to 6. Running. They decide whether the section becomes a default, and their figures go to #1904.
+4. Met. Every criterion of both gates with the section as without it, 32 worlds each (output lowest in month 24 and in month 22 without it). A check beside them (#736) isn't: without banks people should buy less after the rise, and they buy 0.09% more in all 32, where without the section they buy 0.03% less. With banks they buy 0.03% less, in 27 of 32.
+5. Met. Over the last 50 months prices move by 0.08%, and by 0.09% without the section; 0.42% is allowed. World output ends at 0.977 in both.
+6. Running. Its figures go to #1904.
 7. Not met yet. On the fixture, which opens away from rest, stock beyond the usual one builds up for 25 years, and what merchants owe for it is money that people have. With growth and without it the two worlds then differ by 7% in their price level, where `a_growing_world_keeps_its_prices` allows 2%. Fourteen tests of the gradients can't run with the section, since it carries no tangents.
 
 So the section stays off. What it mends is real: with today's defaults a country hit by dearer borders no longer ends in debt for goods that are still in its warehouses.

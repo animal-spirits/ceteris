@@ -8,7 +8,7 @@
 //! [`crate::rounding`]).
 //! [`Migration`] is the state and tick step of system 227 (`EconWorld::with_migration`; off by
 //! default). Choices are a sparse [`ChoiceSet`] per origin (itself, anchors, cheapest others up
-//! to `K_d`). Shortcuts, tracked in #210: no rule for the pooled country nests, flow utility `ln wage`, no settlement classes (D3).
+//! to `K_d`). Flow utility is `ln wage`, or with `section.expected_wages` the log of what the wage buys times the chance of a job ([`crate::systems::expected_wages`], RFC 0726). Shortcut, tracked in #210: no settlement classes (D3).
 
 use crate::admission::{Account, Carries, ration};
 use crate::pop::{CELLS, Cohorts};
@@ -370,6 +370,11 @@ pub const DIASPORA: f64 = 0.25;
 /// P170 once a country has a cap: the middle of the range of ADR 0109, 0 to 0.2 (ADR 1323).
 pub const IRREGULAR: f64 = 0.1;
 
+/// The flow utility of a province with pay `w`.
+fn ln_pay(w: f64) -> f64 {
+    libm::log(w.max(1e-12))
+}
+
 /// Migration state and parameters: costs, values, the per-country admission accounts and the
 /// rounding carries of RFCs 0562 and 0563 (ADRs 0933 and 0938: `f64`, zero at the start of a
 /// run, in the snapshot).
@@ -385,6 +390,8 @@ pub struct Migration {
     pub chi: f64,
     /// Share of rejected applicants who migrate irregularly.
     pub z: f64,
+    /// Whether people go by what they expect to buy with their pay, and not by the wage (`section.expected_wages`, ADR 1324).
+    pub expected: bool,
     /// Values `V` per province, carried between ticks.
     pub v: Vec<f64>,
     /// Admission cap and admissions this year, per destination country.
@@ -427,6 +434,7 @@ impl Migration {
             mu_move,
             chi: 0.0,
             z: 0.0,
+            expected: false,
             v: vec![0.0; n],
             accounts: vec![Account::uncapped(); n_countries],
             diaspora: vec![0; n_countries * n_countries],
@@ -467,6 +475,21 @@ impl Migration {
             }
         }
         eased
+    }
+
+    /// Has people go by `pay` in each province where they went by `was`, every move as likely as before (ADR 1324): what differs between
+    /// the two goes into the values for good, and into the costs between them.
+    pub fn go_by(&mut self, was: &[f64], pay: &[f64]) {
+        let more: Vec<f64> = (was.iter().zip(pay))
+            .map(|(&a, &b)| (ln_pay(b) - ln_pay(a)) / (1.0 - self.beta))
+            .collect();
+        for o in 0..self.choice.n() {
+            for k in self.choice.row(o) {
+                let d = self.choice.dest[k] as usize;
+                self.choice.cost[k] += self.beta * (more[d] - more[o]);
+            }
+        }
+        (self.v.iter_mut().zip(&more)).for_each(|(v, x)| *v += x);
     }
 
     /// Starts the departure carries of a run on `cohorts` spread over each origin province's
@@ -517,7 +540,7 @@ impl Migration {
         if month == 0 {
             self.accounts.iter_mut().for_each(Account::new_year);
         }
-        let utility: Vec<f64> = wage.iter().map(|&w| libm::log(w.max(1e-12))).collect();
+        let utility: Vec<f64> = wage.iter().map(|&w| ln_pay(w)).collect();
         self.v = update_values(&self.v, &utility, &self.choice, self.beta, self.nu);
 
         let pre = cohorts.counts();
@@ -665,7 +688,9 @@ impl Migration {
         e.u32s(&self.choice.offsets);
         e.u32s(&self.choice.dest);
         e.f64s(&self.choice.cost);
-        e.f64s(&[self.beta, self.nu, self.mu_move, self.chi, self.z]);
+        let k = [self.beta, self.nu, self.mu_move, self.chi, self.z, 1.0];
+        // the sixth number only where people go by expected pay, so other snapshots keep their bytes
+        e.f64s(&k[..if self.expected { 6 } else { 5 }]);
         e.f64s(&self.v);
         let split = |x: u64| [x as u32, (x >> 32) as u32];
         e.u32s(
@@ -718,7 +743,7 @@ impl Migration {
                 let row = &dest[offsets[o] as usize..offsets[o + 1] as usize];
                 row.windows(2).all(|w| w[0] < w[1]) && row.contains(&(o as u32))
             });
-        if k.len() != 5 || !well_formed || cap.len() != used.len() {
+        if !matches!(k.len(), 5 | 6) || !well_formed || cap.len() != used.len() {
             return Err(DecodeError("migration section does not fit".into()));
         }
         let entries = dest.len() - n;
@@ -740,6 +765,7 @@ impl Migration {
             mu_move: k[2],
             chi: k[3],
             z: k[4],
+            expected: k.len() == 6,
             v,
             accounts: cap
                 .iter()

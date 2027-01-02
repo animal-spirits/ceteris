@@ -98,6 +98,9 @@
 //! `section.stock_credit` has people pay for the goods that merchants couldn't sell when these spoil or lose value, and not when
 //! they go into the stock ([`crate::stock_credit`], RFC 0724).
 //!
+//! `section.expected_wages` has people move for what their pay buys and the chance of a job, and not for the wage alone
+//! ([`crate::systems::expected_wages`], RFC 0726). It needs `section.migration`.
+//!
 //! `section.stocked_prices` has a seller's price look at the stock of its market, at the pace at which such gaps close in the record
 //! ([`crate::world::stocked_gains`], RFC 0716).
 //!
@@ -391,6 +394,30 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         "migration" => {
             if on && w.migration.is_none() {
                 crate::migration_start::open(w, target)?;
+            }
+            Ok(())
+        }
+        "expected_wages" => {
+            let (wage, pay) = (
+                crate::systems::province_wages(w),
+                crate::systems::expected_wages(w),
+            );
+            match &mut w.migration {
+                Some(m) if m.expected != on => {
+                    m.expected = on;
+                    if on {
+                        m.go_by(&wage, &pay);
+                    } else {
+                        m.go_by(&pay, &wage);
+                    }
+                }
+                None if on => {
+                    return Err(EditError::NeedsSection {
+                        target: target.to_owned(),
+                        needs: "section.migration".into(),
+                    });
+                }
+                _ => {}
             }
             Ok(())
         }

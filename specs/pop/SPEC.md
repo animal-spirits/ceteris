@@ -378,7 +378,7 @@ strongest; between countries both ends share by persons, matched along the provi
 origin country's 24 largest destinations and each destination's 3 largest origins, scaled to the
 destination's total.
 
-`V` by the Caliendo-Dvorkin-Parro recursion, one update per tick, on utility `ln(w_p e_c)`: the province wage valued in the numeraire at its currency's rate, 1 without the currency layer, so units never differ across a border (ADR 0714, #1358). International admissions, for a country
+`V` by the Caliendo-Dvorkin-Parro recursion, one update per tick, on utility `ln(w_p e_c)`: the province wage valued in the numeraire at its currency's rate, 1 without the currency layer, so units never differ across a border (ADR 0714, #1358). With `section.expected_wages` on (off by default, RFC 0726) it is `ln(w_p / P_p) + ln(L_p / L*_p)`: the wage over the province's price level, and those in work over those in work at the natural rate (ADR 1324, `expected_wages`); at the switch `V` rises by `du / (1 - beta)` and `m_od` by `beta (dV_d - dV_o)`, so every share stays (ADR 1325). International admissions, for a country
 under a cap `Q_d` (none is at the start, ADR 0993; `admission_cap.<country>` sets one from a tick on, ADR 1321): if
 `sum_o A_od > Q_d / 12` the destination rations proportionally to `A_od` weighted by a
 diaspora preference `(1 + M_od)^chi`, `M_od` the persons of the origin country who live in the

@@ -152,16 +152,42 @@ pub(crate) fn province_wages(w: &EconWorld) -> Vec<f64> {
     }
 }
 
+/// What somebody who moves to each province can expect to buy with their pay (Harris and Todaro 1970; ADR 1324): the wage over the
+/// province's price level, times those in work over those in work at the natural rate of employment.
+pub(crate) fn expected_wages(w: &EconWorld) -> Vec<f64> {
+    let inp = &*w.inputs;
+    let one: Vec<Vec<u32>> = (0..inp.n_provinces()).map(|i| vec![i as u32]).collect();
+    (w.price_levels(&one).iter().enumerate())
+        .map(|(i, level)| {
+            let (mut hired, mut natural) = (0.0, 0.0);
+            for e in w.layout.enterprises(i) {
+                hired += w.employment[e];
+                natural += inp.enterprises.l0[e];
+            }
+            let natural = natural * w.labour_supply(i) / w.layout.labour_supply[i];
+            // nowhere anyone works or anything is sold, the wage is all there is to go by
+            let chance = if natural > 0.0 { hired / natural } else { 1.0 };
+            let level = if level.is_finite() { *level } else { 1.0 };
+            w.wage[i] / level * chance
+        })
+        .collect()
+}
+
 /// System 227 (`specs/pop/SPEC.md`): internal migration and capped international admissions on
 /// the cohort cells. A no-op when population or migration is off. Moves persons between
 /// provinces only, so each province's change must equal its arrivals less departures. Wages
-/// are compared in the numeraire, at each province's currency rate (ADR 0714). `draws(o)` is
+/// are compared in the numeraire, at each province's currency rate (ADR 0714), or with `section.expected_wages` as
+/// [`expected_wages`]. `draws(o)` is
 /// origin `o`'s stream of the tick under [`crate::migration::KIND`] (ADR 0930).
 pub fn migration(w: &mut EconWorld, tick: u32, draws: impl Fn(usize) -> Stream + Sync) {
-    if w.migration.is_none() {
+    let Some(m) = &w.migration else {
         return;
-    }
-    let wage = province_wages(w);
+    };
+    let wage = if m.expected {
+        expected_wages(w)
+    } else {
+        province_wages(w)
+    };
     let (Some((_, cohorts)), Some(m)) = (&mut w.pop, &mut w.migration) else {
         return;
     };

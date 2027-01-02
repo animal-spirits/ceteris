@@ -521,6 +521,15 @@ fn migration_switches_on() {
     for section in ["section.population", "section.migration"] {
         apply_edit(&mut world, &switch(section)).unwrap();
     }
+    let mut expected = world.clone();
+    apply_edit(&mut expected, &switch("section.expected_wages")).unwrap();
+    for world in [world, expected] {
+        brings_who_the_table_counts(world, nc);
+    }
+}
+
+/// A year of moves in `world` brings each of its `nc` countries its table's arrivals within a tenth.
+fn brings_who_the_table_counts(world: EconWorld, nc: usize) {
     let table = world.inputs().migrants.clone().unwrap();
     let start = world.migration.as_ref().unwrap().diaspora.clone();
     let mut sim = Sim::new(world, schedule(), SEED);
