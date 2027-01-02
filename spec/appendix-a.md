@@ -1308,4 +1308,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 1328 | [P367 = 0.594% of the machines are replaced in a month, the 6.9% a year at which industry closes its gap to the new mix (#2086)](../rfcs/0727-new-machines-use-less-of-what-is-dear.md) | 7.2, 17.1 | accepted |
 | 1329 | [The nightly border check reads output net of parts over the tenth year, at the opening's prices, and not everything made in month 120; its limit stays 5%; amends ADR 0544 (#1904)](../rfcs/0728-what-the-nightly-border-check-reads.md) | 21.2 | accepted |
 | 1330 | [`section.stock_credit` is refused until `section.consumption` is on, since prices run away with it where households borrow without end; amends ADR 1320 (#1904)](../rfcs/0724-unsold-stock-is-no-loss.md) | 7.3 | accepted |
+| 1331 | [A price counts as dear beside the work of the enterprise itself, and beyond what sectors that grow apart do to it, which the recipes follow already (RFC 0717); amends ADR 1326 (#2086)](../rfcs/0727-new-machines-use-less-of-what-is-dear.md) | 7.2 | accepted |
 <!-- rows:end -->
