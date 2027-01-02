@@ -86,6 +86,15 @@ Written before any run with the values.
 
 So P4's figures for 2010 hardly move. Real incomes per person end between 0.76 and 1.29 of the first year's there, for that run has no growth of productivity.
 
+With `section.growth` on, real incomes per person in 2050 are 1.7 to 2.6 times those of the first year. Against the same run without the response, by then:
+
+| Income elasticity | Births, largest change | People, largest change | Secondary schooling at 20 to 39, largest change |
+|---|---|---|---|
+| 0.05 | -0.4% (rest of the world) | -0.2% (rest of the world) | +3.3 points (China) |
+| 0.20 | -1.6% (rest of the world) | -0.9% (rest of the world) | +10.0 points (China) |
+
+Budgets were tested in the test world only, since the small map has none.
+
 ## Spec changes
 
 - 6.3 and `specs/pop/SPEC.md`: f and its two elasticities. The marked shortcut goes.
