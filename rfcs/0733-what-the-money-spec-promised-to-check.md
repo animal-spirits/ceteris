@@ -38,9 +38,10 @@ CI pack, 2 January 2027. Output less that of the run without the change:
 | 2 | +0.01% | Bulgaria, +0.30% |
 | 5 | 0.00% | Bulgaria, +0.10% |
 | 10 | 0.00% | Bulgaria, +0.65% |
+| 12 | 0.00% | Bulgaria, +0.77% (the most) |
 | 20 | +0.01% | Bulgaria, +0.23% |
 
-With a target one point lower instead, the farthest country after 20 years is Bulgaria with -0.14%, and never beyond 0.7%. With the sections of the P5a gate it is Bulgaria too, with +0.18%.
+With a target one point lower instead, the farthest country after 20 years is Bulgaria with -0.14%, and never more than 0.8% off. With the sections of the P5a gate it is Bulgaria too, with +0.18%.
 
 ## Spec changes
 
