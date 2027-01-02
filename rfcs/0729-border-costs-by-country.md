@@ -17,7 +17,7 @@ The border cost of a good (P05) is fitted so that the whole world buys as much o
 - It is a known fault of models of this kind. In the standard model the import share falls with a country's size almost twice as steeply as in the data. Costs inside countries take a third off that and leave the rest (Ramondo, Rodríguez-Clare and Saborío-Rodríguez 2016). This model has costs inside countries already, by its provinces.
 - A country factor can sit on what a country sells or on what it buys. Both fit trade flows equally well, and prices tell them apart: with the factor on the buyer's side poor countries would pay far more for traded goods than rich ones, an elasticity of -0.29 to income, and they don't (0.15 in the data, -0.04 with the factor on the seller's side; Waugh 2009).
 
-Trial on the CI pack. The factors were fitted to each country's total share bought at home, and to nothing else. Everything in the table was held out:
+Trial on the CI pack, 240 months without the shock. The factors were fitted to each country's total share bought at home, and to nothing else. The class costs (P05) stayed as they are. Everything in the table was held out:
 
 | | Today | Buyer's side | Seller's side | Half each |
 |---|---|---|---|---|
@@ -46,7 +46,7 @@ Recommendation: A. The gap by good halves with it, and the rest is reported.
 
 ### D3. What about countries that ICIO doesn't have?
 
-ICIO 2000 has about 60 countries and the full pack over 200.
+The small ICIO edition has 81 economies (RFC 0273) and the full pack over 200 countries.
 
 - A. The line through the fitted factors against log GDP. Tested by leaving each ICIO country out in turn and predicting it.
 - B. No factor. Small countries without data would then trade as freely as today, beside neighbours that don't.
