@@ -10,6 +10,7 @@ use rayon::prelude::*;
 use crate::fuel_saving::Fuels;
 use crate::inputs::EconInputs;
 use crate::named_goods::{self, POWER};
+use crate::sector_growth::SectorGrowth;
 use crate::world::EconWorld;
 
 /// Opens the section of a snapshot, which follows the oil market's.
@@ -35,8 +36,8 @@ const FURTHEST: f64 = 1e3;
 /// What the machines of each enterprise use for a unit of its good.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InputChoice {
-    /// Per province and good, by how many log units it was dearer for its buyers than at the prices of the recipes, beside work, when the
-    /// section went on. A world that opens with a shock takes the whole choice of the one without it.
+    /// Per enterprise and good, by how many log units the good was dearer for it than at the prices of the recipes, beside its work, when
+    /// the section went on. A world that opens with a shock takes the whole choice of the one without it.
     first: Vec<f64>,
     /// Per enterprise, its units of each good and then of its own work, over those of the opening.
     pub uses: Vec<f64>,
@@ -62,7 +63,7 @@ impl InputChoice {
         }
         let (first, uses) = (d.f64s()?, d.f64s()?);
         let ng = inp.n_goods();
-        let fits = first.len() == inp.n_provinces() * ng
+        let fits = first.len() == inp.n_enterprises() * ng
             && uses.len() == inp.n_enterprises() * (ng + 1)
             && uses.iter().all(|x| x.is_finite() && *x >= 0.0);
         if !fits {
@@ -148,29 +149,28 @@ impl<T: Real + Send + Sync> EconWorld<T> {
         }
     }
 
-    /// Per province and good, by how many log units it is dearer for its buyers than at the prices of the recipes, beside what the work in
-    /// a unit of value added costs.
+    /// Per enterprise and good, by how many log units the good is dearer for it than at the prices of the recipes, beside what its own
+    /// work on a unit costs. What sectors that grow apart do to that isn't counted, since the recipes follow it already (RFC 0717).
     fn beside_work(&self) -> Vec<f64> {
         let (inp, ng) = (&*self.inputs, self.inputs.n_goods());
+        let ent = &inp.enterprises;
         let buyer = crate::systems::buyer_index(self);
         let index = buyer.as_deref().unwrap_or(&self.price_index);
-        (0..inp.n_provinces())
+        let apart = self.sector_growth.as_ref().map(SectorGrowth::beside_work);
+        (0..inp.n_enterprises())
             .into_par_iter()
-            .flat_map_iter(|i| {
-                // what a worker adds over what one did in 2000, weighted by the value that the enterprises then added
-                let (mut added, mut all) = (0.0, 0.0);
-                for e in self.layout.enterprises(i) {
-                    let (a, _) =
-                        crate::systems::tech(inp, &self.scratch.drift, &self.scratch.cap, e);
-                    let va0 = inp.enterprises.va0[e];
-                    added += va0 * a / inp.enterprises.a[e];
-                    all += va0;
-                }
-                let more = if all > 0.0 { added / all } else { 1.0 };
-                let work = libm::log(self.wage[i].value() / inp.provinces.w0[i] / more);
+            .flat_map_iter(|e| {
+                let (i, g) = (ent.province[e] as usize, usize::from(ent.good[e]));
+                let (a, _) = crate::systems::tech(inp, &self.scratch.drift, &self.scratch.cap, e);
+                let work = libm::log(self.wage[i].value() / inp.provinces.w0[i] / (a / ent.a[e]));
+                let of = (inp.country_of(i) * ng + g) * ng;
+                let apart = apart.as_deref();
                 (index[i * ng..(i + 1) * ng].iter())
                     .zip(&inp.provinces.base_price[i])
-                    .map(move |(p, base)| libm::log(p.value() / base) - work)
+                    .enumerate()
+                    .map(move |(k, (p, base))| {
+                        libm::log(p.value() / base) - work - apart.map_or(0.0, |x| x[of + k])
+                    })
             })
             .collect()
     }
@@ -213,8 +213,8 @@ impl<T: Real + Send + Sync> EconWorld<T> {
                     let country = inp.country_of(i);
                     let mut cost = 1.0 - (0..ng).map(|k| inp.a(country, k, g)).sum::<f64>();
                     for (k, x) in input.iter_mut().enumerate() {
-                        let first = first[i * ng + k];
-                        let dearer = now[i * ng + k] - first;
+                        let first = first[e * ng + k];
+                        let dearer = now[e * ng + k] - first;
                         // nobody builds for a good that isn't sold, and what needs it stays as it is
                         *x = if dearer.is_finite() {
                             (
@@ -237,7 +237,7 @@ impl<T: Real + Send + Sync> EconWorld<T> {
                         }
                     }
                     for (k, (x, best)) in uses.iter_mut().zip(best).enumerate() {
-                        if k == ng || now[i * ng + k].is_finite() {
+                        if k == ng || now[e * ng + k].is_finite() {
                             *x += new * (*best - *x);
                         }
                     }

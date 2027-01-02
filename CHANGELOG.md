@@ -6,6 +6,10 @@
 
 - With `section.small_families` on, off by default, a country below 1.77 children goes on with a part of what its births fell in the 1990s beyond the rule. It needs `section.population` and a pack with `econ_fertility_trend`. On the years before 2000 that predicts better.
 
+### New machines leave to recipes what growth does to prices (RFC 0727, #2086)
+
+- With `section.input_choice` and `section.sector_growth` on, both off by default, makers bought less and less beside what they make, since machines answered prices that the recipes follow already. Now they don't, and dear means dear beside the enterprise's own work.
+
 ### The credit for unsold goods needs savings (RFC 0724, #1904)
 
 - `section.stock_credit`, off by default, is refused until `section.consumption` is on. Where households borrow without end, borders ten times as dear made prices run away with it.

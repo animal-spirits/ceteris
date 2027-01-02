@@ -1166,7 +1166,8 @@ r_e(t0), x_e, V_g, m_g, q_ik(t0) and the log of what is taken (tag `OilMarket`).
 **Machines (RFC 0727; ADRs 1326 to 1328; `econ::input_choice`, `section.input_choice`, off by default).** Each enterprise e has a factor
 u_ek on its recipe's units of each good k and one on its value added. Before E1 of every third month `u += (1 - (1 - P367)^3) (u* - u)`, u*
 what the cheapest recipe of the day uses over the opening's. With s_k the cost share of k at the opening, work's the rest, and x_k the log of
-its buyer price over `w_i / w0_i` and over what a worker of the province adds against 2000, less that at the opening: materials and work make
+its buyer price over `w_i / w0_i` and times what a worker of e adds against 2000, less that at the opening and less what sectors that grow
+apart do to it (`SectorGrowth::beside_work`, which the recipes follow already; ADR 1331): materials and work make
 a CES nest at P38 with the cost index I, that nest and energy one at P366 with the index C, so `ln u* = -P366 (x_k - ln C)` for energy,
 `-P38 (x_k - ln I) - P366 (ln I - ln C)` for materials and the same with x = 0 for value added. Energy is what is burnt (`Fuels::burnt`) and
 power; what fuel makers refine keeps its amount, and so does a good that isn't sold. Where `section.oil_market` is on, u* of oil is divided by

@@ -65,6 +65,15 @@ Since the section went on. The prices at which a calibrated pack opens aren't th
 
 Row: ADR 1326
 
+### D6. Dear beside whose work, and what isn't answered? (added 2027-01-02)
+
+Beside the work of the enterprise itself. The first build took the mean of what workers add in the province, by the value of 2000. Once sectors grow apart that mean follows the fastest of them, so work looked cheap and everything bought looked dear.
+
+And what sectors that grow apart do to prices isn't answered here. With `section.sector_growth` the recipes follow those prices already, so that makers go on buying the same part of what they make (RFC 0717). Machines answered them a second time, and from 2100 to 2150 makers in Germany bought 34% of what they make where they buy 42% without the section. Now a price counts as far as it moves beyond what the growth of the sectors makes of it.
+
+Decision: as stated, under Antonio's standing rule (law 9, ADR 0528).
+Row: ADR 1331
+
 ## Tests, fixed before the runs
 
 1. Without the section nothing moves, in snapshots too.
@@ -91,7 +100,15 @@ Row: ADR 1326
 
 The check's month is within its 5% with the section and not without. That pass is thin and partly chance: that month's figure moves by up to four points from one year to the next in years 10 to 20, and after 20 years it is 0.945 with the section and 0.923 without. At 8 and 9 times it is worse with the section, since a maker that needs fewer parts for the same good counts as less made. Net of parts the section gains at every border measured, 1 to 6 points.
 
-Not run: the lines of P5a and P5b, the 40-year runs and the runs to 2150 with the section on. They come before it goes on by default (#2086).
+Run on 2027-01-02, CI pack, after D6 unless it says otherwise:
+
+- The rate rises of P5a and P5b: every line met, 32 worlds each.
+- 40 years with every part, worlds 0 and 1: every limit met.
+- The run to 2150 **misses** in worlds 0 and 1, which both pass without the section. Prices, work and what makers buy are as without it. But oil in Germany gets half as dear beside work, makers use 40% more of it for a unit, and its warehouses run empty from 2100 on while the price hardly rises. British oil and Japanese coal do the same, and American and Japanese oil stand at 0.47 and 0.39 of their usual stock where at least a half is asked. Ten of 44 worlds without the section have stocks that drift (#2196), but those drew prices that hardly answer stocks, and these two didn't.
+- The small map's lines of the literature check (RFC 0350) hold with it on. One gets close: with borders a tenth dearer the middle country loses 1.21 times what the gains formula says, 1.13 without it and at most 1.25. The full pack stands at 1.21 without it.
+- Borders ten times as dear, in the world with savings: the middle country loses 1.5 times the formula's, and 3.3 times without it (RFC 0730).
+
+So it stays off.
 
 ## Spec changes
 
@@ -99,7 +116,7 @@ Not run: the lines of P5a and P5b, the 40-year runs and the runs to 2150 with th
 
 ## Known limits
 
-- Energy that got cheaper is answered as energy that got dearer. In the record the answer to cuts is 0.30 and not significant.
+- Energy that got cheaper is answered as energy that got dearer. In the record the answer to cuts is 0.30 and not significant. Some of the oil that runs out in the runs to 2150 may come from that.
 - Machines are replaced at one pace, whatever a firm invests.
 - Nobody saves energy without a price. The record has such a trend, and it may be most of the fall after 1973.
 - One wage for the work and the capital in value added: dear machines and dear work aren't told apart.

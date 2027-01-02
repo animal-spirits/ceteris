@@ -7,6 +7,40 @@ use crate::sections::switch;
 
 const SECTION: &str = "section.input_choice";
 
+/// Recipes follow what sectors that grow apart do to prices already (RFC 0717), and machines don't answer that a second time. Where farms
+/// have gained half on the mean worker and services have lost a third, and prices stand where that puts them, nobody builds differently.
+#[test]
+fn machines_leave_to_recipes_what_growth_does_to_prices() {
+    let mut w = world();
+    switch(&mut w, "section.sector_growth", 1.0).unwrap();
+    switch(&mut w, SECTION, 1.0).unwrap();
+    let inp = Arc::clone(&w.inputs);
+    let ng = inp.n_goods();
+    let level = [0.5, 0.2, -0.3];
+    let apart = w.sector_growth.as_mut().unwrap();
+    apart.level = level;
+    apart.mix.fill(-0.1);
+    let (sector, beside) = (apart.recipes.sector.clone(), apart.beside_work());
+    for i in 0..inp.n_provinces() {
+        w.wage[i] *= libm::exp(-0.1);
+        for k in 0..ng {
+            // beside work on good 0, whose workers have gained by their sector
+            let of = inp.country_of(i) * ng * ng + k;
+            w.price_index[i * ng + k] *=
+                libm::exp(beside[of] - 0.1 - level[usize::from(sector[0])]);
+        }
+    }
+    w.scratch.cap = (inp.enterprises.good.iter())
+        .map(|&g| libm::exp(level[usize::from(sector[usize::from(g)])]))
+        .collect();
+    for tick in 0..120 {
+        w.choose_inputs(tick);
+    }
+    let uses = &w.input_choice.as_ref().unwrap().uses;
+    let far = uses.iter().map(|x| (x - 1.0).abs()).fold(0.0, f64::max);
+    assert!(far < 1e-9, "{far}");
+}
+
 fn choosing() -> EconWorld {
     let mut w = world();
     switch(&mut w, SECTION, 1.0).unwrap();
