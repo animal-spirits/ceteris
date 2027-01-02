@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New machines use less of what has become dear (RFC 0727, #2086)
+
+- With `section.input_choice` on, off by default, 6.9% of each enterprise's machines are replaced in a year by ones with the cheapest mix of inputs at the day's prices. By default every enterprise needs what it needed in 2000 for good, however dear it gets.
+
 ### People move for what their pay buys, and for the chance of a job (RFC 0726, #2049)
 
 - With `section.expected_wages` on, off by default, migration compares the wage over the province's prices times the chance of a job there. By default it compares wages alone, so a place where jobs go or living gets dearer repels nobody. The flows of the start stay as they are.

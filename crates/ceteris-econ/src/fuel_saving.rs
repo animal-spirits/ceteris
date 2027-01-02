@@ -183,7 +183,7 @@ impl<T: Real> EconWorld<T> {
             };
             self.fuel_saving.get_or_insert(none).homes = homes;
         }
-        if self.fuel_saving.is_some() || from.oil_market.is_some() {
+        if self.fuel_saving.is_some() || from.oil_market.is_some() || from.input_choice.is_some() {
             self.burn();
         } else {
             self.fit_fuel();
@@ -195,14 +195,15 @@ impl<T: Real> EconWorld<T> {
 
     /// [`Self::burn`] where a section is on that changes what is burnt.
     pub(crate) fn fit_fuel(&mut self) {
-        if self.fuel_saving.is_some() || self.oil_market.is_some() {
+        if self.fuel_saving.is_some() || self.oil_market.is_some() || self.input_choice.is_some() {
             self.burn();
         }
     }
 
-    /// Sets what makers burn for a unit of their good, by what their country saves and by what oil costs in their province (RFC 0712), and
+    /// Sets what makers burn for a unit of their good, by what their country saves, by what oil costs in their province (RFC 0712) and by what
+    /// their machines were built for (RFC 0727), and
     /// how much of what households want is fuel.
-    fn burn(&mut self) {
+    pub(crate) fn burn(&mut self) {
         let Some(fuels) = Fuels::of(&self.inputs) else {
             return;
         };
@@ -217,6 +218,7 @@ impl<T: Real> EconWorld<T> {
             None => vec![1.0; inp.n_countries()],
         };
         let thrift = self.oil_market.as_ref().map(|m| &m.thrift);
+        let built = self.input_choice.as_ref();
         let lay = Arc::make_mut(&mut self.layout);
         for e in 0..inp.n_enterprises() {
             let i = ent.province[e] as usize;
@@ -228,7 +230,8 @@ impl<T: Real> EconWorld<T> {
                         Some(t) if n < fuels.oil.len() => libm::exp(t[i * fuels.oil.len() + n]),
                         _ => 1.0,
                     };
-                    lay.coef[e][k] = recipe[e][k] * left * kept;
+                    let built = built.map_or(1.0, |c| c.of(inp.n_goods(), e, k));
+                    lay.coef[e][k] = recipe[e][k] * left * kept * built;
                 }
             }
         }

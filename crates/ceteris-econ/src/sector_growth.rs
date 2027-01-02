@@ -303,7 +303,8 @@ impl<T: Real> EconWorld<T> {
         })
     }
 
-    /// Sets what goes into a unit of each good by how far the sectors have grown apart, or as at the opening without the section. What is
+    /// Sets what goes into a unit of each good by how far the sectors have grown apart, or as at the opening without the section, and by what
+    /// its maker's machines were built for (RFC 0727). What is
     /// burnt follows what each country saves (RFC 0709) and not this.
     pub(crate) fn fit_recipes(&mut self) {
         let inp = &*self.inputs;
@@ -315,6 +316,7 @@ impl<T: Real> EconWorld<T> {
         };
         let now = self.sector_growth.as_ref().map(SectorGrowth::recipes_now);
         let fuels = Fuels::of(inp);
+        let choice = self.input_choice.as_ref();
         let lay = Arc::make_mut(&mut self.layout);
         for e in 0..inp.n_enterprises() {
             let g = usize::from(ent.good[e]);
@@ -323,10 +325,11 @@ impl<T: Real> EconWorld<T> {
                 Some((added, bought)) => (added[of], &bought[of * ng..(of + 1) * ng]),
                 None => (1.0, &[][..]),
             };
-            lay.a_va[e] = ent.a_va[e] * added;
+            let built = |k: usize| choice.map_or(1.0, |c| c.of(ng, e, k));
+            lay.a_va[e] = ent.a_va[e] * added * built(ng);
             for k in 0..ng {
                 if !fuels.as_ref().is_some_and(|f| f.burnt(g, k)) {
-                    lay.coef[e][k] = recipe[e][k] * bought.get(k).unwrap_or(&1.0);
+                    lay.coef[e][k] = recipe[e][k] * bought.get(k).unwrap_or(&1.0) * built(k);
                 }
             }
         }

@@ -82,6 +82,7 @@
 //! `section.catch_up` has poorer countries gain on the United States ([`crate::catch_up`], RFC 0691). It needs the pack's `econ_catch_up`.
 //!
 //! `section.fuel_saving` has firms and households burn less fuel for the same work as their country grows ([`crate::fuel_saving`], RFC 0695).
+//! `section.input_choice` has new machines built to use less of what has become dear ([`crate::input_choice`], RFC 0727).
 //! `section.oil_market` has the whole world set the price of oil, and fields answer it slowly ([`crate::oil_market`], RFC 0712).
 //!
 //! `section.moving_parity` has each currency go back to the average of its own past real rates, not to that of the opening, and
@@ -133,6 +134,7 @@ use crate::health::Health;
 use crate::inputs::EconInputs;
 use crate::investment::Schedule;
 use crate::monetary::{CentralBank, Policy, Regime, RegimeHazards, Rule};
+use crate::params::Technology;
 use crate::pop::{Ageing, Brass, Cohorts, Demography, Drivers, Fertility, N_EDU, Progression};
 use crate::world::EconWorld;
 
@@ -667,6 +669,21 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                     target: target.to_string(),
                     table: "econ_goods with oil".into(),
                 });
+            }
+            Ok(())
+        }
+        "input_choice" => {
+            // the recipes of 2000 for good
+            if on && w.params().technology == Technology::FixedLeontief {
+                return Err(EditError::Excludes {
+                    target: target.to_string(),
+                    other: "econ.technology".into(),
+                });
+            }
+            if !on {
+                w.close_input_choice();
+            } else if w.input_choice.is_none() {
+                w.open_input_choice();
             }
             Ok(())
         }

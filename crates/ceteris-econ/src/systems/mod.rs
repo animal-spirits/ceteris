@@ -140,6 +140,7 @@ pub fn schedule() -> Schedule<EconWorld> {
                     if w.params.clearing_prices {
                         w.scratch.clearing = crate::clearing::clear_prices(w);
                     }
+                    w.choose_inputs(ctx.tick);
                     labour(w);
                     crate::channels::after_labour(w, ctx.tick)
                 });
@@ -278,6 +279,7 @@ pub fn econ_systems<T: Real + Send + Sync + 'static>() -> Vec<SystemDef<EconWorl
             deliver(w)
         }),
         def(LABOUR.0, "labour", |w, ctx| {
+            w.choose_inputs(ctx.tick);
             labour(w);
             crate::channels::after_labour(w, ctx.tick)
         }),
