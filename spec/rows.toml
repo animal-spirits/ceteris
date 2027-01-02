@@ -8003,3 +8003,15 @@ rows = "1339"
 topic = "[A pupil who leaves an age group makes up the step that the Januaries met there fell short of, so every country gets the schooling that its rates are fitted to; amends ADR 0730 (#2226)](../rfcs/0735-pupils-make-up-the-steps-they-leave-too-early-for.md)"
 sections = "6.3"
 status = "accepted"
+
+[[entry]]
+rows = "1340"
+topic = "[With `section.school_trend` on, off by default, the odds of going on into primary and into secondary school rise with time at each country's own pace, and those into higher education don't (#2224)](../rfcs/0736-schooling-goes-on-rising.md)"
+sections = "6.3"
+status = "accepted"
+
+[[entry]]
+rows = "1341"
+topic = "[The pace is the least squares slope of the log odds over the ages 30 to 64 in 2000, and each January it acts on entry and on every year's step alike](../rfcs/0736-schooling-goes-on-rising.md)"
+sections = "6.3"
+status = "accepted"

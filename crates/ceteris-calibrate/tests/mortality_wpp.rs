@@ -444,6 +444,7 @@ fn start(t: &PackTables, c: usize, cells: &[u64]) -> (Demography, Cohorts, Vec<u
             eps_spend: 0.0,
             eps_income: 0.0,
             drivers: Drivers::default(),
+            rise: Vec::new(),
         }),
         health: None,
         own_falls: None,
