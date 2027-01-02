@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Pupils no longer leave school too early (RFC 0735, #2226)
+
+- With `section.population` on, some pupils left the ages of schooling before their yearly step came and never made it up. In the Netherlands 80% would have finished secondary school where the country's own rates give 97%. Now every country gets the schooling that its rates are fitted to.
+
 ### School budgets and income decide who stays in school (RFC 0734, #2044)
 
 - With `section.population` on, pupils are likelier to take the next step in school when their government spends more per pupil beside what people earn, and a little likelier when people earn more. Both strengths are from published studies (P164). They were zero, so neither did anything.

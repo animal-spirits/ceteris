@@ -1316,4 +1316,5 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 1336 | [V1's neutrality: with every bank's inflation target two points higher for good, every country makes within 1% of what it made without, twenty years later (#2060)](../rfcs/0733-what-the-money-spec-promised-to-check.md) | 15.3 | accepted |
 | 1337 | [School budgets count as spending per student over income per person, with the 30% that families pay beside them, and the answer acts on the chance to stay behind, so a cut counts as much as a rise; amends ADRs 0032 and 0730 (#2044)](../rfcs/0734-how-schooling-answers-income-and-budgets.md) | 6.3 | accepted |
 | 1338 | [P164 is 1.0 for school budgets and 0.2 for household income, from studies of pupils before 2000 put through the model's own steps (#2044)](../rfcs/0734-how-schooling-answers-income-and-budgets.md) | 6.3, 17.1 | accepted |
+| 1339 | [A pupil who leaves an age group makes up the step that the Januaries met there fell short of, so every country gets the schooling that its rates are fitted to; amends ADR 0730 (#2226)](../rfcs/0735-pupils-make-up-the-steps-they-leave-too-early-for.md) | 6.3 | accepted |
 <!-- rows:end -->

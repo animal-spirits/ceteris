@@ -283,7 +283,13 @@ over it (ADRs 0032, 1337): per country c,
   share zero everyone goes on.
 - Bands 3 to 6 (ADR 0730): on the education tick progression runs before that month's ageing, from the top level
   down, moving the share `1 - (1 - m_{b,k})^f` of each cell `k - 1 -> k` by apportionment, so a
-  person moves at most one level a year.
+  person moves at most one level in January.
+- On leaving a group (ADR 1339): people leave bands 3 to 6 at an even rate every month, so a pupil meets fewer or more of the
+  five yearly steps that the rates are fitted to. With m the year's share, x the monthly exit rate of the band, `a = (1 - x)^12`
+  and `g = (1 - a) / (12 x)`, `q = 1 - g + g (1 - m)(1 - a) / (1 - a (1 - m))` of those who enter leave without the step, and a
+  month's exits at level k - 1 enter the next band at k with chance `max(1 - (1 - m)^5 / q, 0)`, one level at most. Per
+  (country, band, sex, k) they are a carried total over the country's provinces, at most the exits. Test
+  `nobody_leaves_the_ages_of_schooling_short_of_a_step`.
 - Fit (ADRs 0730, 0731): the builder chooses the rates so that this step, run five years
   without deaths on the reconstruction's 1995 stock of each band, gives the 2000 attainment the
   ratios imply, and the entry split so that the stationary 15-19 stock has the reconstruction's
