@@ -67,6 +67,7 @@ pub mod redenominate;
 pub mod regime_hazard;
 pub mod risk;
 pub mod rounding;
+pub mod schooling;
 pub mod sections;
 pub mod sector_growth;
 pub mod segments;

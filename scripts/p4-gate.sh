@@ -45,8 +45,12 @@ report() { cd crates/ceteris-calibrate && exec "$OUT/p4_report" --nocapture --ig
 
 if wants figures; then step figures report; fi
 report_with() { export P4_WITH=$1; report; }
-RULES="small_families"
-if wants rules; then for r in $RULES; do step "with-$r" report_with "section.$r"; done; fi
+RULES="small_families school_trend"
+if wants rules; then
+  # the test of section.school_trend on people of 2000 (RFC 0736, limit 2)
+  step paces cargo test --release -p ceteris-econ-io --test population_ci -- the_schooling --nocapture
+  for r in $RULES; do step "with-$r" report_with "section.$r"; done
+fi
 if wants speed; then
   for i in 1 2 3; do
     flat "plain-$i" "$YEARS" "$CORES" ""
@@ -55,7 +59,7 @@ if wants speed; then
 fi
 if wants people; then flat people-century 100 "$CORES" section.population; fi
 
-for f in literature figures $(printf "with-%s " $RULES); do
+for f in literature figures paces $(printf "with-%s " $RULES); do
   [ ! -f "$OUT/$f.log" ] || { echo "== $f"; grep -vE '^(running|test |$)' "$OUT/$f.log" | cut -c1-400; }
 done
 [ -z "$RUN" ] || cat "$RUN/result.md"

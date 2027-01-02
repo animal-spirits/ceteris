@@ -14,12 +14,13 @@ use ceteris_econ::pop::{
     Cohorts, Demography, Drivers, ENTRY_BAND, FERT_BANDS, Fertility, N_EDU, PACK_CELLS,
     PROGRESS_BANDS, Progression,
 };
+use ceteris_econ::schooling::{RISING, by_band, pace, paces, went_on};
 use ceteris_econ::sections::switch;
 use ceteris_econ::world::EconWorld;
 use ceteris_econ_io::PackInputs;
 use ceteris_econ_io::population::COHORTS;
 use ceteris_geo::graph::TransportParams;
-use ceteris_geo::pack::{Pack, read_table, u64s};
+use ceteris_geo::pack::{Pack, read_table, strings, u64s};
 use ceteris_trade::TradeParams;
 
 fn dir() -> PathBuf {
@@ -395,6 +396,80 @@ fn every_country_gets_the_schooling_of_its_rates() {
                     (got - want).abs() <= off,
                     "country {p}, sex {s}, level {k}: {got} where the rates give {want}"
                 );
+            }
+        }
+    }
+}
+
+/// The most that the pace may leave of the error, written before the full map was read (RFC 0736).
+const LEFT: f64 = 0.6;
+
+/// RFC 0736: who of the people aged 30 to 39 in 2000 went on to the next school, guessed from those aged 45 to 49, with the pace that
+/// people aged 45 to 64 tell and without, and the same from five and ten years older people. Points off, by people and by country. Prints
+/// the countries whose pace is negative too. On the pack at `CETERIS_PACK` if there is one.
+#[test]
+fn the_schooling_of_the_young_follows_from_the_pace_of_the_old() {
+    let graph = std::env::var_os("CETERIS_PACK").map_or_else(dir, PathBuf::from);
+    let pack = Pack::load(&graph, &TransportParams::default()).unwrap();
+    let inputs = EconInputs::from_pack_data(&pack, &graph).unwrap();
+    let country: Vec<usize> = (0..inputs.n_provinces())
+        .map(|p| inputs.country_of(p))
+        .collect();
+    let cells = &inputs.population.as_ref().unwrap().cohorts;
+    let people = by_band(cells, &country, inputs.n_countries());
+    let codes = strings(
+        &read_table(&graph.join("econ_countries.arrow")).unwrap(),
+        "code",
+    )
+    .unwrap();
+    for ((code, paces), bands) in (codes.iter())
+        .zip(paces(cells, &country, inputs.n_countries()))
+        .zip(&people)
+    {
+        for (school, pace) in ["primary", "secondary"].into_iter().zip(paces) {
+            if pace < 0.0 {
+                let millions = bands.iter().flatten().sum::<f64>() / 1e6;
+                println!(
+                    "negative pace: {code}, {school} school, {pace:.4} a year, {millions:.2} million people"
+                );
+            }
+        }
+    }
+    for (k, school) in ["primary", "secondary", "higher"].into_iter().enumerate() {
+        for from in [9, 10, 11] {
+            // people, countries, and points off without and with the pace, by people and by country
+            let (mut all, mut n, mut off) = (0.0, 0.0, [0.0; 4]);
+            for bands in &people {
+                // with none at all a country tells nothing, and near all it has nowhere to go
+                let then = went_on(&bands[from], k);
+                if !(1e-4..0.995).contains(&then) {
+                    continue;
+                }
+                let pace = pace(bands, from..from + 4, k);
+                for young in [from - 2, from - 3] {
+                    let (is, years) = (went_on(&bands[young], k), 5.0 * (from - young) as f64);
+                    let odds = then / (1.0 - then) * libm::exp(pace * years);
+                    let (without, with) = ((then - is).abs(), (odds / (1.0 + odds) - is).abs());
+                    let heads: f64 = bands[young].iter().sum();
+                    all += heads;
+                    n += 1.0;
+                    for (x, y) in off
+                        .iter_mut()
+                        .zip([without * heads, with * heads, without, with])
+                    {
+                        *x += y;
+                    }
+                }
+            }
+            let [a, b, c, d] =
+                [off[0] / all, off[1] / all, off[2] / n, off[3] / n].map(|x| 100.0 * x);
+            println!(
+                "{school} school, from people aged {} on: {a:.1} points off without and {b:.1} with the pace by people, {c:.1} and \
+                 {d:.1} by country",
+                5 * from
+            );
+            if k < RISING {
+                assert!(b < LEFT * a && d < LEFT * c);
             }
         }
     }

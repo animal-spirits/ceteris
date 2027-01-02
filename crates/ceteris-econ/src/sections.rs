@@ -105,6 +105,9 @@
 //! `section.small_families` has the births of a country below 1.77 children go on with a part of their own fall
 //! ([`crate::births::small_falls`], RFC 0731). It needs `section.population`.
 //!
+//! `section.school_trend` has pupils go on in school ever more often, at the pace that their country's people of 2000 tell by their ages
+//! ([`crate::schooling`], RFC 0736). It needs `section.population`.
+//!
 //! `section.stocked_prices` has a seller's price look at the stock of its market, at the pace at which such gaps close in the record
 //! ([`crate::world::stocked_gains`], RFC 0716).
 //!
@@ -251,6 +254,7 @@ pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static
             eps_spend: SCHOOL_SPENDING,
             eps_income: SCHOOL_INCOME,
             drivers: Drivers::default(),
+            rise: Vec::new(),
         }),
         health: Some(health),
         own_falls: t.fertility_trend.as_deref().map(crate::births::own_falls),
@@ -426,6 +430,26 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
             })?;
             if d.small_falls.is_none() {
                 d.small_falls = Some(crate::births::small_falls(&known));
+            }
+            Ok(())
+        }
+        "school_trend" => {
+            let inp = w.inputs.clone();
+            let education = (w.pop.as_mut()).and_then(|(d, _)| d.education.as_mut());
+            match (on, education, &inp.population) {
+                (true, Some(p), Some(t)) => {
+                    let country: Vec<usize> =
+                        (0..inp.n_provinces()).map(|q| inp.country_of(q)).collect();
+                    p.rise = crate::schooling::paces(&t.cohorts, &country, inp.n_countries());
+                }
+                (true, ..) => {
+                    return Err(EditError::NeedsSection {
+                        target: target.to_owned(),
+                        needs: "section.population".into(),
+                    });
+                }
+                (false, Some(p), _) => p.rise.clear(),
+                (false, None, _) => {}
             }
             Ok(())
         }
