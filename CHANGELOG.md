@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Slow buyers leave a seller who has nothing left (RFC 0732, #2217)
+
+- With slow trade on (`trade.rho` below 1, off by default), buyers leave a country's sellers at once for the part of their orders that wasn't filled, and come back at the usual slow pace. They went on ordering from an empty shelf for years, so with borders a quarter dearer country after country ran out of oil and stopped.
+
 ### New machines leave to recipes what growth does to prices (RFC 0727, #2086)
 
 - With `section.input_choice` and `section.sector_growth` on, both off by default, makers bought less and less beside what they make, since machines answered prices that the recipes follow already. Now they don't, and dear means dear beside the enterprise's own work.
