@@ -95,8 +95,9 @@ CI pack, form D, 2027-01-01. Limits 1 and 3 were read on the code of this PR and
 
 4. Met. Every criterion of both gates with the section as without it, 32 worlds each (output lowest in month 24 and in month 22 without it). A check beside them (#736) isn't: without banks people should buy less after the rise, and they buy 0.09% more in all 32, where without the section they buy 0.03% less. With banks they buy 0.03% less, in 27 of 32.
 5. Met. Over the last 50 months prices move by 0.08%, and by 0.09% without the section; 0.42% is allowed. World output ends at 0.977 in both.
-6. Running. Its figures go to #1904.
+6. Met on 2027-01-02. Both worlds with their own chances and with seven of the eight seeds meet every line. Seed 840 misses one in both worlds, in the year of a large epidemic (3.4% and 3.5% less made, 3.1% allowed), and misses it by the same without the section.
 7. Not met yet. On the fixture, which opens away from rest, stock beyond the usual one builds up for 25 years, and what merchants owe for it is money that people have. With growth and without it the two worlds then differ by 7% in their price level, where `a_growing_world_keeps_its_prices` allows 2%. Fourteen tests of the gradients can't run with the section, since it carries no tangents.
+   That gap comes from the fixture's start. On the CI pack with every part on, price levels with the section and without it are on average 0.9% apart after 40 years in world 0 and 0.3% in world 1, by income of six large economies, and don't drift: the United States stand at 1.8% and 0.3%. China in world 0 is the furthest, 4%, where its prices move by more than that in some years of both runs.
 
 So the section stays off. What it mends is real: with today's defaults a country hit by dearer borders no longer ends in debt for goods that are still in its warehouses.
 
@@ -105,6 +106,7 @@ So the section stays off. What it mends is real: with today's defaults a country
 - The credit has no price: merchants pay no interest on what they owe, as enterprises without banks don't.
 - Nobody refuses a merchant credit, however long its goods lie there.
 - With the gates' sections, where buyers change suppliers slowly, borders 1.5 times dearer still cost the world 15% in the first year and prices run away later. The section doesn't reach that: buyers go on ordering from sellers abroad who can't send more. In the defaults with slow suppliers alone the first year ends at 0.81, and at 0.94 when firms stop only for inputs that they can't do without (S24, #1025).
+- It needs savings. Where households borrow without end (the benchmark's world) and borders are ten times as dear, prices reach 8 times their start in month 120, where they reach 4.3 times without the section, and the run stops in month 628. So the section is refused unless `section.consumption` is on.
 
 ## Spec changes
 

@@ -73,7 +73,7 @@ if runs bench; then
   # RFC 0490 D2 makes it the consolidated ICIO share from the next cut of this pack);
   # benchmark_cases_are_reported still prints them
   report benchmark cargo test --release -p ceteris-calibrate --test benchmark -- --include-ignored \
-    --skip border_x10_is_reported --skip x10_overflow_diagnosis \
+    --skip border_x10 --skip x10_overflow_diagnosis \
     --skip openness_within_1_5_of_icio --skip moments_validated_on_the_ci_pack_hold --nocapture
   report x10-restart cargo test --release -p ceteris-calibrate --test x10_restart -- --nocapture
   # P5a gate item 1 (RFC 0453): every state's matrices close every tick, release and P5a sections

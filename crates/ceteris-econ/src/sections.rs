@@ -97,7 +97,7 @@
 //! ([`crate::systems::MOST_LEAVE`], RFC 0706).
 //!
 //! `section.stock_credit` has people pay for the goods that merchants couldn't sell when these spoil or lose value, and not when
-//! they go into the stock ([`crate::stock_credit`], RFC 0724).
+//! they go into the stock ([`crate::stock_credit`], RFC 0724). It needs `section.consumption`.
 //!
 //! `section.expected_wages` has people move for what their pay buys and the chance of a job, and not for the wage alone
 //! ([`crate::systems::expected_wages`], RFC 0726). It needs `section.migration`.
@@ -770,6 +770,13 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
                 return Err(EditError::Excludes {
                     target: target.to_string(),
                     other: "trade.anchor".into(),
+                });
+            }
+            // where households borrow without end the prices of a shocked world run away with it (RFC 0724)
+            if on && w.consumption.is_none() {
+                return Err(EditError::NeedsSection {
+                    target: target.to_string(),
+                    needs: "section.consumption".into(),
                 });
             }
             if on && w.stock_credit.is_none() {

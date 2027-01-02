@@ -14,6 +14,7 @@ const SECTION: &str = "section.stock_credit";
 /// so merchants buy more than they sell.
 fn squeezed(on: bool, months: u32) -> EconWorld {
     let mut w = small_frictionless();
+    switch(&mut w, "section.consumption", 1.0).unwrap();
     switch(&mut w, SECTION, f64::from(u8::from(on))).unwrap();
     w = run(w, 1);
     let to = w.layout.accounts.enterprise[0];
@@ -22,6 +23,14 @@ fn squeezed(on: bool, months: u32) -> EconWorld {
             .transfer(SALE, pop, to, w.ledger.money(pop) / 10 * 9);
     }
     run(w, months)
+}
+
+#[test]
+fn it_needs_savings() {
+    let mut w = small_frictionless();
+    let refused = switch(&mut w, SECTION, 1.0).unwrap_err().to_string();
+    assert!(refused.contains("section.consumption"), "{refused}");
+    assert!(w.stock_credit.is_none());
 }
 
 /// What province i's merchants owe, and what their stock beyond the usual one is worth at the month's prices, in minor units.
@@ -56,16 +65,16 @@ fn merchants_owe_no_more_than_their_stock_is_worth() {
     assert!((0..off.inputs.n_provinces()).all(|i| owed_and_worth(&off, i).0 == 0));
 }
 
-/// People don't pay for goods that lie in the warehouse.
+/// People don't pay for goods that lie in the warehouse: they keep that money.
 #[test]
 fn owners_do_not_pay_for_stock() {
-    let debts = |on: bool| -> i64 {
+    let kept = |on: bool| -> i64 {
         let w = squeezed(on, 3);
         (w.layout.accounts.pop.iter())
-            .map(|&a| w.ledger.money(a).min(0))
+            .map(|&a| w.ledger.money(a))
             .sum()
     };
-    let (on, off) = (debts(true), debts(false));
+    let (on, off) = (kept(true), kept(false));
     assert!(on > off, "{on} {off}");
 }
 
