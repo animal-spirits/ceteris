@@ -64,13 +64,36 @@ pub struct Cohorts {
     /// [`N_SEX`] per province, not clamped (ADRs 0935, 0938).
     birth_carry: Vec<f64>,
     /// Each (province, sex, level k from 1)'s exact cumulative entrants from group 10-14 into
-    /// 15-19 at level k or above less its integer ones, in persons, [`ENTRY`] per province, not
-    /// clamped.
+    /// 15-19 at level k or above less its integer ones, in persons, then the same of those who
+    /// make up a step on leaving each of [`PROGRESS_BANDS`] (ADR 1339), [`ENTRY`] per province,
+    /// not clamped.
     entry_carry: Vec<f64>,
 }
 
-/// Entry carries of a province: by sex and level reached from 1.
-const ENTRY: usize = N_SEX * (N_EDU - 1);
+/// Entry carries of a province: by sex and level reached from 1, then the same by band left.
+const ENTRY: usize = N_SEX * (N_EDU - 1) * (1 + PROGRESS_BANDS.end - PROGRESS_BANDS.start);
+
+/// The chance that a pupil who leaves one of [`PROGRESS_BANDS`] at a level makes up the step to the
+/// next (ADR 1339), by sex, band and level reached from 1.
+type MadeUp = [[[f64; N_EDU - 1]; PROGRESSION_ROWS - 1]; N_SEX];
+
+/// How a country's month of exits changes levels ([`Cohorts::die_and_age`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Splits {
+    /// The shares by level of those who enter 15-19 ([`Progression::entry`]).
+    pub entry: [[f64; N_EDU]; N_SEX],
+    made_up: MadeUp,
+}
+
+impl Splits {
+    /// The entry split alone.
+    pub fn entry(entry: [[f64; N_EDU]; N_SEX]) -> Self {
+        Self {
+            entry,
+            made_up: MadeUp::default(),
+        }
+    }
+}
 
 /// The buffers of a month's carried totals, kept between the countries one core works through.
 #[derive(Default)]
@@ -84,6 +107,8 @@ struct Scratch {
     moved: Vec<u64>,
     /// The month's entrants into 15-19 by sex and level, per province of the country.
     entered: Vec<[[u64; N_EDU]; N_SEX]>,
+    /// Of its exits, those who make up a step, [`CELLS`] per province of the country.
+    stepped: Vec<u64>,
 }
 
 /// One group of members under a carried total (`specs/pop/SPEC.md`, Equations, carried
@@ -416,8 +441,9 @@ impl Cohorts {
     /// (province, group), `extra[p * N_AGE + a]` (disease excess, B2), and gives at most N. With `ageing`, the exits of each (country, age group below the open one,
     /// sex) are one total over its (province, education) cells, each expecting `N x / 12`, x its
     /// country's exit rate, and giving at most N less its deaths; they enter the next group.
-    /// With `entry`, one split per country, group 10-14's movers at education 0 enter 15-19
-    /// across the levels by their country's shares of its sex, carried ([`enter`], ADR 0731);
+    /// With `splits`, one per country, group 10-14's movers at education 0 enter 15-19
+    /// across the levels by their country's shares of its sex, carried ([`enter`], ADR 0731), and
+    /// those of 15-19 to 30-34 make up a step at its chance, carried too ([`make_up`], ADR 1339);
     /// persons of 10-14 above education 0, whom no pack table or flow puts there, keep their
     /// level. Nobody moves more than one group. Returns the deaths per province, empty without
     /// `brass`. Halts, before it moves anyone, on a rate or an `extra` outside its domain
@@ -426,7 +452,7 @@ impl Cohorts {
         &mut self,
         brass: Option<&Brass>,
         ageing: Option<&Ageing>,
-        entry: Option<&[[[f64; N_EDU]; N_SEX]]>,
+        splits: Option<&[Splits]>,
         country: &[usize],
         extra: Option<&[f64]>,
     ) -> Vec<u64> {
@@ -457,7 +483,7 @@ impl Cohorts {
                         provinces,
                         share: share.as_ref().map(|s| &s[c]),
                         exit: ageing.map(|g| &g.exit[c]),
-                        entry: entry.map(|e| &e[c]),
+                        splits: splits.map(|e| &e[c]),
                         extra,
                     };
                     of.pass(n, death_carry, age_carry, entry_carry, scratch)
@@ -486,7 +512,7 @@ struct CountryMonth<'a> {
     /// The monthly death share of every cell.
     share: Option<&'a [f64; CELLS]>,
     exit: Option<&'a ByGroup<OPEN>>,
-    entry: Option<&'a [[f64; N_EDU]; N_SEX]>,
+    splits: Option<&'a Splits>,
     extra: Option<&'a [f64]>,
 }
 
@@ -507,6 +533,7 @@ impl CountryMonth<'_> {
             dead,
             moved,
             entered,
+            stepped,
         } = scratch;
         let mut deaths = Vec::new();
         let np = self.provinces.len();
@@ -561,11 +588,15 @@ impl CountryMonth<'_> {
                 put_levels(moved, first, &group.out);
             }
         }
-        if let Some(entry) = self.entry {
-            enter(entry, moved, &mut entry_carry, group, entered);
+        stepped.clear();
+        stepped.resize(np * CELLS, 0);
+        if let Some(splits) = self.splits {
+            enter(&splits.entry, moved, &mut entry_carry, group, entered);
+            make_up(&splits.made_up, moved, &mut entry_carry, group, stepped);
         }
         for (j, n) in n.iter_mut().enumerate() {
             let (dead, moved) = (&dead[j * CELLS..], &moved[j * CELLS..]);
+            let stepped = &stepped[j * CELLS..];
             for k in 0..CELLS {
                 n[k] -= dead[k] + moved[k];
             }
@@ -574,13 +605,18 @@ impl CountryMonth<'_> {
                     continue;
                 }
                 let (a, s) = (k / GROUP, k % GROUP / N_EDU);
-                match self.entry {
+                match self.splits {
                     Some(_) if a == ENTRY_BAND && k.is_multiple_of(N_EDU) => {
                         for (e, x) in entered[j][s].iter().enumerate() {
                             n[cell(a + 1, s, e)] += x;
                         }
                     }
-                    _ => n[k + GROUP] += moved[k],
+                    _ => {
+                        n[k + GROUP] += moved[k] - stepped[k];
+                        if stepped[k] > 0 {
+                            n[k + GROUP + 1] += stepped[k];
+                        }
+                    }
                 }
             }
         }
@@ -621,6 +657,39 @@ fn enter(
             for (by_sex, &on) in entered.iter_mut().zip(&group.out) {
                 by_sex[s][k - 1] -= on;
                 by_sex[s][k] = on;
+            }
+        }
+    }
+}
+
+/// Of a country's exits of 15-19 to 30-34, `moved` with [`CELLS`] per province, those who make up
+/// the step to the next level as they leave, into `stepped` at the cell they leave (ADR 1339). Per
+/// band, sex and level they are a carried total over the provinces, each expecting its movers times
+/// the chance and giving at most its movers, so nobody makes up two levels at once.
+fn make_up(
+    chance: &MadeUp,
+    moved: &[u64],
+    carry: &mut [&mut [f64; ENTRY]],
+    group: &mut Group,
+    stepped: &mut [u64],
+) {
+    for (s, bands) in chance.iter().enumerate() {
+        for (b, by_level) in bands.iter().enumerate() {
+            for (k, &chance) in by_level.iter().enumerate() {
+                if chance == 0.0 {
+                    continue;
+                }
+                let from = cell(PROGRESS_BANDS.start + b, s, k);
+                let at = ((1 + b) * N_SEX + s) * (N_EDU - 1) + k;
+                group.clear();
+                for j in 0..carry.len() {
+                    let movers = moved[j * CELLS + from];
+                    group.push(j * ENTRY + at, movers as f64 * chance, movers);
+                }
+                group.take(carry, None);
+                for (j, &up) in group.out.iter().enumerate() {
+                    stepped[j * CELLS + from] = up;
+                }
             }
         }
     }
@@ -1154,6 +1223,47 @@ impl Progression {
             out
         })
     }
+
+    /// Country `c`'s splits, where people leave the age groups at the rates `exit` a year. The
+    /// rates of 15-19 to 30-34 are fitted to [`STEPS`] yearly steps in a group, and a pupil who
+    /// leaves at an even chance every month meets fewer or more. The steps met leave `q` of them
+    /// at the level on average ([`left_behind`]), where five leave `(1 - m)^5`, so who leaves
+    /// makes up the step at the chance `1 - (1 - m)^5 / q` (ADR 1339).
+    pub fn splits(&self, c: usize, exit: Option<&ByGroup<OPEN>>) -> Splits {
+        let mut out = Splits::entry(self.entry(c));
+        let Some(exit) = exit else {
+            return out;
+        };
+        for ((rows, exit), made_up) in self.shares(c).iter().zip(exit).zip(&mut out.made_up) {
+            for ((row, a), made_up) in rows[1..].iter().zip(PROGRESS_BANDS).zip(made_up) {
+                *made_up = row.map(|m| {
+                    let after_all = (0..STEPS).fold(1.0, |left, _| left * (1.0 - m));
+                    (1.0 - after_all / left_behind(m, exit[a] / 12.0)).max(0.0)
+                });
+            }
+        }
+        out
+    }
+}
+
+/// The yearly steps in an age group of five years that the rates are fitted to (ADR 0730).
+const STEPS: usize = 5;
+
+/// The part of those who enter an age group that leaves it with no step taken, at the chance `m` a
+/// step each January and `exit` of them leaving at the end of every month, January's included, where
+/// as many enter in each month of the year.
+fn left_behind(m: f64, exit: f64) -> f64 {
+    if exit <= 0.0 || m <= 0.0 {
+        return 1.0;
+    }
+    let (mut stay, mut met) = (1.0, 0.0);
+    for _ in 0..12 {
+        met += stay / 12.0;
+        stay *= 1.0 - exit;
+    }
+    // of those there just before a January, who leave without the step before the next or after it
+    let left = (1.0 - m) * (1.0 - stay) / (1.0 - stay * (1.0 - m));
+    1.0 - met + met * left
 }
 
 /// What the response f reads (A3, #1647), per country. Every vector is empty, before system
@@ -1523,24 +1633,25 @@ impl Demography {
 
     /// The monthly components of system 220: deaths at province p's country `country[p]`'s
     /// Brass table and rate factors, with the additive death probability `extra`, and exits to
-    /// the next age group, both on the month-start stock, 10-14's split on entry to 15-19 at
-    /// the entry shares of each country's response (ADRs 0917, 0918, 0731); then fertility.
+    /// the next age group, both on the month-start stock, at the splits of each country's
+    /// response ([`Progression::splits`]; ADRs 0917, 0918, 0731, 1339); then fertility.
     pub fn month_with(
         &self,
         cohorts: &mut Cohorts,
         country: &[usize],
         extra: Option<&[f64]>,
     ) -> Flows {
-        // the entry shares of every country a province is in, up to the last such country
+        // the splits of every country a province is in, up to the last such country
         let countries = country.iter().max().map_or(0, |&c| c + 1);
-        let entry: Option<Vec<[[f64; N_EDU]; N_SEX]>> = self
-            .education
-            .as_ref()
-            .map(|p| (0..countries).map(|c| p.entry(c)).collect());
+        let splits: Option<Vec<Splits>> = self.education.as_ref().map(|p| {
+            (0..countries)
+                .map(|c| p.splits(c, self.ageing.as_ref().map(|a| &a.exit[c])))
+                .collect()
+        });
         let deaths = cohorts.die_and_age(
             self.mortality.as_ref(),
             self.ageing.as_ref(),
-            entry.as_deref(),
+            splits.as_deref(),
             country,
             extra,
         );
@@ -2205,6 +2316,50 @@ mod tests {
         assert_eq!(split.iter().sum::<u64>(), big, "#1495");
     }
 
+    /// ADR 1339: a group is left at an even rate every month, and still a pupil gets the five yearly
+    /// steps in it that the rates are fitted to. The rates are about Germany's, where two in seven
+    /// of those who go on to secondary school from 15 to 19 do so in any year.
+    #[test]
+    fn nobody_leaves_the_ages_of_schooling_short_of_a_step() {
+        let mut rows = [[0.0; N_EDU - 1]; PROGRESSION_ROWS];
+        rows[0] = [0.98, 0.2, 0.0];
+        rows[1] = [0.01, 0.7, 0.006];
+        rows[2] = [0.0, 0.01, 0.08];
+        rows[3] = [0.0, 0.0, 0.03];
+        let d = flat(rows);
+        let mut c = Cohorts::new(2);
+        for t in 0..12 * 80 {
+            for s in 0..N_SEX {
+                c.set(0, ENTRY_BAND, s, 0, 1_000_000);
+            }
+            d.step(&mut c, t);
+        }
+        // the builder's step (`ceteris_pack::econ::progression`) on someone who enters at 15
+        let mut want = d.education.as_ref().unwrap().entry(0)[0];
+        for row in &rows[1..] {
+            for _ in 0..STEPS {
+                for k in (0..N_EDU - 1).rev() {
+                    let on = want[k] * row[k];
+                    want[k] -= on;
+                    want[k + 1] += on;
+                }
+            }
+        }
+        let after = PROGRESS_BANDS.end;
+        let all: u64 = (0..N_EDU).map(|e| c.get(0, after, 0, e)).sum();
+        let got: [f64; N_EDU] = core::array::from_fn(|e| c.get(0, after, 0, e) as f64 / all as f64);
+        let from = |x: &[f64; N_EDU], k: usize| x[k..].iter().sum::<f64>();
+        assert!(
+            (from(&got, 1) - from(&want, 1)).abs() < 1e-3,
+            "{got:?} {want:?}"
+        );
+        assert!(
+            (from(&got, 2) - from(&want, 2)).abs() < 1e-3,
+            "{got:?} {want:?}"
+        );
+        assert!((got[3] - want[3]).abs() < 1e-2, "{got:?} {want:?}");
+    }
+
     /// RFC 0488 Tests: f = 0 freezes attainment; a year is then ageing alone, every entrant
     /// to 15-19 at none.
     #[test]
@@ -2394,7 +2549,11 @@ mod tests {
         let (wage, country) = ([1.0, 1.5, 3.0], [0, 0, 1]);
         let at = |p: usize, a: usize, s: usize, e: usize| p * CELLS + cell(a, s, e);
         let (brass, ageing) = (d.mortality.as_ref().unwrap(), d.ageing.as_ref().unwrap());
-        let entry = [d.education.as_ref().unwrap().entry(0)];
+        let splits = [d
+            .education
+            .as_ref()
+            .unwrap()
+            .splits(0, Some(&ageing.exit[0]))];
         let (mut moved, mut aged) = (0, 0);
         for t in 0..36 {
             let mut reference = c.clone();
@@ -2433,7 +2592,7 @@ mod tests {
             let mut plain = c.clone();
             let plain_deaths = plain.die_and_age(Some(brass), Some(ageing), None, &[0; P], None);
             assert_eq!(plain_deaths, deaths);
-            c.die_and_age(Some(brass), Some(ageing), Some(&entry), &[0; P], None);
+            c.die_and_age(Some(brass), Some(ageing), Some(&splits), &[0; P], None);
             let (flat, n3) = (plain.counts().to_vec(), c.counts().to_vec());
             for p in 0..P {
                 for s in 0..N_SEX {
@@ -3084,7 +3243,7 @@ mod tests {
             c.die_and_age(
                 None,
                 Some(&Ageing::uniform()),
-                Some(&[shares]),
+                Some(&[Splits::entry(shares)]),
                 &country,
                 None,
             );
