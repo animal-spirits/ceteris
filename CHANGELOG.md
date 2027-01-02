@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### People move for what their pay buys, and for the chance of a job (RFC 0726, #2049)
+
+- With `section.expected_wages` on, off by default, migration compares the wage over the province's prices times the chance of a job there. By default it compares wages alone, so a place where jobs go or living gets dearer repels nobody. The flows of the start stay as they are.
+
 ### Who may come in, and how easily people move (RFC 0725, #2048)
 
 - A scenario can cap a country's yearly admissions (`admission_cap.<country>`, in persons) and multiply the odds of moving between two countries or inside one (`migration_ease.<origin>.<destination>`). Under a cap those with more compatriots in the country are likelier to be let in (P17 = 0.25, from the record of the United States), and a tenth of those turned away come all the same (P170, no measured share). No country starts with a cap and no stored result changes.

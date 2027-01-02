@@ -7907,3 +7907,15 @@ rows = "1323"
 topic = "[Under a cap the chance to be let in goes with one plus the persons of the origin there to the power P17 = 0.25, and P170 = 0.1 of those turned away come all the same; both start with a run's first cap (amends ADRs 0109 and 0993) (#2048)](../rfcs/0725-who-may-come-in.md)"
 sections = "6.5, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1324"
+topic = "[With `section.expected_wages` on, people move for the province's wage over its own price level times those in work over those in work at the natural rate, both at the weight of the wage; off by default until the P4 verdict (#2049)](../rfcs/0726-people-move-for-what-pay-buys.md)"
+sections = "6.5, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1325"
+topic = "[When `section.expected_wages` goes on, the values and moving costs take up what differs between the two measures of pay, so every move stays as likely as it was (#2049)](../rfcs/0726-people-move-for-what-pay-buys.md)"
+sections = "6.5"
+status = "accepted"
