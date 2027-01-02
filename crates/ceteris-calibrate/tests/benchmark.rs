@@ -1244,38 +1244,55 @@ fn benchmark_cases_are_reported() {
 #[ignore = "report only; minutes on the pack in release"]
 fn border_x10_is_reported() {
     let Some(pack) = pack() else { return };
+    report_x10(&pack, "border x10", &[]);
+}
+
+/// The same row in the world whose prices ADR 1132 reads after such a shock: with households that save, enterprises that make what they
+/// expect to sell, and markdowns. Without the first two, households owe more than twice the world's money within five years and prices
+/// follow what they spend (#2042).
+#[test]
+#[ignore = "report only; minutes on the pack in release"]
+fn border_x10_with_savings_is_reported() {
+    let Some(pack) = pack() else { return };
+    let on = ["consumption", "output_target", "markdowns"];
+    report_x10(&pack, "with savings, border x10", &on);
+}
+
+fn report_x10(pack: &Path, name: &str, sections: &[&str]) {
+    let run = |file: Option<&str>| {
+        let shocks = file.map_or(Ok(Vec::new()), |f| shocks(pack, f))?;
+        let mut world = benchmark::world(pack, &shocks, anchor())?;
+        for s in sections {
+            ceteris_econ::sections::switch(&mut world, &format!("section.{s}"), 1.0)
+                .map_err(|e| e.to_string())?;
+        }
+        benchmark::run_sim(&mut Sim::new(world, schedule(), SEED), X10_TICKS)
+    };
     // the run may stop on a panic in the model rather than an invariant violation
-    let x10 = std::panic::catch_unwind(|| {
-        benchmark::run_indexed(
-            &pack,
-            &shocks(&pack, "border-10.shocks")?,
-            X10_TICKS,
-            anchor(),
-        )
-    });
-    let (o, index) = match x10 {
-        Err(_) => return eprintln!("border x10: the run panicked (above)"),
-        Ok(Err(e)) => return eprintln!("border x10: {e}"),
+    let (o, index) = match std::panic::catch_unwind(|| run(Some("border-10.shocks"))) {
+        Err(_) => return eprintln!("{name}: the run panicked (above)"),
+        Ok(Err(e)) => return eprintln!("{name}: {e}"),
         Ok(Ok(run)) => run,
     };
     // the welfare moment is scored on its own base, checked as the 1,200-tick base is; full
     // precision so a band edge is read as the run gave it
     let head = format!(
-        "border x10: {} ticks, max |dlnp| over the last {} {:e}, index max {index:e}",
+        "{name}: {} ticks, max |dlnp| over the last {} {:e}, index max {index:e}",
         o.ticks,
         benchmark::LAST,
         o.max_dlnp_last
     );
-    let base = match benchmark::run(&pack, &[], X10_TICKS, anchor()) {
-        Ok(base) => base,
+    let base = match run(None) {
+        Ok((base, _)) => base,
         Err(e) => return eprintln!("{head}; base run: {e}"),
     };
     eprintln!(
-        "base scorable x10: {:?}",
+        "base scorable {}: {:?}",
+        name.trim_start_matches("border "),
         benchmark::base_scorable(base.max_dlnp_last)
     );
-    let (_, _, icio) = openness_groups(&pack);
-    let world = benchmark::world(&pack, &[], anchor()).unwrap();
+    let (_, _, icio) = openness_groups(pack);
+    let world = benchmark::world(pack, &[], anchor()).unwrap();
     let theta: [f64; N_GOODS] = std::array::from_fn(|g| world.kernel().theta(g));
     let pairs = graded(
         &icio,

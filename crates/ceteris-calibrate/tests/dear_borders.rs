@@ -153,6 +153,7 @@ fn unsold_goods_do_not_ruin_a_country() {
         ..EconParams::default()
     };
     let mut w = EconWorld::new(Arc::new(inputs), params, trade);
+    switch(&mut w, "section.consumption", 1.0).unwrap();
     switch(&mut w, "section.stock_credit", 1.0).unwrap();
     let base = w.markets.price.clone();
     let made = |w: &EconWorld| -> f64 {
@@ -176,6 +177,7 @@ fn a_calm_year_owes_nothing() {
     };
     let made = |on: f64| {
         let mut w = benchmark::world(&dir, &[], None).unwrap();
+        switch(&mut w, "section.consumption", 1.0).unwrap();
         switch(&mut w, "section.stock_credit", on).unwrap();
         let mut sim = Sim::new(w, schedule(), SEED);
         sim.run_until(12).unwrap();

@@ -291,6 +291,21 @@ impl<T: Real> EconWorld<T> {
         self.scratch.flows.advance();
     }
 
+    /// What the enterprises made this month net of what they used for it: output at `price`, by province and good, less its inputs at the
+    /// buyers' prices `paid` (RFC 0728). With both fixed it is real value added. A good that `paid` has no price for counts for nothing.
+    pub fn net_output(&self, price: &[f64], paid: &[f64]) -> f64 {
+        let (ent, ng) = (&self.inputs.enterprises, self.inputs.n_goods());
+        let made = |(e, y): (usize, &T)| {
+            let of = ent.province[e] as usize * ng;
+            let used: f64 = (self.layout.coef[e].iter().zip(&paid[of..of + ng]))
+                .filter(|(a, p)| **a > 0.0 && p.is_finite())
+                .map(|(a, p)| a * p)
+                .sum();
+            y.value() * (price[of + usize::from(ent.good[e])] - used)
+        };
+        self.output.iter().enumerate().map(made).sum()
+    }
+
     /// The world price index I over buyer prices ([`EconWorld::price_index`]) with the base
     /// consumption weights of [`price_index_weights`]. Cells whose buyer price is infinite (no
     /// reachable origin) are left out.

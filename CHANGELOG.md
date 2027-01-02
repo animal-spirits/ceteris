@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### The credit for unsold goods needs savings (RFC 0724, #1904)
+
+- `section.stock_credit`, off by default, is refused until `section.consumption` is on. Where households borrow without end, borders ten times as dear made prices run away with it.
+
+### What the nightly border check reads (RFC 0728, #1904)
+
+- `x10_restart` reads the whole tenth year, net of the parts that makers use. It read everything made in one month. The limit stays 5%.
+
 ### New machines use less of what has become dear (RFC 0727, #2086)
 
 - With `section.input_choice` on, off by default, 6.9% of each enterprise's machines are replaced in a year by ones with the cheapest mix of inputs at the day's prices. By default every enterprise needs what it needed in 2000 for good, however dear it gets.
