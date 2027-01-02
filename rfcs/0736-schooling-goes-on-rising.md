@@ -74,7 +74,9 @@ Written before any run with the rule, and before anything was read on the full m
 | The world's people | -0.1% | -1.9% |
 | Secondary schooling at 20 to 39, largest change | +1.5 points (Portugal) | +20 points (rest of the world) |
 
-In 2010 births within 0.3 of the United Nations' figures are 32.6% of people with the switch and without, and no country crosses the line. The rest of the world moves away from its figure, 2.72 births where it had 2.75 and the United Nations count 3.07.
+In 2010 births within 0.3 of the United Nations' figures are 32.6% of people with the switch and without, and no country crosses the line. The rest of the world moves away from its figure, 2.72 births where it had 2.75 and the United Nations count 3.07. That counts against making it the default, whatever limit 2 says.
+
+Higher education rose by 11.1 points from 2000 to 2010 among people of 25 to 34 in 23 rich countries, and by 2.2 in the model, with the switch and without. That gap is #2230.
 
 ## Spec changes
 
