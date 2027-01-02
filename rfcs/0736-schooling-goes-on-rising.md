@@ -61,7 +61,20 @@ Written before any run with the rule, and before anything was read on the full m
 
 ## Results
 
-To come.
+1. Met: no stored hash changes.
+2. Open, it needs the full map. On the small map the pace leaves 0.13 to 0.45 of the error for primary and 0.23 to 0.50 for secondary school, over the three tests and both ways of counting.
+3. Open.
+
+2027-01-02, the small map, with people and migration on, against the same run without the switch:
+
+| | To July 2010 | To 2050, with growth |
+|---|---|---|
+| Births, largest change | -1.0% (rest of the world) | -3.5% (rest of the world) |
+| People, largest change | -0.1% (rest of the world) | -2.7% (rest of the world) |
+| The world's people | -0.1% | -1.9% |
+| Secondary schooling at 20 to 39, largest change | +1.5 points (Portugal) | +20 points (rest of the world) |
+
+In 2010 births within 0.3 of the United Nations' figures are 32.6% of people with the switch and without, and no country crosses the line. The rest of the world moves away from its figure, 2.72 births where it had 2.75 and the United Nations count 3.07.
 
 ## Spec changes
 
