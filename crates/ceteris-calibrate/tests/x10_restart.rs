@@ -2,7 +2,7 @@
 //! trade parameters, output restarts. With the clips of ADR 0106 (0.1 for non-storable goods,
 //! 0.3 for storable ones) output reached 0 and a ledger balance passed i64 in step 60 on the CI
 //! pack (docs/research/x10-restart-2026-11-30.md); one price clip of 0.3 for every good
-//! (RFC 0371) removes the trap. Needs `CETERIS_PACK` set to the calibrated CI pack
+//! (RFC 0371) removes the trap. It reads the tenth year net of parts (RFC 0728). Needs `CETERIS_PACK` set to the calibrated CI pack
 //! (`scripts/pack-ci.sh`); run with `--release`.
 
 #[path = "common/data.rs"]
@@ -30,18 +30,25 @@ fn border_x10_output_restarts_under_one_price_clip() {
         schedule(),
         SEED,
     );
-    let base_price = sim.world().markets.price.clone();
-    let output =
-        |m: &Markets| -> f64 { m.supply.iter().zip(&base_price).map(|(q, p)| q * p).sum() };
-    let y0 = output(&sim.world().markets);
-    for t in 0..TICKS {
+    // what the opening costs without the shock, whose border costs are in the other world's prices from the start
+    let calm = benchmark::world(&pack, &[], None).unwrap();
+    let (price, paid) = (&calm.markets.price, &calm.price_index);
+    let everything = |m: &Markets| -> f64 { m.supply.iter().zip(price).map(|(q, p)| q * p).sum() };
+    let (net, all) = (calm.net_output(price, paid), everything(&calm.markets));
+    let mut year = 0.0;
+    for t in 1..=TICKS {
         let step = catch_unwind(AssertUnwindSafe(|| sim.step()));
         assert!(step.is_ok(), "panic in step {t}");
+        if t > TICKS - 12 {
+            year += sim.world().net_output(price, paid) / (12.0 * net);
+        }
     }
-    let ratio = output(&sim.world().markets) / y0;
-    eprintln!("border x10: output at base prices {ratio:.4} of base after {TICKS} ticks");
+    eprintln!(
+        "border x10: output net of parts {year:.4} of the opening's in the tenth year; everything made in month {TICKS} {:.4}",
+        everything(&sim.world().markets) / all
+    );
     assert!(
-        (ratio - 1.0).abs() <= BAND,
-        "output at base prices {ratio:.4} of base after {TICKS} ticks, band {BAND}"
+        (year - 1.0).abs() <= BAND,
+        "output net of parts {year:.4} of the opening's in the tenth year, band {BAND}"
     );
 }
