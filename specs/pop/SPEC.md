@@ -236,8 +236,8 @@ rows of ages 0 and 1 weighted by its members' births and its births their sum.
 
 (spec 6.2; not built). As built (ADRs 1189 to 1191 and 1212, `births.rs`), system 223 moves the levels of `econ_fertility` once a year, before the
 year's education. `T_c` is the mean of the country's rates over its women from 15 to 49 by education. Above P304 = 1.77,
-`T'_c = T_c - (P303 + f_c P365^t) min(1, T_c - P304)`, and below it `T'_c = P304 - P318^(1/5) (P304 - T_c)`. `f_c` is the country's own pace (RFC 0722): the yearly fall of its TFR from 1990 to 2000 in the pack's `econ_fertility_trend` over the mean of
-`min(1, T_c - P304)` in those years, less the median country's; 0 where that mean is under a half and without the table. Each level's distance to secondary's is then scaled by `w(T'_c) / w(T_c)`,
+`T'_c = T_c - (P303 + f_c P365^t) min(1, T_c - P304)`, and below it `T'_c = P304 - P318^(1/5) (P304 - T_c)`, with `section.small_families` less `g_c P368^t`. `f_c` is the country's own pace (RFC 0722): the yearly fall of its TFR from 1990 to 2000 in the pack's `econ_fertility_trend` over the mean of
+`min(1, T_c - P304)` in those years, less the median country's; 0 where that mean is under a half and without the table. `g_c` is by how much more a year the TFR of a country below P304 at the origin fell in those years than P303 makes of it (RFC 0731). Each level's distance to secondary's is then scaled by `w(T'_c) / w(T_c)`,
 `w(T) = min(1, max(0.12, (T - 1.5) / 1.5))` of ADR 0719, and all levels by one factor so that their mean is `T'_c`. Schooling moves
 `T_c` through the women. Age-specific rates follow a parametric schedule (Hadwiger or Gamma) whose mean age
 `mu` is shifted by tempo (P165: responds to female education and housing cost). Births in period of
@@ -519,6 +519,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 | P303, P304 | Yearly fall of the TFR at the same schooling; where it ends | 0.049; 1.77 (ADR 1190) | literature |
 | P318 | Part of the distance below P304 left after five years | 0.89 (ADR 1212) | literature |
 | P365 | Part of a country's own pace of births left after a year | 0.82 (ADR 1317) | fitted to WPP, 1950 to 2000 |
+| P368 | The same for a country below P304 | 0.59 (ADR 1333) | fitted to WPP, 1960 to 2000 |
 | P165 | Fertility tempo response to female education and housing cost | Bongaarts-Feeney range | free |
 | P166 | Deaths-of-despair scenario hazard | 0 | scenario |
 | P167, P168 | Congestion cost; slum share rise | 0.03; 0 (ADR 0998) | literature (Combes et al. 2019); free |

@@ -1309,4 +1309,6 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 1329 | [The nightly border check reads output net of parts over the tenth year, at the opening's prices, and not everything made in month 120; its limit stays 5%; amends ADR 0544 (#1904)](../rfcs/0728-what-the-nightly-border-check-reads.md) | 21.2 | accepted |
 | 1330 | [`section.stock_credit` is refused until `section.consumption` is on, since prices run away with it where households borrow without end; amends ADR 1320 (#1904)](../rfcs/0724-unsold-stock-is-no-loss.md) | 7.3 | accepted |
 | 1331 | [A price counts as dear beside the work of the enterprise itself, and beyond what sectors that grow apart do to it, which the recipes follow already (RFC 0717); amends ADR 1326 (#2086)](../rfcs/0727-new-machines-use-less-of-what-is-dear.md) | 7.2 | accepted |
+| 1332 | [With `section.small_families` on, off by default, a country below P304 goes on with what its births fell beyond the rule from 1990 to 2000, and a part of that is lost every year, beside its way back (#1920)](../rfcs/0731-small-families-go-on-at-their-own-pace.md) | 6.2 | accepted |
+| 1333 | [P368 = 0.59 of that fall is left after a year, fitted to the 41 countries below P304 from 1960 to 2000 and to nothing after](../rfcs/0731-small-families-go-on-at-their-own-pace.md) | 6.2, 17.1 | accepted |
 <!-- rows:end -->
