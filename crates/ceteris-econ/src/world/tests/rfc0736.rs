@@ -16,7 +16,13 @@ fn world_of_schools() -> EconWorld {
     let country: Vec<usize> = (0..inputs.n_provinces())
         .map(|p| inputs.country_of(p))
         .collect();
-    for (cells, &c) in t.cohorts.chunks_exact_mut(PACK_CELLS).zip(&country) {
+    for (cells, &c) in t
+        .cohorts
+        .as_chunks_mut::<PACK_CELLS>()
+        .0
+        .iter_mut()
+        .zip(&country)
+    {
         for (i, n) in cells.iter_mut().enumerate() {
             let (band, edu) = (i / (2 * N_EDU), i % N_EDU);
             let rest = if c == 0 {

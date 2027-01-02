@@ -430,7 +430,7 @@ fn the_schooling_of_the_young_follows_from_the_pace_of_the_old() {
                 let pace = pace(bands, from..from + 4, k);
                 for young in [from - 2, from - 3] {
                     let (is, years) = (went_on(&bands[young], k), 5.0 * (from - young) as f64);
-                    let odds = then / (1.0 - then) * (pace * years).exp();
+                    let odds = then / (1.0 - then) * libm::exp(pace * years);
                     let (without, with) = ((then - is).abs(), (odds / (1.0 + odds) - is).abs());
                     let heads: f64 = bands[young].iter().sum();
                     all += heads;

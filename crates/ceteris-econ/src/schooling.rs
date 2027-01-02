@@ -19,7 +19,7 @@ const BAND: f64 = 5.0;
 pub fn by_band(cells: &[u64], country: &[usize], countries: usize) -> Vec<Vec<[f64; N_EDU]>> {
     let bands = PACK_CELLS / (2 * N_EDU);
     let mut out = vec![vec![[0.0; N_EDU]; bands]; countries];
-    for (province, &c) in cells.chunks_exact(PACK_CELLS).zip(country) {
+    for (province, &c) in cells.as_chunks::<PACK_CELLS>().0.iter().zip(country) {
         for (i, &n) in province.iter().enumerate() {
             out[c][i / (2 * N_EDU)][i % N_EDU] += n as f64;
         }
@@ -116,7 +116,7 @@ mod tests {
             year(&mut rates, &[[0.03, 0.08]]);
         }
         for (k, pace) in [0.03, 0.08].into_iter().enumerate() {
-            let rose = (odds(&rates[0][0], k) / odds(&RATES[0], k)).ln();
+            let rose = libm::log(odds(&rates[0][0], k) / odds(&RATES[0], k));
             assert!((rose - 20.0 * pace).abs() < 1e-9, "{k}: {rose}");
         }
         assert_eq!(rates[0][0].map(|r| r[2]), RATES[0].map(|r| r[2]));
@@ -130,7 +130,7 @@ mod tests {
         // the odds of secondary school rise by 0.06 a year, everyone had primary school
         let bands: Vec<[f64; N_EDU]> = (0..21)
             .map(|b| {
-                let odds = (-0.06 * 5.0 * b as f64 + 2.0).exp();
+                let odds = libm::exp(-0.06 * 5.0 * b as f64 + 2.0);
                 let share = odds / (1.0 + odds);
                 [0.0, 1.0 - share, 0.7 * share, 0.3 * share]
             })
