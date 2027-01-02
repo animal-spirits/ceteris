@@ -7988,12 +7988,12 @@ status = "accepted"
 
 [[entry]]
 rows = "1337"
-topic = "[School budgets count as spending per student over income per person, against the first year's, since teachers' pay rises with everyone's; amends ADR 0032 (#2044)](../rfcs/0734-how-schooling-answers-income-and-budgets.md)"
+topic = "[School budgets count as spending per student over income per person, with the 30% that families pay beside them, and the answer acts on the chance to stay behind, so a cut counts as much as a rise; amends ADRs 0032 and 0730 (#2044)](../rfcs/0734-how-schooling-answers-income-and-budgets.md)"
 sections = "6.3"
 status = "accepted"
 
 [[entry]]
 rows = "1338"
-topic = "[P164 is 0.47 for school budgets and 0.05 for household income, from studies of pupils before 2000 put through the model's own steps (#2044)](../rfcs/0734-how-schooling-answers-income-and-budgets.md)"
+topic = "[P164 is 1.0 for school budgets and 0.2 for household income, from studies of pupils before 2000 put through the model's own steps (#2044)](../rfcs/0734-how-schooling-answers-income-and-budgets.md)"
 sections = "6.3, 17.1"
 status = "accepted"

@@ -189,10 +189,10 @@ pub fn central_banks(inputs: &EconInputs) -> Option<Policy> {
 /// income per person. 10% more brought pupils in the United States 0.31 years of schooling
 /// (Jackson, Johnson and Persico 2016), and 20% more those of Brazilian towns 7% (Carvalho Filho
 /// and Litschig 2022). Between the two.
-const SCHOOL_SPENDING: f64 = 0.47;
+const SCHOOL_SPENDING: f64 = 1.0;
 /// P164 (ADR 1338): how it answers household income, from a median elasticity of schooling of 0.07
 /// in 42 studies (Behrman and Knowles 1999).
-const SCHOOL_INCOME: f64 = 0.05;
+const SCHOOL_INCOME: f64 = 0.2;
 
 /// What `section.population` is refused without: `econ_cohorts`, or the life-table columns
 /// RFC 0556 adds to `econ_mortality` (a pack built before them, the committed CI pack until it
