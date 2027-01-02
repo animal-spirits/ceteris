@@ -52,10 +52,10 @@ mod scratch;
 mod snapshot;
 mod state;
 mod stocked;
-mod unserved;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests;
+mod unserved;
 
 pub use base::*;
 pub use essentials::{ENERGY_NEED, FOOD_NEED};

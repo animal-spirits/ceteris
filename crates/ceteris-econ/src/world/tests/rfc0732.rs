@@ -67,7 +67,10 @@ fn what_was_not_filled_leaves_at_once_and_comes_back_slowly() {
     let of: Vec<f64> = (sellers(&w, at).iter())
         .map(|&x| w.weight_price[x] / w.markets.price[x])
         .collect();
-    assert!(of.iter().all(|d| *d > 1.0 && (d / of[0] - 1.0).abs() < 1e-12));
+    assert!(
+        of.iter()
+            .all(|d| *d > 1.0 && (d / of[0] - 1.0).abs() < 1e-12)
+    );
 }
 
 /// The part is that of all its orders, those of enterprises and of households.
