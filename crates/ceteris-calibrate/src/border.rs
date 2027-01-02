@@ -289,6 +289,31 @@ pub fn target_shares(pack: &Path, groups: &[Vec<usize>]) -> Result<(Vec<f64>, Ve
     Ok((ratio(&abroad, &total), flag))
 }
 
+/// A country's home share and use in million dollars of each traded good in ICIO 2000; `None` where ICIO doesn't have the country.
+pub type HomeShares = Option<Vec<(f64, f64)>>;
+
+/// The [`HomeShares`] of every country of `pack` (`econ_home_shares.arrow`).
+pub fn home_shares(pack: &Path) -> Result<Vec<HomeShares>, String> {
+    let t = Table::open(&pack.join("econ_home_shares.arrow"))?;
+    let (country, good) = (t.usize("country")?, t.usize("good")?);
+    let (share, absorption, icio) = (t.f64("home_share")?, t.f64("absorption")?, t.bool("icio")?);
+    let n_c = crate::benchmark::codes(pack)?.len();
+    let mut out: Vec<HomeShares> = vec![None; n_c];
+    for r in 0..country.len() {
+        let of = out
+            .get_mut(country[r])
+            .ok_or("econ_home_shares: no such country")?;
+        if icio[r] {
+            let of = of.get_or_insert_default();
+            if of.len() != good[r] {
+                return Err("econ_home_shares: goods out of order".into());
+            }
+            of.push((share[r], absorption[r]));
+        }
+    }
+    Ok(out)
+}
+
 /// Why an evaluation of the shares failed: the scaling of stage 2 (it did not converge or left
 /// f64), which a smaller nu may cure, or anything else.
 enum Failure {
