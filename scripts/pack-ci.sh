@@ -107,9 +107,10 @@ if runs reference; then
     --include-ignored --nocapture
   # Z14's bullwhip measure, report-only until C4 is graded on it (#1169), about 3 minutes
   report bullwhip cargo test --release -p ceteris-calibrate --test bullwhip_ci -- --nocapture
-  # dearer borders with currencies, central banks and banks on (#1904), about 3 minutes; two of its
-  # tests fail since #2038 (#2217)
+  # dearer borders with currencies, central banks and banks on (#1904), about 3 minutes
   report dear-borders cargo test --release -p ceteris-calibrate --test dear_borders -- --nocapture
+  # more inflation for good leaves output alone (#2060), about 2 minutes
+  report neutral-money cargo test --release -p ceteris-calibrate --test neutral_money -- --nocapture
   # RFC 0373's switch-on tests, which law 9a relies on (#1454); the RE and iceberg ones need
   # packs calibrated under their switches (scripts/pack-ci-re.sh, scripts/pack-ci-iceberg.sh)
   report section-switches cargo test --release -p ceteris-calibrate --test section_switches -- \
