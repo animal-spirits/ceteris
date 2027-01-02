@@ -2285,22 +2285,16 @@ mod tests {
         for a in PROGRESS_BANDS {
             c.set(0, a, 1, 0, 1000);
         }
-        for t in 0..12 {
-            d.step(&mut c, t);
-            for a in 0..N_AGE {
-                assert_eq!(c.get(0, a, 1, 0), 0, "tick {t}, group {a} at none");
-                assert_eq!(
-                    c.get(0, a, 1, 2) + c.get(0, a, 1, 3),
-                    0,
-                    "tick {t}, group {a} above level 1"
-                );
-            }
+        c.progress(d.education.as_ref().unwrap(), &[0]);
+        for a in PROGRESS_BANDS {
+            assert_eq!(c.get(0, a, 1, 1), 1000, "group {a}");
         }
-        assert_eq!((0..N_AGE).map(|a| c.get(0, a, 1, 1)).sum::<u64>(), 4000);
-        assert!(
-            c.get(0, PROGRESS_BANDS.end, 1, 1) > 0,
-            "30-34 ages on at level 1"
-        );
+        // who leaves a group makes up one step more at most (ADR 1339), and nobody else moves up
+        d.step(&mut c, 1);
+        for a in PROGRESS_BANDS {
+            assert_eq!((c.get(0, a, 1, 0), c.get(0, a, 1, 1)), (0, 800));
+            assert_eq!((c.get(0, a + 1, 1, 2), c.get(0, a + 1, 1, 3)), (200, 0));
+        }
     }
 
     /// ADR 0730: on the education tick progression runs before the month's ageing, so the
@@ -2429,7 +2423,7 @@ mod tests {
     /// (`ceteris_pack::econ::progression::step`, on which ADRs 0730 and 0731 fit the rates):
     /// progression from the top level down on the education tick, then that month's exits, a
     /// fifth of each group at 2.4 a year, the 10-14 exits split on entry. On large cells every
-    /// count is within rounding of it.
+    /// count is within rounding of it, with those who make up a step as they leave (ADR 1339).
     #[test]
     fn the_integer_step_follows_the_real_valued_step() {
         let p = prog(1.0);
@@ -2455,7 +2449,7 @@ mod tests {
         }
         d.step(&mut c, 0);
         let shares = p.shares(0);
-        let entry = p.entry(0);
+        let Splits { entry, made_up } = p.splits(0, Some(&d.ageing.as_ref().unwrap().exit[0]));
         for a in PROGRESS_BANDS {
             for s in 0..N_SEX {
                 let m = shares[s][a - ENTRY_BAND];
@@ -2475,6 +2469,10 @@ mod tests {
                         for (k, share) in entry[s].iter().enumerate() {
                             x[cell(a + 1, s, k)] += out * share;
                         }
+                    } else if PROGRESS_BANDS.contains(&a) && e < N_EDU - 1 {
+                        let up = out * made_up[s][a - PROGRESS_BANDS.start][e];
+                        x[cell(a + 1, s, e)] += out - up;
+                        x[cell(a + 1, s, e + 1)] += up;
                     } else {
                         x[cell(a + 1, s, e)] += out;
                     }
@@ -2646,21 +2644,19 @@ mod tests {
                         let groups: Vec<_> = (0..N_AGE).map(|a| at(p, a, s, e)).collect();
                         chain_moves(&n2, &flat, &groups);
                     }
-                    // but for 10-14's movers at none, who enter 15-19 spread over the levels
-                    let entered: Vec<_> = (0..N_EDU).map(|e| at(p, ENTRY_BAND + 1, s, e)).collect();
-                    let lifted: i128 = entered[1..]
-                        .iter()
-                        .map(|&i| i128::from(n3[i]) - i128::from(flat[i]))
-                        .sum();
-                    assert!(entered[1..].iter().all(|&i| n3[i] >= flat[i]));
-                    assert_eq!(
-                        i128::from(flat[entered[0]]) - i128::from(n3[entered[0]]),
-                        lifted
-                    );
+                    // but for 10-14's movers at none, who enter 15-19 spread over the levels, and
+                    // those who make up a step as they enter the groups after it
+                    for a in ENTRY_BAND + 1..=PROGRESS_BANDS.end {
+                        let from = |n: &[u64], k: usize| {
+                            (k..N_EDU).map(|e| n[at(p, a, s, e)]).sum::<u64>()
+                        };
+                        assert_eq!(from(&n3, 0), from(&flat, 0), "group {a}");
+                        assert!((1..N_EDU).all(|k| from(&n3, k) >= from(&flat, k)));
+                    }
                 }
             }
             for (i, (&got, &want)) in n3.iter().zip(&flat).enumerate() {
-                if i % CELLS / GROUP != ENTRY_BAND + 1 {
+                if !(ENTRY_BAND + 1..=PROGRESS_BANDS.end).contains(&(i % CELLS / GROUP)) {
                     assert_eq!(got, want, "cell {i}");
                 }
             }

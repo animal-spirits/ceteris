@@ -7997,3 +7997,9 @@ rows = "1338"
 topic = "[P164 is 1.0 for school budgets and 0.2 for household income, from studies of pupils before 2000 put through the model's own steps (#2044)](../rfcs/0734-how-schooling-answers-income-and-budgets.md)"
 sections = "6.3, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1339"
+topic = "[A pupil who leaves an age group makes up the step that the Januaries met there fell short of, so every country gets the schooling that its rates are fitted to; amends ADR 0730 (#2226)](../rfcs/0735-pupils-make-up-the-steps-they-leave-too-early-for.md)"
+sections = "6.3"
+status = "accepted"

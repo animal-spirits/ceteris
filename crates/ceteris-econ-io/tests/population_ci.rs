@@ -11,7 +11,8 @@ use ceteris_econ::health::{life_expectancy, persons};
 use ceteris_econ::inputs::EconInputs;
 use ceteris_econ::params::EconParams;
 use ceteris_econ::pop::{
-    Cohorts, Demography, Drivers, FERT_BANDS, Fertility, N_EDU, PACK_CELLS, Progression,
+    Cohorts, Demography, Drivers, ENTRY_BAND, FERT_BANDS, Fertility, N_EDU, PACK_CELLS,
+    PROGRESS_BANDS, Progression,
 };
 use ceteris_econ::sections::switch;
 use ceteris_econ::world::EconWorld;
@@ -270,6 +271,15 @@ fn families_get_smaller_on_the_ci_pack() {
     }
 }
 
+/// A yearly step of schooling at the chances `m`.
+fn step(at: &mut [f64; N_EDU], m: &[f64; N_EDU - 1]) {
+    let moved: [f64; N_EDU - 1] = std::array::from_fn(|k| at[k] * m[k]);
+    for (k, x) in moved.into_iter().enumerate() {
+        at[k] -= x;
+        at[k + 1] += x;
+    }
+}
+
 /// Years of schooling at 35 of someone who enters at country `c`'s rates and its response f: none 0, primary 6, secondary 12, higher 16.
 fn years_of_schooling(p: &Progression, c: usize) -> f64 {
     let (entry, shares) = (p.entry(c), p.shares(c));
@@ -277,11 +287,7 @@ fn years_of_schooling(p: &Progression, c: usize) -> f64 {
     for (mut at, rows) in entry.into_iter().zip(shares) {
         for m in &rows[1..] {
             for _ in 0..5 {
-                let moved: [f64; N_EDU - 1] = std::array::from_fn(|k| at[k] * m[k]);
-                for (k, x) in moved.into_iter().enumerate() {
-                    at[k] -= x;
-                    at[k + 1] += x;
-                }
+                step(&mut at, m);
             }
         }
         years += 0.5 * (6.0 * at[1] + 12.0 * at[2] + 16.0 * at[3]);
@@ -343,5 +349,53 @@ fn schooling_answers_budgets_and_income_as_the_studies_found() {
             years > 0.0 && none < 1.0,
             "country {c}: {years} years, {none} without any"
         );
+    }
+}
+
+/// Limit 1 of RFC 0735: where as many enter every month, people have at 35 what five yearly steps in each age group give, in every country
+/// of the pack.
+#[test]
+fn every_country_gets_the_schooling_of_its_rates() {
+    let inputs = Arc::new(inputs());
+    let countries = inputs.n_countries();
+    let mut w = EconWorld::new(inputs, EconParams::default(), TradeParams::default());
+    switch(&mut w, "section.population", 1.0).unwrap();
+    let (d, _) = w.pop.unwrap();
+    let at_35 = PROGRESS_BANDS.end;
+    let d = Demography {
+        ageing: d.ageing,
+        education: d.education,
+        ..Default::default()
+    };
+    let country: Vec<usize> = (0..countries).collect();
+    let mut c = Cohorts::new(countries);
+    for month in 0..12 * 60 {
+        for p in 0..countries {
+            for s in 0..2 {
+                c.set(p, ENTRY_BAND, s, 0, 1_000_000);
+            }
+        }
+        d.step_in(&mut c, month, &country, None);
+    }
+    let fitted = d.education.as_ref().unwrap();
+    for p in 0..countries {
+        let (entry, shares) = (fitted.entry(p), fitted.shares(p));
+        for s in 0..2 {
+            let mut want = entry[s];
+            for m in &shares[s][1..] {
+                for _ in 0..5 {
+                    step(&mut want, m);
+                }
+            }
+            let all: u64 = (0..N_EDU).map(|e| c.get(p, at_35, s, e)).sum();
+            for (k, off) in [(1, 0.001), (2, 0.001), (3, 0.01)] {
+                let got: u64 = (k..N_EDU).map(|e| c.get(p, at_35, s, e)).sum();
+                let (got, want) = (got as f64 / all as f64, want[k..].iter().sum::<f64>());
+                assert!(
+                    (got - want).abs() <= off,
+                    "country {p}, sex {s}, level {k}: {got} where the rates give {want}"
+                );
+            }
+        }
     }
 }
