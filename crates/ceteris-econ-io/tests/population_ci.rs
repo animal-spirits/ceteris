@@ -10,7 +10,9 @@ use ceteris_econ::edit::EditError;
 use ceteris_econ::health::{life_expectancy, persons};
 use ceteris_econ::inputs::EconInputs;
 use ceteris_econ::params::EconParams;
-use ceteris_econ::pop::{Cohorts, Demography, FERT_BANDS, Fertility, N_EDU, PACK_CELLS};
+use ceteris_econ::pop::{
+    Cohorts, Demography, Drivers, FERT_BANDS, Fertility, N_EDU, PACK_CELLS, Progression,
+};
 use ceteris_econ::sections::switch;
 use ceteris_econ::world::EconWorld;
 use ceteris_econ_io::PackInputs;
@@ -265,5 +267,81 @@ fn families_get_smaller_on_the_ci_pack() {
                 "country {k} fell by {fell}"
             );
         }
+    }
+}
+
+/// Years of schooling at 35 of someone who enters at country `c`'s rates and its response f: none 0, primary 6, secondary 12, higher 16.
+fn years_of_schooling(p: &Progression, c: usize) -> f64 {
+    let (entry, shares) = (p.entry(c), p.shares(c));
+    let mut years = 0.0;
+    for (mut at, rows) in entry.into_iter().zip(shares) {
+        for m in &rows[1..] {
+            for _ in 0..5 {
+                let moved: [f64; N_EDU - 1] = std::array::from_fn(|k| at[k] * m[k]);
+                for (k, x) in moved.into_iter().enumerate() {
+                    at[k] -= x;
+                    at[k + 1] += x;
+                }
+            }
+        }
+        years += 0.5 * (6.0 * at[1] + 12.0 * at[2] + 16.0 * at[3]);
+    }
+    years
+}
+
+/// The limits of RFC 0734 on what school budgets and incomes do, at the rates of the United States and of every country of the pack.
+#[test]
+fn schooling_answers_budgets_and_income_as_the_studies_found() {
+    let inputs = Arc::new(inputs());
+    let money = inputs.currencies.as_ref().unwrap();
+    let dollar = money.codes.iter().position(|c| c == "USD").unwrap();
+    let usa = (0..inputs.n_countries())
+        .find(|&c| money.of_country[c] as usize == dollar)
+        .unwrap();
+    let countries = inputs.n_countries();
+    let mut w = EconWorld::new(inputs, EconParams::default(), TradeParams::default());
+    switch(&mut w, "section.population", 1.0).unwrap();
+    let (d, _) = w.pop.unwrap();
+    let fitted = d.education.unwrap();
+    // years of schooling, and the share of 15-year-olds without any
+    let at = |c: usize, spending: f64, income: f64| {
+        let p = Progression {
+            rate: vec![fitted.rate[c]],
+            drivers: Drivers::at(spending, income),
+            ..fitted.clone()
+        };
+        let none = p.entry(0).iter().map(|e| 0.5 * e[0]).sum::<f64>();
+        (years_of_schooling(&p, 0), none)
+    };
+    let (now, without) = at(usa, 1.0, 1.0);
+    for (spending, income) in [(0.0, 1.0), (0.5, 1.0), (0.9, 1.0), (1.1, 1.0), (1.5, 1.0)]
+        .into_iter()
+        .chain([(1.0, 0.5), (1.0, 0.9), (1.0, 1.1), (1.0, 1.5)])
+    {
+        let (years, none) = at(usa, spending, income);
+        println!(
+            "budgets x{spending}, incomes x{income}: {:+.3} years of {now:.2}, {:+.2} points without any of {:.2}",
+            years - now,
+            100.0 * (none - without),
+            100.0 * without
+        );
+    }
+    let more = at(usa, 1.1, 1.0).0 - now;
+    let less = at(usa, 0.9, 1.0);
+    // Jackson, Johnson and Persico (2016) found 0.31; P164 lies between them and a study of Brazil, each within twice of it
+    assert!((0.155..0.62).contains(&more), "{more}");
+    assert!((0.0..0.1).contains(&(at(usa, 1.0, 1.1).0 - now)));
+    let ratio = (now - less.0) / more;
+    assert!(
+        (1.0 / 1.5..1.5).contains(&ratio),
+        "a cut counts {ratio} times a rise"
+    );
+    assert!(less.1 - without < 0.01);
+    for c in 0..countries {
+        let (years, none) = at(c, 0.0, 1.0);
+        assert!(
+            years > 0.0 && none < 1.0,
+            "country {c}: {years} years, {none} without any"
+        );
     }
 }

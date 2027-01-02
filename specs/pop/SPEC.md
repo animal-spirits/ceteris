@@ -108,8 +108,7 @@ age alone, which the committed CI pack holds until it is cut again, is every cou
 shortcut, #1673);
 fertility at its country's `econ_fertility` TFR and mu by education, with tempo drift
 `mu_rate` zero (P165 is not built); progression at its country's `econ_progression` rates and
-entry split, with P164's elasticities at zero, the register's prior (the fitted rates at
-f = 1), until Branch A calibrates the response (marked shortcut, #2044). From the second year alpha and the
+entry split, which P164's two elasticities let answer school budgets and income (ADR 1338). From the second year alpha and the
 TFR move once a year (ADRs 1175 to 1177 and 1189 to 1191). Nothing reads households yet.
 
 **Bounds (ADR 0236).** With 4,594 provinces: 4,594 x 22 x 2 x 4 = 808,544 cells (ADR 0919), 6.5 MB as `u64`
@@ -250,10 +249,11 @@ a postponement and checks period TFR falls while cohort completed fertility does
 
 **Education progression (A3).** `econ_progression` gives, by country and sex, yearly rates
 `m_{b,k}` into level k for bands b = 3..6 (15-19 to 30-34) and an entry split `r_k` for band 2,
-and `f` is the response of P164 to education spending per student and household income
-(ADR 0032): per country c,
-`f_c = clamp((spend_c / spend_ref_c)^eps_spend (income_c / income_ref_c)^eps_income, 0, 2)`,
-and every province takes its country's `f` (#1647).
+and `f` is the response of P164 to household income and to education spending per student
+over it (ADRs 0032, 1337): per country c,
+`f_c = clamp((0.3 + 0.7 spend_c / spend_ref_c)^eps_spend (income_c / income_ref_c)^eps_income, 0, 2)`,
+0.3 the part that families pay (P369), and every province takes its country's `f` (#1647). A rate `m` is
+`1 - (1 - m)^f` at f, so nearly certain steps hardly move and a cut counts as much as a rise (ADR 1337).
 
 - Income: each tick system 220 adds, per country, its pops' household income of the tick (E4's
   record, `EconWorld::income`) over the country's consumer price level (the consumption-weighted
@@ -263,24 +263,26 @@ and every province takes its country's `f` (#1647).
 - Spending: with the fiscal system on, each tick system 232 adds, per country, the tick's
   education spending (the education share of `spending_share` applied to the tick's revenue)
   over the same price level, and the cohort persons in bands 2 to 6 (10-14 to 30-34, the bands
-  `f` acts on), the students. `spend_c` is spending per student-month over the year. With the
+  `f` acts on), the students. `spend_c` is spending per student-month over `income_c`, over the year: teachers'
+  pay rises with everyone's, so a budget that only keeps up buys the same school (ADR 1337).
+  With the
   fiscal system off nothing is added and `spend_c / spend_ref_c` stays 1.
 - On the education tick system 223 measures both before progression and clears the sums. A
   measure becomes its reference the first time it is positive and stays fixed: a run starts in
   January 2000, so the reference is the first year's, the 2000 value, held in the state and the
   snapshot. A ratio is `max(measure, 0) / reference`; it is 1 until a reference exists, and a
-  country with no persons (income) or no students (spending) in the year keeps its ratio. A
+  country with no persons (income), no students or no income (spending) in the year keeps its ratio. A
   month in which a country's price level is not observed (no finite buyer price) adds nothing.
 
 - Entry (ADR 0731): every month's exits of group 10-14 at education 0 enter 15-19 at levels
   0..3 with shares `1 - r1`, `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, each `r_k` taken as
-  `min(r_k f, 1)` at the year's f, carried (ADR 0961): per (country, sex) those reaching level k
+  `1 - (1 - r_k)^f` at the year's f, carried (ADR 0961): per (country, sex) those reaching level k
   or above, k = 1, 2, 3 in turn, are a carried total over the country's provinces, each expecting
   its exits times the shares of levels k to 3 summed and giving at most those of its exits that
   reached k - 1; a level's entrants are those reaching it less those who go on, and at a level of
   share zero everyone goes on.
 - Bands 3 to 6 (ADR 0730): on the education tick progression runs before that month's ageing, from the top level
-  down, moving the share `min(m_{b,k} f, 1)` of each cell `k - 1 -> k` by apportionment, so a
+  down, moving the share `1 - (1 - m_{b,k})^f` of each cell `k - 1 -> k` by apportionment, so a
   person moves at most one level a year.
 - Fit (ADRs 0730, 0731): the builder chooses the rates so that this step, run five years
   without deaths on the reconstruction's 1995 stock of each band, gives the 2000 attainment the
@@ -515,7 +517,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 
 | ID | Name | Prior / value | Class |
 |---|---|---|---|
-| P164 | Education progression response to spending and income | WCDE prior | free, calibrated |
+| P164 | Education progression response to spending over income and to income: 1.0 and 0.2 (ADR 1338) | studies of pupils before 2000 | literature |
 | P303, P304 | Yearly fall of the TFR at the same schooling; where it ends | 0.049; 1.77 (ADR 1190) | literature |
 | P318 | Part of the distance below P304 left after five years | 0.89 (ADR 1212) | literature |
 | P365 | Part of a country's own pace of births left after a year | 0.82 (ADR 1317) | fitted to WPP, 1950 to 2000 |

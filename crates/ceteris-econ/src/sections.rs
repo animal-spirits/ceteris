@@ -185,10 +185,14 @@ pub fn central_banks(inputs: &EconInputs) -> Option<Policy> {
     Some(Policy::new(banks))
 }
 
-/// Elasticity of the education response f to spending per student and to household income
-/// (P164): zero, the register's prior (the fitted rates at f = 1), until Branch A calibrates
-/// the response (marked shortcut, #209).
-const PROGRESSION_ELASTICITY: f64 = 0.0;
+/// P164 (ADR 1338): how the chance of a next step in school answers spending per student over
+/// income per person. 10% more brought pupils in the United States 0.31 years of schooling
+/// (Jackson, Johnson and Persico 2016), and 20% more those of Brazilian towns 7% (Carvalho Filho
+/// and Litschig 2022). Between the two.
+const SCHOOL_SPENDING: f64 = 1.0;
+/// P164 (ADR 1338): how it answers household income, from a median elasticity of schooling of 0.07
+/// in 42 studies (Behrman and Knowles 1999).
+const SCHOOL_INCOME: f64 = 0.2;
 
 /// What `section.population` is refused without: `econ_cohorts`, or the life-table columns
 /// RFC 0556 adds to `econ_mortality` (a pack built before them, the committed CI pack until it
@@ -203,8 +207,8 @@ pub const LIFE_COLUMNS: &str = "econ_mortality life-table columns (RFC 0556)";
 /// `econ_mortality_standard` survivorship, `econ_mortality` row (slope, national level below
 /// 15, level by education, e100) and rate factors (ADR 0917); fertility at its country's
 /// `econ_fertility` TFR and mean age by education with tempo drift zero (P165 is not built);
-/// education progression at each country's `econ_progression` rows, with P164's elasticities
-/// at their prior, zero.
+/// education progression at each country's `econ_progression` rows, answering school budgets
+/// and income by P164.
 pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static str> {
     let t = inputs.population.as_ref().ok_or("econ_cohorts")?;
     let life = t.life.as_ref().ok_or(LIFE_COLUMNS)?;
@@ -244,8 +248,8 @@ pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static
         fertility: Some(fertility),
         education: Some(Progression {
             rate: t.progression.clone(),
-            eps_spend: PROGRESSION_ELASTICITY,
-            eps_income: PROGRESSION_ELASTICITY,
+            eps_spend: SCHOOL_SPENDING,
+            eps_income: SCHOOL_INCOME,
             drivers: Drivers::default(),
         }),
         health: Some(health),
@@ -1403,7 +1407,10 @@ mod tests {
         assert_eq!(d.ageing.as_ref().unwrap().exit, life.exit);
         let e = d.education.as_ref().unwrap();
         assert_eq!(e.rate, t.progression);
-        assert_eq!((e.eps_spend, e.eps_income), (0.0, 0.0));
+        assert_eq!(
+            (e.eps_spend, e.eps_income),
+            (SCHOOL_SPENDING, SCHOOL_INCOME)
+        );
         let f = d.fertility.as_ref().unwrap();
         for p in 0..w.inputs().n_provinces() {
             let k = w.inputs().country_of(p);

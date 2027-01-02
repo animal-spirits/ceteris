@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### School budgets and income decide who stays in school (RFC 0734, #2044)
+
+- With `section.population` on, pupils are likelier to take the next step in school when their government spends more per pupil beside what people earn, and a little likelier when people earn more. Both strengths are from published studies (P164). They were zero, so neither did anything.
+
 ### More inflation for good leaves output alone (RFC 0733, #2060)
 
 - A nightly test raises every central bank's target by two points for good. Twenty years later no country makes 1% more or less for it. Each country's balance sheets are checked by the tests and no longer planned for every run.
