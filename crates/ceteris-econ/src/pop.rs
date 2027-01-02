@@ -1123,6 +1123,9 @@ pub struct Progression {
     /// Per country, education spending per student and household income per person against
     /// their references, and the sums that measure them (system 223, #1647).
     pub drivers: Drivers,
+    /// Per country, by how much a year the log odds of the steps into primary and secondary school rise
+    /// ([`crate::schooling`]); empty without `section.school_trend` (RFC 0735).
+    pub rise: Vec<[f64; crate::schooling::RISING]>,
 }
 
 impl Progression {
@@ -1605,13 +1608,17 @@ impl Demography {
             self.health.is_some(),
             self.own_falls.is_some(),
             self.small_falls.is_some(),
+            self.education.as_ref().is_some_and(|p| !p.rise.is_empty()),
         ];
-        e.u8((0..3).map(|i| u8::from(has[i]) << i).sum());
+        e.u8((0..4).map(|i| u8::from(has[i]) << i).sum());
         if let Some(h) = &self.health {
             h.encode(e);
         }
         for x in [&self.own_falls, &self.small_falls].into_iter().flatten() {
             e.f64s(x);
+        }
+        if let Some(p) = self.education.as_ref().filter(|_| has[3]) {
+            e.f64s(p.rise.as_flattened());
         }
     }
 
@@ -1744,11 +1751,13 @@ impl Demography {
                 eps_spend: k[0],
                 eps_income: k[1],
                 drivers,
+                rise: Vec::new(),
             });
         }
-        // 2 more where births fall at each country's own pace (RFC 0722), and 4 where small families do too (RFC 0731)
+        // 2 more where births fall at each country's own pace (RFC 0722), 4 where small families do too (RFC 0731), and 8 where schooling rises
+        // with time (RFC 0735)
         let health = d.u8()?;
-        if health > 7 {
+        if health > 15 {
             return Err(DecodeError(format!("invalid presence byte {health}")));
         }
         let countries = demography.mortality.as_ref().map_or(0, Brass::n_countries);
@@ -1760,6 +1769,12 @@ impl Demography {
         }
         if health & 4 == 4 {
             demography.small_falls = Some(take(d, countries)?);
+        }
+        if health & 8 == 8 {
+            let p = (demography.education.as_mut())
+                .ok_or_else(|| DecodeError("schooling rises without education".into()))?;
+            let rise = take(d, crate::schooling::RISING * p.rate.len())?;
+            p.rise = rise.as_chunks().0.to_vec();
         }
         // #1747: a rate outside its domain would grow its flows' carries without bound
         match demography.out_of_domain() {
@@ -1853,6 +1868,7 @@ pub fn toy(n_provinces: usize, n_countries: usize) -> (Demography, Cohorts) {
             eps_spend: 1.0,
             eps_income: 0.0,
             drivers: Drivers::default(),
+            rise: Vec::new(),
         }),
         health: None,
         own_falls: None,
@@ -1903,6 +1919,7 @@ mod tests {
             eps_spend: 1.0,
             eps_income: 0.0,
             drivers: Drivers::at(f, 1.0),
+            rise: Vec::new(),
         }
     }
 

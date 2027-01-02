@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Schooling goes on rising (RFC 0735, #2224)
+
+- With `section.school_trend` on, off by default, ever more pupils go on into primary and into secondary school, at the pace at which their country's schooling rose before 2000, read from the schooling of its older and younger people. Without it pupils of 2050 go on as often as those of 2000 did, but for income and budgets.
+
 ### School budgets and income decide who stays in school (RFC 0734, #2044)
 
 - With `section.population` on, pupils are likelier to take the next step in school when their government spends more per pupil beside what people earn, and a little likelier when people earn more. Both strengths are from published studies (P164). They were zero, so neither did anything.

@@ -273,6 +273,12 @@ and every province takes its country's `f` (#1647).
   country with no persons (income), no students or no income (spending) in the year keeps its ratio. A
   month in which a country's price level is not observed (no finite buyer price) adds nothing.
 
+- With `section.school_trend` (ADRs 1339, 1340), from the second year on and before progression, system 223 raises the fitted
+  rates of the steps into levels 1 and 2. With `s = (1 - r_k) prod_b (1 - m_{b,k})^5`, the chance never to take step k, and g the
+  country's pace, `s' = s / (s + (1 - s) e^g)` and every `1 - r_k` and `1 - m_{b,k}` goes to the power `ln s' / ln s`, so the odds
+  rise by `e^g` a year. g is the least squares slope of the log odds of step k over pack bands 6 to 12 (ages 30 to 64) of
+  `econ_cohorts`, where 0.5% to 99.5% took it and three bands at least tell it, else 0.
+
 - Entry (ADR 0731): every month's exits of group 10-14 at education 0 enter 15-19 at levels
   0..3 with shares `1 - r1`, `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, each `r_k` taken as
   `min(r_k f, 1)` at the year's f, carried (ADR 0961): per (country, sex) those reaching level k

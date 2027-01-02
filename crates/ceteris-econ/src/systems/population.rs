@@ -4,7 +4,7 @@ use super::*;
 
 /// System 223 (`specs/pop/SPEC.md`, RFC 0510): on the education tick (`Cadence::Annual { month:
 /// 0 }`), right before system 220, the year's measure of the education drivers
-/// ([`crate::pop::Drivers::measure`], #1647), then education progression at each province's
+/// ([`crate::pop::Drivers::measure`], #1647), then the year's rise of schooling (RFC 0735) and education progression at each province's
 /// country's response. Persons only change levels within their cell's group and province;
 /// ageing is system 220's, every month (ADR 0918). A no-op when population is off.
 pub fn education(w: &mut EconWorld) {
@@ -12,6 +12,9 @@ pub fn education(w: &mut EconWorld) {
     if let Some((d, cohorts)) = &mut w.pop {
         if let Some(p) = &mut d.education {
             p.drivers.measure();
+            if !p.drivers.income_ratio.is_empty() {
+                crate::schooling::year(&mut p.rate, &p.rise);
+            }
         }
         let country: Vec<usize> = (0..inp.n_provinces()).map(|p| inp.country_of(p)).collect();
         if let (Some(health), Some(table), Some(p)) =

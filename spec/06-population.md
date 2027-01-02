@@ -32,7 +32,7 @@ Rates are initialized to match UN World Population Prospects for 2000; 2000-2023
 
 ### 6.3 Education and labour status
 
-Cohorts move up education levels at their country's rates of 2000, times how far household income and education spending per student have moved since (P164). Spending counts over income per person, since teachers' pay rises with everyone's (ADRs 1337, 1338). Workers move between labour statuses each month: matching in formal labour markets, entry to informality when formal jobs are scarce, business formation and failure, retirement by age and pension law. Skill premia emerge from sector demand for educated labour.
+Cohorts move up education levels at their country's rates of 2000, times how far household income and education spending per student have moved since (P164). Spending counts over income per person, since teachers' pay rises with everyone's (ADRs 1337, 1338). With `section.school_trend` the odds of going on into primary and into secondary school also rise every year, at the pace that the country's people of 2000 tell by their ages (ADRs 1339, 1340). Workers move between labour statuses each month: matching in formal labour markets, entry to informality when formal jobs are scarce, business formation and failure, retirement by age and pension law. Skill premia emerge from sector demand for educated labour.
 
 ### 6.4 Ethnicity, religion and identity politics
 
