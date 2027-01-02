@@ -55,6 +55,7 @@ mod stocked;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests;
+mod unserved;
 
 pub use base::*;
 pub use essentials::{ENERGY_NEED, FOOD_NEED};

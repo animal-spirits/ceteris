@@ -229,6 +229,7 @@ pub fn clear<T: Real + Send + Sync>(w: &mut EconWorld<T>) {
         .clear_first(w.params.rationing, &essential, &mut w.scratch.fill);
     w.markets.clear_local(&mut w.scratch.spoiled);
     w.note_essential_orders();
+    w.leave_unserved();
     // blocks of provinces in parallel; within a province one local good after another, each buyer in turn. The tallies of
     // what is destroyed and the tangent postings run good by good, each in province order
     let sc = &mut w.scratch;
