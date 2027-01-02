@@ -5,6 +5,9 @@
 ### Slow buyers leave a seller who has nothing left (RFC 0732, #2217)
 
 - With slow trade on (`trade.rho` below 1, off by default), buyers leave a country's sellers at once for the part of their orders that wasn't filled, and come back at the usual slow pace. They went on ordering from an empty shelf for years, so with borders a quarter dearer country after country ran out of oil and stopped.
+### Small families go on at their own pace too (RFC 0731, #1920)
+
+- With `section.small_families` on, off by default, a country below 1.77 children goes on with a part of what its births fell in the 1990s beyond the rule. It needs `section.population` and a pack with `econ_fertility_trend`. On the years before 2000 that predicts better.
 
 ### New machines leave to recipes what growth does to prices (RFC 0727, #2086)
 

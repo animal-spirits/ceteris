@@ -101,6 +101,7 @@ fn demography(tfr: f64) -> Demography {
         education: None,
         health: None,
         own_falls: None,
+        small_falls: None,
     }
 }
 

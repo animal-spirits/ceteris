@@ -2,6 +2,7 @@
 //! from 2000 on against the United Nations' (WPP 2024, from the fetch cache). A calibrated pack is run whole, with migration where it
 //! has the table; on any other its people live on with incomes held and nobody moves. A whole run on a pack with `econ_settlement`
 //! also tells how many people live in cities and towns (ADR 0611, WUP 2025), for the world graded and by country only reported.
+//! `P4_WITH="section.small_families"` turns on rules that are off by default.
 
 #[path = "common/data.rs"]
 mod data;
@@ -99,7 +100,8 @@ fn live_on(w: &mut EconWorld) {
             health.year(table, cohorts, &country, |_| 1.0);
             let f = d.fertility.as_mut().expect("fertility is on");
             let own = d.own_falls.as_deref_mut().unwrap_or_default();
-            births::year(&mut f.tfr, cohorts, &country, own);
+            let small = d.small_falls.as_deref_mut().unwrap_or_default();
+            births::year(&mut f.tfr, cohorts, &country, own, small);
         }
         d.step_in(cohorts, tick, &country, None);
     }
@@ -222,6 +224,14 @@ fn births_lives_and_people_of_2010() {
     }
     if settles {
         switch(&mut w, "section.settlement", 1.0).unwrap();
+    }
+    // rules that are off by default, named in P4_WITH
+    for section in std::env::var("P4_WITH")
+        .unwrap_or_default()
+        .split_whitespace()
+    {
+        switch(&mut w, section, 1.0).unwrap();
+        println!("with {section}");
     }
     let then = figures(&w);
     // over that of the rich countries, at the prices of 2000 (RFC 0657 D3)

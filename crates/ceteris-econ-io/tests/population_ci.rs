@@ -246,6 +246,7 @@ fn families_get_smaller_on_the_ci_pack() {
                 &c,
                 &country,
                 &mut [],
+                &mut [],
             );
         }
         d.step_in(&mut c, tick, &country, None);

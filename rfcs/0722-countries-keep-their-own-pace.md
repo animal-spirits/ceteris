@@ -63,7 +63,7 @@ Written before the own pace was compared with any year after 1990.
    Wars, AIDS and the end of the Soviet Union break the pace of lives: of what Cambodia lost to 1980 the opposite came back. Fitted by least absolute misses, which such countries weigh on less, 0.86 of the pace of births is left and 0.76 of that of lives. The mean miss of lives then falls by 9%, and the root mean square miss still grows. A rule that only one of two measures supports isn't taken.
 
 2. The CI pack has no such table. Its stored results don't move.
-3. Not run yet: the table comes with the next build of the full pack's tables (`scripts/p4-gate.sh`). Taken by hand from the run of 28 December, whose births were right for 83.4% of people, the own pace makes it 88%. Nigeria and the Congo come within the limit, Ethiopia and Pakistan do not. The same by hand for lives would have taken them from 80.6% to 79%.
+3. Full pack at 08fc2cc93, 1 January 2027: births 89.2%, lives 86.7%. Both **missed**. The countries are listed in `tests/perf/p4-gate.md`. Taken by hand, the own pace for lives too would have made lives worse, 79% where the same run had 80.6%.
 
 No simple rule that knows only the years before 2000 gets lives right for 90% of people in 2010. Lives closing on the longest at one speed get 77%, the gain that countries of the same level had before gets 64%, and the country's own last ten years again 77%. The model, which also counts incomes, gets 85.3%.
 

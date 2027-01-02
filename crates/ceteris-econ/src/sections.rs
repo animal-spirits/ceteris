@@ -102,6 +102,9 @@
 //! `section.expected_wages` has people move for what their pay buys and the chance of a job, and not for the wage alone
 //! ([`crate::systems::expected_wages`], RFC 0726). It needs `section.migration`.
 //!
+//! `section.small_families` has the births of a country below 1.77 children go on with a part of their own fall
+//! ([`crate::births::small_falls`], RFC 0731). It needs `section.population`.
+//!
 //! `section.stocked_prices` has a seller's price look at the stock of its market, at the pace at which such gaps close in the record
 //! ([`crate::world::stocked_gains`], RFC 0716).
 //!
@@ -247,6 +250,7 @@ pub fn population(inputs: &EconInputs) -> Result<(Demography, Cohorts), &'static
         }),
         health: Some(health),
         own_falls: t.fertility_trend.as_deref().map(crate::births::own_falls),
+        small_falls: None,
     };
     Ok((demography, cohorts))
 }
@@ -396,6 +400,28 @@ pub fn switch(w: &mut EconWorld, target: &str, value: f64) -> Result<(), EditErr
         "migration" => {
             if on && w.migration.is_none() {
                 crate::migration_start::open(w, target)?;
+            }
+            Ok(())
+        }
+        "small_families" => {
+            let needs = || EditError::NeedsSection {
+                target: target.to_owned(),
+                needs: "section.population".into(),
+            };
+            if !on {
+                if let Some((d, _)) = &mut w.pop {
+                    d.small_falls = None;
+                }
+                return Ok(());
+            }
+            let known = (w.inputs().population.as_ref()).and_then(|t| t.fertility_trend.clone());
+            let (d, _) = w.pop.as_mut().ok_or_else(needs)?;
+            let known = known.ok_or_else(|| EditError::NoTable {
+                target: target.to_owned(),
+                table: "econ_fertility_trend".into(),
+            })?;
+            if d.small_falls.is_none() {
+                d.small_falls = Some(crate::births::small_falls(&known));
             }
             Ok(())
         }

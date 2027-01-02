@@ -65,7 +65,16 @@ Written before any run that they judge. Known beforehand, from a first trial of 
 
 ## Results
 
-To come.
+On the CI pack, 2 January 2027, with the sections of the P5b gate, banks included.
+
+1. Met by the tests: `a_month_with_every_order_filled_changes_nothing`, and the goldens as they are.
+2. Met: `world::tests::rfc0732`.
+3. Met. With borders 1.25 times as dear no price level rises by more than 13% in 12 years, and the run with borders ten times as dear no longer stops in month 101.
+4. Met. With borders 1.5 times as dear China is farthest from the world without the lag, its highest price level 1.10 times as high, and world output is 3.6% lower in the worst year. With borders 0.75 times as dear it is Malta with 1.08, and 0.4%. A floor of a hundredth or a ten-thousandth moves no price level in the four highest of any year by more than 0.01, and world output by 0.7% in one year at the most.
+5. GATE
+6. FIT
+
+What it doesn't mend: with borders twice as dear prices in China still rise fourfold, from month 85 on. Its makers sit on up to a hundred months of unsold goods, stop, and sell out, one good after another, and by then the country has little work. That is the cycle of unsold goods of #1904. With borders ten times as dear prices run away in Estonia and five other countries or more, as before.
 
 ## Spec changes
 
