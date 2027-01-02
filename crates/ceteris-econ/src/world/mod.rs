@@ -52,6 +52,7 @@ mod scratch;
 mod snapshot;
 mod state;
 mod stocked;
+mod unserved;
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests;
