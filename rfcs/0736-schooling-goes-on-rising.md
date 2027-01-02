@@ -50,6 +50,7 @@ Row: ADR 1341
 
 - People with more schooling live longer, so the old who are left had more of it than all of their age did. That makes the pace a little too slow.
 - A country whose schools closed in a war has a pace that the next decades may not keep.
+- A pace can be negative, and the rule then lowers that country's odds every year for as long as a run lasts. On the small map it is so for secondary school in Germany (-0.0019 a year) and Denmark (-0.0024), which changes next to nothing. Countries whose schools closed in a war or after 1990 may have a clearly negative one. The test prints each such country with its pace and its people. Whether such a pace is held at 0 is decided on the full map's figures, before the switch can become the default.
 
 ## Limits
 

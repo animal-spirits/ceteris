@@ -14,13 +14,13 @@ use ceteris_econ::pop::{
     Cohorts, Demography, Drivers, ENTRY_BAND, FERT_BANDS, Fertility, N_EDU, PACK_CELLS,
     PROGRESS_BANDS, Progression,
 };
-use ceteris_econ::schooling::{RISING, by_band, pace, went_on};
+use ceteris_econ::schooling::{RISING, by_band, pace, paces, went_on};
 use ceteris_econ::sections::switch;
 use ceteris_econ::world::EconWorld;
 use ceteris_econ_io::PackInputs;
 use ceteris_econ_io::population::COHORTS;
 use ceteris_geo::graph::TransportParams;
-use ceteris_geo::pack::{Pack, read_table, u64s};
+use ceteris_geo::pack::{Pack, read_table, strings, u64s};
 use ceteris_trade::TradeParams;
 
 fn dir() -> PathBuf {
@@ -405,8 +405,8 @@ fn every_country_gets_the_schooling_of_its_rates() {
 const LEFT: f64 = 0.6;
 
 /// RFC 0736: who of the people aged 30 to 39 in 2000 went on to the next school, guessed from those aged 45 to 49, with the pace that
-/// people aged 45 to 64 tell and without, and the same from five and ten years older people. Points off, by people and by country. On the
-/// pack at `CETERIS_PACK` if there is one.
+/// people aged 45 to 64 tell and without, and the same from five and ten years older people. Points off, by people and by country. Prints
+/// the countries whose pace is negative too. On the pack at `CETERIS_PACK` if there is one.
 #[test]
 fn the_schooling_of_the_young_follows_from_the_pace_of_the_old() {
     let graph = std::env::var_os("CETERIS_PACK").map_or_else(dir, PathBuf::from);
@@ -417,6 +417,24 @@ fn the_schooling_of_the_young_follows_from_the_pace_of_the_old() {
         .collect();
     let cells = &inputs.population.as_ref().unwrap().cohorts;
     let people = by_band(cells, &country, inputs.n_countries());
+    let codes = strings(
+        &read_table(&graph.join("econ_countries.arrow")).unwrap(),
+        "code",
+    )
+    .unwrap();
+    for ((code, paces), bands) in (codes.iter())
+        .zip(paces(cells, &country, inputs.n_countries()))
+        .zip(&people)
+    {
+        for (school, pace) in ["primary", "secondary"].into_iter().zip(paces) {
+            if pace < 0.0 {
+                let millions = bands.iter().flatten().sum::<f64>() / 1e6;
+                println!(
+                    "negative pace: {code}, {school} school, {pace:.4} a year, {millions:.2} million people"
+                );
+            }
+        }
+    }
     for (k, school) in ["primary", "secondary", "higher"].into_iter().enumerate() {
         for from in [9, 10, 11] {
             // people, countries, and points off without and with the pace, by people and by country
