@@ -531,7 +531,6 @@ noted; finance runs after the real economy of the tick (E4) and population, and 
 | 237 | sovereign debt | monthly | fiscal, spreads | debt, default, restructuring | after 242 |
 | 238 | risk appetite; the flows of 9.5 when built | monthly | the centre's policy surprise and its banks' premium of last month | risk state | right after 230 |
 | 239 | services trade | monthly | incomes | traded services | after 238 |
-| 240 | SFC assert (not built: the ledger view's checks run in tests, `p5_sfc.rs`, `sfc_ci.rs`) | monthly | all | | last |
 | 241 | investment financing | monthly | orders, credit | pipeline, loans | after 234 |
 | 242 | demand-system clearing | monthly | holdings, eta, expectations | P, Q, FX | after 241 |
 
@@ -543,7 +542,7 @@ events of untouched hazards. All reductions use `fixed_sum`.
 
 | Invariant | Statement | Tolerance | Checked where |
 |---|---|---|---|
-| SFC matrices close | `B` and `T` sum to zero across rows and columns | exact | tests until 240 is built; `matrices_sum_to_zero_across_rows_and_columns_every_tick` |
+| SFC matrices close | `B` and `T` sum to zero across rows and columns | exact | tests, on data every month in `sfc_ci`; `matrices_sum_to_zero_across_rows_and_columns_every_tick` (ADR 1335) |
 | Claims aggregate | agent claims equal sector matrices | exact | `agent_claims_aggregate_to_sector_matrices_exactly` |
 | Who-to-whom | row and column sums equal positions | exact | `who_to_whom_row_and_column_sums_equal_positions` |
 | Goods and money close | with work in progress, claims and reserves | exact | `goods_and_money_close_with_work_in_progress` |
