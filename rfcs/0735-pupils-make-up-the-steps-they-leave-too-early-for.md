@@ -55,6 +55,8 @@ Limit 1 was found by hand before it was written: 0.0 points for secondary school
 | Sweden | 1.59 | 1.59 | 1.97 |
 | Rest of the world | 2.759 | 2.752 | 3.07 |
 
+By 2050, with growth: births move by -0.37% at the most (the Netherlands), people by -2.8% (Ireland) and -0.2% in the world, and secondary schooling at 20 to 39 by up to +14 points (the Netherlands).
+
 ## Spec changes
 
 - `specs/pop/SPEC.md`: the step made up, and the carries.
