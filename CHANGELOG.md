@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New machines leave to recipes what growth does to prices (RFC 0727, #2086)
+
+- With `section.input_choice` and `section.sector_growth` on, both off by default, makers bought less and less beside what they make, since machines answered prices that the recipes follow already. Now they don't, and dear means dear beside the enterprise's own work.
+
 ### The credit for unsold goods needs savings (RFC 0724, #1904)
 
 - `section.stock_credit`, off by default, is refused until `section.consumption` is on. Where households borrow without end, borders ten times as dear made prices run away with it.

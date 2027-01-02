@@ -195,6 +195,20 @@ impl SectorGrowth {
         (added, bought)
     }
 
+    /// By how many log units each input has become dearer beside the work on a unit of each good, as the sectors grew apart: by country,
+    /// good and input.
+    pub(crate) fn beside_work(&self) -> Vec<f64> {
+        let ng = self.recipes.sector.len();
+        let costs = self.recipes.costs(&self.mix, &self.level);
+        (0..costs.len())
+            .flat_map(|of| {
+                let (c, g) = (of / ng, of % ng);
+                let work = self.mix[c] - self.level[usize::from(self.recipes.sector[g])];
+                costs[c * ng..(c + 1) * ng].iter().map(move |x| x - work)
+            })
+            .collect()
+    }
+
     /// What a unit of the value added of a sector is worth in country `c` over what it was at the opening, beside the mean of what the
     /// country makes: workers earn the same in all, so it falls as they make more of it than others. Value added times this grows as
     /// a chained volume does, where at the opening's prices the goods that get cheapest count for most in the end (ADR 1301).

@@ -7949,3 +7949,9 @@ rows = "1330"
 topic = "[`section.stock_credit` is refused until `section.consumption` is on, since prices run away with it where households borrow without end; amends ADR 1320 (#1904)](../rfcs/0724-unsold-stock-is-no-loss.md)"
 sections = "7.3"
 status = "accepted"
+
+[[entry]]
+rows = "1331"
+topic = "[A price counts as dear beside the work of the enterprise itself, and beyond what sectors that grow apart do to it, which the recipes follow already (RFC 0717); amends ADR 1326 (#2086)](../rfcs/0727-new-machines-use-less-of-what-is-dear.md)"
+sections = "7.2"
+status = "accepted"
