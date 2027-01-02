@@ -130,5 +130,5 @@ RFC 0477 D3 asks for one run of the rate shock with the user-cost elasticity P21
 | Every line met | yes | yes | yes | yes |
 | Household purchases, months 6 to 24 (reported beside the lines) | -0.00030 | +0.00081 | -0.00181 | -0.00306 |
 
-So no line of the gate hangs on the value. At 1.0 without banks, households buy more after a rate rise in 26 of the 32 worlds, which
-surveys don't show. P211 stays 0.25.
+So no line of the gate hangs on the value. At 1.0 without banks, households buy more after a rate rise in 26 of the 32 worlds, where
+RFC 0640 D3 asks for less. P211 stays 0.25.
