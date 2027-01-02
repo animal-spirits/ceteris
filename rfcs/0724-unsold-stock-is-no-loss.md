@@ -66,6 +66,13 @@ Recommendation: A.
 Decision: A, under the same rule.
 Row: ADR 1320
 
+### D4. Can it be on without savings? (added 2027-01-02)
+
+No. Without `section.consumption` households borrow without end, and with borders ten times as dear the section then makes prices run away: they stand at 8.3 times their start in month 120, against 4.3 times without it, and the run stops in month 628 when a payment no longer fits the ledger. It is refused until savings are on. No setting in use had it on without them, outside two tests of this RFC, which now turn savings on first and keep their limits.
+
+Decision: refused, under the same rule.
+Row: ADR 1330
+
 ## Limits
 
 Written on 2027-01-01 after the first runs of A (borders twice and ten times dearer) and before every other run. A was the first choice then. Limits 1 and 7 ruled it out, and B and C after it. The limits are the same for D.
@@ -106,7 +113,6 @@ So the section stays off. What it mends is real: with today's defaults a country
 - The credit has no price: merchants pay no interest on what they owe, as enterprises without banks don't.
 - Nobody refuses a merchant credit, however long its goods lie there.
 - With the gates' sections, where buyers change suppliers slowly, borders 1.5 times dearer still cost the world 15% in the first year and prices run away later. The section doesn't reach that: buyers go on ordering from sellers abroad who can't send more. In the defaults with slow suppliers alone the first year ends at 0.81, and at 0.94 when firms stop only for inputs that they can't do without (S24, #1025).
-- It needs savings. Where households borrow without end (the benchmark's world) and borders are ten times as dear, prices reach 8 times their start in month 120, where they reach 4.3 times without the section, and the run stops in month 628. So the section is refused unless `section.consumption` is on.
 
 ## Spec changes
 

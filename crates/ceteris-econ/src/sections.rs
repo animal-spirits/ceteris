@@ -97,7 +97,7 @@
 //! ([`crate::systems::MOST_LEAVE`], RFC 0706).
 //!
 //! `section.stock_credit` has people pay for the goods that merchants couldn't sell when these spoil or lose value, and not when
-//! they go into the stock ([`crate::stock_credit`], RFC 0724). It needs `section.consumption`.
+//! they go into the stock ([`crate::stock_credit`], RFC 0724). It needs `section.consumption` (ADR 1330).
 //!
 //! `section.expected_wages` has people move for what their pay buys and the chance of a job, and not for the wage alone
 //! ([`crate::systems::expected_wages`], RFC 0726). It needs `section.migration`.

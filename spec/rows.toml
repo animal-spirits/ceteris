@@ -7943,3 +7943,9 @@ rows = "1329"
 topic = "[The nightly border check reads output net of parts over the tenth year, at the opening's prices, and not everything made in month 120; its limit stays 5%; amends ADR 0544 (#1904)](../rfcs/0728-what-the-nightly-border-check-reads.md)"
 sections = "21.2"
 status = "accepted"
+
+[[entry]]
+rows = "1330"
+topic = "[`section.stock_credit` is refused until `section.consumption` is on, since prices run away with it where households borrow without end; amends ADR 1320 (#1904)](../rfcs/0724-unsold-stock-is-no-loss.md)"
+sections = "7.3"
+status = "accepted"

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### The credit for unsold goods needs savings (RFC 0724, #1904)
+
+- `section.stock_credit`, off by default, is refused until `section.consumption` is on. Where households borrow without end, borders ten times as dear made prices run away with it.
+
 ### What the nightly border check reads (RFC 0728, #1904)
 
 - `x10_restart` reads the whole tenth year, net of the parts that makers use. It read everything made in one month. The limit stays 5%.
