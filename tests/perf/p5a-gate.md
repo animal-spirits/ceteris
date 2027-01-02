@@ -114,3 +114,21 @@ On 29 December at 5da9bcfe the full pack ran again for 20 years on 14 threads (`
 | province markets, `reprice` alone | 2 | | 1.4 |
 
 `scripts/p5-gate.sh` runs every line on one commit, with the gate's settings and with the defaults.
+
+## When firms answer the cost of capital four times as strongly
+
+RFC 0477 D3 asks for one run of the rate shock with the user-cost elasticity P211 at 1.0, the long-run answer of Gilchrist and Zakrajsek
+(2007), beside 0.25. CI pack, 2 January 2027, 32 worlds, the code of this page's commit with that one number changed:
+
+| Line | P5a at 0.25 | P5a at 1.0 | P5b at 0.25 | P5b at 1.0 |
+|---|---|---|---|---|
+| Output below | -0.00087 | -0.00229 | -0.00135 | -0.00300 |
+| Depth of output, at least 0.001 | 0.00189 | 0.00591 | 0.00231 | 0.00717 |
+| Month of the trough | 22 | 22 | 22 | 22 |
+| Prices below | -0.00163 | -0.00250 | -0.00244 | -0.00312 |
+| Credit below | | | -0.00216 | -0.00184 |
+| Every line met | yes | yes | yes | yes |
+| Household purchases, months 6 to 24 (reported beside the lines) | -0.00030 | +0.00081 | -0.00181 | -0.00306 |
+
+So no line of the gate hangs on the value. At 1.0 without banks, households buy more after a rate rise in 26 of the 32 worlds, which
+surveys don't show. P211 stays 0.25.
