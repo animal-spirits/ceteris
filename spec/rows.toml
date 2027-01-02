@@ -7937,3 +7937,9 @@ rows = "1328"
 topic = "[P367 = 0.594% of the machines are replaced in a month, the 6.9% a year at which industry closes its gap to the new mix (#2086)](../rfcs/0727-new-machines-use-less-of-what-is-dear.md)"
 sections = "7.2, 17.1"
 status = "accepted"
+
+[[entry]]
+rows = "1329"
+topic = "[The nightly border check reads output net of parts over the tenth year, at the opening's prices, and not everything made in month 120; its limit stays 5%; amends ADR 0544 (#1904)](../rfcs/0728-what-the-nightly-border-check-reads.md)"
+sections = "21.2"
+status = "accepted"
