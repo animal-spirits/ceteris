@@ -42,7 +42,18 @@ Limit 1 was found by hand before it was written: 0.0 points for secondary school
 
 ## Results
 
-@@RES@@
+2027-01-02, the small map.
+
+1. Met (`every_country_gets_the_schooling_of_its_rates`).
+2. Met (`every_flow_is_conserved_by_cohort_cell`).
+3. Met. Of the stored hashes only the 20 `people` lines of `tests/golden/p2-sections.txt` change.
+4. To July 2010, with migration, against the same run without the mend: births move by -0.38% in Ireland at the most, people by -0.21% there, and secondary schooling at 20 to 39 by up to +7.9 points (the Netherlands). No country crosses the P4 gate's line, births within 0.3 of the United Nations'. Outside it stand Malta, Sweden and the rest of the world, before and after:
+
+| | Births, without | With | United Nations |
+|---|---|---|---|
+| Malta | 1.69 | 1.69 | 1.38 |
+| Sweden | 1.59 | 1.59 | 1.97 |
+| Rest of the world | 2.759 | 2.752 | 3.07 |
 
 ## Spec changes
 
