@@ -103,6 +103,7 @@ no coupling here.
 | 57 | economy → finance (231) | feedback, with 3 | what a country makes, by which lenders abroad set what they pay of a peg's deficits and its bank what it holds (RFC 0704) | `fx::step`, `lent_deficits::taken` | `section.lent_deficits` with `section.fx` and `section.monetary` | `lenders_pay_for_the_deficits_of_a_peg`, `lenders_stop_when_a_country_owes_too_much` (world/tests/rfc0704.rs) |
 | 58 | finance (230) → finance (expected inflation) | domino | the bank's target, which people expect in part (ADR 1281) | `EconWorld::update_expectation` | `section.anchored_expectations` with `section.monetary` | `people_expect_the_target_in_part` (world/tests/rfc0707.rs) |
 | 59 | energy → economy (208) | feedback | what the world uses of oil, makes of it and keeps, by which its price moves everywhere, and that price, by which fields make more (RFC 0712) | `EconWorld::world_step` (T4), `EconWorld::answer_oil_prices` (E1) | `section.oil_market` | `what_the_world_lacks_moves_the_price` (world/tests/rfc0712.rs) |
+| 60 | prices → production (208) | feedback | what each good costs beside work, by which new machines use more or less of it (RFC 0727) | `EconWorld::choose_inputs` (before E1) | `section.input_choice` | `dear_fuel_is_used_less_by_new_machines_only` (world/tests/rfc0727.rs) |
 
 Inside finance: 230's rates and regimes are read by 231 (`fx::step`; test
 `a_policy_rate_rise_moves_the_rate_along_the_differential`, tests/p5_fx.rs), and 231's reserves by

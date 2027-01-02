@@ -415,6 +415,8 @@ pub struct EconWorld<T: Real = f64> {
     pub fuel_saving: Option<crate::fuel_saving::FuelSaving>,
     /// What oil fields remember of their prices, while `section.oil_market` is on (RFC 0712).
     pub oil_market: Option<crate::oil_market::OilMarket>,
+    /// What each enterprise's machines were built to use, while `section.input_choice` is on (RFC 0727).
+    pub input_choice: Option<crate::input_choice::InputChoice>,
     /// Endemic disease and its coverage levers per province (P4 B2); needs `pop`. Prevalence adds
     /// excess deaths in the demography step. `None` is off and adds nothing to the snapshot.
     pub disease: Option<(Disease, Coverage)>,

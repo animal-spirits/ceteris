@@ -7919,3 +7919,21 @@ rows = "1325"
 topic = "[When `section.expected_wages` goes on, the values and moving costs take up what differs between the two measures of pay, so every move stays as likely as it was (#2049)](../rfcs/0726-people-move-for-what-pay-buys.md)"
 sections = "6.5"
 status = "accepted"
+
+[[entry]]
+rows = "1326"
+topic = "[With `section.input_choice` on, a part of each enterprise's machines is replaced every quarter by ones with the cheapest mix at the day's prices, in a nested CES with energy outside and materials and work inside; the rest keep theirs, prices count from when the section went on, and oil's own rule is taken off the energy answer; off by default, and refused with fixed recipes (S09); builds the vintage choice of ADR 0020 (#2086)](../rfcs/0727-new-machines-use-less-of-what-is-dear.md)"
+sections = "7.2, 14.2"
+status = "accepted"
+
+[[entry]]
+rows = "1327"
+topic = "[P38 = 0.78 for materials (plants of the United States, 1987 to 2007) and P366 = 0.52 for energy (industry in 15 countries, 1962 to 2003), neither fitted to a run (#2086)](../rfcs/0727-new-machines-use-less-of-what-is-dear.md)"
+sections = "7.2, 17.1"
+status = "accepted"
+
+[[entry]]
+rows = "1328"
+topic = "[P367 = 0.594% of the machines are replaced in a month, the 6.9% a year at which industry closes its gap to the new mix (#2086)](../rfcs/0727-new-machines-use-less-of-what-is-dear.md)"
+sections = "7.2, 17.1"
+status = "accepted"

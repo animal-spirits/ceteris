@@ -56,6 +56,7 @@ fn tagged_next(d: &Decoder) -> bool {
         || transfer_fade_next(d)
         || fuel_saving_next(d)
         || oil_market_next(d)
+        || input_choice_next(d)
         || demand_next(d)
         || crate::money_scale::pending_next(d)
         || crate::events::next(d)
@@ -143,6 +144,10 @@ fn slow_layoffs_next(d: &Decoder) -> bool {
 
 fn stock_credit_next(d: &Decoder) -> bool {
     d.peek_count() == Ok(crate::stock_credit::SNAPSHOT_TAG as usize)
+}
+
+fn input_choice_next(d: &Decoder) -> bool {
+    d.peek_count() == Ok(crate::input_choice::SNAPSHOT_TAG as usize)
 }
 
 fn stocked_next(d: &Decoder) -> bool {
@@ -622,6 +627,11 @@ impl State for EconWorld {
         } else {
             None
         };
+        let input_choice = if input_choice_next(d) {
+            Some(crate::input_choice::InputChoice::decode(d, &self.inputs)?)
+        } else {
+            None
+        };
         let within = if demand_next(d) {
             d.u32()?;
             let within = (0..self.inputs.n_countries())
@@ -842,6 +852,7 @@ impl State for EconWorld {
             transfer_fade,
             fuel_saving,
             oil_market,
+            input_choice,
             disease,
             demand_base: None,
             events: events.unwrap_or_default(),
@@ -912,7 +923,10 @@ impl State for EconWorld {
             (None, None) => {}
         }
         restored.restore_fuel(self);
-        if restored.sector_growth.is_some() || self.sector_growth.is_some() {
+        if [&restored, self]
+            .iter()
+            .any(|w| w.sector_growth.is_some() || w.input_choice.is_some())
+        {
             restored.fit_recipes();
         }
         restored.set_essentials(essentials);

@@ -165,6 +165,7 @@ impl EconWorld {
             slow_farms: false,
             slow_layoffs: false,
             stock_credit: None,
+            input_choice: None,
             stocked_prices: false,
             essentials: None,
             anchored_expectations: false,
@@ -569,7 +570,7 @@ impl EconWorld {
     /// Has a layout just built, which knows only the opening's recipes, make its goods as they are made now.
     fn refit_recipes(&mut self) {
         self.refit_fuel();
-        if self.sector_growth.is_some() {
+        if self.sector_growth.is_some() || self.input_choice.is_some() {
             self.fit_recipes();
         }
     }
@@ -1793,6 +1794,7 @@ impl EconWorld<f64> {
             ("slow payouts", self.payouts.is_some()),
             ("dear money", self.dear_money.is_some()),
             ("stock credit", self.stock_credit.is_some()),
+            ("input choice", self.input_choice.is_some()),
             ("lending limits", self.lending_limits.is_some()),
             ("output target", self.forecasts.is_some()),
             ("export prices", self.export_prices.is_some()),
@@ -1889,6 +1891,7 @@ impl EconWorld<f64> {
             slow_farms: self.slow_farms,
             slow_layoffs: self.slow_layoffs,
             stock_credit: None,
+            input_choice: None,
             stocked_prices: self.stocked_prices,
             essentials: self.essentials.clone(),
             anchored_expectations: self.anchored_expectations,

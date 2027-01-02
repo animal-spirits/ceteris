@@ -39,6 +39,7 @@ pub mod growth;
 pub mod health;
 pub mod hlw;
 pub mod housing;
+pub mod input_choice;
 pub mod inputs;
 pub mod investment;
 pub mod investment_rule;
