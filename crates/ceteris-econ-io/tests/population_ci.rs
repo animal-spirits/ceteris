@@ -10,7 +10,9 @@ use ceteris_econ::edit::EditError;
 use ceteris_econ::health::{life_expectancy, persons};
 use ceteris_econ::inputs::EconInputs;
 use ceteris_econ::params::EconParams;
-use ceteris_econ::pop::{Cohorts, Demography, FERT_BANDS, Fertility, N_EDU, PACK_CELLS};
+use ceteris_econ::pop::{
+    Cohorts, Demography, Drivers, FERT_BANDS, Fertility, N_EDU, PACK_CELLS, Progression,
+};
 use ceteris_econ::sections::switch;
 use ceteris_econ::world::EconWorld;
 use ceteris_econ_io::PackInputs;
@@ -269,7 +271,7 @@ fn families_get_smaller_on_the_ci_pack() {
 }
 
 /// Years of schooling at 35 of someone who enters at country `c`'s rates and its response f: none 0, primary 6, secondary 12, higher 16.
-fn years_of_schooling(p: &ceteris_econ::pop::Progression, c: usize) -> f64 {
+fn years_of_schooling(p: &Progression, c: usize) -> f64 {
     let (entry, shares) = (p.entry(c), p.shares(c));
     let mut years = 0.0;
     for (mut at, rows) in entry.into_iter().zip(shares) {
@@ -287,8 +289,7 @@ fn years_of_schooling(p: &ceteris_econ::pop::Progression, c: usize) -> f64 {
     years
 }
 
-/// RFC 0734: at the rates of the United States, school budgets a tenth higher at the same income bring 0.2 to 0.45 years more, where
-/// Jackson, Johnson and Persico (2016) found 0.31, and incomes a tenth higher less than 0.1.
+/// The limits of RFC 0734 on what school budgets and incomes do, at the rates of the United States and of every country of the pack.
 #[test]
 fn schooling_answers_budgets_and_income_as_the_studies_found() {
     let inputs = Arc::new(inputs());
@@ -297,21 +298,50 @@ fn schooling_answers_budgets_and_income_as_the_studies_found() {
     let usa = (0..inputs.n_countries())
         .find(|&c| money.of_country[c] as usize == dollar)
         .unwrap();
+    let countries = inputs.n_countries();
     let mut w = EconWorld::new(inputs, EconParams::default(), TradeParams::default());
     switch(&mut w, "section.population", 1.0).unwrap();
     let (d, _) = w.pop.unwrap();
-    let mut p = d.education.unwrap();
-    p.rate = vec![p.rate[usa]];
-    let mut at = |spending: f64, income: f64| {
-        p.drivers = ceteris_econ::pop::Drivers::at(spending, income);
-        years_of_schooling(&p, 0)
+    let fitted = d.education.unwrap();
+    // years of schooling, and the share of 15-year-olds without any
+    let at = |c: usize, spending: f64, income: f64| {
+        let p = Progression {
+            rate: vec![fitted.rate[c]],
+            drivers: Drivers::at(spending, income),
+            ..fitted.clone()
+        };
+        let none = p.entry(0).iter().map(|e| 0.5 * e[0]).sum::<f64>();
+        (years_of_schooling(&p, 0), none)
     };
-    let (now, spent, earned) = (at(1.0, 1.0), at(1.1, 1.0), at(1.0, 1.1));
-    println!(
-        "{now:.2} years; budgets a tenth higher {:+.3}, incomes {:+.3}",
-        spent - now,
-        earned - now
+    let (now, without) = at(usa, 1.0, 1.0);
+    for (spending, income) in [(0.0, 1.0), (0.5, 1.0), (0.9, 1.0), (1.1, 1.0), (1.5, 1.0)]
+        .into_iter()
+        .chain([(1.0, 0.5), (1.0, 0.9), (1.0, 1.1), (1.0, 1.5)])
+    {
+        let (years, none) = at(usa, spending, income);
+        println!(
+            "budgets x{spending}, incomes x{income}: {:+.3} years of {now:.2}, {:+.2} points without any of {:.2}",
+            years - now,
+            100.0 * (none - without),
+            100.0 * without
+        );
+    }
+    let more = at(usa, 1.1, 1.0).0 - now;
+    let less = at(usa, 0.9, 1.0);
+    // Jackson, Johnson and Persico (2016) found 0.31; P164 lies between them and a study of Brazil, each within twice of it
+    assert!((0.155..0.62).contains(&more), "{more}");
+    assert!((0.0..0.1).contains(&(at(usa, 1.0, 1.1).0 - now)));
+    let ratio = (now - less.0) / more;
+    assert!(
+        (1.0 / 1.5..1.5).contains(&ratio),
+        "a cut counts {ratio} times a rise"
     );
-    assert!((0.2..0.45).contains(&(spent - now)));
-    assert!((0.0..0.1).contains(&(earned - now)));
+    assert!(less.1 - without < 0.01);
+    for c in 0..countries {
+        let (years, none) = at(c, 0.0, 1.0);
+        assert!(
+            years > 0.0 && none < 1.0,
+            "country {c}: {years} years, {none} without any"
+        );
+    }
 }

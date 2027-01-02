@@ -1169,6 +1169,11 @@ pub const STUDENT_BANDS: core::ops::Range<usize> = ENTRY_BAND..PROGRESS_BANDS.en
 /// Rows of the progression table per sex: start group 10-14 (the entry split), then 15-19 ..
 /// 30-34, as `econ_progression`'s start bands 2..6 (`band_of(ENTRY_BAND)` on).
 pub const PROGRESSION_ROWS: usize = PROGRESS_BANDS.end - ENTRY_BAND;
+/// What says in a snapshot that education is on. It was 1 while [`Drivers::spend_ref`] was spending
+/// alone; such a snapshot is refused, since this build would compare spending over income with it.
+const EDUCATION: u8 = 2;
+/// P369, the part of all spending on schooling that families pay, which no budget cuts (UNESCO 2021).
+const FAMILIES: f64 = 0.3;
 /// Upper clamp of the response factor f.
 const RESPONSE_MAX: f64 = 2.0;
 
@@ -1180,8 +1185,9 @@ pub type ProgressionRates = [[[f64; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX];
 /// `rate_1..3` of country c by sex and start band: for 10-14 the entry split `r_k`, for 15-19 ..
 /// 30-34 the yearly rates `m_{b,k}` of moving `k - 1 -> k`, both fitted so the yearly step
 /// reproduces the reconstruction's 1995 to 2000 change. The response of country c
-/// `f_c = clamp((spend_c / spend_ref_c)^eps_spend * (income_c / income_ref_c)^eps_income, 0, 2)`
-/// scales each, capped at 1; the ratios are [`Drivers`]'s.
+/// `f_c = clamp((0.3 + 0.7 spend_c / spend_ref_c)^eps_spend * (income_c / income_ref_c)^eps_income, 0, 2)`
+/// acts on the chance `1 - m` of staying behind, which goes to its power (ADR 1337), so nearly certain
+/// steps hardly move and a cut counts as much as a rise; the ratios are [`Drivers`]'s.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Progression {
     /// Per country, in the world's country order: by sex, start band 10-14 .. 30-34 and
@@ -1197,19 +1203,25 @@ pub struct Progression {
 impl Progression {
     /// The response f of country `c`.
     pub fn response(&self, c: usize) -> f64 {
-        let f = libm::pow(self.drivers.spend_ratio(c), self.eps_spend)
+        let paid = FAMILIES + (1.0 - FAMILIES) * self.drivers.spend_ratio(c);
+        let f = libm::pow(paid, self.eps_spend)
             * libm::pow(self.drivers.income_ratio(c), self.eps_income);
         f.clamp(0.0, RESPONSE_MAX)
     }
 
-    /// `min(rate f, 1)` for every row of country `c`, at its f.
+    /// `1 - (1 - rate)^f` for every row of country `c`, at its f; the rates themselves at f = 1.
     pub fn shares(&self, c: usize) -> ProgressionRates {
         let f = self.response(c);
-        self.rate[c].map(|rows| rows.map(|r| r.map(|x| (x * f).min(1.0))))
+        let at = |rate: f64| match f {
+            1.0 => rate,
+            0.0 => 0.0,
+            _ => -libm::expm1(f * libm::log1p(-rate)),
+        };
+        self.rate[c].map(|rows| rows.map(|r| r.map(at)))
     }
 
     /// Entrants' shares by education into 15-19 (ADR 0731), by sex, in country `c`: `1 - r1`,
-    /// `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, each `r_k` scaled by f and capped at 1.
+    /// `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, each `r_k` at f ([`Progression::shares`]).
     pub fn entry(&self, c: usize) -> [[f64; N_EDU]; N_SEX] {
         self.shares(c).map(|rows| {
             let r = rows[0];
@@ -1477,7 +1489,7 @@ impl Headship {
 }
 
 impl Cohorts {
-    /// One yearly education step (ADR 0730): in bands 15-19 .. 30-34 the share `min(m f, 1)`
+    /// One yearly education step (ADR 0730): in bands 15-19 .. 30-34 the share `1 - (1 - m)^f`
     /// of each level `k - 1` moves to `k`, from the top level down, so nobody moves two levels:
     /// every outflow is taken from the pre-step count. Per band and sex the three moves are
     /// rounded together by largest remainder, none above its cell's count. Province p takes
@@ -1700,7 +1712,7 @@ impl Demography {
                 e.f64s(&col.concat());
             }
         }
-        e.u8(u8::from(self.education.is_some()));
+        e.u8(EDUCATION * u8::from(self.education.is_some()));
         if let Some(p) = &self.education {
             e.f64s(
                 &p.rate
@@ -1830,7 +1842,13 @@ impl Demography {
             let tfr = cols.pop().unwrap();
             demography.fertility = Some(Fertility { tfr, mu, mu_rate });
         }
-        if take_flag(d)? {
+        let education = d.u8()?;
+        if education != 0 && education != EDUCATION {
+            return Err(DecodeError(format!(
+                "education of a build before ADR 1337, whose budgets are not over income: {education}"
+            )));
+        }
+        if education == EDUCATION {
             const ROW: usize = N_SEX * PROGRESSION_ROWS * (N_EDU - 1);
             let rate = d.f64s()?;
             if rate.is_empty() || !rate.len().is_multiple_of(ROW) {
@@ -2011,9 +2029,9 @@ mod tests {
     fn prog(f: f64) -> Progression {
         Progression {
             rate: vec![[TOY_RATES; N_SEX]; 2],
-            eps_spend: 1.0,
-            eps_income: 0.0,
-            drivers: Drivers::at(f, 1.0),
+            eps_spend: 0.0,
+            eps_income: 1.0,
+            drivers: Drivers::at(1.0, f),
         }
     }
 
@@ -2087,8 +2105,14 @@ mod tests {
             TOY_RATES,
             "f = 1 keeps the fitted rates"
         );
-        assert_eq!(prog(1e9).shares(0)[0][1][2], 0.2, "f is clamped at 2");
-        assert_eq!(prog(1e9).shares(0)[0][0][0], 1.0, "m f is capped at 1");
+        let most = prog(1e9).shares(0)[0];
+        assert!((most[1][2] - 0.19).abs() < 1e-12, "f is clamped at 2");
+        assert!((most[0][0] - 0.96).abs() < 1e-12, "no chance passes 1");
+        let sure = Progression {
+            rate: vec![[[[1.0, 0.0, 0.5]; PROGRESSION_ROWS]; N_SEX]],
+            ..prog(0.7)
+        };
+        assert_eq!(sure.shares(0)[0][0][..2], [1.0, 0.0]);
         assert_eq!(prog(0.0).shares(0)[0], [[0.0; N_EDU - 1]; PROGRESSION_ROWS]);
     }
 
@@ -2178,12 +2202,34 @@ mod tests {
         );
     }
 
+    /// ADR 1337: a snapshot whose reference is spending alone has 1 where this build writes 2, and is
+    /// refused by name rather than read as spending over income.
+    #[test]
+    fn a_snapshot_with_spending_alone_is_refused() {
+        let bytes = |education: Option<Progression>| {
+            let d = Demography {
+                education,
+                ..Default::default()
+            };
+            let mut e = Encoder::default();
+            d.encode(&Cohorts::new(1), &mut e);
+            e.into_bytes()
+        };
+        let (mut with, without) = (bytes(Some(prog(1.0))), bytes(None));
+        assert!(Demography::decode(&mut Decoder::new(&with)).is_ok());
+        let at = with.iter().zip(&without).position(|(x, y)| x != y).unwrap();
+        assert_eq!((with[at], without[at]), (EDUCATION, 0));
+        with[at] = 1;
+        let refused = Demography::decode(&mut Decoder::new(&with)).unwrap_err();
+        assert!(refused.0.contains("ADR 1337"), "{refused:?}");
+    }
+
     /// #1647: each province progresses at its own country's response.
     #[test]
     fn each_province_takes_its_countrys_response() {
         let mut d = Drivers::default();
         d.add_income(&[0.0, 0.0], &[0.0, 0.0]);
-        d.spend_ratio = vec![1.5, 0.0];
+        d.income_ratio = vec![1.5, 0.0];
         let p = Progression {
             drivers: d,
             ..prog(1.0)
@@ -2194,7 +2240,7 @@ mod tests {
             c.set(q, first, 0, 0, 1000);
         }
         c.progress(&p, &[0, 1]);
-        assert_eq!(c.get(0, first, 0, 1), 450, "0.3 f, f = 1.5");
+        assert_eq!(c.get(0, first, 0, 1), 414, "1 - 0.7^1.5");
         assert_eq!(c.get(1, first, 0, 1), 0, "f = 0");
         // a month's exits from 10-14, a fifth of each cell, enter 15-19 at each country's split
         let mut a = Cohorts::new(2);
