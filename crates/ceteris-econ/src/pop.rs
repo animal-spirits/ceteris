@@ -1470,6 +1470,9 @@ pub struct Demography {
     pub health: Option<crate::health::Health>,
     /// Births per woman a year by which each country's rate falls beyond [`crate::births::PACE`], less every year (RFC 0722).
     pub own_falls: Option<Vec<f64>>,
+    /// The same for countries whose families are small already ([`crate::births::small_falls`]); `None` without
+    /// `section.small_families` (RFC 0731).
+    pub small_falls: Option<Vec<f64>>,
 }
 
 impl Demography {
@@ -1591,11 +1594,16 @@ impl Demography {
             e.f64s(&[p.eps_spend, p.eps_income]);
             p.drivers.encode(e);
         }
-        e.u8(u8::from(self.health.is_some()) + 2 * u8::from(self.own_falls.is_some()));
+        let has = [
+            self.health.is_some(),
+            self.own_falls.is_some(),
+            self.small_falls.is_some(),
+        ];
+        e.u8((0..3).map(|i| u8::from(has[i]) << i).sum());
         if let Some(h) = &self.health {
             h.encode(e);
         }
-        if let Some(x) = &self.own_falls {
+        for x in [&self.own_falls, &self.small_falls].into_iter().flatten() {
             e.f64s(x);
         }
     }
@@ -1731,9 +1739,9 @@ impl Demography {
                 drivers,
             });
         }
-        // 2 more where births fall at each country's own pace (RFC 0722)
+        // 2 more where births fall at each country's own pace (RFC 0722), and 4 where small families do too (RFC 0731)
         let health = d.u8()?;
-        if health > 3 {
+        if health > 7 {
             return Err(DecodeError(format!("invalid presence byte {health}")));
         }
         let countries = demography.mortality.as_ref().map_or(0, Brass::n_countries);
@@ -1742,6 +1750,9 @@ impl Demography {
         }
         if health & 2 == 2 {
             demography.own_falls = Some(take(d, countries)?);
+        }
+        if health & 4 == 4 {
+            demography.small_falls = Some(take(d, countries)?);
         }
         // #1747: a rate outside its domain would grow its flows' carries without bound
         match demography.out_of_domain() {
@@ -1838,6 +1849,7 @@ pub fn toy(n_provinces: usize, n_countries: usize) -> (Demography, Cohorts) {
         }),
         health: None,
         own_falls: None,
+        small_falls: None,
     };
     (demography, cohorts)
 }
@@ -2685,6 +2697,7 @@ mod tests {
         }
         d.education.as_mut().unwrap().rate[2] = [[[0.05; N_EDU - 1]; PROGRESSION_ROWS]; N_SEX];
         d.own_falls = Some(vec![0.05, -0.02, 0.0]);
+        d.small_falls = Some(vec![0.0, 0.0, 0.01]);
         let mut e = Encoder::default();
         d.encode(&c, &mut e);
         let bytes = e.into_bytes();
@@ -2802,6 +2815,7 @@ mod tests {
             education: None,
             health: None,
             own_falls: None,
+            small_falls: None,
         };
         let mut pop = c.total();
         for t in 0..240 {
@@ -3441,6 +3455,7 @@ mod tests {
                 education: None,
                 health: None,
                 own_falls: None,
+                small_falls: None,
             };
             let mut pop = a.total();
             for t in 0..years * 12 {
@@ -3542,6 +3557,7 @@ mod tests {
             education: None,
             health: None,
             own_falls: None,
+            small_falls: None,
         };
         let (mut died, mut years) = (0u64, c.total() as f64 / 2.0);
         for month in 1..=12 {

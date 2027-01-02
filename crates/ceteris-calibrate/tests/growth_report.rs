@@ -736,12 +736,16 @@ const EVERY_PART: [&str; 39] = [
 /// The sections on public budgets, after [`EVERY_PART`].
 const BUDGETS: [&str; 2] = ["fiscal", "energy_policy"];
 /// What a run of every part leaves out, and why.
-const LEFT_OUT: [(&str, &str); 10] = [
+const LEFT_OUT: [(&str, &str); 11] = [
     (
         "input_choice",
         "waits for the stored results that it moves (#2086)",
     ),
     ("expected_wages", "waits for the P4 verdict (#2049)"),
+    (
+        "small_families",
+        "waits for the full pack's births with it (#1920)",
+    ),
     ("stock_credit", "waits for the limits of RFC 0724 (#1904)"),
     ("export_prices", "excludes suppliers that change slowly"),
     ("output_target", "waits for the speed of wages (P39, #1904)"),

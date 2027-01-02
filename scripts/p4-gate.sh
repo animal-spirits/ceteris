@@ -8,7 +8,7 @@
 #   mkdir -p ~/ceteris-logs/p4-gate; WT=<clean worktree at the commit, with data/cache> PACK=<full pack> \
 #     nohup caffeinate -imsu bash scripts/p4-gate.sh > ~/ceteris-logs/p4-gate/run.log 2>&1 &
 #
-# ONLY="figures speed" runs some of: literature figures people speed. RUN=<a finished run of flagship.sh at this commit> takes its pack
+# ONLY="figures speed" runs some of: literature figures rules people speed; `rules` is figures again with each rule that is off by default. RUN=<a finished run of flagship.sh at this commit> takes its pack
 # instead of a new one. Reads PACK. Writes logs to new folders in ~/ceteris-logs, a pack in the benchmark's, and WT's build; fetches the
 # source files that are missing from data/cache, as `pack fetch` does; puts back the two report files that the timings change in WT.
 # Pushes, commits and deletes nothing and blesses no golden. A failed step doesn't stop the others.
@@ -17,7 +17,7 @@ WT=${WT:?path of a clean worktree} YEARS=${YEARS:-20}
 OUT=${OUT:-$HOME/ceteris-logs/p4-gate/$(date +%m%d-%H%M%S)}
 mkdir -p "$OUT"
 . "$WT/scripts/gate_lib.sh"
-wants() { case " ${ONLY:-literature figures people speed} " in *" $1 "*) ;; *) false ;; esac; }
+wants() { case " ${ONLY:-literature figures rules people speed} " in *" $1 "*) ;; *) false ;; esac; }
 
 cd "$WT" || exit 1
 [ -z "$(git status --porcelain --untracked-files=no)" ] || stop "uncommitted changes in $WT"
@@ -44,6 +44,9 @@ built build-bench benches/flatness.rs flatness
 report() { cd crates/ceteris-calibrate && exec "$OUT/p4_report" --nocapture --ignored; }
 
 if wants figures; then step figures report; fi
+report_with() { export P4_WITH=$1; report; }
+RULES="small_families"
+if wants rules; then for r in $RULES; do step "with-$r" report_with "section.$r"; done; fi
 if wants speed; then
   for i in 1 2 3; do
     flat "plain-$i" "$YEARS" "$CORES" ""
@@ -52,7 +55,7 @@ if wants speed; then
 fi
 if wants people; then flat people-century 100 "$CORES" section.population; fi
 
-for f in literature figures; do
+for f in literature figures $(printf "with-%s " $RULES); do
   [ ! -f "$OUT/$f.log" ] || { echo "== $f"; grep -vE '^(running|test |$)' "$OUT/$f.log" | cut -c1-400; }
 done
 [ -z "$RUN" ] || cat "$RUN/result.md"

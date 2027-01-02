@@ -23,6 +23,10 @@ pub const BEFORE: f64 = 10.0;
 /// Population Prospects 2024).
 pub const OWN_LEFT: f64 = 0.82;
 
+/// P368, the same for the fall of a country below [`FLOOR`] ([`small_falls`]), fitted to those of 197 countries that were below it
+/// from 1960 to 2000.
+pub const SMALL_LEFT: f64 = 0.59;
+
 /// How far the levels of education are apart at a country's `rate`, 1 where families are large: `w` of ADR 0719, by which
 /// `ceteris_pack::econ::fertility::ratios` splits the rate of 2000.
 pub fn apart(rate: f64) -> f64 {
@@ -97,12 +101,35 @@ pub fn own_falls(known: &[Option<[f64; 2]>]) -> Vec<f64> {
         .collect()
 }
 
+/// By how much more a year the births of each country that is below [`FLOOR`] now fell in the last [`BEFORE`] years than [`PACE`]
+/// makes of it: what it goes on with (RFC 0731). None for the others and without figures.
+pub fn small_falls(known: &[Option<[f64; 2]>]) -> Vec<f64> {
+    let beyond = |[before, now]: [f64; 2]| {
+        let by_rule = (0..BEFORE as usize).fold(before, |rate, _| rate - PACE * slow(rate));
+        if now < FLOOR {
+            (by_rule - now) / BEFORE
+        } else {
+            0.0
+        }
+    };
+    known.iter().map(|x| x.map_or(0.0, beyond)).collect()
+}
+
 /// A year on: [`OWN_LEFT`] of each country's `own` pace is left (empty for none), its rate falls by that and by [`PACE`], less in the
 /// last child above [`FLOOR`], or rises towards it from below ([`LEFT_BELOW`]), and its levels of education come closer as [`apart`]
-/// says.
-pub fn year(rates: &mut [[f64; N_EDU]], cohorts: &Cohorts, country: &[usize], own: &mut [f64]) {
+/// says. Below the floor what is left of its `small` fall comes off too (empty for none).
+pub fn year(
+    rates: &mut [[f64; N_EDU]],
+    cohorts: &Cohorts,
+    country: &[usize],
+    own: &mut [f64],
+    small: &mut [f64],
+) {
     for x in own.iter_mut() {
         *x *= OWN_LEFT;
+    }
+    for x in small.iter_mut() {
+        *x *= SMALL_LEFT;
     }
     let n = country.iter().max().map_or(0, |c| c + 1);
     let women = women(cohorts);
@@ -115,7 +142,8 @@ pub fn year(rates: &mut [[f64; N_EDU]], cohorts: &Cohorts, country: &[usize], ow
         let next = if now > FLOOR {
             now - (PACE + own.get(c).unwrap_or(&0.0)) * slow(now)
         } else {
-            FLOOR - (FLOOR - now) * libm::pow(LEFT_BELOW, 0.2)
+            let back = FLOOR - (FLOOR - now) * libm::pow(LEFT_BELOW, 0.2);
+            back - small.get(c).unwrap_or(&0.0)
         };
         let closer = apart(next) / apart(now);
         for &p in &of {
@@ -172,14 +200,14 @@ mod tests {
         let low = split(1.3, of(2));
         let mut rates = vec![split(6.0, of(0)), split(6.0, of(0)), low];
         for _ in 0..10 {
-            year(&mut rates, &c, &COUNTRY, &mut []);
+            year(&mut rates, &c, &COUNTRY, &mut [], &mut []);
         }
         let now = by_country(&rates, &c, &COUNTRY, 2);
         assert!((now[0] - (6.0 - 10.0 * PACE)).abs() < 1e-9, "{now:?}");
         let back = FLOOR - (FLOOR - 1.3) * 0.89 * 0.89;
         assert!((now[1] - back).abs() < 1e-9, "{now:?}");
         for _ in 0..300 {
-            year(&mut rates, &c, &COUNTRY, &mut []);
+            year(&mut rates, &c, &COUNTRY, &mut [], &mut []);
         }
         let now = by_country(&rates, &c, &COUNTRY, 2)[0];
         assert!(now > FLOOR && now < FLOOR + 1e-3, "{now}");
@@ -194,7 +222,7 @@ mod tests {
         let unschooled = cohorts([[90, 10, 0, 0], [0; 4], [0; 4]]);
         let schooled = cohorts([[10, 10, 80, 0], [0; 4], [0; 4]]);
         let mut rates = vec![split(5.0, [90.0, 10.0, 0.0, 0.0]); 3];
-        year(&mut rates, &unschooled, &COUNTRY, &mut []);
+        year(&mut rates, &unschooled, &COUNTRY, &mut [], &mut []);
         let before = by_country(&rates, &unschooled, &COUNTRY, 2)[0];
         assert!((before - (5.0 - PACE)).abs() < 1e-9);
         let after = by_country(&rates, &schooled, &COUNTRY, 2)[0];
@@ -215,9 +243,31 @@ mod tests {
         let mut rates = vec![[5.0; N_EDU]; 3];
         own.truncate(2);
         own.swap(0, 1);
-        year(&mut rates, &c, &COUNTRY, &mut own);
+        year(&mut rates, &c, &COUNTRY, &mut own, &mut []);
         let now = by_country(&rates, &c, &COUNTRY, 2)[0];
         assert!((now - (5.0 - PACE - 0.05 * OWN_LEFT)).abs() < 1e-9, "{now}");
         assert!((own[0] - 0.05 * OWN_LEFT).abs() < 1e-12 && own[1] == 0.0);
+    }
+
+    /// Where families are below the floor their own fall goes on too, less every year, beside the way back (RFC 0731).
+    #[test]
+    fn small_families_go_on_at_their_own_fall() {
+        let known = [[1.6, 1.4], [2.77, 1.6], [3.0, 1.8]].map(Some);
+        let mut small = small_falls(&[&known[..], &[None]].concat());
+        // 2.77 children would have come down to 1.77 + 0.951^10
+        let by_rule = FLOOR + (0..10).fold(1.0, |x, _| x * (1.0 - PACE));
+        for (x, y) in small.iter().zip([0.02, (by_rule - 1.6) / 10.0, 0.0, 0.0]) {
+            assert!((x - y).abs() < 1e-12, "{small:?}");
+        }
+        small.truncate(2);
+        let c = cohorts([[0, 0, 100, 0], [0, 0, 100, 0], [0; 4]]);
+        let mut rates = vec![[1.4; N_EDU]; 3];
+        for left in [SMALL_LEFT, SMALL_LEFT * SMALL_LEFT] {
+            let before = by_country(&rates, &c, &COUNTRY, 2)[0];
+            year(&mut rates, &c, &COUNTRY, &mut [], &mut small);
+            let now = by_country(&rates, &c, &COUNTRY, 2)[0];
+            let back = FLOOR - (FLOOR - before) * libm::pow(LEFT_BELOW, 0.2);
+            assert!((now - (back - 0.02 * left)).abs() < 1e-9, "{now}");
+        }
     }
 }
