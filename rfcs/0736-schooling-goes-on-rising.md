@@ -1,4 +1,4 @@
-# RFC 0735. Schooling goes on rising
+# RFC 0736. Schooling goes on rising
 
 Status: accepted
 Date: 2027-01-02
@@ -37,14 +37,14 @@ The pace is a straight line in logs of the odds. One in logs of the chance per y
 Recommendation: B. The own pace leaves half of the error or less at both. For higher education A is better than C in all three tests. More people still get there, since more finish secondary school. D does as well by country and far worse by people, since the rest of the world rises more slowly than the middle country.
 
 Decision: B, under the owner's standing rule (law 9, ADR 0528).
-Row: ADR 1339
+Row: ADR 1340
 
 ### D2. How is the pace read, and how does it act?
 
 The pace is the slope of the least squares line through the log odds at ages 30 to 64, where 0.5% to 99.5% went on, with three such ages at least. From the second year on, each January, the odds that a pupil who passes all ages at the country's rates takes the step rise by it. The chance of not taking it is a product over entry and the years after, so each factor goes to the same power. The year 2000 stays as it is.
 
 Decision: as said, under the owner's standing rule (law 9, ADR 0528).
-Row: ADR 1340
+Row: ADR 1341
 
 ## What it leaves out
 

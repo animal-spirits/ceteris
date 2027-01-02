@@ -106,7 +106,7 @@
 //! ([`crate::births::small_falls`], RFC 0731). It needs `section.population`.
 //!
 //! `section.school_trend` has pupils go on in school ever more often, at the pace that their country's people of 2000 tell by their ages
-//! ([`crate::schooling`], RFC 0735). It needs `section.population`.
+//! ([`crate::schooling`], RFC 0736). It needs `section.population`.
 //!
 //! `section.stocked_prices` has a seller's price look at the stock of its market, at the pace at which such gaps close in the record
 //! ([`crate::world::stocked_gains`], RFC 0716).
@@ -192,10 +192,10 @@ pub fn central_banks(inputs: &EconInputs) -> Option<Policy> {
 /// income per person. 10% more brought pupils in the United States 0.31 years of schooling
 /// (Jackson, Johnson and Persico 2016), and 20% more those of Brazilian towns 7% (Carvalho Filho
 /// and Litschig 2022). Between the two.
-const SCHOOL_SPENDING: f64 = 0.47;
+const SCHOOL_SPENDING: f64 = 1.0;
 /// P164 (ADR 1338): how it answers household income, from a median elasticity of schooling of 0.07
 /// in 42 studies (Behrman and Knowles 1999).
-const SCHOOL_INCOME: f64 = 0.05;
+const SCHOOL_INCOME: f64 = 0.2;
 
 /// What `section.population` is refused without: `econ_cohorts`, or the life-table columns
 /// RFC 0556 adds to `econ_mortality` (a pack built before them, the committed CI pack until it

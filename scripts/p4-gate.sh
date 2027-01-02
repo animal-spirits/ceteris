@@ -47,7 +47,7 @@ if wants figures; then step figures report; fi
 report_with() { export P4_WITH=$1; report; }
 RULES="small_families school_trend"
 if wants rules; then
-  # the test of section.school_trend on people of 2000 (RFC 0735, limit 2)
+  # the test of section.school_trend on people of 2000 (RFC 0736, limit 2)
   step paces cargo test --release -p ceteris-econ-io --test population_ci -- the_schooling --nocapture
   for r in $RULES; do step "with-$r" report_with "section.$r"; done
 fi

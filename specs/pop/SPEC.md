@@ -251,8 +251,9 @@ a postponement and checks period TFR falls while cohort completed fertility does
 `m_{b,k}` into level k for bands b = 3..6 (15-19 to 30-34) and an entry split `r_k` for band 2,
 and `f` is the response of P164 to household income and to education spending per student
 over it (ADRs 0032, 1337): per country c,
-`f_c = clamp((spend_c / spend_ref_c)^eps_spend (income_c / income_ref_c)^eps_income, 0, 2)`,
-and every province takes its country's `f` (#1647).
+`f_c = clamp((0.3 + 0.7 spend_c / spend_ref_c)^eps_spend (income_c / income_ref_c)^eps_income, 0, 2)`,
+0.3 the part that families pay (P369), and every province takes its country's `f` (#1647). A rate `m` is
+`1 - (1 - m)^f` at f, so nearly certain steps hardly move and a cut counts as much as a rise (ADR 1337).
 
 - Income: each tick system 220 adds, per country, its pops' household income of the tick (E4's
   record, `EconWorld::income`) over the country's consumer price level (the consumption-weighted
@@ -273,7 +274,7 @@ and every province takes its country's `f` (#1647).
   country with no persons (income), no students or no income (spending) in the year keeps its ratio. A
   month in which a country's price level is not observed (no finite buyer price) adds nothing.
 
-- With `section.school_trend` (ADRs 1339, 1340), from the second year on and before progression, system 223 raises the fitted
+- With `section.school_trend` (ADRs 1340, 1341), from the second year on and before progression, system 223 raises the fitted
   rates of the steps into levels 1 and 2. With `s = (1 - r_k) prod_b (1 - m_{b,k})^5`, the chance never to take step k, and g the
   country's pace, `s' = s / (s + (1 - s) e^g)` and every `1 - r_k` and `1 - m_{b,k}` goes to the power `ln s' / ln s`, so the odds
   rise by `e^g` a year. g is the least squares slope of the log odds of step k over pack bands 6 to 12 (ages 30 to 64) of
@@ -281,14 +282,20 @@ and every province takes its country's `f` (#1647).
 
 - Entry (ADR 0731): every month's exits of group 10-14 at education 0 enter 15-19 at levels
   0..3 with shares `1 - r1`, `r1 (1 - r2)`, `r1 r2 (1 - r3)`, `r1 r2 r3`, each `r_k` taken as
-  `min(r_k f, 1)` at the year's f, carried (ADR 0961): per (country, sex) those reaching level k
+  `1 - (1 - r_k)^f` at the year's f, carried (ADR 0961): per (country, sex) those reaching level k
   or above, k = 1, 2, 3 in turn, are a carried total over the country's provinces, each expecting
   its exits times the shares of levels k to 3 summed and giving at most those of its exits that
   reached k - 1; a level's entrants are those reaching it less those who go on, and at a level of
   share zero everyone goes on.
 - Bands 3 to 6 (ADR 0730): on the education tick progression runs before that month's ageing, from the top level
-  down, moving the share `min(m_{b,k} f, 1)` of each cell `k - 1 -> k` by apportionment, so a
-  person moves at most one level a year.
+  down, moving the share `1 - (1 - m_{b,k})^f` of each cell `k - 1 -> k` by apportionment, so a
+  person moves at most one level in January.
+- On leaving a group (ADR 1339): people leave bands 3 to 6 at an even rate every month, so a pupil meets fewer or more of the
+  five yearly steps that the rates are fitted to. With m the year's share, x the monthly exit rate of the band, `a = (1 - x)^12`
+  and `g = (1 - a) / (12 x)`, `q = 1 - g + g (1 - m)(1 - a) / (1 - a (1 - m))` of those who enter leave without the step, and a
+  month's exits at level k - 1 enter the next band at k with chance `max(1 - (1 - m)^5 / q, 0)`, one level at most. Per
+  (country, band, sex, k) they are a carried total over the country's provinces, at most the exits. Test
+  `nobody_leaves_the_ages_of_schooling_short_of_a_step`.
 - Fit (ADRs 0730, 0731): the builder chooses the rates so that this step, run five years
   without deaths on the reconstruction's 1995 stock of each band, gives the 2000 attainment the
   ratios imply, and the entry split so that the stationary 15-19 stock has the reconstruction's
@@ -522,7 +529,7 @@ stream by system ID (ADR 0241 forbids reading the date, not drawing).
 
 | ID | Name | Prior / value | Class |
 |---|---|---|---|
-| P164 | Education progression response to spending over income and to income: 0.47 and 0.05 (ADR 1338) | studies of pupils before 2000 | literature |
+| P164 | Education progression response to spending over income and to income: 1.0 and 0.2 (ADR 1338) | studies of pupils before 2000 | literature |
 | P303, P304 | Yearly fall of the TFR at the same schooling; where it ends | 0.049; 1.77 (ADR 1190) | literature |
 | P318 | Part of the distance below P304 left after five years | 0.89 (ADR 1212) | literature |
 | P365 | Part of a country's own pace of births left after a year | 0.82 (ADR 1317) | fitted to WPP, 1950 to 2000 |

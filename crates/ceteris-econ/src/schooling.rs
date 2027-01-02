@@ -1,4 +1,4 @@
-//! Schooling rises with time (RFC 0735). In 2000 the share of each country's people who finished secondary school was higher the younger
+//! Schooling rises with time (RFC 0736). In 2000 the share of each country's people who finished secondary school was higher the younger
 //! they were, by an even pace in logs of the odds. With `section.school_trend` pupils after 2000 go on at it. Higher education shows no
 //! such pace of its own: more go there since more finish secondary school.
 

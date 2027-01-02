@@ -1,4 +1,4 @@
-//! The tests of RFC 0735: with `section.school_trend` on, schooling goes on rising.
+//! The tests of RFC 0736: with `section.school_trend` on, schooling goes on rising.
 
 use super::*;
 use crate::edit::EditError;

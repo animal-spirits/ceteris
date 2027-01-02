@@ -47,7 +47,7 @@ use ceteris_econ::distance::great_circle_km;
 use ceteris_econ::inputs::EconInputs;
 use ceteris_econ::migration::{ChoiceSet, KIND, Migration, shares};
 use ceteris_econ::pop::{
-    CELLS, Cohorts, Demography, ENTRY_BAND, N_EDU, N_SEX, PROGRESS_BANDS, Progression,
+    CELLS, Cohorts, Demography, ENTRY_BAND, N_EDU, N_SEX, PROGRESS_BANDS, Progression, Splits,
 };
 use ceteris_econ::sections::population;
 use ceteris_econ::settlement::{N_CLASS, Settlement, WAGE_FLOOR};
@@ -307,7 +307,7 @@ fn entries(
     let mut level0 = before.clone();
     level0.die_and_age(brass, ageing, None, country, None);
     let mut level3 = before.clone();
-    let top = vec![[[0.0, 0.0, 0.0, 1.0]; N_SEX]; countries];
+    let top = vec![Splits::entry([[0.0, 0.0, 0.0, 1.0]; N_SEX]); countries];
     level3.die_and_age(brass, ageing, Some(&top), country, None);
     let b = ENTRY_BAND + 1;
     let mut entry = vec![(0, 0.0); np * N_SEX * N_EDU];

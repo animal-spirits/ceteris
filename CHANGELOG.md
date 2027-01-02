@@ -2,9 +2,13 @@
 
 ## Unreleased
 
-### Schooling goes on rising (RFC 0735, #2224)
+### Schooling goes on rising (RFC 0736, #2224)
 
 - With `section.school_trend` on, off by default, ever more pupils go on into primary and into secondary school, at the pace at which their country's schooling rose before 2000, read from the schooling of its older and younger people. Without it pupils of 2050 go on as often as those of 2000 did, but for income and budgets.
+
+### Pupils no longer leave school too early (RFC 0735, #2226)
+
+- With `section.population` on, some pupils left the ages of schooling before their yearly step came and never made it up. In the Netherlands 80% would have finished secondary school where the country's own rates give 97%. Now every country gets the schooling that its rates are fitted to.
 
 ### School budgets and income decide who stays in school (RFC 0734, #2044)
 
