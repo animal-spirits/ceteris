@@ -1314,4 +1314,6 @@ Generated from [rows.toml](rows.toml); edit the registry, not this table.
 | 1334 | [Under S12 buyers leave a country's sellers at once for the part of their orders for a good that wasn't filled, down to a thousandth of the weight that the price asks for, and come back at rho; amends ADR 0633 (#2217)](../rfcs/0732-buyers-leave-a-seller-who-has-nothing-left.md) | 8.3 | accepted |
 | 1335 | [Each country's matrices are checked by the tests, on data on every pull request, and not in every run: system 240 is dropped; amends RFC 0453 (#2060)](../rfcs/0733-what-the-money-spec-promised-to-check.md) | 9.1 | accepted |
 | 1336 | [V1's neutrality: with every bank's inflation target two points higher for good, every country makes within 1% of what it made without, twenty years later (#2060)](../rfcs/0733-what-the-money-spec-promised-to-check.md) | 15.3 | accepted |
+| 1337 | [School budgets count as spending per student over income per person, against the first year's, since teachers' pay rises with everyone's; amends ADR 0032 (#2044)](../rfcs/0734-how-schooling-answers-income-and-budgets.md) | 6.3 | accepted |
+| 1338 | [P164 is 0.47 for school budgets and 0.05 for household income, from studies of pupils before 2000 put through the model's own steps (#2044)](../rfcs/0734-how-schooling-answers-income-and-budgets.md) | 6.3, 17.1 | accepted |
 <!-- rows:end -->

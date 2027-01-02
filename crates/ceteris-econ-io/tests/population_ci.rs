@@ -267,3 +267,51 @@ fn families_get_smaller_on_the_ci_pack() {
         }
     }
 }
+
+/// Years of schooling at 35 of someone who enters at country `c`'s rates and its response f: none 0, primary 6, secondary 12, higher 16.
+fn years_of_schooling(p: &ceteris_econ::pop::Progression, c: usize) -> f64 {
+    let (entry, shares) = (p.entry(c), p.shares(c));
+    let mut years = 0.0;
+    for (mut at, rows) in entry.into_iter().zip(shares) {
+        for m in &rows[1..] {
+            for _ in 0..5 {
+                let moved: [f64; N_EDU - 1] = std::array::from_fn(|k| at[k] * m[k]);
+                for (k, x) in moved.into_iter().enumerate() {
+                    at[k] -= x;
+                    at[k + 1] += x;
+                }
+            }
+        }
+        years += 0.5 * (6.0 * at[1] + 12.0 * at[2] + 16.0 * at[3]);
+    }
+    years
+}
+
+/// RFC 0734: at the rates of the United States, school budgets a tenth higher at the same income bring 0.2 to 0.45 years more, where
+/// Jackson, Johnson and Persico (2016) found 0.31, and incomes a tenth higher less than 0.1.
+#[test]
+fn schooling_answers_budgets_and_income_as_the_studies_found() {
+    let inputs = Arc::new(inputs());
+    let money = inputs.currencies.as_ref().unwrap();
+    let dollar = money.codes.iter().position(|c| c == "USD").unwrap();
+    let usa = (0..inputs.n_countries())
+        .find(|&c| money.of_country[c] as usize == dollar)
+        .unwrap();
+    let mut w = EconWorld::new(inputs, EconParams::default(), TradeParams::default());
+    switch(&mut w, "section.population", 1.0).unwrap();
+    let (d, _) = w.pop.unwrap();
+    let mut p = d.education.unwrap();
+    p.rate = vec![p.rate[usa]];
+    let mut at = |spending: f64, income: f64| {
+        p.drivers = ceteris_econ::pop::Drivers::at(spending, income);
+        years_of_schooling(&p, 0)
+    };
+    let (now, spent, earned) = (at(1.0, 1.0), at(1.1, 1.0), at(1.0, 1.1));
+    println!(
+        "{now:.2} years; budgets a tenth higher {:+.3}, incomes {:+.3}",
+        spent - now,
+        earned - now
+    );
+    assert!((0.2..0.45).contains(&(spent - now)));
+    assert!((0.0..0.1).contains(&(earned - now)));
+}

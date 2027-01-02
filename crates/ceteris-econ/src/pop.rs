@@ -1165,11 +1165,13 @@ impl Progression {
 /// [`Drivers::measure`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drivers {
-    /// Spending per student against its reference, which f reads; 1 until measured.
+    /// Spending per student over income per person, against its reference, which f reads; 1
+    /// until measured.
     pub spend_ratio: Vec<f64>,
     /// Income per person against its reference, which f reads; 1 until measured.
     pub income_ratio: Vec<f64>,
-    /// Spending per student of the first year measured with a positive value; 0 until then.
+    /// Spending per student over income per person of the first year measured with a positive
+    /// value; 0 until then.
     pub spend_ref: Vec<f64>,
     /// Income per person of the first year measured with a positive value; 0 until then.
     pub income_ref: Vec<f64>,
@@ -1267,14 +1269,19 @@ impl Drivers {
         }
     }
 
-    /// The year's measure (system 223, before progression): per country, income per person
-    /// and spending per student over the months added since the last education tick. Each
-    /// becomes its reference the first time it is positive (in a run from 2000, the first
-    /// year's, the 2000 value) and is then divided by it; a country with no persons or no
-    /// students this year keeps its ratio, as does one with no reference yet. The sums are
-    /// cleared.
+    /// The year's measure (system 223, before progression): per country, income per person,
+    /// and spending per student over income per person (ADR 1337), over the months added since
+    /// the last education tick. Each becomes its reference the first time it is positive (in a
+    /// run from 2000, the first year's, the 2000 value) and is then divided by it; a country
+    /// with no persons or no students this year keeps its ratio, as does one with no reference
+    /// yet, and one whose people earn nothing keeps its spending ratio. The sums are cleared.
     pub fn measure(&mut self) {
         for c in 0..self.spend_ratio.len() {
+            if self.income[c] > 0.0 && self.persons[c] > 0.0 {
+                self.spend[c] /= self.income[c] / self.persons[c];
+            } else {
+                (self.spend[c], self.students[c]) = (0.0, 0.0);
+            }
             measure(
                 &mut self.income[c],
                 &mut self.persons[c],
@@ -2033,8 +2040,9 @@ mod tests {
     }
 
     /// #1647: with only income added (system 232 is off without fiscal), the spending ratio
-    /// stays 1 and no spending reference is set; spending per student-month is measured like
-    /// income when it is added.
+    /// stays 1 and no spending reference is set. Spending per student-month counts over income
+    /// per person-month (ADR 1337): half as much again at the same income is a ratio of 1.5, and
+    /// half as much again when everyone earns half as much again is 1.
     #[test]
     fn without_spending_added_the_spend_ratio_stays_one() {
         let mut d = Drivers::default();
@@ -2043,11 +2051,20 @@ mod tests {
             d.measure();
         }
         assert_eq!((d.spend_ratio[0], d.spend_ref[0]), (1.0, 0.0));
-        d.add_spending(&[300.0], &[3.0]);
-        d.measure();
-        d.add_spending(&[600.0], &[4.0]);
-        d.measure();
-        assert_eq!((d.spend_ref[0], d.spend_ratio[0]), (100.0, 1.5));
+        let mut year = |income: f64, spend: f64, students: f64| {
+            d.add_income(&[income], &[10.0]);
+            d.add_spending(&[spend], &[students]);
+            d.measure();
+            (d.spend_ref[0], d.spend_ratio[0])
+        };
+        assert_eq!(year(500.0, 300.0, 3.0), (2.0, 1.0));
+        assert_eq!(year(500.0, 600.0, 4.0), (2.0, 1.5));
+        assert_eq!(year(750.0, 600.0, 4.0), (2.0, 1.0));
+        assert_eq!(
+            year(0.0, 600.0, 4.0),
+            (2.0, 1.0),
+            "nobody earns: it keeps its ratio"
+        );
     }
 
     /// #1647: each province progresses at its own country's response.

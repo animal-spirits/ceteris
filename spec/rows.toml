@@ -7985,3 +7985,15 @@ rows = "1336"
 topic = "[V1's neutrality: with every bank's inflation target two points higher for good, every country makes within 1% of what it made without, twenty years later (#2060)](../rfcs/0733-what-the-money-spec-promised-to-check.md)"
 sections = "15.3"
 status = "accepted"
+
+[[entry]]
+rows = "1337"
+topic = "[School budgets count as spending per student over income per person, against the first year's, since teachers' pay rises with everyone's; amends ADR 0032 (#2044)](../rfcs/0734-how-schooling-answers-income-and-budgets.md)"
+sections = "6.3"
+status = "accepted"
+
+[[entry]]
+rows = "1338"
+topic = "[P164 is 0.47 for school budgets and 0.05 for household income, from studies of pupils before 2000 put through the model's own steps (#2044)](../rfcs/0734-how-schooling-answers-income-and-budgets.md)"
+sections = "6.3, 17.1"
+status = "accepted"
